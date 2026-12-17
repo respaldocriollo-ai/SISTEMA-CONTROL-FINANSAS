@@ -1,0 +1,21 @@
+# Mapa funcional inicial
+
+Permisos se comprueban por servidor. Rutas propuestas; contratos se congelan con ejemplos antes de implementarse.
+
+| Pantalla / control | Acción y contrato | Datos y comprobación |
+|---|---|---|
+| Entrar / Verificar / Confiar | POST /auth/login, /auth/totp, /auth/devices | usuario, sesión, dispositivo; revocación y expiración |
+| Invitar / Aceptar | POST /invitations, /invitations/accept | rol, familia, caducidad 48 h; enlace de entrada estable tras alta |
+| Seguridad / Restablecer / Revocar | POST /auth/recovery, DELETE /auth/devices/:id | identidad verificada, revocación y auditoría |
+| Selector / Crear proyecto | GET /books, POST /books | familia, libro, moneda, miembros; nada de otros espacios |
+| Dashboard / Cambiar fechas / Consolidar | GET /reports/summary | libros autorizados, fechas, métricas; excluir transferencias internas |
+| Diario / Guardar / Corregir | POST /books/:id/entries, POST /entries/:id/reverse | importe menor, moneda, fecha, cuenta, categoría, proveedor, nota, autor, idempotencia |
+| Calendario / Añadir nota | GET /books/:id/calendar, POST /books/:id/notes | fecha local, texto, recordatorio o vencimiento; no alterar caja |
+| Cuentas / Tarjeta / Préstamo / Inversión | GET /books/:id/accounts, POST /books/:id/obligations | tipo, importe, cuenta vinculada, vencimiento; reglas de partidas |
+| Reportes / Descargar PDF | GET /reports/statement | fecha inclusiva, libros, totales, página; exportación coherente |
+| Monitor / Ver cálculo | GET /reports/risks | regla, periodo, umbral, evidencia y suficiencia |
+| Perfil / Vincular Telegram | POST /integrations/telegram/link, /integrations/telegram/webhook | vínculo, borrador, confirmación y deduplicación |
+| Administración / Miembros / Permisos | PATCH /memberships/:id | actor, rol, estado, alcance y auditoría |
+| Ayuda / Instalar | manifest y ayuda contextual | guía de proyecto, registro, reporte, alertas y glosario; enlace estable |
+
+Cada control se entrega con estado vacío, carga, éxito, error, permisos y prueba de recorrido. Mantener este mapa al cambiar contratos; agregar nombre exacto de campo, tipo, obligatoriedad, origen y consumidor al especificar cada endpoint. Respuesta de error común: code, message, requestId y errores de campos sin datos sensibles.

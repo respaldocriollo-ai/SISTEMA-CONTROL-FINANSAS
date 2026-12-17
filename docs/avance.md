@@ -1,0 +1,38 @@
+# Línea base del trabajo
+
+Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para seguimiento, no para estimar esfuerzo. Estados: pendiente, en curso, bloqueado, aceptado. Registrar evidencia y referencia Git por hito; cambios de alcance requieren revisión de la línea base y conservar su historial.
+
+| ID | Entrega y evidencia de aceptación | Estado |
+|---|---|---|
+| 01 | Documentación inicial de producto, arquitectura, mapa y seguimiento | Aceptado al registrar esta entrega |
+| 02 | Decisiones del piloto, límites verificados y contratos detallados | Pendiente |
+| 03 | Base PWA, Worker, migraciones y comprobaciones CI locales | Pendiente |
+| 04 | Diagnóstico, códigos de error, auditoría y presupuesto de CPU | Pendiente |
+| 05 | Pruebas aisladas, cuenta estable y ensayo de copia/restauración | Pendiente |
+| 06 | Invitaciones, acceso, TOTP, confianza y recuperación probados | Pendiente |
+| 07 | Familias, proyectos y roles con pruebas entre espacios | Pendiente |
+| 08 | Registro de ingresos, gastos y transferencias con conciliación | Pendiente |
+| 09 | Diario, calendario, notas y proveedores desde la UI | Pendiente |
+| 10 | Dashboard y consolidación conciliados con datos de prueba | Pendiente |
+| 11 | Préstamos, tarjetas y cuotas con pruebas de capital e intereses | Pendiente |
+| 12 | Inversiones, presupuestos y metas con balances verificados | Pendiente |
+| 13 | Reportes por fecha y PDF reconciliados | Pendiente |
+| 14 | Monitor con alertas explicables e historial insuficiente | Pendiente |
+| 15 | Telegram vinculado con confirmación y reintentos probados | Pendiente |
+| 16 | Icono original, manifest e instalación por plataforma | Pendiente |
+| 17 | Temas y verificación en móvil, tablet horizontal y PC | Pendiente |
+| 18 | Ayuda contextual y recorridos guiados probados | Pendiente |
+| 19 | Piloto sintético Machala/Quito, cuota Free, migración y rollback | Pendiente |
+| 20 | Publicación autorizada en Worker/dominio propios y verificación | Pendiente |
+
+## Cola de incidencias
+
+Sin incidencias de ejecución. La validación en línea de cuotas queda en el hito 02.
+
+Registrar ID, detección (fecha, versión, módulo, ruta y requestId), pasos, esperado, observado, impacto, responsable, estado, corrección y evidencia. Una regresión de seguridad, integridad, pérdida de datos o fallo del flujo activo detiene el avance; resolver y verificar antes de abrir el siguiente hito. Capturar otros defectos y resolverlos dentro del hito o acordar explícitamente un aplazamiento acotado.
+
+## Memoria de decisiones
+
+- D01. Inicio: arquitectura primero, publicación al finalizar, Worker independiente, acceso desde PWA y compatibilidad futura Android.
+- D02. Inicio: trazabilidad en Git, diagnóstico temprano, un usuario sintético estable y cola con bloqueo.
+- D03. Propuestas pendientes: alcance fiscal, visibilidad por rol, recuperación, Telegram, dominio, volúmenes y adjuntos. Registrar resolución y consecuencias en cada cambio de este documento.
