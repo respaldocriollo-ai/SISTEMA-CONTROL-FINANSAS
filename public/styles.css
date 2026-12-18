@@ -37,3 +37,7 @@ input, select, button, fieldset { box-sizing: border-box; min-inline-size: 0; ma
 #legal-entity-list .legal-entity-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .6rem; }
 #legal-entity-list textarea { min-height: 3.5rem; }
 #legal-entity-list details { border: 1px solid #64827d; border-radius: .4rem; padding: .5rem; }
+#category-template-list { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: .3rem .8rem; }
+.template-row { display: flex; align-items: center; gap: .5rem; min-height: 44px; }
+.template-row input { width: 1.2rem; height: 1.2rem; flex: 0 0 auto; }
+.template-row small { color: #c4d7d1; margin-inline-start: auto; }

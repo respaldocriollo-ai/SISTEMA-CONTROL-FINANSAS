@@ -4,6 +4,7 @@ export { PasswordExecutor } from "./identity/password-executor.ts";
 import { deviceManagement } from "./identity/device-management.ts";
 import { catalogRoute } from "./catalog.ts";
 import { cashiersRoute } from "./cashiers.ts";
+import { categoryTemplatesRoute } from "./category-templates.ts";
 import { bookLegalEntityHistoryRoute, legalEntitiesRoute } from "./legal-entities.ts";
 import { invitationsRoute } from "./identity/invitations.ts";
 import { journalRoute } from "./journal-routes.ts";
@@ -53,6 +54,8 @@ export default {
         if (books) return books;
         const legalEntityHistory = await bookLegalEntityHistoryRoute(request, env.DB, new Headers(headers));
         if (legalEntityHistory) return legalEntityHistory;
+        const templates = await categoryTemplatesRoute(request, env.DB, new Headers(headers));
+        if (templates) return templates;
         const catalog = await catalogRoute(request, env.DB, new Headers(headers));
         if (catalog) return catalog;
         const journal = await journalRoute(request, env.DB, new Headers(headers));

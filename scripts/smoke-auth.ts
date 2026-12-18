@@ -83,6 +83,53 @@ assert.equal((await fetch(projectPath + "/legal-entity-events?familyId=synthetic
 const catalog = async (path: string, method: string, data: unknown) => fetch(projectPath + path + projectScope, {
   method, headers: { cookie: session, origin, "content-type": "application/json" }, body: JSON.stringify(data),
 });
+const homeTemplatesPath = "/api/v1/books/synthetic-home/category-templates?familyId=synthetic-family";
+const projectTemplatesPath = projectPath + "/category-templates" + projectScope;
+const projectTemplatesEnglishPath = projectTemplatesPath + "&locale=en";
+assert.equal((await fetch(origin + homeTemplatesPath)).status, 401);
+const homeTemplates = await (await fetch(origin + homeTemplatesPath, { headers: { cookie: session } })).json();
+assert.equal(homeTemplates.bookKind, "household");
+assert.equal(homeTemplates.templates.find((item: { key: string }) => item.key === "health-insurance").name, "Seguro de salud");
+assert.equal(homeTemplates.templates.find((item: { key: string }) => item.key === "education-programs").kind, "expense");
+const selectedHomeKeys = ["education", "health-insurance", "sports"];
+const applyHomeTemplates = () => fetch(origin + homeTemplatesPath, { method: "POST",
+  headers: { cookie: session, origin, "content-type": "application/json" }, body: JSON.stringify({ templateKeys: selectedHomeKeys }),
+});
+const appliedHome = await applyHomeTemplates();
+assert.equal(appliedHome.status, 200, JSON.stringify(await appliedHome.clone().json()));
+const appliedHomeBody = await appliedHome.json();
+assert.equal(appliedHomeBody.includedCount, 3);
+assert.equal((await (await applyHomeTemplates()).json()).includedCount, 3);
+const manualSales = await catalog("/accounts", "POST", { name: "Ventas", kind: "income" });
+assert.equal(manualSales.status, 201);
+const currentProjectTemplates = await (await fetch(projectTemplatesPath, { headers: { cookie: session } })).json();
+assert.equal(currentProjectTemplates.bookKind, "project");
+assert.equal(currentProjectTemplates.templates.find((item: { key: string }) => item.key === "sales").included, true);
+const englishProjectTemplates = await (await fetch(projectTemplatesEnglishPath, { headers: { cookie: session } })).json();
+assert.equal(englishProjectTemplates.templates.find((item: { key: string }) => item.key === "sales").name, "Sales");
+assert.equal(englishProjectTemplates.templates.find((item: { key: string }) => item.key === "sales").included, true);
+assert.equal((await fetch(projectTemplatesPath, { method: "POST", headers: { cookie: session, origin, "content-type": "application/json" },
+  body: JSON.stringify({ templateKeys: ["education"] }) })).status, 400);
+const selectedProjectKeys = ["sales", "services", "supplies-materials"];
+const applyProjectTemplates = () => fetch(projectTemplatesEnglishPath, { method: "POST",
+  headers: { cookie: session, origin, "content-type": "application/json" }, body: JSON.stringify({ templateKeys: selectedProjectKeys }),
+});
+const appliedProjectTemplates = await applyProjectTemplates();
+assert.equal(appliedProjectTemplates.status, 200);
+assert.equal((await appliedProjectTemplates.json()).includedCount, 2);
+assert.equal((await (await applyProjectTemplates()).json()).includedCount, 2);
+const projectCatalog = await (await fetch(projectPath + "/accounts" + projectScope + "&includeArchived=true", { headers: { cookie: session } })).json();
+assert.equal(projectCatalog.accounts.filter((item: { name: string }) => item.name === "Ventas").length, 1);
+const homeCatalog = await (await fetch(origin + "/api/v1/books/synthetic-home/accounts?familyId=synthetic-family&includeArchived=true",
+  { headers: { cookie: session } })).json();
+const educationCategory = homeCatalog.accounts.find((item: { name: string }) => item.name === "Educación escolar");
+const archiveEducation = await fetch(origin + "/api/v1/books/synthetic-home/accounts/" + educationCategory.id + "?familyId=synthetic-family", {
+  method: "PATCH", headers: { cookie: session, origin, "content-type": "application/json" }, body: JSON.stringify({ archived: true }),
+});
+assert.equal(archiveEducation.status, 200);
+assert.equal((await (await applyHomeTemplates()).json()).includedCount, 3);
+const archivedHomeTemplates = await (await fetch(origin + homeTemplatesPath, { headers: { cookie: session } })).json();
+assert.ok(archivedHomeTemplates.templates.find((item: { key: string }) => item.key === "education").archivedAt);
 const renamed = await catalog("", "PATCH", { name: "Panadería de pruebas" });
 assert.equal((await renamed.json()).book.name, "Panadería de pruebas");
 const entityChanged = await fetch(entitiesUrl + "/" + legalEntity.id, { method: "PATCH",
@@ -99,7 +146,9 @@ const { account: category } = await addedCategory.json();
 const retired = await catalog("/accounts/" + category.id, "PATCH", { archived: true });
 assert.equal((await retired.json()).account.archivedAt > 0, true);
 const existingAccounts = await fetch(projectPath + "/accounts" + projectScope, { headers: { cookie: session } });
-assert.deepEqual((await existingAccounts.json()).accounts, []);
+const activeAccounts = (await existingAccounts.json()).accounts;
+assert.ok(activeAccounts.some((item: { name: string }) => item.name === "Supplies and materials"));
+assert.ok(!activeAccounts.some((item: { id: string }) => item.id === category.id));
 const fullCatalog = await fetch(projectPath + "/accounts" + projectScope + "&includeArchived=true", { headers: { cookie: session } });
 assert.equal((await fullCatalog.json()).accounts.some((item: { id: string; archivedAt: number }) =>
   item.id === category.id && item.archivedAt > 0), true);
@@ -269,6 +318,7 @@ assert.equal((await post("recovery/confirm", { recovery: recovery.recovery, code
 assert.equal((await post("recovery", { username, backupCode: backupCodes[1], newPassword: randomToken() })).status, 401);
 const recoveredCookie = recovered.headers.getSetCookie()[0].split(";")[0];
 assert.equal((await fetch(origin + "/api/v1/auth/me", { headers: { cookie: recoveredCookie } })).status, 200);
+assert.equal((await fetch(origin + homeTemplatesPath, { headers: { cookie: recoveredCookie } })).status, 404);
 assert.equal((await fetch(entitiesUrl, { headers: { cookie: recoveredCookie } })).status, 404);
 assert.equal((await fetch(entityHistoryUrl, { headers: { cookie: recoveredCookie } })).status, 404);
 const readerBooks = await (await fetch(booksUrl, { headers: { cookie: recoveredCookie } })).json();
@@ -277,6 +327,7 @@ const readerReport = await fetch(origin + "/api/v1/books/synthetic-home/report" 
   { headers: { cookie: recoveredCookie } });
 assert.equal(readerReport.status, 200);
 assert.equal((await readerReport.json()).currency, "USD");
+assert.equal((await fetch(origin + homeTemplatesPath, { headers: { cookie: recoveredCookie } })).status, 404);
 const cashierInvite = { familyId: "synthetic-family", role: "cashier",
   bookId: "synthetic-shop", accountIds: ["shop-cash", "shop-expense"] };
 const foreignCashierInvite = await apiPost("invitations", { ...cashierInvite, familyId: "synthetic-other" }, session);
@@ -501,4 +552,4 @@ assert.ok(currentDevice);
 assert.equal((await fetch(deviceUrl + "/" + currentDevice.id, { method: "DELETE", headers: { cookie: renewedSession, origin } })).status, 200);
 assert.equal((await post("login", { username: "piloto", password }, device)).status, 403);
 assert.equal((await fetch(origin + "/api/v1/auth/me", { headers: { cookie: renewedSession } })).status, 401);
-console.log("Prueba local verificada: autenticación, MFA, aislamiento por familia/proyecto, titulares/RUC auditados, bloqueos históricos, archivo/reactivación, caja, pagos mixtos, cierres, reversos, transferencias, conciliación e informes.");
+console.log("Prueba local verificada: autenticación, MFA, aislamiento por familia/proyecto, titulares auditados, rubros sugeridos opcionales e idempotentes, bloqueos históricos, archivo/reactivación, caja, pagos mixtos, cierres, reversos, transferencias, conciliación e informes.");

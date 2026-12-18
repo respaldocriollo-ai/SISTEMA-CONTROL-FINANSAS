@@ -10,8 +10,8 @@ Permisos se comprueban en el servidor. El mapa distingue rutas ya implementadas 
 | Selector / Crear / Renombrar / Archivar proyecto | GET /books, POST /books, PATCH /books/:id | nombre editable, ID estable, familia, moneda, estado y miembros |
 | Titulares / Crear / Editar / Archivar / Reactivar | GET/POST/PATCH /families/:familyId/legal-entities; selector al crear o editar proyecto | código de país de dos letras e identificación por familia; todavía no contrasta códigos con ISO ni identifica RUC con SRI; historial inmutable, solo responsables; no asignar titulares archivados |
 | Proyecto / Historial de titular | PATCH /books/:bookId?familyId=…; GET /books/:bookId/legal-entity-events?familyId=… | asociación de la misma familia, motivo y actor; no reasignar tras actividad contable |
-| Rubros / Crear / Editar / Archivar / Reactivar | GET/POST /books/:id/categories, PATCH /books/:id/categories/:categoryId | nombre, tipo, orden y estado; preservar referencias históricas |
-| Rubros / Aplicar sugerencias | POST /books/:id/categories/apply-template | selección opcional; repetir sin duplicar ni sobrescribir |
+| Rubros / Crear / Editar / Archivar / Reactivar | GET/POST /books/:id/accounts, PATCH /accounts/:accountId bajo el libro | nombre y tipo; preservar referencias históricas; responsables administran, caja ve solo lo concedido |
+| Rubros / Elegir sugerencias para hogar o proyecto | GET/POST /books/:id/category-templates?familyId=…&locale=es o en | selección opcional, nombres traducidos, selección repetible sin duplicar ni sobrescribir; solo owner/administrator |
 | Menú / Expandir / Replegar | estado local de navegación | ruta activa, grupos abiertos, teclado, foco y movimiento reducido |
 | Dashboard / Cambiar fechas / Consolidar | GET /reports/summary | libros autorizados, fechas, métricas; excluir transferencias internas |
 | Informe / Elegir fechas / Ver rubros / Descargar | GET /books/:id/report; exportación local CSV, XLSX y PDF | totales y rubros, moneda del libro, reversos netos por fecha efectiva; lectura para familia, denegado a caja; los archivos se generan en el navegador |

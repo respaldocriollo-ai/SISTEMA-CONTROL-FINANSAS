@@ -19,6 +19,12 @@ const translations = {
     projectHistoryLocked: "No se puede cambiar el titular de un proyecto con movimientos; crea otro proyecto para ese titular.",
     changeReasonRequired: "Escribe un motivo de al menos 3 caracteres para cambiar el titular.",
     legalError: "No se pudieron cargar o guardar los titulares.",
+    "category-template-title": "Sugerencias de rubros",
+    "category-template-help": "Marca solo los que necesitas. Son opcionales; no reemplazan tus rubros. Puedes editarlos o archivarlos después.",
+    "category-template-apply-button": "Añadir seleccionados",
+    templateLoading: "Cargando sugerencias…", templateLoadError: "No se pudieron cargar las sugerencias.",
+    templateSaved: "Rubros disponibles. Puedes cambiar sus nombres en Editar cuentas y rubros.",
+    templateError: "No se pudieron añadir los rubros seleccionados.", templateIncluded: "Ya está en este espacio", templateArchived: "Archivado; puedes reactivarlo en Editar cuentas y rubros.",
     "account-name-label": "Nombre de cuenta o rubro", "account-kind-label": "Tipo",
     "account-create-button": "Crear cuenta o rubro", "devices-title": "Dispositivos de confianza",
     "catalog-title": "Editar cuentas y rubros", catalogHelp: "Renombrar conserva el historial. Archivar impide nuevos registros; puedes reactivar el rubro después.",
@@ -50,6 +56,12 @@ const translations = {
     projectHistoryLocked: "A project with transactions cannot change legal entity; create another project for that entity.",
     changeReasonRequired: "Enter a reason of at least 3 characters to change the legal entity.",
     legalError: "Could not load or save legal entities.",
+    "category-template-title": "Suggested categories",
+    "category-template-help": "Select only what you need. Suggestions are optional and never replace your categories. You can rename or archive them later.",
+    "category-template-apply-button": "Add selected categories",
+    templateLoading: "Loading suggestions…", templateLoadError: "Could not load category suggestions.",
+    templateSaved: "Categories are available. Rename them under Edit accounts and categories.",
+    templateError: "Could not add the selected categories.", templateIncluded: "Already in this workspace", templateArchived: "Archived; restore it under Edit accounts and categories.",
     "account-name-label": "Account or category name", "account-kind-label": "Type",
     "account-create-button": "Create account or category", "devices-title": "Trusted devices",
     "catalog-title": "Edit accounts and categories", catalogHelp: "Renaming preserves history. Archiving prevents new entries; you can restore it later.",
@@ -80,6 +92,10 @@ export function createManagement({ locale, refresh }) {
   const catalogPanel = document.querySelector("#catalog-panel");
   const catalogList = document.querySelector("#catalog-list");
   const catalogStatus = document.querySelector("#catalog-status");
+  const templatePanel = document.querySelector("#category-template-panel");
+  const templateList = document.querySelector("#category-template-list");
+  const templateStatus = document.querySelector("#category-template-status");
+  const templateApply = document.querySelector("#category-template-apply-button");
   const devices = document.querySelector("#devices-panel");
   const list = document.querySelector("#devices");
   const familyDevices = document.querySelector("#family-devices");
@@ -95,6 +111,12 @@ export function createManagement({ locale, refresh }) {
   let catalog = [];
   let catalogPending = false;
   let catalogMessage;
+  let categoryTemplates = [];
+  let templatePending = false;
+  let templateApplying = false;
+  let templateMessage;
+  let templateSelection = new Set();
+  let templateLocale;
   let legalEntities = [];
   let legalPending = false;
   let legalMessage;
@@ -127,6 +149,33 @@ export function createManagement({ locale, refresh }) {
     for (const option of account.elements.kind.options) option.textContent = words[option.value];
     document.querySelector("#manage-status").textContent = message ? words[message] : "";
     catalogStatus.textContent = catalogPending ? words.catalogLoading : catalogMessage ? words[catalogMessage] : catalog.length ? "" : words.catalogEmpty;
+    templateStatus.textContent = templatePending ? words.templateLoading : templateMessage ? words[templateMessage] : "";
+    templateList.replaceChildren(...categoryTemplates.map(template => {
+      const item = document.createElement("li");
+      const label = document.createElement("label");
+      label.className = "template-row";
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.value = template.key;
+      checkbox.checked = templateSelection.has(template.key);
+      checkbox.disabled = template.included || templateApplying;
+      checkbox.addEventListener("change", () => {
+        if (checkbox.checked) templateSelection.add(template.key);
+        else templateSelection.delete(template.key);
+        templateApply.disabled = templateApplying || !templateSelection.size;
+      });
+      const name = document.createElement("span");
+      name.textContent = template.name + " · " + words[template.kind];
+      label.append(checkbox, name);
+      if (template.included) {
+        const state = document.createElement("small");
+        state.textContent = template.archivedAt ? words.templateArchived : words.templateIncluded;
+        label.append(state);
+      }
+      item.append(label);
+      return item;
+    }));
+    templateApply.disabled = templatePending || templateApplying || !templateSelection.size;
     catalogList.replaceChildren(...catalog.map(entry => {
       const item = document.createElement("li");
       item.className = "catalog-row";
@@ -330,6 +379,7 @@ export function createManagement({ locale, refresh }) {
   function open(book) {
     selected = book;
     panel.hidden = !book || !["owner", "administrator"].includes(book.role);
+    templatePanel.hidden = !book || !["owner", "administrator"].includes(book.role);
     rename.hidden = book?.kind !== "project";
     projectEntityHistory.hidden = book?.kind !== "project" || !["owner", "administrator"].includes(book?.role);
     projectEntityHistory.open = false;
@@ -345,6 +395,12 @@ export function createManagement({ locale, refresh }) {
     catalog = [];
     catalogPending = false;
     catalogMessage = undefined;
+    categoryTemplates = [];
+    templatePending = false;
+    templateApplying = false;
+    templateMessage = undefined;
+    templateSelection = new Set();
+    templateLocale = undefined;
     legalEntities = [];
     legalPending = false;
     legalMessage = undefined;
@@ -364,6 +420,7 @@ export function createManagement({ locale, refresh }) {
     if (book && ["owner", "administrator"].includes(book.role)) {
       void loadCatalog(book);
       void loadLegalEntities(book);
+      void loadCategoryTemplates(book);
     }
   }
 
@@ -406,6 +463,50 @@ export function createManagement({ locale, refresh }) {
       if (book === selected) { legalPending = false; render(); }
     }
   }
+
+  async function loadCategoryTemplates(book) {
+    templatePending = true;
+    templateMessage = undefined;
+    templateLocale = locale();
+    render();
+    try {
+      const query = new URLSearchParams({ familyId: book.familyId, locale: templateLocale });
+      const result = await api(path(book) + "/category-templates?" + query, "GET");
+      if (book === selected) {
+        categoryTemplates = result.templates;
+        templateSelection = new Set([...templateSelection].filter(key => !categoryTemplates.find(item => item.key === key)?.included));
+      }
+    } catch {
+      if (book === selected) templateMessage = "templateLoadError";
+    } finally {
+      if (book === selected) { templatePending = false; render(); }
+    }
+  }
+
+  templateApply.addEventListener("click", async () => {
+    const book = selected;
+    const keys = [...templateSelection].filter(key => !categoryTemplates.find(item => item.key === key)?.included);
+    if (!book || !keys.length || templateApplying) return;
+    templateApplying = true;
+    templateMessage = undefined;
+    render();
+    try {
+      const query = new URLSearchParams({ familyId: book.familyId, locale: locale() });
+      await api(path(book) + "/category-templates?" + query, "POST", { templateKeys: keys });
+      if (book !== selected) return;
+      templateSelection.clear();
+      await Promise.all([loadCatalog(book), loadCategoryTemplates(book)]);
+      if (book === selected) templateMessage = "templateSaved";
+    } catch {
+      if (book === selected) templateMessage = "templateError";
+    } finally {
+      if (book === selected) { templateApplying = false; render(); }
+    }
+  });
+
+  document.querySelector("#locale").addEventListener("change", () => {
+    if (selected && templateLocale !== locale()) void loadCategoryTemplates(selected);
+  });
 
   async function loadProjectEntityHistory(book, after = "") {
     projectEntityLoading = true;

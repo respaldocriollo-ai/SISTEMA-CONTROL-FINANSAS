@@ -44,7 +44,7 @@ INSERT OR IGNORE INTO books (family_id, id, legal_entity_id, kind, name, currenc
 VALUES ('synthetic-family','synthetic-home',NULL,'household','Hogar de pruebas','USD','America/Guayaquil',NULL),
   ('synthetic-other','synthetic-other-home',NULL,'household','Otro hogar','USD','America/Guayaquil',NULL),
   ('synthetic-family','synthetic-shop',NULL,'project','Negocio de pruebas','USD','America/Guayaquil',NULL);
-INSERT OR IGNORE INTO ledger_accounts VALUES
+INSERT OR IGNORE INTO ledger_accounts (family_id, book_id, id, name, kind, archived_at) VALUES
   ('synthetic-family','synthetic-home','test-cash','Efectivo','cash',NULL),
   ('synthetic-family','synthetic-home','test-income','Ingresos','income',NULL),
   ('synthetic-family','synthetic-home','test-expense','Gastos','expense',NULL),
