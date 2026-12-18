@@ -10,8 +10,8 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 | 04 | Diagnóstico, códigos de error, auditoría y presupuesto de CPU | Pendiente |
 | 05 | Pruebas aisladas, cuenta estable y ensayo de copia/restauración | Pendiente |
 | 06 | Invitaciones, acceso, TOTP, confianza y recuperación probados | Pendiente |
-| 07 | Familias, proyectos y roles con pruebas entre espacios | Pendiente |
-| 08 | Registro de ingresos, gastos y transferencias con conciliación | Pendiente |
+| 07 | Familias, proyectos con nombre editable y roles con pruebas entre espacios | Pendiente |
+| 08 | Registro de ingresos, gastos y transferencias con conciliación y rubros editables | Pendiente |
 | 09 | Diario, calendario, notas y proveedores desde la UI | Pendiente |
 | 10 | Dashboard y consolidación conciliados con datos de prueba | Pendiente |
 | 11 | Préstamos, tarjetas y cuotas con pruebas de capital e intereses | Pendiente |
@@ -20,7 +20,7 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 | 14 | Monitor con alertas explicables e historial insuficiente | Pendiente |
 | 15 | Telegram vinculado con confirmación y reintentos probados | Pendiente |
 | 16 | Icono original, manifest e instalación por plataforma | Pendiente |
-| 17 | Temas y verificación en móvil, tablet horizontal y PC | Pendiente |
+| 17 | Temas, navegación plegable y verificación en móvil, tablet horizontal y PC | Pendiente |
 | 18 | Ayuda contextual y recorridos guiados probados | Pendiente |
 | 19 | Piloto sintético Machala/Quito, cuota Free, migración y rollback | Pendiente |
 | 20 | Publicación autorizada en Worker/dominio propios y verificación | Pendiente |
@@ -36,3 +36,5 @@ Registrar ID, detección (fecha, versión, módulo, ruta y requestId), pasos, es
 - D01. Inicio: arquitectura primero, publicación al finalizar, Worker independiente, acceso desde PWA y compatibilidad futura Android.
 - D02. Inicio: trazabilidad en Git, diagnóstico temprano, un usuario sintético estable y cola con bloqueo.
 - D03. Propuestas pendientes: alcance fiscal, visibilidad por rol, recuperación, Telegram, dominio, volúmenes y adjuntos. Registrar resolución y consecuencias en cada cambio de este documento.
+
+- D04. Confirmado: proyectos con nombre libre, rubros editables y sugerencias opcionales, navegación plegable y animaciones accesibles. Validar renombrado y archivo sobre datos históricos, aplicación repetida de sugerencias y navegación por teclado en los tres tamaños.

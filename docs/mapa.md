@@ -7,7 +7,10 @@ Permisos se comprueban por servidor. Rutas propuestas; contratos se congelan con
 | Entrar / Verificar / Confiar | POST /auth/login, /auth/totp, /auth/devices | usuario, sesión, dispositivo; revocación y expiración |
 | Invitar / Aceptar | POST /invitations, /invitations/accept | rol, familia, caducidad 48 h; enlace de entrada estable tras alta |
 | Seguridad / Restablecer / Revocar | POST /auth/recovery, DELETE /auth/devices/:id | identidad verificada, revocación y auditoría |
-| Selector / Crear proyecto | GET /books, POST /books | familia, libro, moneda, miembros; nada de otros espacios |
+| Selector / Crear / Renombrar / Archivar proyecto | GET /books, POST /books, PATCH /books/:id | nombre editable, ID estable, familia, moneda, estado y miembros |
+| Rubros / Crear / Editar / Archivar / Reactivar | GET/POST /books/:id/categories, PATCH /books/:id/categories/:categoryId | nombre, tipo, orden y estado; preservar referencias históricas |
+| Rubros / Aplicar sugerencias | POST /books/:id/categories/apply-template | selección opcional; repetir sin duplicar ni sobrescribir |
+| Menú / Expandir / Replegar | estado local de navegación | ruta activa, grupos abiertos, teclado, foco y movimiento reducido |
 | Dashboard / Cambiar fechas / Consolidar | GET /reports/summary | libros autorizados, fechas, métricas; excluir transferencias internas |
 | Diario / Guardar / Corregir | POST /books/:id/entries, POST /entries/:id/reverse | importe menor, moneda, fecha, cuenta, categoría, proveedor, nota, autor, idempotencia |
 | Calendario / Añadir nota | GET /books/:id/calendar, POST /books/:id/notes | fecha local, texto, recordatorio o vencimiento; no alterar caja |
