@@ -130,6 +130,8 @@ export function createManagement({ locale, refresh }) {
       const book = selected;
       const button = form.querySelector("button");
       button.disabled = true;
+      message = undefined;
+      render();
       try {
         const next = await action(book, new FormData(form));
         if (selected !== book) return;

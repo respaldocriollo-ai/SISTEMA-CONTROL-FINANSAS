@@ -18,3 +18,7 @@ form .checkbox { display: flex; gap: .6rem; align-items: center; min-height: 44p
 ol li { padding-block: .35rem; overflow-wrap: anywhere; }
 [hidden] { display: none !important; }
 #activation-key, #activation-codes li { overflow-wrap: anywhere; font-family: ui-monospace, monospace; }
+input, select, button, fieldset { box-sizing: border-box; min-inline-size: 0; max-inline-size: 100%; }
+#workspace > label { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+#books { flex: 1 1 15rem; }
+#second-payment label + label { margin-block-start: .5rem; }

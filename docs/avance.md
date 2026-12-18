@@ -9,7 +9,7 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 | 03 | Base PWA, Worker, migraciones y comprobaciones CI locales | Aceptado (base local) |
 | 04 | Diagnóstico, códigos de error, auditoría y presupuesto de CPU | En curso |
 | 05 | Pruebas aisladas, cuenta estable y ensayo de copia/restauración | En curso |
-| 06 | Invitaciones, acceso, TOTP, confianza y recuperación probados | En curso |
+| 06 | Invitaciones, acceso, TOTP, confianza y recuperación probados | Aceptado (piloto sintético) |
 | 07 | Familias, proyectos con nombre editable y roles con pruebas de aislamiento de empleados entre proyectos y familias | En curso |
 | 08 | Registro de ingresos, gastos y transferencias con conciliación, rubros editables y conversión de moneda | En curso |
 | 09 | Diario, calendario, notas y proveedores desde la UI | En curso |
@@ -104,3 +104,7 @@ Registrar ID, detección (fecha, versión, módulo, ruta y requestId), pasos, es
 - **04/06:** el piloto remoto completó contraseña y TOTP con PBKDF2-SHA256 de 600.000 iteraciones y los mismos verificadores. La función nativa también falló en remoto; se mantuvo la derivación mediante una biblioteca fijada y probada, ejecutada dentro de un Durable Object SQLite privado. El corte remoto inicial verificó SHA, aislamiento y un solo gasto frente a dos envíos simultáneos. La medición de CPU/capacidad y el piloto con usuarios reales siguen pendientes.
 - **07:** invitación directa de caja limitada a proyecto y cuentas/rubros permitidos. Se comprobó enrolamiento y acceso solo al proyecto, y rechazo de rubros de otra familia o libro.
 - **08–10:** pagos mixtos, cierre de libro por responsables y cierre separado de las capturas de cada cajero. Se comprobó diferencia de efectivo, tarjeta separada, razón por fecha anterior, reintento, conflicto de cierre e inmutabilidad ante capturas posteriores. Aún faltan transferencias, conciliación externa, reversos persistidos y consolidado.
+
+- **Corte remoto verificado:** versión `f6a159c9-234b-49a7-9472-67374b1d3e46`, SHA `5199cef`. Antes de aplicar las migraciones 0012–0015, se exportó el D1 del piloto y se comprobó su restauración en SQLite aislado con integridad y referencias correctas. Pruebas remotas: contraseña, TOTP, alta de cajero, acceso limitado, dos solicitudes simultáneas, cierre propio y renovación de credenciales sin correo con revocación de la sesión previa. Dos observaciones de respuesta de login fueron 3,1 y 4,0 s, tiempo de extremo a extremo y no CPU.
+- **Corte de interfaz:** verificado en Chromium a 390 px: alta de proyecto y cuentas de prueba, gasto/ingreso mixto y cierre con diferencia negativa y tarjeta separada. Se corrigieron un aviso de guardado persistente y un desbordamiento horizontal.
+- **Balance actual:** 3 de 20 hitos aceptados (15 %), 7 en curso y 10 pendientes. El siguiente corte es completar reversos y transferencias persistentes, conciliación y medición de CPU/capacidad en remoto.
