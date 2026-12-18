@@ -13,6 +13,9 @@ interface CashClosure {
   cashNetMinor: string;
   transferNetMinor: string;
   cardNetMinor: string;
+  depositNetMinor: string;
+  creditCardNetMinor: string;
+  debitCardNetMinor: string;
   otherNetMinor: string;
   unspecifiedCount: number;
   lateReason: string | null;
@@ -22,7 +25,10 @@ interface CashClosure {
 const fields = `id, effective_date AS date, closed_at AS closedAt, closed_by AS closedBy, currency,
   CAST(opening_cash_minor AS TEXT) AS openingCashMinor, CAST(counted_cash_minor AS TEXT) AS countedCashMinor,
   CAST(cash_net_minor AS TEXT) AS cashNetMinor, CAST(transfer_net_minor AS TEXT) AS transferNetMinor,
-  CAST(card_net_minor AS TEXT) AS cardNetMinor, CAST(other_net_minor AS TEXT) AS otherNetMinor,
+  CAST(card_net_minor AS TEXT) AS cardNetMinor, CAST(deposit_net_minor AS TEXT) AS depositNetMinor,
+  CAST(credit_card_net_minor AS TEXT) AS creditCardNetMinor,
+  CAST(debit_card_net_minor AS TEXT) AS debitCardNetMinor,
+  CAST(other_net_minor AS TEXT) AS otherNetMinor,
   unspecified_count AS unspecifiedCount, late_reason AS lateReason, note`;
 
 function closureTotals(closure: CashClosure) {
@@ -113,12 +119,15 @@ export async function cashClosuresRoute(request: Request, db: Database, headers:
       AND (? IS NULL OR entry.cashier_grant_id = ?)
   )
   INSERT INTO ${table} (family_id, book_id, effective_date, id, closed_by, closed_at, currency,
-    opening_cash_minor, counted_cash_minor, cash_net_minor, transfer_net_minor, card_net_minor, other_net_minor,
+    opening_cash_minor, counted_cash_minor, cash_net_minor, transfer_net_minor, card_net_minor, deposit_net_minor, credit_card_net_minor, debit_card_net_minor, other_net_minor,
     unspecified_count, late_reason, note ${book.grantId ? ", grant_id" : ""})
   SELECT books.family_id, books.id, ?, ?, access.user_id, ?, books.currency, ?, ?,
     COALESCE((SELECT SUM(net) FROM payments WHERE method = 'cash'),0),
     COALESCE((SELECT SUM(net) FROM payments WHERE method = 'transfer'),0),
     COALESCE((SELECT SUM(net) FROM payments WHERE method = 'card'),0),
+    COALESCE((SELECT SUM(net) FROM payments WHERE method = 'deposit'),0),
+    COALESCE((SELECT SUM(net) FROM payments WHERE method = 'credit_card'),0),
+    COALESCE((SELECT SUM(net) FROM payments WHERE method = 'debit_card'),0),
     COALESCE((SELECT SUM(net) FROM payments WHERE method = 'other'),0),
     (SELECT COUNT(*) FROM payments WHERE method = 'unspecified'), ?, ? ${book.grantId ? ", access.id" : ""}
   FROM books JOIN ${book.grantId ? "cashier_grants" : "family_memberships"} access ON access.family_id = books.family_id

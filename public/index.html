@@ -251,14 +251,14 @@
           <label><span id="kind-label">Movimiento</span><select name="kind"><option value="expense">Egreso</option><option value="income">Ingreso</option></select></label>
           <label><span id="cash-label">Cuenta</span><select name="cash" required></select></label>
           <label><span id="method-label">Método de pago</span><select name="method">
-            <option value="cash">Efectivo</option><option value="transfer">Transferencia</option><option value="card">Tarjeta</option><option value="other">Otro</option>
+            <option value="cash">Efectivo</option><option value="transfer">Transferencia</option><option value="deposit">Depósito bancario</option><option value="credit_card">Tarjeta de crédito</option><option value="debit_card">Tarjeta de débito</option><option value="other">Otro</option>
           </select></label>
           <label class="checkbox"><input name="mixed" type="checkbox"><span id="mixed-label">Añadir un segundo pago</span></label>
           <fieldset id="second-payment" hidden>
             <legend id="second-payment-label">Segundo pago</legend>
             <label><span id="second-account-label">Cuenta</span><select name="secondAccount"></select></label>
             <label><span id="second-method-label">Método</span><select name="secondMethod">
-              <option value="cash">Efectivo</option><option value="transfer">Transferencia</option><option value="card" selected>Tarjeta</option><option value="other">Otro</option>
+              <option value="cash">Efectivo</option><option value="transfer">Transferencia</option><option value="deposit">Depósito bancario</option><option value="credit_card" selected>Tarjeta de crédito</option><option value="debit_card">Tarjeta de débito</option><option value="other">Otro</option>
             </select></label>
             <label><span id="second-amount-label">Importe del segundo pago</span><input name="secondAmount" inputmode="decimal" maxlength="19"></label>
           </fieldset>

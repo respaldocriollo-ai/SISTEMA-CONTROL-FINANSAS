@@ -13,7 +13,7 @@ const copy = {
     "report-date-heading": "Fecha efectiva", "report-kind-heading": "Tipo", "report-detail-category-heading": "Rubro",
     "report-amount-heading": "Importe", "report-payment-heading": "Método de pago",
     "report-notes-heading": "Notas y cambios", "report-recorded-heading": "Registrado (UTC)",
-    "history-import-title": "Importar CSV histórico", "history-import-help": "CSV UTF-8: hasta 100 ingresos o egresos por archivo. Usa income/expense en kind y cash/transfer/card/other/unspecified en payment_method; el importe admite coma o punto decimal. Descarga la plantilla, revisa la vista previa y confirma en 15 minutos. Se aceptan hasta 10 vistas previas activas por proyecto. La moneda debe ser la del proyecto y cada cuenta/rubro debe coincidir con el catálogo.",
+    "history-import-title": "Importar CSV histórico", "history-import-help": "CSV UTF-8: hasta 100 ingresos o egresos por archivo. Usa income/expense en kind y cash/transfer/deposit/credit_card/debit_card/card/other/unspecified en payment_method; el importe admite coma o punto decimal. Descarga la plantilla, revisa la vista previa y confirma en 15 minutos. Se aceptan hasta 10 vistas previas activas por proyecto. La moneda debe ser la del proyecto y cada cuenta/rubro debe coincidir con el catálogo.",
     "import-history-title": "Importaciones recientes", importHistoryEmpty: "Aún no hay importaciones.",
     importHistoryLoading: "Cargando historial…", importHistoryError: "No se pudo cargar el historial de importaciones.",
     importHistoryPending: "Pendiente de confirmar",
@@ -65,7 +65,7 @@ const copy = {
     "amount-label": "Importe", "date-label": "Fecha efectiva", "reason-label": "Motivo del registro tardío",
     "method-label": "Método de pago", "mixed-label": "Añadir un segundo pago", "second-payment-label": "Segundo pago",
     "second-account-label": "Cuenta", "second-method-label": "Método", "second-amount-label": "Importe del segundo pago",
-    cash: "Efectivo", card: "Tarjeta", transfer: "Transferencia", other: "Otro",
+    cash: "Efectivo", card: "Tarjeta sin especificar", deposit: "Depósito bancario", credit_card: "Tarjeta de crédito", debit_card: "Tarjeta de débito", transfer: "Transferencia", other: "Otro",
     "closure-title": "Cierre de caja", "closure-date-label": "Fecha de cierre", "opening-cash-label": "Efectivo inicial",
     "counted-cash-label": "Efectivo contado", "closure-reason-label": "Motivo del cierre tardío", "closure-button": "Registrar cierre",
     expected: "Efectivo esperado", counted: "Efectivo contado", difference: "Diferencia",
@@ -106,7 +106,7 @@ const copy = {
     "report-date-heading": "Effective date", "report-kind-heading": "Type", "report-detail-category-heading": "Category",
     "report-amount-heading": "Amount", "report-payment-heading": "Payment method",
     "report-notes-heading": "Notes and changes", "report-recorded-heading": "Recorded (UTC)",
-    "history-import-title": "Import historical CSV", "history-import-help": "UTF-8 CSV: up to 100 income or expense entries per file. Use income/expense for kind and cash/transfer/card/other/unspecified for payment_method; amounts accept a comma or period decimal. Download the template, review the preview, and confirm within 15 minutes. Each project allows up to 10 active previews. Currency must match the project, and each account/category must match its catalog.",
+    "history-import-title": "Import historical CSV", "history-import-help": "UTF-8 CSV: up to 100 income or expense entries per file. Use income/expense for kind and cash/transfer/deposit/credit_card/debit_card/card/other/unspecified for payment_method; amounts accept a comma or period decimal. Download the template, review the preview, and confirm within 15 minutes. Each project allows up to 10 active previews. Currency must match the project, and each account/category must match its catalog.",
     "import-history-title": "Recent imports", importHistoryEmpty: "There are no imports yet.",
     importHistoryLoading: "Loading history…", importHistoryError: "Could not load import history.",
     importHistoryPending: "Waiting for confirmation",
@@ -158,7 +158,7 @@ const copy = {
     "amount-label": "Amount", "date-label": "Effective date", "reason-label": "Reason for late entry",
     "method-label": "Payment method", "mixed-label": "Add a second payment", "second-payment-label": "Second payment",
     "second-account-label": "Account", "second-method-label": "Method", "second-amount-label": "Second payment amount",
-    cash: "Cash", card: "Card", transfer: "Transfer", other: "Other",
+    cash: "Cash", card: "Unspecified card", deposit: "Bank deposit", credit_card: "Credit card", debit_card: "Debit card", transfer: "Transfer", other: "Other",
     "closure-title": "Cash close", "closure-date-label": "Closing date", "opening-cash-label": "Opening cash",
     "counted-cash-label": "Counted cash", "closure-reason-label": "Reason for late close", "closure-button": "Record cash close",
     expected: "Expected cash", counted: "Counted cash", difference: "Difference",
@@ -496,7 +496,9 @@ export function createJournal(locale) {
     ].filter(Boolean).join(" ");
     document.querySelector("#closure-receipt").replaceChildren(...(closure ? [
       ["expected", closure.expectedCashMinor], ["counted", closure.countedCashMinor], ["difference", closure.differenceMinor],
-      ["transfer", closure.transferNetMinor], ["card", closure.cardNetMinor], ["other", closure.otherNetMinor],
+      ["transfer", closure.transferNetMinor], ["deposit", closure.depositNetMinor],
+      ["credit_card", closure.creditCardNetMinor], ["debit_card", closure.debitCardNetMinor],
+      ["card", closure.cardNetMinor], ["other", closure.otherNetMinor],
     ].flatMap(([label, value]) => {
       const term = document.createElement("dt");
       const definition = document.createElement("dd");

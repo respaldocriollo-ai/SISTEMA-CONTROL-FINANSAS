@@ -1,3 +1,4 @@
+import { paymentMethods } from "./domain/payment-splits.ts";
 import type { Database } from "./database.ts";
 import { readJsonObject } from "./http.ts";
 import { tokenHash } from "./identity/crypto.ts";
@@ -23,7 +24,7 @@ interface ImportRow {
   cashAccountName: string;
   categoryAccountId: string;
   categoryName: string;
-  paymentMethod: "cash" | "transfer" | "card" | "other" | "unspecified";
+  paymentMethod: typeof paymentMethods[number] | "unspecified";
   note: string;
   lateReason: string | null;
 }
@@ -94,7 +95,7 @@ async function validateRows(input: unknown, book: Book, familyId: string, bookId
     const currency = typeof data.currency === "string" ? data.currency.trim().toUpperCase() : "";
     const cashAccountName = typeof data.cash_account === "string" ? data.cash_account.trim() : "";
     const categoryName = typeof data.category === "string" ? data.category.trim() : "";
-    const paymentMethod = ["cash", "transfer", "card", "other", "unspecified"].includes(String(data.payment_method)) ?
+    const paymentMethod = [...paymentMethods, "unspecified"].includes(String(data.payment_method)) ?
       data.payment_method as ImportRow["paymentMethod"] : null;
     const note = typeof data.note === "string" ? data.note.trim() : "";
     const lateReason = typeof data.late_reason === "string" ? data.late_reason.trim() : "";

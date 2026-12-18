@@ -1,6 +1,7 @@
 const id = /^[a-zA-Z0-9_-]{1,128}$/;
 const amount = /^[1-9]\d{0,12}$/;
-const methods = new Set(["cash", "transfer", "card", "other"]);
+export const paymentMethods = ["cash", "transfer", "deposit", "credit_card", "debit_card", "card", "other"] as const;
+const methods = new Set<string>(paymentMethods);
 const limit = 1_000_000_000_000n;
 
 export interface PaymentLine {

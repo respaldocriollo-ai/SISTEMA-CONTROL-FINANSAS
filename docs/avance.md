@@ -160,3 +160,10 @@ Registrar ID, detección (fecha, versión, módulo, ruta y requestId), pasos, es
 - La ruta conserva hasta 20 revisiones visibles por caja y fecha. Cada corrección guarda motivo, autor y hora. La escritura rechaza revisiones obsoletas y vuelve a comprobar el permiso. El conteo se guarda aparte de los pagos y el cierre de efectivo.
 - La migración 0020 y la ruta se probaron en SQLite con una asistente, dos cajas autorizadas y una tercera denegada. Se verificaron correcciones, conflicto de revisión y revocación.
 - Piloto Cloudflare actualizado al commit `41e6f378105e8b06ec4897e1f62b2cd5724fa3e1`, versión `d6460f11-f533-49e6-a6c6-d730dd291e2f`. Antes de aplicar 0020 se restauró el respaldo en SQLite y se comprobó integridad y claves foráneas antes y después de la migración. La prueba pública verificó versión, panel, módulo y rechazo anónimo. El recorrido autenticado se ejercitó en local.
+
+## Métodos de pago y corte del proyecto
+
+- Hitos 08, 09 y 13. Se distinguen efectivo, transferencia, depósito bancario, tarjeta de crédito, tarjeta de débito y otros. Los registros anteriores de tarjeta se muestran como «Tarjeta sin especificar». El mismo catálogo se usa en pagos mixtos, importación histórica, cierre y exportaciones.
+- La migración 0021 conserva cada línea histórica y añade los totales al cierre de proyecto y turno. El efectivo esperado solo incluye pagos en efectivo. Se verificaron 23 pruebas, TypeScript, restauración del respaldo del piloto y un cierre sintético con los seis métodos bancarios y de caja.
+- El piloto ya reúne identidad, permisos por proyecto, diario con reversos, cierres, conciliación por rango, atenciones por caja, importación y reportes. El avance formal se mantiene en 3 de 20 hitos aceptados. Permanecen abiertos el arqueo individual por caja, consolidación entre monedas, presupuesto de CPU, instalación real por plataforma y los módulos financieros, fiscales y de integración posteriores.
+- La cola no registra una incidencia activa. El fallo histórico de PBKDF2 quedó resuelto en el piloto mediante el ejecutor privado descrito arriba.
