@@ -1,0 +1,28 @@
+import assert from "node:assert/strict";
+
+const [origin, expectedSha] = process.argv.slice(2);
+const url = new URL(origin);
+if (url.protocol !== "https:" || !url.hostname.startsWith("sistema-control-finansas-piloto.") ||
+    !url.hostname.endsWith(".workers.dev") || url.origin !== origin ||
+    !/^[a-f0-9]{40}$/.test(expectedSha ?? "")) {
+  throw new Error("Expected the Finansas pilot workers.dev origin and full Git SHA");
+}
+
+async function get(path) {
+  return fetch(new URL(path, url), { redirect: "error", signal: AbortSignal.timeout(10_000) });
+}
+
+const home = await get("/");
+assert.equal(home.status, 200);
+assert.match(await home.text(), /Sistema Control Finansas/);
+const manifest = await get("/manifest.webmanifest");
+assert.equal(manifest.status, 200);
+assert.equal((await manifest.json()).name, "Sistema Control Finansas");
+const health = await get("/api/v1/health");
+assert.equal(health.status, 200);
+assert.equal(health.headers.get("cache-control"), "no-store");
+assert.deepEqual(await health.json(), { status: "ok", version: expectedSha });
+const privateRoute = await get("/api/v1/books");
+assert.equal(privateRoute.status, 401);
+assert.equal((await privateRoute.json()).code, "AUTH_REQUIRED");
+console.log("Finansas piloto: HTML, manifest, SHA exacto y acceso anónimo denegado.");
