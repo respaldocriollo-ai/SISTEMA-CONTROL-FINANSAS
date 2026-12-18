@@ -91,3 +91,10 @@ Registrar ID, detección (fecha, versión, módulo, ruta y requestId), pasos, es
 
 - **06–07 en curso:** las invitaciones nuevas pasan a cinco días hábiles. El propietario puede generar enlaces de reemplazo y bloquear dispositivos identificados de otro propietario, miembro o cajero autorizado de su familia. Se verifica la contraseña del destinatario antes de sustituir el autenticador. Bloquear corta las sesiones vinculadas. La autenticación y el rendimiento remotos siguen pendientes.
 - **Validación:** siete pruebas unitarias, migración 0011, build dry-run y recorrido HTTP correctos. El recorrido comprueba bloqueo de caja con sesión abierta, reemplazo del cajero conservando sus permisos, reemplazo entre propietarios, rechazo de contraseña errónea y de reutilización. Sin cambio en hitos aceptados; queda la prueba remota.
+
+## Corte remoto · piloto Cloudflare
+
+- Cuenta confirmada con OAuth de Wrangler. Worker y D1 propios: `sistema-control-finansas-piloto`. URL: https://sistema-control-finansas-piloto.mundo-aventuras-saber.workers.dev. El sufijo workers.dev pertenece a la cuenta; se conservaron las aplicaciones y rutas existentes.
+- D1 remoto: 11 migraciones aplicadas. Worker publicado con SHA `acac9139036559f7f58e3b25f6f9afc7216174c5` (verificar el SHA completo con el endpoint) y versión Cloudflare `da7c756d-02da-4ab8-a0eb-a50d6e22f732`. Sin datos reales; correo apagado.
+- Pasaron HTML, manifest, SHA exacto y acceso anónimo denegado. Una sesión sintética breve creada solo para la prueba remota verificó el aislamiento entre familias y una sola escritura frente a dos solicitudes simultáneas; se cerró al terminar.
+- **Bloqueo en 04/06/19:** el runtime remoto rechaza la derivación PBKDF2 actual, de 600 000 iteraciones. El diagnóstico devuelve HTTP 503 `PASSWORD_RUNTIME_UNSUPPORTED`. Falta rediseñar/verificar la autenticación compatible con Free y medir CPU del flujo real. Mantener el requisito criptográfico y no tratar la sesión de prueba como evidencia de login.
