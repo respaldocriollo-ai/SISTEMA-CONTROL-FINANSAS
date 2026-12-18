@@ -44,7 +44,7 @@ assert.equal((await manifest.json()).name, "Sistema Control Finansas");
 const health = await get("/api/v1/health");
 assert.equal(health.status, 200);
 assert.equal(health.headers.get("cache-control"), "no-store");
-assert.deepEqual(await health.json(), { status: "ok", version: expectedSha });
+assert.deepEqual(await health.json(), { status: "ok", version: expectedSha, dependencies: { d1: "ok" } });
 const privateRoute = await get("/api/v1/books");
 assert.equal(privateRoute.status, 401);
 assert.equal((await privateRoute.json()).code, "AUTH_REQUIRED");

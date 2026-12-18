@@ -4,7 +4,7 @@ Las rutas se verifican con datos ficticios en Wrangler local. El piloto remoto t
 
 | Operación | Resultado actual | Pendiente |
 |---|---|---|
-| GET /api/v1/health | Salud básica, versión y request ID | Health de dependencias y versión remota |
+| GET /api/v1/health | Comprueba D1 con `SELECT 1`, devuelve SHA y dependencia; 503 degradado y requestId si D1 no responde | Métricas de CPU y uso de cuotas por ruta |
 | POST /api/v1/auth/login, GET /auth/me, POST /auth/logout | Contraseña + TOTP, sesión, dispositivo confiable y cierre | CPU remota, política de retención de límites |
 | GET /api/v1/auth/devices, DELETE /auth/devices/:id | Enumerar confianza activa y revocarla | Etiquetas de dispositivo, diferenciación entre revocar confianza y cerrar sesiones |
 | POST /api/v1/invitations, /invitations/enroll, /invitations/confirm | Invitación de un uso, QR, confirmación y respaldos | Alta de cajero externo sin crear membresía familiar |

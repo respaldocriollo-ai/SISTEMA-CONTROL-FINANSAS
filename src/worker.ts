@@ -32,7 +32,17 @@ export default {
     };
 
     if (path === "/api/v1/health" && request.method === "GET") {
-      return Response.json({ status: "ok", version: env.APP_VERSION ?? "unknown" }, { headers });
+      const version = env.APP_VERSION ?? "unknown";
+      try {
+        if (!env.DB) throw new Error("D1 binding is unavailable");
+        const probe = await env.DB.prepare("SELECT 1 AS ready").first<{ ready: number }>();
+        if (probe?.ready !== 1) throw new Error("D1 probe returned no result");
+        return Response.json({ status: "ok", version, dependencies: { d1: "ok" } }, { headers });
+      } catch {
+        console.error(JSON.stringify({ code: "HEALTH_D1_UNAVAILABLE", requestId, version }));
+        return Response.json({ status: "degraded", version, dependencies: { d1: "unavailable" }, requestId },
+          { status: 503, headers });
+      }
     }
 
     if (path === "/api/v1/health") {
