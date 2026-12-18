@@ -40,3 +40,5 @@ Registrar ID, detección (fecha, versión, módulo, ruta y requestId), pasos, es
 - D04. Confirmado: proyectos con nombre libre, rubros editables y sugerencias opcionales, navegación plegable y animaciones accesibles. Validar renombrado y archivo sobre datos históricos, aplicación repetida de sugerencias y navegación por teclado en los tres tamaños.
 
 - D05. Confirmado: orientación internacional con monedas múltiples, países e idiomas independientes; empleados con captura acotada al proyecto; recuperación solo con TOTP. Pendientes: idiomas de lanzamiento, fiscalidad, titulares jurídicos, importación y permisos de Telegram. Probar precisión multidivisa, permisos y revocación, y protección contra reutilización de TOTP.
+
+- D06. Revisadas las lecciones de Aventura Saber. Se incorpora una prueba vertical sintética remota antes de ampliar módulos, medición por ruta y verificación de SHA y esquema al publicar. Ver [plan de validación](cloudflare.md). Las cuotas del proyecto siguen pendientes.
