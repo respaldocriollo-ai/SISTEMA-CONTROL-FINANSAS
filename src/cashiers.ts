@@ -1,0 +1,72 @@
+import type { Database } from "./database.ts";
+import { readJsonObject } from "./http.ts";
+import { authenticatedUser } from "./identity/routes.ts";
+
+const idPattern = /^[a-zA-Z0-9_-]{1,128}$/;
+
+export async function cashiersRoute(request: Request, db: Database, headers: Headers): Promise<Response | undefined> {
+  const url = new URL(request.url);
+  const path = /^\/api\/v1\/books\/([a-zA-Z0-9_-]{1,128})\/cashiers(?:\/([a-zA-Z0-9_-]{1,128}))?$/.exec(url.pathname);
+  if (!path) return;
+  const [, bookId, grantId] = path;
+  const json = (value: unknown, status = 200) => Response.json(value, { status, headers });
+  const error = (code: string, status: number) => json({ code, requestId: headers.get("x-request-id") }, status);
+
+  const user = await authenticatedUser(request, db);
+  if (!user) return error("AUTH_REQUIRED", 401);
+  const familyId = url.searchParams.get("familyId") ?? "";
+  if (!idPattern.test(familyId)) return error("INVALID_INPUT", 400);
+  if (request.method !== (grantId ? "DELETE" : "POST")) return error("METHOD_NOT_ALLOWED", 405);
+  if (request.headers.get("origin") !== url.origin) return error("ORIGIN_REQUIRED", 403);
+
+  const owner = await db.prepare(`SELECT 1 FROM books JOIN family_memberships ON books.family_id = family_memberships.family_id
+    WHERE books.family_id = ? AND books.id = ? AND books.archived_at IS NULL AND books.kind = 'project'
+    AND user_id = ? AND role = 'owner' AND revoked_at IS NULL`).bind(familyId, bookId, user.id).first();
+  if (!owner) return error("NOT_FOUND", 404);
+
+  const now = Date.now();
+  if (grantId) {
+    const revoked = await db.prepare(`UPDATE cashier_grants SET revoked_at = ? WHERE id = ?
+      AND family_id = ? AND book_id = ? AND revoked_at IS NULL
+      AND EXISTS (SELECT 1 FROM family_memberships WHERE family_id = cashier_grants.family_id
+        AND user_id = ? AND role = 'owner' AND revoked_at IS NULL)`)
+      .bind(now, grantId, familyId, bookId, user.id).run();
+    return revoked.meta.changes === 1 ? json({ status: "revoked" }) : error("NOT_FOUND", 404);
+  }
+
+  const input = await readJsonObject(request, 8192);
+  const username = typeof input.username === "string" ? input.username.trim().toLowerCase() : "";
+  if (!/^[a-z0-9_.-]{3,48}$/.test(username) || !Array.isArray(input.accountIds) ||
+      input.accountIds.length < 2 || input.accountIds.length > 20 ||
+      !input.accountIds.every(value => typeof value === "string" && idPattern.test(value))) return error("INVALID_INPUT", 400);
+  const accounts = [...new Set(input.accountIds as string[])];
+  const placeholders = accounts.map(() => "?").join(", ");
+  const id = crypto.randomUUID();
+  const bindings = [familyId, bookId, ...accounts];
+  const writes = [
+    db.prepare(`INSERT INTO cashier_grants (id, family_id, book_id, user_id, granted_by, created_at)
+      SELECT ?, books.family_id, books.id, candidate.id, owners.user_id, ?
+      FROM books JOIN family_memberships owners ON owners.family_id = books.family_id
+      JOIN users candidate ON candidate.username = ? AND candidate.disabled_at IS NULL
+      WHERE books.family_id = ? AND books.id = ? AND books.archived_at IS NULL AND books.kind = 'project'
+        AND owners.user_id = ? AND owners.role = 'owner' AND owners.revoked_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM family_memberships members WHERE members.family_id = books.family_id
+          AND members.user_id = candidate.id AND members.revoked_at IS NULL)
+        AND (SELECT COUNT(*) FROM ledger_accounts WHERE family_id = ? AND book_id = ?
+          AND id IN (${placeholders}) AND archived_at IS NULL AND kind IN ('cash','income','expense')) = ?
+        AND EXISTS (SELECT 1 FROM ledger_accounts WHERE family_id = ? AND book_id = ?
+          AND id IN (${placeholders}) AND archived_at IS NULL AND kind = 'cash')
+        AND EXISTS (SELECT 1 FROM ledger_accounts WHERE family_id = ? AND book_id = ?
+          AND id IN (${placeholders}) AND archived_at IS NULL AND kind IN ('income','expense'))
+      ON CONFLICT(family_id, book_id, user_id) WHERE revoked_at IS NULL DO NOTHING`)
+      .bind(id, now, username, familyId, bookId, user.id, ...bindings, accounts.length, ...bindings, ...bindings),
+    db.prepare(`INSERT INTO cashier_accounts
+      SELECT grant.id, account.family_id, account.book_id, account.id
+      FROM cashier_grants grant JOIN ledger_accounts account ON account.family_id = grant.family_id
+        AND account.book_id = grant.book_id
+      WHERE grant.id = ? AND account.id IN (${placeholders})`).bind(id, ...accounts),
+  ];
+  const results = await db.batch(writes);
+  return results[0].meta.changes === 1 ? json({ grant: { id, bookId, username, accountIds: accounts } }, 201)
+    : error("CASHIER_GRANT_UNAVAILABLE", 422);
+}

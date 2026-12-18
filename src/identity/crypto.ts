@@ -77,3 +77,36 @@ export async function matchingStep(secret: Uint8Array<ArrayBuffer>, code: string
   }
   return null;
 }
+
+function base32(bytes: Uint8Array): string {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let pending = 0;
+  let bits = 0;
+  let result = "";
+  for (const byte of bytes) {
+    pending = ((pending << 8) | byte) & 8191;
+    bits += 8;
+    while (bits >= 5) {
+      bits -= 5;
+      result += alphabet[(pending >> bits) & 31];
+    }
+  }
+  if (bits) result += alphabet[(pending << (5 - bits)) & 31];
+  return result;
+}
+
+export function totpSetup(secret: Uint8Array, username: string): { setupKey: string; uri: string } {
+  const setupKey = base32(secret);
+  return {
+    setupKey,
+    uri: "otpauth://totp/" + encodeURIComponent("Sistema Control Finansas:" + username) +
+      "?" + new URLSearchParams({ secret: setupKey, issuer: "Sistema Control Finansas" }),
+  };
+}
+
+export async function createBackupCodes() {
+  return Promise.all(Array.from({ length: 8 }, async () => {
+    const value = randomToken();
+    return { value, hash: await tokenHash(value) };
+  }));
+}

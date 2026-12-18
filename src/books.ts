@@ -14,12 +14,19 @@ export async function booksRoute(request: Request, db: Database, headers: Header
   if (request.method === "GET") {
     const after = url.searchParams.get("after") ?? "";
     if (after.length > 256) return error("INVALID_INPUT", 400);
-    const { results } = await db.prepare(`SELECT books.family_id AS familyId, books.id, books.name,
-      books.kind, books.currency, books.time_zone AS timeZone, books.family_id || ':' || books.id AS cursor
+    const { results } = await db.prepare(`WITH accessible AS (
+      SELECT books.family_id, books.id, books.name, books.kind, members.role, books.currency, books.time_zone
       FROM family_memberships AS members JOIN books ON members.family_id = books.family_id
       WHERE members.user_id = ? AND members.revoked_at IS NULL AND books.archived_at IS NULL
-      AND books.family_id || ':' || books.id > ?
-      ORDER BY books.family_id || ':' || books.id LIMIT 51`).bind(user.id, after)
+      UNION ALL
+      SELECT books.family_id, books.id, books.name, books.kind, 'cashier', books.currency, books.time_zone
+      FROM cashier_grants AS grant JOIN books ON grant.family_id = books.family_id AND grant.book_id = books.id
+      WHERE grant.user_id = ? AND grant.revoked_at IS NULL AND books.archived_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM family_memberships members WHERE members.family_id = books.family_id
+          AND members.user_id = grant.user_id AND members.revoked_at IS NULL)
+    )
+    SELECT family_id AS familyId, id, name, kind, role, currency, time_zone AS timeZone, family_id || ':' || id AS cursor
+      FROM accessible WHERE family_id || ':' || id > ? ORDER BY family_id || ':' || id LIMIT 51`).bind(user.id, user.id, after)
       .all<{ cursor: string; id: string; name: string }>();
     const page = results.slice(0, 50);
     return json({

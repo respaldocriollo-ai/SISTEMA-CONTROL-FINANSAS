@@ -1,9 +1,20 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { totpAt } from "../src/identity/crypto.ts";
+import { spawnSync } from "node:child_process";
+import { randomToken, tokenHash, totpAt } from "../src/identity/crypto.ts";
 
 const origin = "http://127.0.0.1:8787";
 const { password, totpHex } = JSON.parse(readFileSync(".wrangler/local-fixture/account.json", "utf8"));
+// Reset only the counters of the dedicated local smoke identities.
+const scopes = await Promise.all(["ip:local", "ip:127.0.0.1", "ip:::1", "ip:::ffff:127.0.0.1",
+  "recovery-ip:local", "recovery-ip:127.0.0.1",
+  "user:synthetic-owner", "user:synthetic-cashier"].map(tokenHash));
+const setup = spawnSync("node", ["node_modules/wrangler/bin/wrangler.js", "d1", "execute", "DB", "--local", "--command",
+  `DELETE FROM login_limits WHERE scope_hash IN (${scopes.map(hash => "'" + hash + "'").join(",")});
+   UPDATE totp_credentials SET last_accepted_step = NULL WHERE user_id IN ('synthetic-owner','synthetic-cashier');
+   UPDATE cashier_grants SET revoked_at = 1 WHERE user_id = 'synthetic-cashier'
+     AND family_id = 'synthetic-family' AND book_id = 'synthetic-shop' AND revoked_at IS NULL;`], { encoding: "utf8" });
+assert.equal(setup.status, 0, setup.stderr);
 const code = await totpAt(Uint8Array.from(Buffer.from(totpHex, "hex")), Math.floor(Date.now() / 30_000));
 const post = (path: string, data: unknown, cookie?: string) => fetch(origin + "/api/v1/auth/" + path, {
   method: "POST",
@@ -33,7 +44,117 @@ const createBook = (familyId: string) => fetch(booksUrl, { method: "POST",
 });
 assert.equal((await createBook("synthetic-other")).status, 404);
 assert.equal((await createBook("synthetic-family")).status, 201);
+const yesterday = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
+const base = booksUrl + "/synthetic-home/";
+const scope = "?familyId=synthetic-family";
+const range = scope + "&from=" + yesterday + "&to=" + yesterday;
+const summary = async () => {
+  const response = await fetch(base + "summary" + range, { headers: { cookie: session } });
+  assert.equal(response.status, 200);
+  return await response.json();
+};
+const before = await summary();
+const entryKey = crypto.randomUUID();
+const entry = {
+  kind: "expense", effectiveDate: yesterday, amountMinor: "2599", currency: "USD",
+  cashAccountId: "test-cash", categoryAccountId: "test-expense", note: "Compra de prueba",
+};
+const createEntry = (input: unknown) => fetch(base + "entries" + scope, { method: "POST",
+  headers: { cookie: session, origin, "content-type": "application/json", "idempotency-key": entryKey },
+  body: JSON.stringify(input),
+});
+assert.equal((await createEntry(entry)).status, 422);
+const lateEntry = { ...entry, lateReason: "Recibo entregado después del cierre" };
+const stored = await createEntry(lateEntry);
+assert.equal(stored.status, 201, JSON.stringify(await stored.clone().json()));
+const reissued = await createEntry(lateEntry);
+assert.equal(reissued.status, 201);
+assert.deepEqual(await reissued.json(), await stored.json());
+assert.equal((await createEntry({ ...lateEntry, amountMinor: "2600" })).status, 409);
+const after = await summary();
+assert.equal(BigInt(after.expenseMinor) - BigInt(before.expenseMinor), 2599n);
+const deniedJournal = await fetch(booksUrl + "/synthetic-other-home/entries?familyId=synthetic-other&from=" + yesterday + "&to=" + yesterday,
+  { headers: { cookie: session } });
+assert.equal(deniedJournal.status, 404);
+const apiPost = (path: string, data: unknown, cookies?: string) => fetch(origin + "/api/v1/" + path, {
+  method: "POST", headers: { origin, "content-type": "application/json", ...(cookies ? { cookie: cookies } : {}) },
+  body: JSON.stringify(data),
+});
+const newInvite = await apiPost("invitations", { familyId: "synthetic-family", role: "reader" }, session);
+assert.equal(newInvite.status, 201);
+const invited = await newInvite.json();
+const token = invited.path.split("=")[1];
+assert.equal(invited.path.startsWith("/#invitation="), true);
+const username = "reader-" + crypto.randomUUID();
+const readerPassword = randomToken();
+const began = await apiPost("invitations/enroll", { token, username, password: readerPassword });
+assert.equal(began.status, 201);
+const { enrollment, setupKey } = await began.json();
+async function enrollmentCode(base32: string) {
+  let pending = 0;
+  let bits = 0;
+  const bytes: number[] = [];
+  for (const character of base32) {
+    pending = ((pending << 5) | "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(character)) & 4095;
+    bits += 5;
+    if (bits >= 8) {
+      bits -= 8;
+      bytes.push((pending >> bits) & 255);
+    }
+  }
+  return totpAt(Uint8Array.from(bytes), Math.floor(Date.now() / 30_000));
+}
+const inviteCode = await enrollmentCode(setupKey);
+const confirmed = await apiPost("invitations/confirm", { enrollment, code: inviteCode });
+assert.equal(confirmed.status, 201, JSON.stringify(await confirmed.clone().json()));
+const readerSession = confirmed.headers.getSetCookie()[0].split(";")[0];
+const { backupCodes } = await confirmed.json();
+assert.equal(backupCodes.length, 8);
+assert.equal((await apiPost("invitations/confirm", { enrollment, code: inviteCode })).status, 404);
+assert.equal((await apiPost("invitations/enroll", { token, username: username + "x", password: readerPassword })).status, 404);
+assert.equal((await apiPost("books", { ...draft, familyId: "synthetic-family" }, readerSession)).status, 404);
+assert.equal((await apiPost("invitations", { familyId: "synthetic-family", role: "administrator" }, readerSession)).status, 404);
+
+const recoveryStarted = await post("recovery", { username, backupCode: backupCodes[0], newPassword: randomToken() });
+assert.equal(recoveryStarted.status, 201, JSON.stringify(await recoveryStarted.clone().json()));
+const recovery = await recoveryStarted.json();
+const newCode = await enrollmentCode(recovery.setupKey);
+const recovered = await post("recovery/confirm", { recovery: recovery.recovery, code: newCode });
+assert.equal(recovered.status, 200, JSON.stringify(await recovered.clone().json()));
+assert.equal((await recovered.json()).backupCodes.length, 8);
+assert.equal((await fetch(origin + "/api/v1/auth/me", { headers: { cookie: readerSession } })).status, 401);
+assert.equal((await post("recovery/confirm", { recovery: recovery.recovery, code: newCode })).status, 401);
+assert.equal((await post("recovery", { username, backupCode: backupCodes[1], newPassword: randomToken() })).status, 401);
+const recoveredCookie = recovered.headers.getSetCookie()[0].split(";")[0];
+assert.equal((await fetch(origin + "/api/v1/auth/me", { headers: { cookie: recoveredCookie } })).status, 200);
+const grantRoute = "books/synthetic-shop/cashiers?familyId=synthetic-family";
+const granted = await apiPost(grantRoute, { username: "caja-piloto", accountIds: ["shop-cash", "shop-expense"] }, session);
+assert.equal(granted.status, 201, JSON.stringify(await granted.clone().json()));
+const { grant } = await granted.json();
+const cashierCode = await totpAt(Uint8Array.from(Buffer.from(totpHex, "hex")), Math.floor(Date.now() / 30_000));
+const cashierLogin = await post("login", { username: "caja-piloto", password, code: cashierCode });
+assert.equal(cashierLogin.status, 200, JSON.stringify(await cashierLogin.clone().json()));
+const cashierSession = cashierLogin.headers.getSetCookie()[0].split(";")[0];
+const cashierRead = (path: string) => fetch(origin + "/api/v1/" + path, { headers: { cookie: cashierSession } });
+const cashierBooks = await cashierRead("books");
+assert.deepEqual((await cashierBooks.json()).books.map((book: { id: string }) => book.id), ["synthetic-shop"]);
+const cashierAccounts = await cashierRead("books/synthetic-shop/accounts?familyId=synthetic-family");
+assert.deepEqual((await cashierAccounts.json()).accounts.map((account: { id: string }) => account.id),
+  ["shop-cash", "shop-expense"]);
+assert.equal((await cashierRead("books/synthetic-shop/summary" + range)).status, 404);
+assert.equal((await cashierRead("books/synthetic-home/accounts?familyId=synthetic-family")).status, 404);
+const capture = (categoryAccountId: string, kind: string) => fetch(origin + "/api/v1/books/synthetic-shop/entries" + scope, {
+  method: "POST", headers: { origin, cookie: cashierSession, "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
+  body: JSON.stringify({ ...lateEntry, cashAccountId: "shop-cash", categoryAccountId, kind }),
+});
+assert.equal((await capture("shop-income", "income")).status, 422);
+assert.equal((await capture("shop-expense", "expense")).status, 201);
+const revoked = await fetch(origin + "/api/v1/books/synthetic-shop/cashiers/" + grant.id + scope, {
+  method: "DELETE", headers: { origin, cookie: session },
+});
+assert.equal(revoked.status, 200);
+assert.equal((await capture("shop-expense", "expense")).status, 404);
 assert.equal((await post("logout", {}, session)).status, 200);
 assert.equal((await fetch(origin + "/api/v1/auth/me", { headers: { cookie: session } })).status, 401);
 assert.equal((await post("login", { username: "piloto", password }, device)).status, 200);
-console.log("Autenticación local verificada: sesión, TOTP de un uso, cierre, dispositivo de confianza y aislamiento de proyectos.");
+console.log("Autenticación local verificada: sesión, TOTP de un uso, cierre, dispositivo de confianza, aislamiento, diario, invitación de un uso, recuperación sin correo y caja con permisos revocables.");

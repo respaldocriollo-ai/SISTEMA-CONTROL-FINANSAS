@@ -36,10 +36,76 @@
         <label class="checkbox"><input name="trust" type="checkbox"><span id="trust-label">Confiar en este dispositivo durante seis meses</span></label>
         <button id="login-button" type="submit">Entrar</button>
       </form>
+      <button id="show-recovery" type="button">Recuperar acceso</button>
+    </section>
+    <section id="activation" hidden>
+      <h2 id="activation-title">Aceptar invitación</h2>
+      <form id="activation-start">
+        <label><span id="activation-user">Usuario</span>
+          <input name="username" autocomplete="username" required minlength="3" maxlength="48">
+        </label>
+        <label><span id="activation-password">Contraseña nueva</span>
+          <input name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="256">
+        </label>
+        <label id="activation-backup-row"><span id="activation-backup">Código de respaldo</span>
+          <input name="backup" autocomplete="off" spellcheck="false" pattern="[a-f0-9]{64}">
+        </label>
+        <button id="activation-next" type="submit">Continuar</button>
+      </form>
+      <form id="activation-verify" hidden>
+        <p id="activation-qr-label">Escanea el QR con tu aplicación de autenticación o usa la clave manual.</p>
+        <img id="activation-qr" width="196" height="196" alt="">
+        <code id="activation-key"></code>
+        <label><span id="activation-code">Código del autenticador</span>
+          <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required>
+        </label>
+        <button id="activation-confirm" type="submit">Confirmar</button>
+      </form>
+      <section id="activation-complete" hidden>
+        <h3 id="activation-codes-title">Guarda tus códigos de respaldo</h3>
+        <p id="activation-codes-description">Se muestran una sola vez. Cada código funciona una sola vez.</p>
+        <ul id="activation-codes"></ul>
+        <button id="activation-done" type="button">Ir a mis espacios</button>
+      </section>
+      <p id="activation-status" role="status"></p>
+      <button id="activation-back" type="button">Volver al ingreso</button>
     </section>
     <section id="workspace" hidden>
       <h2 id="workspace-title">Tus espacios</h2>
-      <ul id="books"></ul>
+      <label><span id="book-label">Espacio</span> <select id="books"></select></label>
+      <details id="invite-panel" hidden>
+        <summary id="invite-title">Invitar a la familia</summary>
+        <form id="invite-form">
+          <label><span id="invite-role-label">Permiso</span>
+            <select name="role"><option value="reader">Lectura</option><option value="administrator">Administración</option></select>
+          </label>
+          <button id="invite-button" type="submit">Generar enlace de 48 horas</button>
+        </form>
+        <label id="invite-link-row" hidden><span id="invite-link-label">Copia el enlace de invitación</span>
+          <input id="invite-link" readonly>
+        </label>
+        <p id="invite-status" role="status"></p>
+      </details>
+      <section id="journal" hidden>
+        <h2 id="journal-title">Diario</h2>
+        <div class="totals">
+          <p><span id="income-label">Ingresos del período</span> <strong id="income-total"></strong></p>
+          <p><span id="expense-label">Egresos del período</span> <strong id="expense-total"></strong></p>
+        </div>
+        <form id="entry">
+          <label><span id="kind-label">Movimiento</span><select name="kind"><option value="expense">Egreso</option><option value="income">Ingreso</option></select></label>
+          <label><span id="cash-label">Cuenta</span><select name="cash" required></select></label>
+          <label><span id="category-label">Rubro</span><select name="category" required></select></label>
+          <label><span id="amount-label">Importe</span><input name="amount" inputmode="decimal" required maxlength="19"></label>
+          <label><span id="date-label">Fecha efectiva</span><input name="date" type="date" required></label>
+          <label><span id="reason-label">Motivo del registro tardío</span><input name="reason" maxlength="500"></label>
+          <label><span id="note-label">Nota</span><input name="note" maxlength="500"></label>
+          <button id="entry-button" type="submit">Registrar</button>
+        </form>
+        <p id="entry-status" role="status"></p>
+        <ol id="entries"></ol>
+        <button id="more-entries" type="button" hidden>Ver más movimientos</button>
+      </section>
       <button id="logout-button" type="button">Cerrar sesión</button>
     </section>
     <p id="access-status" role="status"></p>

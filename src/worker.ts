@@ -1,3 +1,6 @@
+import { cashiersRoute } from "./cashiers.ts";
+import { invitationsRoute } from "./identity/invitations.ts";
+import { journalRoute } from "./journal-routes.ts";
 import { booksRoute } from "./books.ts";
 import { InputError } from "./http.ts";
 import type { Database } from "./database.ts";
@@ -32,8 +35,14 @@ export default {
       try {
         const response = await identityRoute(request, { DB: env.DB, TOTP_KEY: env.TOTP_KEY }, new Headers(headers));
         if (response) return response;
+        const invitation = await invitationsRoute(request, { DB: env.DB, TOTP_KEY: env.TOTP_KEY }, new Headers(headers));
+        if (invitation) return invitation;
         const books = await booksRoute(request, env.DB, new Headers(headers));
         if (books) return books;
+        const journal = await journalRoute(request, env.DB, new Headers(headers));
+        if (journal) return journal;
+        const cashiers = await cashiersRoute(request, env.DB, new Headers(headers));
+        if (cashiers) return cashiers;
       } catch (error) {
         if (error instanceof InputError) return Response.json({ code: error.code, requestId }, { status: error.status, headers });
         console.error(JSON.stringify({ code: "INTERNAL_ERROR", requestId, version: env.APP_VERSION ?? "unknown" }));

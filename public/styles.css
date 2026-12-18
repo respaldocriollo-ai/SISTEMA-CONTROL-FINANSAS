@@ -13,3 +13,8 @@ form label { display: grid; gap: .25rem; }
 input:not([type=checkbox]) { font: inherit; min-height: 44px; background: #172f2c; color: inherit; border: 1px solid #9ab5ae; padding-inline: .65rem; border-radius: .4rem; }
 form .checkbox { display: flex; gap: .6rem; align-items: center; min-height: 44px; }
 .checkbox input { width: 1.2rem; height: 1.2rem; }
+.totals { display: flex; flex-wrap: wrap; gap: 1rem; }
+.totals p { display: grid; margin: 0; min-width: 9rem; padding: .75rem; border: 1px solid #64827d; border-radius: .4rem; }
+ol li { padding-block: .35rem; overflow-wrap: anywhere; }
+[hidden] { display: none !important; }
+#activation-key, #activation-codes li { overflow-wrap: anywhere; font-family: ui-monospace, monospace; }

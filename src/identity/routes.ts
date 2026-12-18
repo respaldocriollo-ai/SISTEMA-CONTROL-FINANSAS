@@ -1,6 +1,6 @@
 import { readJsonObject } from "../http.ts";
 import type { Database } from "../database.ts";
-import { decryptTotp, matchingStep, passwordVerifier, randomToken, tokenHash, verifyPassword } from "./crypto.ts";
+import { createBackupCodes, decryptTotp, encryptTotp, matchingStep, passwordVerifier, randomToken, tokenHash, totpSetup, verifyPassword } from "./crypto.ts";
 import { trustExpiresAt } from "./device-trust.ts";
 
 export interface IdentityEnvironment {
@@ -25,7 +25,7 @@ function cookie(request: Request, name: string): string | undefined {
   return value && /^[a-f0-9]{64}$/.test(value) ? value : undefined;
 }
 
-function setCookie(response: Response, name: string, value: string, maxAge: number): void {
+export function setCookie(response: Response, name: string, value: string, maxAge: number): void {
   response.headers.append("set-cookie", name + "=" + value +
     "; Max-Age=" + maxAge + "; Path=/; Secure; HttpOnly; SameSite=Strict");
 }
@@ -54,7 +54,7 @@ export async function authenticatedUser(request: Request, db: Database): Promise
 export async function identityRoute(request: Request, env: IdentityEnvironment, headers: Headers): Promise<Response | undefined> {
   const url = new URL(request.url);
   const path = url.pathname;
-  if (!["/api/v1/auth/login", "/api/v1/auth/logout", "/api/v1/auth/me", "/api/v1/auth/recovery"].includes(path)) return;
+  if (!["/api/v1/auth/login", "/api/v1/auth/logout", "/api/v1/auth/me", "/api/v1/auth/recovery", "/api/v1/auth/recovery/confirm"].includes(path)) return;
 
   const json = (value: unknown, status = 200) => Response.json(value, { status, headers });
   const error = (code: string, status: number) => json({ code, requestId: headers.get("x-request-id") }, status);
@@ -78,43 +78,83 @@ export async function identityRoute(request: Request, env: IdentityEnvironment, 
     return response;
   }
 
-  if (path === "/api/v1/auth/recovery") {
+  if (path.startsWith("/api/v1/auth/recovery")) {
+    if (!env.TOTP_KEY) return error("AUTH_UNAVAILABLE", 503);
     const body = await readJsonObject(request);
-    const username = typeof body.username === "string" ? body.username.trim().toLowerCase() : "";
-    if (!/^[a-z0-9_.-]{3,48}$/.test(username) || typeof body.backupCode !== "string" ||
-        !/^[a-f0-9]{64}$/.test(body.backupCode) || typeof body.newPassword !== "string" ||
-        body.newPassword.length < 12 || body.newPassword.length > 256) return error("INVALID_INPUT", 400);
-
     const now = Date.now();
     const ip = request.headers.get("cf-connecting-ip") ?? "local";
-    if (!await allowAttempt(env.DB, "recovery-ip:" + ip, now, 12)) return error("RATE_LIMIT", 429);
-    const account = await env.DB.prepare("SELECT id FROM users WHERE username = ? AND disabled_at IS NULL")
-      .bind(username).first<{ id: string }>();
-    const codeHash = await tokenHash(body.backupCode);
-    if (!account) return error("INVALID_CREDENTIALS", 401);
-    if (!await allowAttempt(env.DB, "recovery-user:" + account.id, now, 5)) return error("RATE_LIMIT", 429);
-    const eligible = await env.DB.prepare(`SELECT 1 FROM recovery_codes
-      WHERE code_hash = ? AND user_id = ? AND consumed_at IS NULL`).bind(codeHash, account.id).first();
-    if (!eligible) return error("INVALID_CREDENTIALS", 401);
 
-    const verifier = await passwordVerifier(body.newPassword);
+    if (path === "/api/v1/auth/recovery") {
+      const username = typeof body.username === "string" ? body.username.trim().toLowerCase() : "";
+      if (!/^[a-z0-9_.-]{3,48}$/.test(username) || typeof body.backupCode !== "string" ||
+          !/^[a-f0-9]{64}$/.test(body.backupCode) || typeof body.newPassword !== "string" ||
+          body.newPassword.length < 12 || body.newPassword.length > 256) return error("INVALID_INPUT", 400);
+      if (!await allowAttempt(env.DB, "recovery-ip:" + ip, now, 12)) return error("RATE_LIMIT", 429);
+
+      const codeHash = await tokenHash(body.backupCode);
+      const account = await env.DB.prepare(`SELECT users.id FROM users JOIN recovery_codes ON users.id = recovery_codes.user_id
+        WHERE username = ? AND disabled_at IS NULL AND code_hash = ? AND consumed_at IS NULL`)
+        .bind(username, codeHash).first<{ id: string }>();
+      if (!account) return error("INVALID_CREDENTIALS", 401);
+      if (!await allowAttempt(env.DB, "recovery-user:" + account.id, now, 5)) return error("RATE_LIMIT", 429);
+
+      const recovery = randomToken();
+      const secret = crypto.getRandomValues(new Uint8Array(20));
+      const expiresAt = now + 10 * 60_000;
+      const row = await env.DB.prepare(`INSERT INTO recovery_enrollments
+        (token_hash, code_hash, user_id, password_verifier, encrypted_secret, expires_at)
+        SELECT ?, code_hash, user_id, ?, ?, ? FROM recovery_codes
+        WHERE code_hash = ? AND user_id = ? AND consumed_at IS NULL`)
+        .bind(await tokenHash(recovery), await passwordVerifier(body.newPassword),
+          await encryptTotp(secret, env.TOTP_KEY, account.id), expiresAt, codeHash, account.id).run();
+      if (row.meta.changes !== 1) return error("INVALID_CREDENTIALS", 401);
+      return json({ recovery, expiresAt, ...totpSetup(secret, username) }, 201);
+    }
+
+    if (typeof body.recovery !== "string" || !/^[a-f0-9]{64}$/.test(body.recovery) ||
+        typeof body.code !== "string" || !/^\d{6}$/.test(body.code)) return error("INVALID_INPUT", 400);
+    const data = await env.DB.prepare(`UPDATE recovery_enrollments SET attempts = attempts + 1
+      WHERE token_hash = ? AND expires_at > ? AND attempts < 5
+      AND code_hash IN (SELECT code_hash FROM recovery_codes WHERE consumed_at IS NULL)
+      RETURNING user_id, code_hash, password_verifier, encrypted_secret`)
+      .bind(await tokenHash(body.recovery), now)
+      .first<{ user_id: string; code_hash: string; password_verifier: string; encrypted_secret: string }>();
+    if (!data) return error("INVALID_CREDENTIALS", 401);
+    const secret = await decryptTotp(data.encrypted_secret, env.TOTP_KEY, data.user_id);
+    const step = await matchingStep(secret, body.code, now);
+    if (step === null) return error("INVALID_CREDENTIALS", 401);
+
     const operation = crypto.randomUUID();
+    const session = randomToken();
+    const backups = await createBackupCodes();
     const applied = "EXISTS (SELECT 1 FROM recovery_codes WHERE code_hash = ? AND consumed_by = ?)";
     const results = await env.DB.batch([
       env.DB.prepare(`UPDATE recovery_codes SET consumed_at = ?, consumed_by = ?
         WHERE code_hash = ? AND user_id = ? AND consumed_at IS NULL
         AND EXISTS (SELECT 1 FROM users WHERE id = ? AND disabled_at IS NULL)`)
-        .bind(now, operation, codeHash, account.id, account.id),
+        .bind(now, operation, data.code_hash, data.user_id, data.user_id),
       env.DB.prepare(`UPDATE users SET password_verifier = ? WHERE id = ? AND ${applied}`)
-        .bind(verifier, account.id, codeHash, operation),
+        .bind(data.password_verifier, data.user_id, data.code_hash, operation),
+      env.DB.prepare(`UPDATE totp_credentials SET encrypted_secret = ?, key_version = '1',
+        verified_at = ?, last_accepted_step = ? WHERE user_id = ? AND ${applied}`)
+        .bind(data.encrypted_secret, now, step, data.user_id, data.code_hash, operation),
       env.DB.prepare(`UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL AND ${applied}`)
-        .bind(now, account.id, codeHash, operation),
+        .bind(now, data.user_id, data.code_hash, operation),
       env.DB.prepare(`UPDATE trusted_devices SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL AND ${applied}`)
-        .bind(now, account.id, codeHash, operation),
+        .bind(now, data.user_id, data.code_hash, operation),
+      env.DB.prepare(`UPDATE recovery_codes SET consumed_at = ? WHERE user_id = ? AND consumed_at IS NULL AND ${applied}`)
+        .bind(now, data.user_id, data.code_hash, operation),
+      ...backups.map(backup => env.DB.prepare(`INSERT INTO recovery_codes (code_hash, user_id)
+        SELECT ?, ? WHERE ${applied}`).bind(backup.hash, data.user_id, data.code_hash, operation)),
+      env.DB.prepare(`INSERT INTO sessions (token_hash, user_id, created_at, expires_at)
+        SELECT ?, ?, ?, ? WHERE ${applied}`).bind(await tokenHash(session), data.user_id, now,
+          now + sessionLifetime * 1000, data.code_hash, operation),
+      env.DB.prepare(`DELETE FROM recovery_enrollments WHERE user_id = ? AND ${applied}`)
+        .bind(data.user_id, data.code_hash, operation),
     ]);
     if (results[0].meta.changes !== 1) return error("INVALID_CREDENTIALS", 401);
-    const response = json({ status: "password_reset" });
-    setCookie(response, "__Host-finansas_session", "", 0);
+    const response = json({ status: "password_reset", backupCodes: backups.map(backup => backup.value) });
+    setCookie(response, "__Host-finansas_session", session, sessionLifetime);
     setCookie(response, "__Host-finansas_device", "", 0);
     return response;
   }

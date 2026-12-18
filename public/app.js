@@ -1,3 +1,6 @@
+import { createActivation } from "./activation.js";
+import { createJournal } from "./journal.js";
+
 const messages = {
   es: {
     label: "Idioma",
@@ -5,6 +8,10 @@ const messages = {
     description: "Versión de desarrollo. Usa únicamente tu cuenta de pruebas.",
     check: "Comprobar conexión",
     accessTitle: "Iniciar sesión",
+    recover: "Recuperar acceso",
+    inviteTitle: "Invitar a la familia", inviteRole: "Permiso", inviteReader: "Lectura",
+    inviteAdmin: "Administración", inviteButton: "Generar enlace de 48 horas",
+    inviteLink: "Copia el enlace de invitación", inviteError: "No se pudo generar la invitación.",
     username: "Usuario",
     password: "Contraseña",
     code: "Código del autenticador",
@@ -27,6 +34,10 @@ const messages = {
     description: "Development version. Use your test account only.",
     check: "Check connection",
     accessTitle: "Sign in",
+    recover: "Recover access",
+    inviteTitle: "Invite to family", inviteRole: "Permission", inviteReader: "Read access",
+    inviteAdmin: "Administration", inviteButton: "Generate 48-hour link",
+    inviteLink: "Copy the invitation link", inviteError: "Could not generate the invitation.",
     username: "Username",
     password: "Password",
     code: "Authenticator code",
@@ -51,13 +62,42 @@ const status = document.querySelector("#status");
 let state = "pending";
 let accessMessage;
 const access = document.querySelector("#access");
+const activation = createActivation({
+  locale: () => locale.value,
+  enter: () => refreshSession(),
+  back: () => showSignedOut(),
+  hide: () => {
+    access.hidden = true;
+    workspace.hidden = true;
+  },
+});
 const workspace = document.querySelector("#workspace");
 const login = document.querySelector("#login");
 const logout = document.querySelector("#logout-button");
 const books = document.querySelector("#books");
+let availableBooks = [];
+let selectedBook;
+let inviteError = false;
+const invitePanel = document.querySelector("#invite-panel");
+const inviteForm = document.querySelector("#invite-form");
+const inviteLink = document.querySelector("#invite-link");
+const inviteLinkRow = document.querySelector("#invite-link-row");
+const journal = createJournal(() => locale.value);
+function selectBook(book) {
+  selectedBook = book;
+  inviteError = false;
+  invitePanel.hidden = book?.role !== "owner";
+  inviteLinkRow.hidden = true;
+  inviteLink.value = "";
+  render();
+  return journal.open(book);
+}
+const bookKey = book => book.familyId + ":" + book.id;
+books.addEventListener("change", () => selectBook(availableBooks.find(book => bookKey(book) === books.value)));
 
 const labels = {
   "access-title": "accessTitle",
+  "show-recovery": "recover",
   "username-label": "username",
   "password-label": "password",
   "code-label": "code",
@@ -65,6 +105,8 @@ const labels = {
   "login-button": "login",
   "logout-button": "logout",
   "workspace-title": "workspaceTitle",
+  "invite-title": "inviteTitle", "invite-role-label": "inviteRole",
+  "invite-button": "inviteButton", "invite-link-label": "inviteLink",
 };
 
 function render() {
@@ -78,6 +120,11 @@ function render() {
   status.textContent = copy[state];
   for (const [id, key] of Object.entries(labels)) document.getElementById(id).textContent = copy[key];
   document.querySelector("#access-status").textContent = accessMessage ? copy[accessMessage] : "";
+  journal.render();
+  activation.render();
+  inviteForm.elements.role.options[0].textContent = copy.inviteReader;
+  inviteForm.elements.role.options[1].textContent = copy.inviteAdmin;
+  document.querySelector("#invite-status").textContent = inviteError ? copy.inviteError : "";
 }
 
 async function checkConnection() {
@@ -102,6 +149,8 @@ function showSignedOut() {
   access.hidden = false;
   workspace.hidden = true;
   books.replaceChildren();
+  availableBooks = [];
+  selectBook();
 }
 
 async function showWorkspace() {
@@ -112,11 +161,14 @@ async function showWorkspace() {
     const response = await fetch("/api/v1/books");
     if (!response.ok) throw new Error();
     const { books: data } = await response.json();
+    availableBooks = data;
     for (const book of data) {
-      const item = document.createElement("li");
+      const item = document.createElement("option");
+      item.value = bookKey(book);
       item.textContent = book.name + " · " + book.currency;
       books.append(item);
     }
+    await selectBook(data[0]);
   } catch {
     accessMessage = "booksError";
   }
@@ -185,4 +237,40 @@ logout.addEventListener("click", async () => {
   }
 });
 
-refreshSession();
+inviteForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  if (selectedBook?.role !== "owner") return;
+  const book = selectedBook;
+  const submit = inviteForm.querySelector("button");
+  submit.disabled = true;
+  inviteError = false;
+  inviteLinkRow.hidden = true;
+  render();
+  try {
+    const response = await fetch("/api/v1/invitations", { method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ familyId: book.familyId, role: inviteForm.elements.role.value }),
+    });
+    if (!response.ok) throw new Error();
+    const { path } = await response.json();
+    if (selectedBook !== book) return;
+    inviteLink.value = new URL(path, location.origin).href;
+    inviteLinkRow.hidden = false;
+    inviteLink.focus();
+    inviteLink.select();
+  } catch {
+    if (selectedBook === book) inviteError = true;
+  } finally {
+    submit.disabled = false;
+    render();
+  }
+});
+
+document.querySelector("#show-recovery").addEventListener("click", () => activation.open("recovery"));
+const invitation = new URLSearchParams(location.hash.slice(1)).get("invitation");
+if (invitation && /^[a-f0-9]{64}$/.test(invitation)) {
+  history.replaceState(null, "", location.pathname + location.search);
+  activation.open("invitation", invitation);
+} else {
+  refreshSession();
+}
