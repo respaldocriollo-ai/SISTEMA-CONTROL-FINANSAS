@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { randomToken, tokenHash, totpAt } from "../src/identity/crypto.ts";
 
-const origin = "http://127.0.0.1:8787";
+const port = process.env.FINANSAS_SMOKE_PORT ?? "8787";
+assert.match(port, /^\d{1,5}$/);
+const origin = "http://127.0.0.1:" + port;
 const { password, totpHex } = JSON.parse(readFileSync(".wrangler/local-fixture/account.json", "utf8"));
 // Reset only the counters of the dedicated local smoke identities.
 const scopes = await Promise.all(["ip:local", "ip:127.0.0.1", "ip:::1", "ip:::ffff:127.0.0.1",

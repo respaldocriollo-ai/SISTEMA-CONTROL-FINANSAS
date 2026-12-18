@@ -85,3 +85,4 @@ Registrar ID, detección (fecha, versión, módulo, ruta y requestId), pasos, es
 - **Siguiente corte local:** completar alta de cajero sin membresía familiar y su panel, continuar pagos mixtos y cierre auditado. En remoto, medir CPU de autenticación y consulta antes de afirmar compatibilidad con Free.
 - **Balance:** 2/20 aceptados (10 %), 8 en curso (02, 04, 05, 06, 07, 08, 09, 10) y 10 pendientes. Quedan 18 hitos sin cerrar.
 - **Cronómetro:** 18 min 38 s hasta registrar la verificación del corte final, dentro de la ventana de 20 minutos.
+- **Reproducción limpia (19 min 26 s):** verifiqué el recorrido desde el archivo del commit con instalación congelada, base nueva y cuenta sintética recién sembrada. El primer intento encontró ocupado el puerto habitual; se parametrizó el puerto y se repitió en uno independiente con éxito.
