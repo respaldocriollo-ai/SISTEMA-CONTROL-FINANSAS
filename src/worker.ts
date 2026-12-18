@@ -12,6 +12,7 @@ import { historicalImportsRoute } from "./historical-imports.ts";
 import { ledgerOperationsRoute } from "./ledger-operations.ts";
 import { booksRoute } from "./books.ts";
 import { InputError } from "./http.ts";
+import { diagnosticEvent } from "./diagnostics.ts";
 import type { Database } from "./database.ts";
 import { identityRoute } from "./identity/routes.ts";
 
@@ -24,22 +25,24 @@ interface Environment {
 
 export default {
   async fetch(request: Request, env: Environment): Promise<Response> {
+    const startedAt = Date.now();
     const requestId = crypto.randomUUID();
     const path = new URL(request.url).pathname;
+    const version = env.APP_VERSION ?? "unknown";
     const headers = {
       "cache-control": "no-store",
       "x-request-id": requestId,
     };
 
     if (path === "/api/v1/health" && request.method === "GET") {
-      const version = env.APP_VERSION ?? "unknown";
       try {
         if (!env.DB) throw new Error("D1 binding is unavailable");
         const probe = await env.DB.prepare("SELECT 1 AS ready").first<{ ready: number }>();
         if (probe?.ready !== 1) throw new Error("D1 probe returned no result");
         return Response.json({ status: "ok", version, dependencies: { d1: "ok" } }, { headers });
       } catch {
-        console.error(JSON.stringify({ code: "HEALTH_D1_UNAVAILABLE", requestId, version }));
+        console.error(JSON.stringify(diagnosticEvent({ code: "HEALTH_D1_UNAVAILABLE", requestId, version,
+          method: request.method, url: request.url, durationMs: Date.now() - startedAt })));
         return Response.json({ status: "degraded", version, dependencies: { d1: "unavailable" }, requestId },
           { status: 503, headers });
       }
@@ -83,11 +86,12 @@ export default {
         if (error instanceof InputError) return Response.json({ code: error.code, requestId }, { status: error.status, headers });
         if (error instanceof Error && error.name === "NotSupportedError" &&
             /pbkdf2 failed: iteration counts above/i.test(error.message)) {
-          console.error(JSON.stringify({ code: "PASSWORD_RUNTIME_UNSUPPORTED", requestId,
-            version: env.APP_VERSION ?? "unknown" }));
+          console.error(JSON.stringify(diagnosticEvent({ code: "PASSWORD_RUNTIME_UNSUPPORTED", requestId, version,
+            method: request.method, url: request.url, durationMs: Date.now() - startedAt })));
           return Response.json({ code: "PASSWORD_RUNTIME_UNSUPPORTED", requestId }, { status: 503, headers });
         }
-        console.error(JSON.stringify({ code: "INTERNAL_ERROR", requestId, version: env.APP_VERSION ?? "unknown" }));
+        console.error(JSON.stringify(diagnosticEvent({ code: "INTERNAL_ERROR", requestId, version,
+          method: request.method, url: request.url, durationMs: Date.now() - startedAt })));
         return Response.json({ code: "INTERNAL_ERROR", requestId }, { status: 500, headers });
       }
     }
