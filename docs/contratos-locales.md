@@ -26,6 +26,8 @@ Para rutas de libro se requiere `familyId` en la consulta. Diario, resumen e inf
 
 La creación de proyectos usa `shared/currency-catalog.json`, con código, exponente ISO 4217, nombre e información de país, publicado como versión de datos junto al Worker. El mismo exponente se usa para validar importaciones y exportar Excel/PDF, incluidos JPY (0), USD (2), BHD (3) y CLF (4). El catálogo excluye `XXX` (operaciones sin moneda). Un proyecto continúa usando una moneda; no se suman proyectos de monedas diferentes ni se aplica una tasa implícita.
 
+Base matemática preparada, aún sin ruta de producto: la tasa se cotiza en unidades mayores de destino por una unidad mayor de origen. Se acepta como decimal positivo, sin notación exponencial y hasta 18 dígitos fraccionarios. La conversión usa `BigInt`, los exponentes de ambas monedas y redondea a la unidad menor de la moneda destino, con empate alejado de cero. La futura cotización persistida debe incluir fecha efectiva, fuente y autor; el informe deberá marcar cobertura incompleta si falta alguna. La función de cálculo no guarda cotizaciones ni habilita todavía conversiones o consolidaciones.
+
 ## Repetir la validación
 
 Con Node 24, instalar con `npm ci`, ejecutar `npm run db:local` y `npm run seed:local`. En otra terminal, arrancar `npm run dev -- --ip 127.0.0.1 --port 8787` y ejecutar luego `npm run smoke:auth`. El smoke modifica únicamente la base local y reinicia contadores/consumo TOTP de los usuarios sintéticos para poder repetir sus comprobaciones. También crea proyectos, asientos y un lector de prueba. El CI automatiza el mismo recorrido local. El D1 de emulación no debe confundirse con un ambiente remoto.
