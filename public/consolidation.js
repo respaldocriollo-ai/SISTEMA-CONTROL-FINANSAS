@@ -1,8 +1,10 @@
+import { downloadConsolidation } from "./consolidation-export.js";
 import { currencyCatalog } from "./currency-catalog.js";
 import { formatAmount } from "./journal.js";
 
 const copy = {
   es: {
+    download: "Descargar CSV", downloadXlsx: "Descargar Excel", downloadPdf: "Descargar PDF",
     title: "Resumen familiar por moneda", from: "Desde", to: "Hasta", load: "Consultar",
     scope: "Incluye los espacios activos de esta familia. Los traslados internos quedan fuera de ingresos y egresos.",
     currency: "Moneda", income: "Ingresos", expense: "Egresos", net: "Neto",
@@ -12,6 +14,7 @@ const copy = {
     quoteError: "Revisa las tasas, la fecha y la fuente.", loading: "Consultando…",
   },
   en: {
+    download: "Download CSV", downloadXlsx: "Download Excel", downloadPdf: "Download PDF",
     title: "Family summary by currency", from: "From", to: "Through", load: "View summary",
     scope: "Includes this family's active spaces. Internal transfers are excluded from income and expenses.",
     currency: "Currency", income: "Income", expense: "Expenses", net: "Net",
@@ -30,6 +33,7 @@ export function createConsolidation(locale) {
   const totals = document.querySelector("#consolidation-totals");
   const status = document.querySelector("#consolidation-status");
   const estimate = document.querySelector("#consolidation-estimate");
+  const download = document.querySelector("#consolidation-downloads");
   const target = convert.elements.currency;
   target.replaceChildren(...currencyCatalog.map(item => new Option(item.code, item.code)));
   let familyId;
@@ -58,6 +62,7 @@ export function createConsolidation(locale) {
       return row;
     }));
     convert.hidden = !report;
+    download.hidden = !report;
     const quote = report?.estimate;
     estimate.textContent = quote ? [
       words.estimate, report.from + " – " + report.to, quote.quoteDate, quote.source,
@@ -106,6 +111,11 @@ export function createConsolidation(locale) {
     }
   }
 
+  for (const button of download.querySelectorAll("button")) {
+    button.addEventListener("click", () => {
+      if (report) downloadConsolidation(report, locale(), button.dataset.format);
+    });
+  }
   period.addEventListener("submit", event => { event.preventDefault(); void load(); });
   convert.addEventListener("submit", event => {
     event.preventDefault();

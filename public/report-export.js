@@ -1,7 +1,7 @@
 import { currencyDigits } from "./currency-catalog.js";
 const encoder = new TextEncoder();
 
-function decimalAmount(minor, currency) {
+export function decimalAmount(minor, currency) {
   if (!/^-?\d+$/.test(String(minor))) throw new Error("Invalid report amount");
   const digits = currencyDigits(currency);
   const value = BigInt(minor);
@@ -160,12 +160,16 @@ function spreadsheet(report, words) {
     }),
   ].map((cells, index) => `<row r="${index + 1}">${cells.join("")}</row>`).join("");
   const columns = `<col min="1" max="1" width="20" customWidth="1"/><col min="2" max="2" width="22" customWidth="1"/><col min="3" max="3" width="34" customWidth="1"/><col min="4" max="4" width="16" customWidth="1"/><col min="5" max="5" width="38" customWidth="1"/><col min="6" max="6" width="55" customWidth="1"/><col min="7" max="7" width="26" customWidth="1"/>`;
+  return spreadsheetFile(rows, columns, report.currency);
+}
+
+function spreadsheetFile(rows, columns, currency) {
   const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>${columns}</cols><sheetData>${rows}</sheetData></worksheet>`;
   const workbook = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Finanzas" sheetId="1" r:id="rId1"/></sheets></workbook>`;
   const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`;
   const rootRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
   const workbookRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
-  const digits = currencyDigits(report.currency);
+  const digits = currency ? currencyDigits(currency) : 2;
   const decimalFormat = "#,##0" + (digits ? "." + "0".repeat(digits) : "");
   const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="${decimalFormat}"/></numFmts><fonts count="3"><font><sz val="11"/><color rgb="FF18332D"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="12"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><color rgb="FF18332D"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF236B57"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
   return zip([
@@ -174,7 +178,7 @@ function spreadsheet(report, words) {
   ]);
 }
 
-function save(blob, filename) {
+export function save(blob, filename) {
   const link = document.createElement("a");
   const url = URL.createObjectURL(blob);
   link.href = url;
@@ -274,6 +278,10 @@ function reportPdf(report, words) {
       pages.at(-1).push(...transactionLines);
     }
   }
+  return pdfFile(pages);
+}
+
+function pdfFile(pages) {
   const streams = pages.map(lines => lines.map((line, index) => {
     const y = 790 - index * 16;
     return `BT /F1 ${line.size} Tf 48 ${y} Td ${pdfString(line.text)} Tj ET`;
@@ -308,4 +316,32 @@ export function buildPdf(report, words) {
 
 export function downloadPdf(report, words) {
   save(buildPdf(report, words), reportFilename(report, words, "pdf"));
+}
+
+export function buildTableXlsx(table) {
+  const rows = table.map((cells, index) => {
+    const row = index + 1;
+    const content = cells.map((value, column) => {
+      const ref = columnName(column + 1) + row;
+      const amount = typeof value === "object" ? value.decimal : null;
+      if (amount !== null && /^-?\d+(?:\.\d+)?$/.test(amount) &&
+          amount.replace(/[^0-9]/g, "").replace(/^0+/, "").replace(/0+$/, "").length <= 15) {
+        return `<c r="${ref}"><v>${amount}</v></c>`;
+      }
+      return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xml(amount ?? value)}</t></is></c>`;
+    }).join("");
+    return `<row r="${row}">${content}</row>`;
+  }).join("");
+  return spreadsheetFile(rows, '<col min="1" max="5" width="28" customWidth="1"/>');
+}
+
+export function buildTablePdf(title, table) {
+  const pages = [[{ text: title, size: 16 }]];
+  for (const row of table) {
+    const text = row.map(value => typeof value === "object" ? value.decimal : value).join("  |  ");
+    const lines = wrap(text).map(line => ({text: line, size: 10}));
+    if (pages.at(-1).length + lines.length > 45) pages.push([{ text: title, size: 16 }]);
+    pages.at(-1).push(...lines);
+  }
+  return pdfFile(pages);
 }
