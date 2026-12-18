@@ -560,6 +560,8 @@ assert.equal(importHistory.status, 200);
 const savedImport = (await importHistory.json()).imports.find((item: { id: string }) => item.id === importPreview.batchId);
 assert.equal(savedImport.status, "applied");
 assert.equal(savedImport.rowCount, 1);
+assert.equal(savedImport.createdBy, "piloto");
+assert.equal(savedImport.appliedBy, "piloto");
 const pendingRows = Array.from({ length: 11 }, (_, index) => [{ ...importRows[0],
   note: `Vista previa pendiente ${testSuffix}-${index}` }]);
 const pendingResponses = await Promise.all(pendingRows.map(async (rows, index) => ({ index,

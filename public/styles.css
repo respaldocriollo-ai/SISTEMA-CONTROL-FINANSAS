@@ -37,6 +37,7 @@ input, select, button, fieldset { box-sizing: border-box; min-inline-size: 0; ma
 #import-preview-table { border-collapse: collapse; width: 100%; min-width: 42rem; }
 #import-preview-table th, #import-preview-table td { padding: .55rem .75rem; border-bottom: 1px solid #64827d; text-align: start; vertical-align: top; }
 #import-errors li { color: #ffd18b; overflow-wrap: anywhere; }
+#import-history-list li { padding-block: .35rem; overflow-wrap: anywhere; }
 #report-download-xlsx, #report-download-pdf { background: #f4c05b; border-color: #c28a23; color: #102523; }
 #catalog-list .catalog-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding-block: .6rem; border-bottom: 1px solid #64827d; }
 #catalog-list { padding-inline-start: 0; }

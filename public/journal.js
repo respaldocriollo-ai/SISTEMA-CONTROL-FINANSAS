@@ -12,6 +12,11 @@ const copy = {
     "report-amount-heading": "Importe", "report-payment-heading": "Método de pago",
     "report-notes-heading": "Notas y cambios", "report-recorded-heading": "Registrado (UTC)",
     "history-import-title": "Importar CSV histórico", "history-import-help": "CSV UTF-8: hasta 100 ingresos o egresos por archivo. Usa income/expense en kind y cash/transfer/card/other/unspecified en payment_method; el importe admite coma o punto decimal. Descarga la plantilla, revisa la vista previa y confirma en 15 minutos. Se aceptan hasta 10 vistas previas activas por proyecto. La moneda debe ser la del proyecto y cada cuenta/rubro debe coincidir con el catálogo.",
+    "import-history-title": "Importaciones recientes", importHistoryEmpty: "Aún no hay importaciones.",
+    importHistoryLoading: "Cargando historial…", importHistoryError: "No se pudo cargar el historial de importaciones.",
+    importHistoryPending: "Pendiente de confirmar",
+    importHistoryApplied: "Importada", importHistoryExpired: "Vista previa vencida", importHistoryRows: "filas",
+    importHistoryCreated: "Previsualizó", importHistoryAppliedBy: "Confirmó", importHistoryBatch: "Lote",
     "import-file-label": "Archivo CSV", "import-template-button": "Descargar plantilla CSV",
     "import-preview-button": "Validar y previsualizar", "import-confirm-button": "Importar movimientos",
     "import-row-heading": "Fila", "import-date-heading": "Fecha", "import-kind-heading": "Tipo",
@@ -100,6 +105,11 @@ const copy = {
     "report-amount-heading": "Amount", "report-payment-heading": "Payment method",
     "report-notes-heading": "Notes and changes", "report-recorded-heading": "Recorded (UTC)",
     "history-import-title": "Import historical CSV", "history-import-help": "UTF-8 CSV: up to 100 income or expense entries per file. Use income/expense for kind and cash/transfer/card/other/unspecified for payment_method; amounts accept a comma or period decimal. Download the template, review the preview, and confirm within 15 minutes. Each project allows up to 10 active previews. Currency must match the project, and each account/category must match its catalog.",
+    "import-history-title": "Recent imports", importHistoryEmpty: "There are no imports yet.",
+    importHistoryLoading: "Loading history…", importHistoryError: "Could not load import history.",
+    importHistoryPending: "Waiting for confirmation",
+    importHistoryApplied: "Imported", importHistoryExpired: "Preview expired", importHistoryRows: "rows",
+    importHistoryCreated: "Previewed by", importHistoryAppliedBy: "Confirmed by", importHistoryBatch: "Batch",
     "import-file-label": "CSV file", "import-template-button": "Download CSV template",
     "import-preview-button": "Validate and preview", "import-confirm-button": "Import transactions",
     "import-row-heading": "Row", "import-date-heading": "Date", "import-kind-heading": "Type",
@@ -284,6 +294,9 @@ export function createJournal(locale) {
   let importMessage;
   let importErrors = [];
   let importRows = [];
+  let importHistory = [];
+  let importHistoryError = false;
+  let importHistoryLoading = false;
   let pendingImport;
   let importBusy = false;
   let message;
@@ -301,6 +314,27 @@ export function createJournal(locale) {
     const response = await fetch(route(resource, extra));
     if (!response.ok) throw new Error();
     return response.json();
+  }
+
+  async function refreshImportHistory(opened = book) {
+    if (!opened || !["owner", "administrator"].includes(opened.role)) {
+      importHistory = [];
+      return;
+    }
+    importHistoryLoading = true;
+    importHistoryError = false;
+    render();
+    try {
+      const data = await get("imports");
+      if (opened === book) importHistory = data.imports;
+    } catch {
+      if (opened === book) importHistoryError = true;
+    } finally {
+      if (opened === book) {
+        importHistoryLoading = false;
+        render();
+      }
+    }
   }
 
   async function submitReversal(entry, form) {
@@ -372,6 +406,20 @@ export function createJournal(locale) {
     const manager = ["owner", "administrator"].includes(book?.role);
     const display = value => book && value != null ? formatAmount(value, locale(), book.currency) : "";
     importPanel.hidden = !manager;
+    document.querySelector("#import-history-panel").hidden = !manager;
+    document.querySelector("#import-history-status").textContent = importHistoryLoading ? words.importHistoryLoading :
+      importHistoryError ? words.importHistoryError : importHistory.length ? "" : words.importHistoryEmpty;
+    document.querySelector("#import-history-list").replaceChildren(...importHistory.map(batch => {
+      const item = document.createElement("li");
+      const expired = batch.status === "preview" && batch.expiresAt <= Date.now();
+      const state = expired ? words.importHistoryExpired : batch.status === "applied" ? words.importHistoryApplied : words.importHistoryPending;
+      const timestamp = value => value ? new Intl.DateTimeFormat(locale() === "es" ? "es-EC" : "en-US",
+        { dateStyle: "short", timeStyle: "short" }).format(new Date(value)) : "";
+      item.textContent = [words.importHistoryBatch + " " + batch.id, batch.rowCount + " " + words.importHistoryRows, state,
+        words.importHistoryCreated + " " + batch.createdBy + " · " + timestamp(batch.createdAt),
+        batch.appliedAt && words.importHistoryAppliedBy + " " + batch.appliedBy + " · " + timestamp(batch.appliedAt)].filter(Boolean).join(" · ");
+      return item;
+    }));
     document.querySelector("#import-status").textContent = importMessage ? words[importMessage] : "";
     document.querySelector("#import-errors").replaceChildren(...importErrors.map(item => {
       const error = document.createElement("li");
@@ -587,6 +635,9 @@ export function createJournal(locale) {
     importMessage = undefined;
     importErrors = [];
     importRows = [];
+    importHistory = [];
+    importHistoryError = false;
+    importHistoryLoading = false;
     pendingImport = undefined;
     pending = undefined;
     next = undefined;
@@ -634,7 +685,8 @@ export function createJournal(locale) {
       transferForm.elements.date.value = to;
       reconciliationForm.elements.periodEnd.value = to;
       reconciliationForm.elements.periodStart.value = from;
-      await Promise.all([refresh(opened), refreshTransfers(opened), refreshReconciliations(cash[0]?.id, opened)]);
+      await Promise.all([refresh(opened), refreshTransfers(opened), refreshReconciliations(cash[0]?.id, opened),
+        refreshImportHistory(opened)]);
       if (opened === book && !accounts.length) message = "empty";
     } catch {
       if (opened === book) message = "error";
@@ -990,10 +1042,12 @@ export function createJournal(locale) {
         importMessage = importErrors.length ? "importInvalid" : "importError";
       } else if (result.alreadyApplied) {
         importMessage = "importAlready";
+        await refreshImportHistory(opened);
       } else {
         importRows = result.rows;
         pendingImport = { batchId: result.batchId, rows };
         importMessage = "importPreviewReady";
+        await refreshImportHistory(opened);
       }
     } catch (error) {
       if (opened === book) {
@@ -1024,7 +1078,7 @@ export function createJournal(locale) {
         pendingImport = undefined;
         report = undefined;
         reportMessage = undefined;
-        await refresh(opened).catch(() => {});
+        await Promise.all([refresh(opened).catch(() => {}), refreshImportHistory(opened)]);
       } else if (result.code === "IMPORT_PREVIEW_EXPIRED") importMessage = "importExpired";
       else if (result.code === "IMPORT_PREVIEW_MISMATCH") importMessage = "importMismatch";
       else {

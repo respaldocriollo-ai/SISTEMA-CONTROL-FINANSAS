@@ -147,9 +147,12 @@ export async function historicalImportsRoute(request: Request, db: Database, hea
     .bind(actor.id, familyId, bookId).first<Book & { role: string; archivedAt: number | null }>();
   if (!book || !["owner", "administrator"].includes(book.role)) return error("NOT_FOUND", 404);
   if (request.method === "GET" && action === "list") {
-    const { results } = await db.prepare(`SELECT id, created_by AS createdBy, applied_by AS appliedBy,
+    const { results } = await db.prepare(`SELECT batch.id, created.username AS createdBy, applied.username AS appliedBy,
         row_count AS rowCount, status, created_at AS createdAt, expires_at AS expiresAt, applied_at AS appliedAt
-      FROM journal_import_batches WHERE family_id = ? AND book_id = ? ORDER BY created_at DESC, id DESC LIMIT 25`)
+      FROM journal_import_batches batch
+      JOIN users created ON created.id = batch.created_by
+      LEFT JOIN users applied ON applied.id = batch.applied_by
+      WHERE batch.family_id = ? AND batch.book_id = ? ORDER BY batch.created_at DESC, batch.id DESC LIMIT 25`)
       .bind(familyId, bookId).all();
     return json({ imports: results });
   }
