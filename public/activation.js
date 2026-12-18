@@ -2,7 +2,7 @@ import qrcode from "./vendor/qrcode.mjs";
 
 const copy = {
   es: {
-    invitation: "Aceptar invitación", recovery: "Recuperar acceso",
+    invitation: "Aceptar invitación", recovery: "Recuperar acceso", replacement: "Configurar el nuevo dispositivo", current: "Contraseña actual", deviceName: "Nombre del dispositivo de confianza",
     "activation-user": "Usuario", "activation-password": "Contraseña nueva",
     "activation-backup": "Código de respaldo", "activation-next": "Continuar",
     "activation-qr-label": "Escanea el QR con tu aplicación de autenticación o usa la clave manual.",
@@ -13,7 +13,7 @@ const copy = {
     error: "No se pudo verificar la solicitud. Revisa los datos o vuelve a intentarlo.",
   },
   en: {
-    invitation: "Accept invitation", recovery: "Recover access",
+    invitation: "Accept invitation", recovery: "Recover access", replacement: "Set up your new device", current: "Current password", deviceName: "Trusted device name",
     "activation-user": "Username", "activation-password": "New password",
     "activation-backup": "Backup code", "activation-next": "Continue",
     "activation-qr-label": "Scan the QR with your authenticator app or use the manual key.",
@@ -47,6 +47,8 @@ export function createActivation({ locale, enter, back, hide }) {
     for (const [id, value] of Object.entries(words)) {
       if (id.startsWith("activation-")) document.getElementById(id).textContent = value;
     }
+    if (mode === "replacement") document.querySelector("#activation-password").textContent = words.current;
+    document.querySelector("#replacement-device-name").textContent = words.deviceName;
     status.textContent = failed ? words.error : "";
   }
 
@@ -73,6 +75,10 @@ export function createActivation({ locale, enter, back, hide }) {
     backButton.hidden = false;
     document.querySelector("#activation-backup-row").hidden = kind !== "recovery";
     start.elements.backup.required = kind === "recovery";
+    document.querySelector("#replacement-device-row").hidden = kind !== "replacement";
+    confirm.elements.deviceName.required = kind === "replacement";
+    start.elements.password.minLength = kind === "replacement" ? 1 : 12;
+    start.elements.password.autocomplete = kind === "replacement" ? "current-password" : "new-password";
     hide();
     pane.hidden = false;
     start.elements.username.focus();
@@ -100,7 +106,9 @@ export function createActivation({ locale, enter, back, hide }) {
       const password = values.get("password");
       const result = mode === "invitation"
         ? await post("invitations/enroll", { username, password, token: inputToken })
-        : await post("auth/recovery", { username, newPassword: password, backupCode: values.get("backup") });
+        : await post("auth/recovery", mode === "replacement"
+          ? { username, currentPassword: password, backupCode: inputToken }
+          : { username, newPassword: password, backupCode: values.get("backup") });
       if (requestGeneration !== generation) return;
       const image = qrcode(0, "M");
       image.addData(result.uri);
@@ -131,7 +139,7 @@ export function createActivation({ locale, enter, back, hide }) {
     try {
       const result = mode === "invitation"
         ? await post("invitations/confirm", { enrollment: challenge, code })
-        : await post("auth/recovery/confirm", { recovery: challenge, code });
+        : await post("auth/recovery/confirm", { recovery: challenge, code, deviceName: confirm.elements.deviceName.value });
       if (requestGeneration !== generation) return;
       qr.removeAttribute("src");
       key.textContent = "";

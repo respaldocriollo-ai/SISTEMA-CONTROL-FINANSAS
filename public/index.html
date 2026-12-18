@@ -33,6 +33,7 @@
         <label><span id="code-label">Código del autenticador</span>
           <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}">
         </label>
+        <label><span id="device-name-label">Nombre del dispositivo de confianza</span><input name="deviceName" maxlength="80" placeholder="Mi teléfono"></label>
         <label class="checkbox"><input name="trust" type="checkbox"><span id="trust-label">Confiar en este dispositivo durante seis meses</span></label>
         <button id="login-button" type="submit">Entrar</button>
       </form>
@@ -59,6 +60,7 @@
         <label><span id="activation-code">Código del autenticador</span>
           <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required>
         </label>
+        <label id="replacement-device-row" hidden><span id="replacement-device-name">Nombre del dispositivo de confianza</span><input name="deviceName" maxlength="80"></label>
         <button id="activation-confirm" type="submit">Confirmar</button>
       </form>
       <section id="activation-complete" hidden>
@@ -79,7 +81,7 @@
           <label><span id="invite-role-label">Permiso</span>
             <select name="role"><option value="reader">Lectura</option><option value="administrator">Administración</option></select>
           </label>
-          <button id="invite-button" type="submit">Generar enlace de 48 horas</button>
+          <button id="invite-button" type="submit">Generar enlace de cinco días hábiles</button>
         </form>
         <label id="invite-link-row" hidden><span id="invite-link-label">Copia el enlace de invitación</span>
           <input id="invite-link" readonly>
@@ -105,6 +107,16 @@
           <button id="account-create-button" type="submit">Crear cuenta o rubro</button>
         </form>
         <p id="manage-status" role="status"></p>
+      </details>
+      <details id="family-devices" hidden>
+        <summary id="family-devices-title">Dispositivos de la familia y del equipo</summary>
+        <form id="device-recovery-form">
+          <label><span id="device-recovery-user">Usuario que necesita recuperar el acceso</span><input name="username" required maxlength="48"></label>
+          <button id="device-recovery-button" type="submit">Generar enlace de reemplazo</button>
+        </form>
+        <label id="device-recovery-row" hidden><span id="device-recovery-label">Copia el enlace de un solo uso</span><input id="device-recovery-link" readonly></label>
+        <ul id="family-device-list"></ul>
+        <p id="family-device-status" role="status"></p>
       </details>
       <details id="devices-panel">
         <summary id="devices-title">Dispositivos de confianza</summary>

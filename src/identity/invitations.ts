@@ -1,3 +1,4 @@
+import { invitationExpiry } from "./business-days.ts";
 import { readJsonObject } from "../http.ts";
 import { authenticatedUser, setCookie, type IdentityEnvironment } from "./routes.ts";
 import { createBackupCodes, decryptTotp, encryptTotp, matchingStep, passwordVerifier, randomToken, tokenHash, totpSetup } from "./crypto.ts";
@@ -35,7 +36,7 @@ export async function invitationsRoute(
     if (typeof familyId !== "string" || familyId.length > 128 ||
         (role !== "administrator" && role !== "reader")) return error("INVALID_INPUT", 400);
     const token = randomToken();
-    const expiresAt = now + 48 * 60 * 60_000;
+    const expiresAt = invitationExpiry(now);
     const created = await env.DB.prepare(`INSERT INTO invitations
       (token_hash, family_id, created_by, role, created_at, expires_at)
       SELECT ?, family_id, user_id, ?, ?, ? FROM family_memberships

@@ -72,7 +72,7 @@ export async function identityRoute(request: Request, env: IdentityEnvironment, 
     const deviceId = devices[1];
     const now = Date.now();
     if (!deviceId && request.method === "GET") {
-      const { results } = await env.DB.prepare(`SELECT public_id AS id, created_at AS createdAt, expires_at AS expiresAt
+      const { results } = await env.DB.prepare(`SELECT public_id AS id, label, created_at AS createdAt, expires_at AS expiresAt
         FROM trusted_devices WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?
         ORDER BY created_at DESC LIMIT 50`).bind(user.id, now).all();
       return json({ devices: results });
@@ -80,9 +80,9 @@ export async function identityRoute(request: Request, env: IdentityEnvironment, 
     if (!deviceId || request.method !== "DELETE") return error("METHOD_NOT_ALLOWED", 405);
     if (request.headers.get("origin") !== url.origin) return error("ORIGIN_REQUIRED", 403);
     const revoked = await env.DB.prepare(`UPDATE trusted_devices SET revoked_at = ?
-      WHERE user_id = ? AND public_id = ? AND revoked_at IS NULL AND expires_at > ?`)
-      .bind(now, user.id, deviceId, now).run();
-    return revoked.meta.changes === 1 ? json({ status: "revoked" }) : error("NOT_FOUND", 404);
+      WHERE user_id = ? AND public_id = ? AND revoked_at IS NULL AND expires_at > ? RETURNING public_id`)
+      .bind(now, user.id, deviceId, now).first();
+    return revoked ? json({ status: "revoked" }) : error("NOT_FOUND", 404);
   }
 
   if (request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);
@@ -107,26 +107,29 @@ export async function identityRoute(request: Request, env: IdentityEnvironment, 
 
     if (path === "/api/v1/auth/recovery") {
       const username = typeof body.username === "string" ? body.username.trim().toLowerCase() : "";
+      const assisted = typeof body.currentPassword === "string";
+      const password = assisted ? body.currentPassword : body.newPassword;
       if (!/^[a-z0-9_.-]{3,48}$/.test(username) || typeof body.backupCode !== "string" ||
-          !/^[a-f0-9]{64}$/.test(body.backupCode) || typeof body.newPassword !== "string" ||
-          body.newPassword.length < 12 || body.newPassword.length > 256) return error("INVALID_INPUT", 400);
+          !/^[a-f0-9]{64}$/.test(body.backupCode) || typeof password !== "string" ||
+          password.length < (assisted ? 1 : 12) || password.length > 256) return error("INVALID_INPUT", 400);
       if (!await allowAttempt(env.DB, "recovery-ip:" + ip, now, 12)) return error("RATE_LIMIT", 429);
 
       const codeHash = await tokenHash(body.backupCode);
-      const account = await env.DB.prepare(`SELECT users.id FROM users JOIN recovery_codes ON users.id = recovery_codes.user_id
-        WHERE username = ? AND disabled_at IS NULL AND code_hash = ? AND consumed_at IS NULL`)
-        .bind(username, codeHash).first<{ id: string }>();
+      const account = await env.DB.prepare(`SELECT users.id, users.password_verifier FROM users JOIN available_recovery_codes codes ON users.id = codes.user_id
+        WHERE username = ? AND disabled_at IS NULL AND code_hash = ? AND (codes.issued_by IS NOT NULL) = ?`)
+        .bind(username, codeHash, Number(assisted)).first<{ id: string; password_verifier: string }>();
       if (!account) return error("INVALID_CREDENTIALS", 401);
       if (!await allowAttempt(env.DB, "recovery-user:" + account.id, now, 5)) return error("RATE_LIMIT", 429);
 
+      if (assisted && !await verifyPassword(password, account.password_verifier)) return error("INVALID_CREDENTIALS", 401);
       const recovery = randomToken();
       const secret = crypto.getRandomValues(new Uint8Array(20));
       const expiresAt = now + 10 * 60_000;
       const row = await env.DB.prepare(`INSERT INTO recovery_enrollments
         (token_hash, code_hash, user_id, password_verifier, encrypted_secret, expires_at)
-        SELECT ?, code_hash, user_id, ?, ?, ? FROM recovery_codes
-        WHERE code_hash = ? AND user_id = ? AND consumed_at IS NULL`)
-        .bind(await tokenHash(recovery), await passwordVerifier(body.newPassword),
+        SELECT ?, code_hash, user_id, ?, ?, ? FROM available_recovery_codes
+        WHERE code_hash = ? AND user_id = ?`)
+        .bind(await tokenHash(recovery), assisted ? account.password_verifier : await passwordVerifier(password),
           await encryptTotp(secret, env.TOTP_KEY, account.id), expiresAt, codeHash, account.id).run();
       if (row.meta.changes !== 1) return error("INVALID_CREDENTIALS", 401);
       return json({ recovery, expiresAt, ...totpSetup(secret, username) }, 201);
@@ -136,23 +139,31 @@ export async function identityRoute(request: Request, env: IdentityEnvironment, 
         typeof body.code !== "string" || !/^\d{6}$/.test(body.code)) return error("INVALID_INPUT", 400);
     const data = await env.DB.prepare(`UPDATE recovery_enrollments SET attempts = attempts + 1
       WHERE token_hash = ? AND expires_at > ? AND attempts < 5
-      AND code_hash IN (SELECT code_hash FROM recovery_codes WHERE consumed_at IS NULL)
-      RETURNING user_id, code_hash, password_verifier, encrypted_secret`)
+      AND code_hash IN (SELECT code_hash FROM available_recovery_codes)
+      RETURNING user_id, code_hash, password_verifier, encrypted_secret,
+        (SELECT issued_by FROM recovery_codes WHERE code_hash = recovery_enrollments.code_hash) AS issued_by`)
       .bind(await tokenHash(body.recovery), now)
-      .first<{ user_id: string; code_hash: string; password_verifier: string; encrypted_secret: string }>();
+      .first<{ user_id: string; code_hash: string; password_verifier: string; encrypted_secret: string; issued_by: string | null }>();
     if (!data) return error("INVALID_CREDENTIALS", 401);
     const secret = await decryptTotp(data.encrypted_secret, env.TOTP_KEY, data.user_id);
     const step = await matchingStep(secret, body.code, now);
     if (step === null) return error("INVALID_CREDENTIALS", 401);
 
+    const label = typeof body.deviceName === "string" ? body.deviceName.trim() : "";
+    if (label.length > 80 || (data.issued_by && !label)) return error("DEVICE_NAME_REQUIRED", 400);
     const operation = crypto.randomUUID();
     const session = randomToken();
+    const sessionHash = await tokenHash(session);
+    const replacementDevice = data.issued_by ? randomToken() : null;
+    const replacementHash = replacementDevice ? await tokenHash(replacementDevice) : null;
+    const replacementExpiry = trustExpiresAt(new Date(now)).getTime();
     const backups = await createBackupCodes();
     const applied = "EXISTS (SELECT 1 FROM recovery_codes WHERE code_hash = ? AND consumed_by = ?)";
     const results = await env.DB.batch([
       env.DB.prepare(`UPDATE recovery_codes SET consumed_at = ?, consumed_by = ?
         WHERE code_hash = ? AND user_id = ? AND consumed_at IS NULL
-        AND EXISTS (SELECT 1 FROM users WHERE id = ? AND disabled_at IS NULL)`)
+        AND EXISTS (SELECT 1 FROM users WHERE id = ? AND disabled_at IS NULL)
+        AND code_hash IN (SELECT code_hash FROM available_recovery_codes)`)
         .bind(now, operation, data.code_hash, data.user_id, data.user_id),
       env.DB.prepare(`UPDATE users SET password_verifier = ? WHERE id = ? AND ${applied}`)
         .bind(data.password_verifier, data.user_id, data.code_hash, operation),
@@ -168,15 +179,22 @@ export async function identityRoute(request: Request, env: IdentityEnvironment, 
       ...backups.map(backup => env.DB.prepare(`INSERT INTO recovery_codes (code_hash, user_id)
         SELECT ?, ? WHERE ${applied}`).bind(backup.hash, data.user_id, data.code_hash, operation)),
       env.DB.prepare(`INSERT INTO sessions (token_hash, user_id, created_at, expires_at)
-        SELECT ?, ?, ?, ? WHERE ${applied}`).bind(await tokenHash(session), data.user_id, now,
+        SELECT ?, ?, ?, ? WHERE ${applied}`).bind(sessionHash, data.user_id, now,
           now + sessionLifetime * 1000, data.code_hash, operation),
+      ...(replacementHash ? [
+        env.DB.prepare(`INSERT INTO trusted_devices (token_hash, user_id, created_at, expires_at, public_id, label)
+          SELECT ?, user_id, ?, ?, ?, ? FROM sessions WHERE token_hash = ?`)
+          .bind(replacementHash, now, replacementExpiry, crypto.randomUUID(), label, sessionHash),
+        env.DB.prepare("UPDATE sessions SET device_hash = ? WHERE token_hash = ?").bind(replacementHash, sessionHash),
+      ] : []),
       env.DB.prepare(`DELETE FROM recovery_enrollments WHERE user_id = ? AND ${applied}`)
         .bind(data.user_id, data.code_hash, operation),
     ]);
     if (results[0].meta.changes !== 1) return error("INVALID_CREDENTIALS", 401);
     const response = json({ status: "password_reset", backupCodes: backups.map(backup => backup.value) });
     setCookie(response, "__Host-finansas_session", session, sessionLifetime);
-    setCookie(response, "__Host-finansas_device", "", 0);
+    setCookie(response, "__Host-finansas_device", replacementDevice ?? "",
+      replacementDevice ? Math.floor((replacementExpiry - now) / 1000) : 0);
     return response;
   }
 
@@ -199,11 +217,15 @@ export async function identityRoute(request: Request, env: IdentityEnvironment, 
   if (!account || !verified) return error("INVALID_CREDENTIALS", 401);
 
   const device = cookie(request, "__Host-finansas_device");
-  const trusted = device && await env.DB.prepare(`SELECT 1 FROM trusted_devices
-    WHERE token_hash = ? AND user_id = ? AND expires_at > ? AND revoked_at IS NULL`)
-    .bind(await tokenHash(device), account.id, now).first();
+  const trusted = device && await env.DB.prepare(`SELECT expires_at, revoked_at FROM trusted_devices
+    WHERE token_hash = ? AND user_id = ?`)
+    .bind(await tokenHash(device), account.id).first<{ expires_at: number; revoked_at: number | null }>();
+  if (trusted && trusted.revoked_at !== null) return error("DEVICE_REVOKED", 403);
+  const activeTrust = trusted && trusted.expires_at > now;
+  const deviceName = typeof body.deviceName === "string" ? body.deviceName.trim() : "";
+  if (deviceName.length > 80 || (!activeTrust && body.trust === true && !deviceName)) return error("DEVICE_NAME_REQUIRED", 400);
 
-  if (!trusted) {
+  if (!activeTrust) {
     if (typeof body.code !== "string" || !/^\d{6}$/.test(body.code)) return error("TOTP_REQUIRED", 401);
     if (account.key_version !== "1") return error("AUTH_UNAVAILABLE", 503);
     const secret = await decryptTotp(account.encrypted_secret, env.TOTP_KEY, account.id);
@@ -217,7 +239,7 @@ export async function identityRoute(request: Request, env: IdentityEnvironment, 
 
   const session = randomToken();
   const sessionHash = await tokenHash(session);
-  const trustedHash = trusted && device ? await tokenHash(device) : null;
+  const trustedHash = activeTrust && device ? await tokenHash(device) : null;
   const writes = [
     env.DB.prepare(`INSERT INTO sessions (token_hash, user_id, created_at, expires_at)
       SELECT ?, id, ?, ? FROM users WHERE id = ? AND password_verifier = ? AND disabled_at IS NULL
@@ -232,13 +254,16 @@ export async function identityRoute(request: Request, env: IdentityEnvironment, 
       AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?)`)
       .bind(now, await tokenHash(previousSession), sessionHash));
   }
-  const newDevice = !trusted && body.trust === true ? randomToken() : null;
+  const newDevice = !activeTrust && body.trust === true ? randomToken() : null;
   const expires = trustExpiresAt(new Date(now)).getTime();
   if (newDevice) {
-    writes.push(env.DB.prepare(`INSERT INTO trusted_devices (token_hash, user_id, created_at, expires_at, public_id)
-      SELECT ?, user_id, ?, ?, ? FROM sessions WHERE token_hash = ?`)
-      .bind(await tokenHash(newDevice), now, expires, crypto.randomUUID(), sessionHash));
+    writes.push(env.DB.prepare(`INSERT INTO trusted_devices (token_hash, user_id, created_at, expires_at, public_id, label)
+      SELECT ?, user_id, ?, ?, ?, ? FROM sessions WHERE token_hash = ?`)
+      .bind(await tokenHash(newDevice), now, expires, crypto.randomUUID(), deviceName, sessionHash));
   }
+  const linkedDevice = newDevice ? await tokenHash(newDevice) : trustedHash;
+  if (linkedDevice) writes.push(env.DB.prepare("UPDATE sessions SET device_hash = ? WHERE token_hash = ?")
+    .bind(linkedDevice, sessionHash));
   const results = await env.DB.batch(writes);
   if (results[0].meta.changes !== 1) return error("INVALID_CREDENTIALS", 401);
   const response = json({ user: { id: account.id, username } });

@@ -11,11 +11,14 @@ const messages = {
     accessTitle: "Iniciar sesión",
     recover: "Recuperar acceso",
     inviteTitle: "Invitar a la familia", inviteRole: "Permiso", inviteReader: "Lectura",
-    inviteAdmin: "Administración", inviteButton: "Generar enlace de 48 horas",
+    inviteAdmin: "Administración", inviteButton: "Generar enlace de cinco días hábiles",
     inviteLink: "Copia el enlace de invitación", inviteError: "No se pudo generar la invitación.",
     username: "Usuario",
     password: "Contraseña",
     code: "Código del autenticador",
+    deviceName: "Nombre del dispositivo de confianza",
+    deviceNameRequired: "Ponle un nombre al dispositivo para marcarlo como de confianza.",
+    revoked: "Este dispositivo está bloqueado. Usa otro dispositivo o pide un enlace de reemplazo.",
     trust: "Confiar en este dispositivo durante seis meses",
     login: "Entrar",
     logout: "Cerrar sesión",
@@ -37,11 +40,14 @@ const messages = {
     accessTitle: "Sign in",
     recover: "Recover access",
     inviteTitle: "Invite to family", inviteRole: "Permission", inviteReader: "Read access",
-    inviteAdmin: "Administration", inviteButton: "Generate 48-hour link",
+    inviteAdmin: "Administration", inviteButton: "Generate five-business-day link",
     inviteLink: "Copy the invitation link", inviteError: "Could not generate the invitation.",
     username: "Username",
     password: "Password",
     code: "Authenticator code",
+    deviceName: "Trusted device name",
+    deviceNameRequired: "Enter a device name before marking it as trusted.",
+    revoked: "This device is blocked. Use a different device or ask for a replacement link.",
     trust: "Trust this device for six months",
     login: "Sign in",
     logout: "Sign out",
@@ -108,6 +114,7 @@ const labels = {
   "password-label": "password",
   "code-label": "code",
   "trust-label": "trust",
+  "device-name-label": "deviceName",
   "login-button": "login",
   "logout-button": "logout",
   "workspace-title": "workspaceTitle",
@@ -211,6 +218,7 @@ login.addEventListener("submit", async event => {
         password: values.get("password"),
         code: values.get("code"),
         trust: values.has("trust"),
+        deviceName: values.get("deviceName"),
       }),
     });
     if (response.ok) {
@@ -219,7 +227,7 @@ login.addEventListener("submit", async event => {
     } else {
       const { code } = await response.json();
       accessMessage = {
-        TOTP_REQUIRED: "totpRequired", INVALID_CREDENTIALS: "invalidCredentials", RATE_LIMIT: "rateLimit",
+        TOTP_REQUIRED: "totpRequired", INVALID_CREDENTIALS: "invalidCredentials", RATE_LIMIT: "rateLimit", DEVICE_REVOKED: "revoked", DEVICE_NAME_REQUIRED: "deviceNameRequired",
       }[code] ?? "accessError";
       if (code === "TOTP_REQUIRED") login.elements.code.focus();
     }
@@ -276,10 +284,15 @@ inviteForm.addEventListener("submit", async event => {
 });
 
 document.querySelector("#show-recovery").addEventListener("click", () => activation.open("recovery"));
-const invitation = new URLSearchParams(location.hash.slice(1)).get("invitation");
+const fragment = new URLSearchParams(location.hash.slice(1));
+const invitation = fragment.get("invitation");
+const replacement = fragment.get("device-recovery");
 if (invitation && /^[a-f0-9]{64}$/.test(invitation)) {
   history.replaceState(null, "", location.pathname + location.search);
   activation.open("invitation", invitation);
+} else if (replacement && /^[a-f0-9]{64}$/.test(replacement)) {
+  history.replaceState(null, "", location.pathname + location.search);
+  activation.open("replacement", replacement);
 } else {
   refreshSession();
 }

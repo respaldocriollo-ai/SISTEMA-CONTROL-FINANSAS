@@ -86,3 +86,8 @@ Registrar ID, detección (fecha, versión, módulo, ruta y requestId), pasos, es
 - **Balance:** 2/20 aceptados (10 %), 8 en curso (02, 04, 05, 06, 07, 08, 09, 10) y 10 pendientes. Quedan 18 hitos sin cerrar.
 - **Cronómetro:** 18 min 38 s hasta registrar la verificación del corte final, dentro de la ventana de 20 minutos.
 - **Reproducción limpia (19 min 26 s):** verifiqué el recorrido desde el archivo del commit con instalación congelada, base nueva y cuenta sintética recién sembrada. El primer intento encontró ocupado el puerto habitual; se parametrizó el puerto y se repitió en uno independiente con éxito.
+
+## Corrección de invitaciones y dispositivos
+
+- **06–07 en curso:** las invitaciones nuevas pasan a cinco días hábiles. El propietario puede generar enlaces de reemplazo y bloquear dispositivos identificados de otro propietario, miembro o cajero autorizado de su familia. Se verifica la contraseña del destinatario antes de sustituir el autenticador. Bloquear corta las sesiones vinculadas. La autenticación y el rendimiento remotos siguen pendientes.
+- **Validación:** siete pruebas unitarias, migración 0011, build dry-run y recorrido HTTP correctos. El recorrido comprueba bloqueo de caja con sesión abierta, reemplazo del cajero conservando sus permisos, reemplazo entre propietarios, rechazo de contraseña errónea y de reutilización. Sin cambio en hitos aceptados; queda la prueba remota.

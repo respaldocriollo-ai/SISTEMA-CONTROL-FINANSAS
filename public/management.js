@@ -6,7 +6,9 @@ const translations = {
     "account-name-label": "Nombre de cuenta o rubro", "account-kind-label": "Tipo",
     "account-create-button": "Crear cuenta o rubro", "devices-title": "Dispositivos de confianza",
     cash: "Cuenta de efectivo", income: "Rubro de ingreso", expense: "Rubro de egreso",
-    revoke: "Revocar", expires: "Vence", deviceEmpty: "No tienes dispositivos de confianza activos.",
+    "family-devices-title": "Dispositivos de la familia y del equipo", "device-recovery-user": "Usuario que necesita recuperar el acceso",
+    "device-recovery-button": "Generar enlace de reemplazo", "device-recovery-label": "Copia el enlace de un solo uso",
+    revoke: "Bloquear", expires: "Vence", deviceEmpty: "No tienes dispositivos de confianza activos.",
     saved: "Cambios guardados.", failed: "No se pudo completar la operación.",
   },
   en: {
@@ -16,7 +18,9 @@ const translations = {
     "account-name-label": "Account or category name", "account-kind-label": "Type",
     "account-create-button": "Create account or category", "devices-title": "Trusted devices",
     cash: "Cash account", income: "Income category", expense: "Expense category",
-    revoke: "Revoke", expires: "Expires", deviceEmpty: "You have no active trusted devices.",
+    "family-devices-title": "Family and team devices", "device-recovery-user": "Username needing access recovery",
+    "device-recovery-button": "Generate replacement link", "device-recovery-label": "Copy the one-time link",
+    revoke: "Block", expires: "Expires", deviceEmpty: "You have no active trusted devices.",
     saved: "Changes saved.", failed: "Could not complete the request.",
   },
 };
@@ -28,6 +32,12 @@ export function createManagement({ locale, refresh }) {
   const account = document.querySelector("#account-create");
   const devices = document.querySelector("#devices-panel");
   const list = document.querySelector("#devices");
+  const familyDevices = document.querySelector("#family-devices");
+  const familyList = document.querySelector("#family-device-list");
+  const familyStatus = document.querySelector("#family-device-status");
+  const recoveryForm = document.querySelector("#device-recovery-form");
+  const recoveryRow = document.querySelector("#device-recovery-row");
+  const recoveryLink = document.querySelector("#device-recovery-link");
   let selected;
   let message;
   let deviceMessage;
@@ -55,7 +65,7 @@ export function createManagement({ locale, refresh }) {
     const date = new Intl.DateTimeFormat(locale(), { dateStyle: "medium" });
     list.replaceChildren(...(activeDevices ?? []).map(device => {
       const item = document.createElement("li");
-      item.append(date.format(device.createdAt) + " · " + words.expires + " " + date.format(device.expiresAt) + " ");
+      item.append(device.label + " · " + date.format(device.createdAt) + " · " + words.expires + " " + date.format(device.expiresAt) + " ");
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = words.revoke;
@@ -86,6 +96,12 @@ export function createManagement({ locale, refresh }) {
     activeDevices = undefined;
     deviceMessage = undefined;
     devices.open = false;
+    familyDevices.hidden = book?.role !== "owner";
+    familyDevices.open = false;
+    familyList.replaceChildren();
+    familyStatus.textContent = "";
+    recoveryRow.hidden = true;
+    recoveryLink.value = "";
     render();
   }
 
@@ -138,6 +154,59 @@ export function createManagement({ locale, refresh }) {
       deviceMessage = "failed";
     }
     render();
+  });
+
+  familyDevices.addEventListener("toggle", async () => {
+    if (!familyDevices.open || !selected) return;
+    const book = selected;
+    const route = "device-management";
+    try {
+      const { devices: items } = await api(route + scope(book), "GET");
+      if (book !== selected) return;
+      familyList.replaceChildren(...items.map(device => {
+        const item = document.createElement("li");
+        item.append(device.username + " · " + device.label + " ");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = translations[locale()].revoke;
+        button.addEventListener("click", async () => {
+          button.disabled = true;
+          try {
+            await api(route + "/" + device.id + scope(book), "DELETE");
+            item.remove();
+          } catch {
+            if (book === selected) familyStatus.textContent = translations[locale()].failed;
+            button.disabled = false;
+          }
+        });
+        item.append(button);
+        return item;
+      }));
+    } catch {
+      if (book === selected) familyStatus.textContent = translations[locale()].failed;
+    }
+  });
+
+  recoveryForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const book = selected;
+    if (!book) return;
+    const button = recoveryForm.querySelector("button");
+    button.disabled = true;
+    recoveryRow.hidden = true;
+    familyStatus.textContent = "";
+    try {
+      const { path } = await api("device-management" + scope(book), "POST", { username: recoveryForm.elements.username.value });
+      if (book !== selected) return;
+      recoveryLink.value = new URL(path, location.origin).href;
+      recoveryRow.hidden = false;
+      recoveryLink.focus();
+      recoveryLink.select();
+    } catch {
+      if (book === selected) familyStatus.textContent = translations[locale()].failed;
+    } finally {
+      button.disabled = false;
+    }
   });
 
   return { open, render };

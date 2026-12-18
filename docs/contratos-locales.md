@@ -19,3 +19,9 @@ Para rutas de libro se requiere `familyId` en la consulta. Diario y resumen requ
 ## Repetir la validación
 
 Con Node 24, instalar con `npm ci`, ejecutar `npm run db:local` y `npm run seed:local`. En otra terminal, arrancar `npm run dev -- --ip 127.0.0.1 --port 8787` y ejecutar luego `npm run smoke:auth`. El smoke modifica únicamente la base local y reinicia contadores/consumo TOTP de los usuarios sintéticos para poder repetir sus comprobaciones. También crea proyectos, asientos y un lector de prueba. El CI automatiza el mismo recorrido local. El D1 de emulación no debe confundirse con un ambiente remoto.
+
+### Dispositivo perdido
+
+Las invitaciones nuevas vencen a los cinco días hábiles, contando de lunes a viernes sin feriados. Un propietario puede consultar y bloquear dispositivos de otro miembro de su familia o de una cuenta de caja activa mediante `GET/DELETE /api/v1/device-management`, con `familyId`. El bloqueo corta las sesiones vinculadas al dispositivo y rechaza el token revocado. El sistema identifica el navegador por su credencial de confianza; no identifica físicamente un teléfono que borró sus datos.
+
+`POST /api/v1/device-management?familyId=…` genera un enlace de reemplazo de un uso y 24 horas. Está ligado al usuario y al permiso vigente del propietario. El destinatario verifica la contraseña actual, configura y confirma el nuevo TOTP y nombra el dispositivo. La confirmación registra el nuevo dispositivo de confianza, invalida las sesiones, dispositivos y respaldos anteriores, y emite respaldos nuevos. Dos propietarios de la misma familia se pueden ayudar mutuamente. Conserva su contraseña; los respaldos personales siguen siendo el camino alternativo.

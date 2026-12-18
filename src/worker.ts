@@ -1,3 +1,4 @@
+import { deviceManagement } from "./identity/device-management.ts";
 import { catalogRoute } from "./catalog.ts";
 import { cashiersRoute } from "./cashiers.ts";
 import { invitationsRoute } from "./identity/invitations.ts";
@@ -36,6 +37,8 @@ export default {
       try {
         const response = await identityRoute(request, { DB: env.DB, TOTP_KEY: env.TOTP_KEY }, new Headers(headers));
         if (response) return response;
+        const device = await deviceManagement(request, env.DB, new Headers(headers));
+        if (device) return device;
         const invitation = await invitationsRoute(request, { DB: env.DB, TOTP_KEY: env.TOTP_KEY }, new Headers(headers));
         if (invitation) return invitation;
         const books = await booksRoute(request, env.DB, new Headers(headers));

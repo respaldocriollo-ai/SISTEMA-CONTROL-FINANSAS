@@ -32,12 +32,14 @@ const recoveryHash = await tokenHash(fixture.backupCode);
 const q = (value: string) => "'" + value.replaceAll("'", "''") + "'";
 const sql = `
 INSERT OR IGNORE INTO users VALUES (${q(userId)}, ${q(username)}, ${q(verifier)}, NULL);
+INSERT OR IGNORE INTO users VALUES ('synthetic-peer', 'titular-piloto', ${q(verifier)}, NULL);
 INSERT OR IGNORE INTO users VALUES ('synthetic-cashier', 'caja-piloto', ${q(verifier)}, NULL);
 INSERT OR IGNORE INTO totp_credentials VALUES (${q(userId)}, ${q(encrypted)}, '1', 1, NULL);
+INSERT OR IGNORE INTO totp_credentials VALUES ('synthetic-peer', ${q(await encryptTotp(Uint8Array.from(Buffer.from(fixture.totpHex, 'hex')), fixture.key, 'synthetic-peer'))}, '1', 1, NULL);
 INSERT OR IGNORE INTO totp_credentials VALUES ('synthetic-cashier', ${q(await encryptTotp(Uint8Array.from(Buffer.from(fixture.totpHex, 'hex')), fixture.key, 'synthetic-cashier'))}, '1', 1, NULL);
 INSERT OR IGNORE INTO recovery_codes (code_hash, user_id, consumed_at) VALUES (${q(recoveryHash)}, ${q(userId)}, NULL);
 INSERT OR IGNORE INTO families VALUES ('synthetic-family', 'Familia de pruebas'), ('synthetic-other', 'Otra familia');
-INSERT OR IGNORE INTO family_memberships VALUES ('synthetic-family', ${q(userId)}, 'owner', NULL);
+INSERT OR IGNORE INTO family_memberships VALUES ('synthetic-family', ${q(userId)}, 'owner', NULL), ('synthetic-family','synthetic-peer','owner',NULL);
 INSERT OR IGNORE INTO books VALUES ('synthetic-family','synthetic-home',NULL,'household','Hogar de pruebas','USD','America/Guayaquil',NULL), ('synthetic-other','synthetic-other-home',NULL,'household','Otro hogar','USD','America/Guayaquil',NULL), ('synthetic-family','synthetic-shop',NULL,'project','Negocio de pruebas','USD','America/Guayaquil',NULL);
 INSERT OR IGNORE INTO ledger_accounts VALUES
   ('synthetic-family','synthetic-home','test-cash','Efectivo','cash',NULL),

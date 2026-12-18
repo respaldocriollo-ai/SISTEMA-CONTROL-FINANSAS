@@ -5,7 +5,7 @@ Permisos se comprueban por servidor. Rutas propuestas; contratos se congelan con
 | Pantalla / control | Acción y contrato | Datos y comprobación |
 |---|---|---|
 | Entrar / Verificar / Confiar | POST /auth/login, /auth/totp, /auth/devices | usuario, sesión, dispositivo; revocación y expiración |
-| Invitar / Aceptar | POST /invitations, /invitations/accept | rol, familia, caducidad 48 h; enlace de entrada estable tras alta |
+| Invitar / Aceptar | POST /invitations, /invitations/accept | rol, familia, caducidad cinco días hábiles; enlace de entrada estable tras alta |
 | Seguridad / Restablecer / Revocar | POST /auth/recovery, DELETE /auth/devices/:id | TOTP como única prueba, uso único, revocación y auditoría |
 | Selector / Crear / Renombrar / Archivar proyecto | GET /books, POST /books, PATCH /books/:id | nombre editable, ID estable, familia, moneda, estado y miembros |
 | Rubros / Crear / Editar / Archivar / Reactivar | GET/POST /books/:id/categories, PATCH /books/:id/categories/:categoryId | nombre, tipo, orden y estado; preservar referencias históricas |

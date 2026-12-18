@@ -1,19 +1,24 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { randomToken, tokenHash, totpAt } from "../src/identity/crypto.ts";
+import { encryptTotp, randomToken, tokenHash, totpAt } from "../src/identity/crypto.ts";
 
 const port = process.env.FINANSAS_SMOKE_PORT ?? "8787";
 assert.match(port, /^\d{1,5}$/);
 const origin = "http://127.0.0.1:" + port;
-const { password, totpHex } = JSON.parse(readFileSync(".wrangler/local-fixture/account.json", "utf8"));
+const { password, totpHex, key: fixtureKey } = JSON.parse(readFileSync(".wrangler/local-fixture/account.json", "utf8"));
 // Reset only the counters of the dedicated local smoke identities.
 const scopes = await Promise.all(["ip:local", "ip:127.0.0.1", "ip:::1", "ip:::ffff:127.0.0.1",
   "recovery-ip:local", "recovery-ip:127.0.0.1",
-  "user:synthetic-owner", "user:synthetic-cashier"].map(tokenHash));
+  "user:synthetic-owner", "user:synthetic-cashier", "user:synthetic-peer", "recovery-user:synthetic-peer"].map(tokenHash));
+const peerSecret = await encryptTotp(Uint8Array.from(Buffer.from(totpHex, "hex")), fixtureKey, "synthetic-peer");
+const cashierSecret = await encryptTotp(Uint8Array.from(Buffer.from(totpHex, "hex")), fixtureKey, "synthetic-cashier");
 const setup = spawnSync("node", ["node_modules/wrangler/bin/wrangler.js", "d1", "execute", "DB", "--local", "--command",
   `DELETE FROM login_limits WHERE scope_hash IN (${scopes.map(hash => "'" + hash + "'").join(",")});
-   UPDATE totp_credentials SET last_accepted_step = NULL WHERE user_id IN ('synthetic-owner','synthetic-cashier');
+   UPDATE totp_credentials SET last_accepted_step = NULL WHERE user_id IN ('synthetic-owner','synthetic-cashier','synthetic-peer');
+   UPDATE totp_credentials SET encrypted_secret = '${peerSecret}' WHERE user_id = 'synthetic-peer';
+   UPDATE totp_credentials SET encrypted_secret = '${cashierSecret}' WHERE user_id = 'synthetic-cashier';
+   UPDATE recovery_codes SET consumed_at = 1 WHERE user_id IN ('synthetic-owner','synthetic-peer','synthetic-cashier') AND issued_by IS NOT NULL AND consumed_at IS NULL;
    UPDATE cashier_grants SET revoked_at = 1 WHERE user_id = 'synthetic-cashier'
      AND family_id = 'synthetic-family' AND book_id = 'synthetic-shop' AND revoked_at IS NULL;`], { encoding: "utf8" });
 assert.equal(setup.status, 0, setup.stderr);
@@ -25,7 +30,7 @@ const post = (path: string, data: unknown, cookie?: string) => fetch(origin + "/
 });
 const denied = await fetch(origin + "/api/v1/auth/me");
 assert.equal(denied.status, 401);
-const login = await post("login", { username: "piloto", password, code, trust: true });
+const login = await post("login", { username: "piloto", password, code, trust: true, deviceName: "Teléfono de prueba" });
 assert.equal(login.status, 200, JSON.stringify(await login.clone().json()));
 const [session, device] = login.headers.getSetCookie().map(value => value.split(";")[0]);
 assert.ok(session.startsWith("__Host-finansas_session="));
@@ -155,7 +160,7 @@ const granted = await apiPost(grantRoute, { username: "caja-piloto", accountIds:
 assert.equal(granted.status, 201, JSON.stringify(await granted.clone().json()));
 const { grant } = await granted.json();
 const cashierCode = await totpAt(Uint8Array.from(Buffer.from(totpHex, "hex")), Math.floor(Date.now() / 30_000));
-const cashierLogin = await post("login", { username: "caja-piloto", password, code: cashierCode });
+const cashierLogin = await post("login", { username: "caja-piloto", password, code: cashierCode, trust: true, deviceName: "Teléfono de caja" });
 assert.equal(cashierLogin.status, 200, JSON.stringify(await cashierLogin.clone().json()));
 const cashierSession = cashierLogin.headers.getSetCookie()[0].split(";")[0];
 const cashierRead = (path: string) => fetch(origin + "/api/v1/" + path, { headers: { cookie: cashierSession } });
@@ -173,11 +178,50 @@ const capture = (categoryAccountId: string, kind: string) => fetch(origin + "/ap
 });
 assert.equal((await capture("shop-income", "income")).status, 422);
 assert.equal((await capture("shop-expense", "expense")).status, 201);
+const management = "device-management?familyId=synthetic-family";
+assert.equal((await apiPost(management, { username: "piloto" }, recoveredCookie)).status, 422);
+const familyDevices = await fetch(origin + "/api/v1/" + management, { headers: { cookie: session } });
+const { devices: supervised } = await familyDevices.json();
+const cashierDevice = supervised.find((item: { label: string }) => item.label === "Teléfono de caja");
+assert.ok(cashierDevice);
+const locked = await fetch(origin + "/api/v1/device-management/" + cashierDevice.id + scope, {
+  method: "DELETE", headers: { origin, cookie: session },
+});
+assert.equal(locked.status, 200);
+assert.equal((await cashierRead("auth/me")).status, 401);
+const cashierLink = await apiPost(management, { username: "caja-piloto" }, session);
+assert.equal(cashierLink.status, 201);
+const cashierReset = await cashierLink.json();
+assert.match(cashierReset.path, /^\/#device-recovery=/);
+const cashierRecovery = await post("recovery", { username: "caja-piloto", currentPassword: password,
+  backupCode: cashierReset.path.split("=")[1] });
+assert.equal(cashierRecovery.status, 201);
+const cashierSetup = await cashierRecovery.json();
+const cashierRecovered = await post("recovery/confirm", { recovery: cashierSetup.recovery,
+  code: await enrollmentCode(cashierSetup.setupKey), deviceName: "Caja de reemplazo" });
+assert.equal(cashierRecovered.status, 200);
+const cashierReplacement = cashierRecovered.headers.getSetCookie()[0].split(";")[0];
+const restoredCashierBooks = await fetch(booksUrl, { headers: { cookie: cashierReplacement } });
+assert.deepEqual((await restoredCashierBooks.json()).books.map((book: { id: string }) => book.id), ["synthetic-shop"]);
+const peerLink = await apiPost(management, { username: "titular-piloto" }, session);
+assert.equal(peerLink.status, 201);
+const peerToken = (await peerLink.json()).path.split("=")[1];
+assert.equal((await post("recovery", { username: "titular-piloto", currentPassword: "wrong", backupCode: peerToken })).status, 401);
+const peerRecovery = await post("recovery", { username: "titular-piloto", currentPassword: password, backupCode: peerToken });
+assert.equal(peerRecovery.status, 201, JSON.stringify(await peerRecovery.clone().json()));
+const peerSetup = await peerRecovery.json();
+const peerResult = await post("recovery/confirm", { recovery: peerSetup.recovery, code: await enrollmentCode(peerSetup.setupKey), deviceName: "Teléfono nuevo del titular" });
+assert.equal(peerResult.status, 200, JSON.stringify(await peerResult.clone().json()));
+assert.equal((await post("recovery", { username: "titular-piloto", currentPassword: password, backupCode: peerToken })).status, 401);
+const peerCookie = peerResult.headers.getSetCookie()[0].split(";")[0];
+assert.equal((await fetch(origin + "/api/v1/auth/me", { headers: { cookie: peerCookie } })).status, 200);
+assert.equal((await apiPost(management, { username: "piloto" }, peerCookie)).status, 201);
 const revoked = await fetch(origin + "/api/v1/books/synthetic-shop/cashiers/" + grant.id + scope, {
   method: "DELETE", headers: { origin, cookie: session },
 });
 assert.equal(revoked.status, 200);
-assert.equal((await capture("shop-expense", "expense")).status, 404);
+assert.equal((await capture("shop-expense", "expense")).status, 401);
+assert.deepEqual((await (await fetch(booksUrl, { headers: { cookie: cashierReplacement } })).json()).books, []);
 assert.equal((await post("logout", {}, session)).status, 200);
 assert.equal((await fetch(origin + "/api/v1/auth/me", { headers: { cookie: session } })).status, 401);
 const resumed = await post("login", { username: "piloto", password }, device);
@@ -186,9 +230,9 @@ const renewedSession = resumed.headers.getSetCookie()[0].split(";")[0];
 const deviceUrl = origin + "/api/v1/auth/devices";
 const trustedList = await fetch(deviceUrl, { headers: { cookie: renewedSession } });
 const { devices } = await trustedList.json();
-assert.ok(devices.length > 0);
-for (const trusted of devices) {
-  assert.equal((await fetch(deviceUrl + "/" + trusted.id, { method: "DELETE", headers: { cookie: renewedSession, origin } })).status, 200);
-}
-assert.equal((await post("login", { username: "piloto", password }, device)).status, 401);
-console.log("Autenticación local verificada: sesión, TOTP de un uso, cierre, dispositivo de confianza, aislamiento, diario, invitación de un uso, recuperación sin correo y caja con permisos revocables.");
+const currentDevice = devices.find((item: { label: string }) => item.label === "Teléfono de prueba");
+assert.ok(currentDevice);
+assert.equal((await fetch(deviceUrl + "/" + currentDevice.id, { method: "DELETE", headers: { cookie: renewedSession, origin } })).status, 200);
+assert.equal((await post("login", { username: "piloto", password }, device)).status, 403);
+assert.equal((await fetch(origin + "/api/v1/auth/me", { headers: { cookie: renewedSession } })).status, 401);
+console.log("Autenticación local verificada: sesión, TOTP de un uso, cierre, dispositivo de confianza, aislamiento, diario, invitación de un uso, recuperación sin correo, caja con permisos revocables y reemplazo asistido de dispositivos.");
