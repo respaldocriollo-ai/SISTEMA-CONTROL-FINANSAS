@@ -7,3 +7,5 @@ dist/
 public/vendor/
 
 wrangler-smoke.log
+
+wrangler.pilot.local.json
