@@ -14,7 +14,10 @@ async function get(path) {
 
 const home = await get("/");
 assert.equal(home.status, 200);
-assert.match(await home.text(), /Sistema Control Finansas/);
+const html = await home.text();
+assert.match(html, /Sistema Control Finansas/);
+assert.match(html, /report-panel/);
+assert.match(html, /catalog-panel/);
 const manifest = await get("/manifest.webmanifest");
 assert.equal(manifest.status, 200);
 assert.equal((await manifest.json()).name, "Sistema Control Finansas");
@@ -25,4 +28,7 @@ assert.deepEqual(await health.json(), { status: "ok", version: expectedSha });
 const privateRoute = await get("/api/v1/books");
 assert.equal(privateRoute.status, 401);
 assert.equal((await privateRoute.json()).code, "AUTH_REQUIRED");
-console.log("Finansas piloto: HTML, manifest, SHA exacto y acceso anónimo denegado.");
+const privateReport = await get("/api/v1/books/synthetic-home/report?familyId=synthetic-family&from=2026-01-01&to=2026-01-31");
+assert.equal(privateReport.status, 401);
+assert.equal((await privateReport.json()).code, "AUTH_REQUIRED");
+console.log("Finansas piloto: HTML, reportes y catálogo presentes; manifest y SHA exactos; acceso anónimo denegado.");

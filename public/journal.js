@@ -2,6 +2,18 @@ const copy = {
   es: {
     "book-label": "Espacio", "journal-title": "Diario de los últimos 30 días",
     "income-label": "Ingresos del período", "expense-label": "Egresos del período",
+    "report-title": "Informe por rubro", "report-from-label": "Desde", "report-to-label": "Hasta",
+    "report-category-heading": "Rubro", "report-income-heading": "Ingresos", "report-expense-heading": "Egresos",
+    "report-net-heading": "Neto", "report-count-heading": "Movimientos", "report-download": "Descargar CSV para Excel",
+    "report-run": "Generar informe", reportNote: "Incluye ingresos y gastos netos de reversos; no incluye transferencias internas.",
+    reportIncome: "Ingresos", reportExpense: "Egresos", reportNet: "Neto", reportCount: "Movimientos",
+    reportCategory: "Rubro", reportPeriod: "Período", reportCurrency: "Moneda", reportType: "Tipo de rubro",
+    reportTotalIncome: "Ingresos totales", reportTotalExpense: "Egresos totales", reportTotalNet: "Neto del período",
+    reportEmpty: "No hay movimientos en este período.", reportReady: "Informe actualizado.",
+    reportInvalid: "Revisa el intervalo; debe ser de hasta 366 días.", reportError: "No se pudo generar el informe.",
+    reportLimit: "Hay más de 1.000 rubros con actividad. Divide el intervalo o archiva rubros sin uso.",
+    reportDownload: "Descargar CSV para Excel", reportFile: "informe-finanzas",
+    reportKindIncome: "Ingreso", reportKindExpense: "Egreso",
     "kind-label": "Movimiento", "cash-label": "Cuenta", "category-label": "Rubro",
     "amount-label": "Importe", "date-label": "Fecha efectiva", "reason-label": "Motivo del registro tardío",
     "method-label": "Método de pago", "mixed-label": "Añadir un segundo pago", "second-payment-label": "Segundo pago",
@@ -41,6 +53,18 @@ const copy = {
   en: {
     "book-label": "Workspace", "journal-title": "Journal for the last 30 days",
     "income-label": "Income for the period", "expense-label": "Expenses for the period",
+    "report-title": "Report by category", "report-from-label": "From", "report-to-label": "Through",
+    "report-category-heading": "Category", "report-income-heading": "Income", "report-expense-heading": "Expenses",
+    "report-net-heading": "Net", "report-count-heading": "Transactions", "report-download": "Download Excel compatible CSV",
+    "report-run": "Generate report", reportNote: "Includes income and expenses net of reversals; internal transfers are excluded.",
+    reportIncome: "Income", reportExpense: "Expenses", reportNet: "Net", reportCount: "Transactions",
+    reportCategory: "Category", reportPeriod: "Period", reportCurrency: "Currency", reportType: "Category type",
+    reportTotalIncome: "Total income", reportTotalExpense: "Total expenses", reportTotalNet: "Period net",
+    reportEmpty: "There are no transactions in this period.", reportReady: "Report updated.",
+    reportInvalid: "Review the date range; it must be no longer than 366 days.", reportError: "Could not generate the report.",
+    reportLimit: "More than 1,000 categories have activity. Narrow the date range or archive unused categories.",
+    reportDownload: "Download Excel compatible CSV", reportFile: "finance-report",
+    reportKindIncome: "Income", reportKindExpense: "Expense",
     "kind-label": "Transaction", "cash-label": "Account", "category-label": "Category",
     "amount-label": "Amount", "date-label": "Effective date", "reason-label": "Reason for late entry",
     "method-label": "Payment method", "mixed-label": "Add a second payment", "second-payment-label": "Second payment",
@@ -85,6 +109,12 @@ function dayInZone(zone) {
   return parts.year + "-" + parts.month + "-" + parts.day;
 }
 
+function validDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value;
+}
+
 function selectItems(select, items) {
   select.replaceChildren(...items.map(item => new Option(item.name, item.id)));
 }
@@ -124,6 +154,9 @@ function formatAmount(minor, locale, currency) {
 export function createJournal(locale) {
   const pane = document.querySelector("#journal");
   const form = document.querySelector("#entry");
+  const reportPanel = document.querySelector("#report-panel");
+  const reportForm = document.querySelector("#report-form");
+  const reportDownload = document.querySelector("#report-download");
   const fields = form.elements;
   const more = document.querySelector("#more-entries");
   const closurePanel = document.querySelector("#closure-panel");
@@ -147,6 +180,8 @@ export function createJournal(locale) {
   let entries = [];
   let notices = [];
   let totals;
+  let report;
+  let reportMessage;
   let message;
   let pending;
   let next;
@@ -291,6 +326,34 @@ export function createJournal(locale) {
     }) : []));
     document.querySelector("#income-total").textContent = display(totals?.incomeMinor);
     document.querySelector("#expense-total").textContent = display(totals?.expenseMinor);
+    reportPanel.hidden = !book || book.role === "cashier";
+    document.querySelector("#report-note").textContent = words.reportNote;
+    document.querySelector("#report-status").textContent = reportMessage ? words[reportMessage] : "";
+    const reportSummary = document.querySelector("#report-summary");
+    reportSummary.replaceChildren(...(report ? [
+      ["reportTotalIncome", report.incomeMinor], ["reportTotalExpense", report.expenseMinor], ["reportTotalNet", report.netMinor],
+    ].flatMap(([label, value]) => {
+      const term = document.createElement("dt");
+      const definition = document.createElement("dd");
+      term.textContent = words[label];
+      definition.textContent = display(value);
+      return [term, definition];
+    }) : []));
+    const reportBody = document.querySelector("#report-rows");
+    reportBody.replaceChildren(...(report?.categories ?? []).map(category => {
+      const row = document.createElement("tr");
+      const name = document.createElement("th");
+      name.scope = "row";
+      name.textContent = category.name;
+      const values = [display(category.incomeMinor), display(category.expenseMinor), display(category.netMinor), category.entryCount];
+      row.append(name, ...values.map(value => {
+        const cell = document.createElement("td");
+        cell.textContent = value;
+        return cell;
+      }));
+      return row;
+    }));
+    reportDownload.hidden = !report;
     document.querySelector("#entries").replaceChildren(...entries.map(entry => {
       const element = document.createElement("li");
       const line = document.createElement("span");
@@ -392,6 +455,8 @@ export function createJournal(locale) {
     transferForm.reset();
     reconciliationForm.reset();
     closure = undefined;
+    report = undefined;
+    reportMessage = undefined;
     closeMessage = undefined;
     render();
     if (!book) return;
@@ -399,6 +464,8 @@ export function createJournal(locale) {
     const from = new Date(Date.parse(to) - 29 * 86_400_000).toISOString().slice(0, 10);
     filter = { from, to };
     fields.date.value = to;
+    reportForm.elements.from.value = from;
+    reportForm.elements.to.value = to;
     closureForm.elements.date.value = to;
     try {
       const data = await get("accounts");
@@ -572,6 +639,81 @@ export function createJournal(locale) {
     render();
   });
 
+  reportForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!book || book.role === "cashier") return;
+    const opened = book;
+    const from = reportForm.elements.from.value;
+    const to = reportForm.elements.to.value;
+    report = undefined;
+    if (!validDate(from) || !validDate(to) || from > to || Date.parse(to) - Date.parse(from) > 366 * 86_400_000) {
+      reportMessage = "reportInvalid";
+      render();
+      return;
+    }
+    reportMessage = undefined;
+    reportDownload.disabled = true;
+    try {
+      const response = await fetch(route("report", { from, to }));
+      const result = await response.json();
+      if (opened !== book) return;
+      if (response.ok) {
+        report = result;
+        reportMessage = result.categories.length ? "reportReady" : "reportEmpty";
+      } else reportMessage = result.code === "REPORT_CATEGORY_LIMIT" ? "reportLimit" : "reportError";
+    } catch {
+      if (opened === book) reportMessage = "reportError";
+    } finally {
+      reportDownload.disabled = false;
+      render();
+    }
+  });
+  reportForm.addEventListener("input", () => {
+    report = undefined;
+    reportMessage = undefined;
+    render();
+  });
+
+  reportDownload.addEventListener("click", () => {
+    if (!report) return;
+    const words = copy[locale()];
+    const textCell = value => {
+      const text = String(value ?? "");
+      const safe = /^[\s]*[=+\-@]/.test(text) ? "'" + text : text;
+      return '"' + safe.replaceAll('"', '""') + '"';
+    };
+    const delimiter = locale() === "es" ? ";" : ",";
+    const numberCell = minor => {
+      const value = BigInt(minor);
+      const digits = minorDigits(report.currency);
+      const scale = 10n ** BigInt(digits);
+      const absolute = value < 0n ? -value : value;
+      const fraction = digits ? (locale() === "es" ? "," : ".") + (absolute % scale).toString().padStart(digits, "0") : "";
+      return (value < 0n ? "-" : "") + (absolute / scale).toString() + fraction;
+    };
+    const lines = [
+      [textCell(words["report-title"]), ""].join(delimiter),
+      [textCell(words.reportPeriod), textCell(report.from + " — " + report.to)].join(delimiter),
+      [textCell(words.reportCurrency), textCell(report.currency)].join(delimiter),
+      [textCell(words.reportTotalIncome), numberCell(report.incomeMinor)].join(delimiter),
+      [textCell(words.reportTotalExpense), numberCell(report.expenseMinor)].join(delimiter),
+      [textCell(words.reportTotalNet), numberCell(report.netMinor)].join(delimiter),
+      "",
+      [words.reportCategory, words.reportType, words.reportIncome, words.reportExpense, words.reportNet, words.reportCount, words.reportCurrency].map(textCell).join(delimiter),
+      ...report.categories.map(category => [category.name,
+        category.kind === "income" ? words.reportKindIncome : words.reportKindExpense,
+        numberCell(category.incomeMinor), numberCell(category.expenseMinor), numberCell(category.netMinor),
+        category.entryCount, report.currency].map((value, index) => index >= 2 && index <= 5 ? value : textCell(value)).join(delimiter)),
+    ];
+    const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+    const link = document.createElement("a");
+    const url = URL.createObjectURL(blob);
+    link.href = url;
+    link.download = words.reportFile + "-" + report.from + "-" + report.to + ".csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  });
+
   form.addEventListener("submit", async event => {
     event.preventDefault();
     if (!book || submitting) return;
@@ -612,6 +754,8 @@ export function createJournal(locale) {
         fields.reason.value = "";
         fields.secondAmount.value = "";
         fields.mixed.checked = false;
+        report = undefined;
+        reportMessage = undefined;
         message = "ready";
         await refresh(opened);
       } else {

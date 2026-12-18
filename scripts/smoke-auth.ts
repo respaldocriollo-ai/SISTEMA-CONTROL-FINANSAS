@@ -68,6 +68,9 @@ const retired = await catalog("/accounts/" + category.id, "PATCH", { archived: t
 assert.equal((await retired.json()).account.archivedAt > 0, true);
 const existingAccounts = await fetch(projectPath + "/accounts" + projectScope, { headers: { cookie: session } });
 assert.deepEqual((await existingAccounts.json()).accounts, []);
+const fullCatalog = await fetch(projectPath + "/accounts" + projectScope + "&includeArchived=true", { headers: { cookie: session } });
+assert.equal((await fullCatalog.json()).accounts.some((item: { id: string; archivedAt: number }) =>
+  item.id === category.id && item.archivedAt > 0), true);
 const reopened = await catalog("/accounts/" + category.id, "PATCH", { archived: false, name: "Ingredientes" });
 assert.equal((await reopened.json()).account.name, "Ingredientes");
 const yesterday = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
@@ -188,6 +191,10 @@ assert.equal((await post("recovery/confirm", { recovery: recovery.recovery, code
 assert.equal((await post("recovery", { username, backupCode: backupCodes[1], newPassword: randomToken() })).status, 401);
 const recoveredCookie = recovered.headers.getSetCookie()[0].split(";")[0];
 assert.equal((await fetch(origin + "/api/v1/auth/me", { headers: { cookie: recoveredCookie } })).status, 200);
+const readerReport = await fetch(origin + "/api/v1/books/synthetic-home/report" + scope + "&from=" + yesterday + "&to=" + yesterday,
+  { headers: { cookie: recoveredCookie } });
+assert.equal(readerReport.status, 200);
+assert.equal((await readerReport.json()).currency, "USD");
 const cashierInvite = { familyId: "synthetic-family", role: "cashier",
   bookId: "synthetic-shop", accountIds: ["shop-cash", "shop-expense"] };
 const foreignCashierInvite = await apiPost("invitations", { ...cashierInvite, familyId: "synthetic-other" }, session);
@@ -211,7 +218,9 @@ assert.deepEqual((await (await directRead("books")).json()).books.map((book: { i
   ["synthetic-shop"]);
 assert.deepEqual((await (await directRead("books/synthetic-shop/accounts" + scope)).json()).accounts
   .map((account: { id: string }) => account.id), ["shop-cash", "shop-expense"]);
+assert.equal((await directRead("books/synthetic-shop/accounts" + scope + "&includeArchived=true")).status, 404);
 assert.equal((await directRead("books/synthetic-shop/summary" + range)).status, 404);
+assert.equal((await directRead("books/synthetic-shop/report" + range)).status, 404);
 assert.equal((await directRead("books/synthetic-shop/cash-closure" + scope + "&date=" + yesterday)).status, 404);
 assert.equal((await directRead("books/synthetic-home/accounts" + scope)).status, 404);
 assert.equal((await apiPost("invitations", { familyId: "synthetic-family", role: "reader" }, directCookie)).status, 404);
@@ -230,6 +239,7 @@ const cashierAccounts = await cashierRead("books/synthetic-shop/accounts?familyI
 assert.deepEqual((await cashierAccounts.json()).accounts.map((account: { id: string }) => account.id),
   ["shop-cash", "shop-expense"]);
 assert.equal((await cashierRead("books/synthetic-shop/summary" + range)).status, 404);
+assert.equal((await cashierRead("books/synthetic-shop/report" + range)).status, 404);
 assert.equal((await cashierRead("books/synthetic-shop/notifications" + scope)).status, 404);
 assert.equal((await cashierRead("books/synthetic-home/accounts?familyId=synthetic-family")).status, 404);
 const capture = (categoryAccountId: string, kind: string) => fetch(origin + "/api/v1/books/synthetic-shop/entries" + scope, {
@@ -343,6 +353,14 @@ assert.equal(visibleEntries.find((item: { id: string }) => item.id === reversalR
 const summaryAfterReversal = await (await fetch(base + "summary" + summaryRange, { headers: { cookie: session } })).json();
 assert.equal(BigInt(summaryAfterReversal.expenseMinor), BigInt(summaryBeforeReversal.expenseMinor) - BigInt(recorded.amountMinor));
 assert.equal(summaryAfterReversal.incomeMinor, summaryBeforeReversal.incomeMinor);
+const reportResponse = await fetch(base + "report" + summaryRange, { headers: { cookie: session } });
+assert.equal(reportResponse.status, 200);
+const report = await reportResponse.json();
+assert.equal(report.incomeMinor, summaryAfterReversal.incomeMinor);
+assert.equal(report.expenseMinor, summaryAfterReversal.expenseMinor);
+assert.equal(report.netMinor, summaryAfterReversal.netMinor);
+assert.ok(report.categories.some((category: { accountId: string; entryCount: string }) =>
+  category.accountId === "test-expense" && Number(category.entryCount) >= 2));
 
 const management = "device-management?familyId=synthetic-family";
 assert.equal((await apiPost(management, { username: "piloto" }, recoveredCookie)).status, 422);
@@ -401,4 +419,4 @@ assert.ok(currentDevice);
 assert.equal((await fetch(deviceUrl + "/" + currentDevice.id, { method: "DELETE", headers: { cookie: renewedSession, origin } })).status, 200);
 assert.equal((await post("login", { username: "piloto", password }, device)).status, 403);
 assert.equal((await fetch(origin + "/api/v1/auth/me", { headers: { cookie: renewedSession } })).status, 401);
-console.log("Prueba local verificada: autenticación, MFA, aislamiento por familia/proyecto, caja, pagos mixtos, cierres, reversos inmutables, transferencias deduplicadas, conciliación y detección de movimientos posteriores.");
+console.log("Prueba local verificada: autenticación, MFA, aislamiento por familia/proyecto, caja, pagos mixtos, cierres, reversos inmutables, transferencias deduplicadas, conciliación, detección de movimientos posteriores e informe por rubro.");

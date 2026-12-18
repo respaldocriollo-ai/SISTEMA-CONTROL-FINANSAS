@@ -22,3 +22,12 @@ input, select, button, fieldset { box-sizing: border-box; min-inline-size: 0; ma
 #workspace > label { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 #books { flex: 1 1 15rem; }
 #second-payment label + label { margin-block-start: .5rem; }
+.table-scroll { max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; }
+#report-table { border-collapse: collapse; width: 100%; min-width: 38rem; }
+#report-table th, #report-table td { padding: .55rem .75rem; border-bottom: 1px solid #64827d; text-align: start; }
+#report-table th[scope="row"] { white-space: normal; overflow-wrap: anywhere; }
+#report-table td:not(:first-child) { white-space: nowrap; }
+#catalog-list .catalog-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding-block: .6rem; border-bottom: 1px solid #64827d; }
+#catalog-list .catalog-row label { display: flex; flex: 1 1 100%; align-items: center; gap: .5rem; }
+#catalog-list .catalog-row input { flex: 1 1 12rem; }
+#catalog-list .catalog-row.is-archived { border-style: dashed; }

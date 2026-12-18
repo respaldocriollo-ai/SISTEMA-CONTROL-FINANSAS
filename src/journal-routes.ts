@@ -53,7 +53,7 @@ function validDate(value: string): boolean {
 
 export async function journalRoute(request: Request, db: Database, headers: Headers): Promise<Response | undefined> {
   const url = new URL(request.url);
-  const path = /^\/api\/v1\/books\/([a-zA-Z0-9_-]{1,128})\/(entries|accounts|summary|notifications)(?:\/([a-zA-Z0-9_-]{1,128})\/(reverse))?$/.exec(url.pathname);
+  const path = /^\/api\/v1\/books\/([a-zA-Z0-9_-]{1,128})\/(entries|accounts|summary|report|notifications)(?:\/([a-zA-Z0-9_-]{1,128})\/(reverse))?$/.exec(url.pathname);
   if (!path) return;
   const [, bookId, resource, targetEntryId, action] = path;
   const json = (value: unknown, status = 200) => Response.json(value, { status, headers });
@@ -159,12 +159,14 @@ export async function journalRoute(request: Request, db: Database, headers: Head
     }
     if (resource === "accounts") {
       const after = url.searchParams.get("after") ?? "";
+      const includeArchived = url.searchParams.get("includeArchived") === "true";
       if (after && !idPattern.test(after)) return error("INVALID_INPUT", 400);
-      const { results } = await db.prepare(`SELECT id, name, kind FROM ledger_accounts
-        WHERE family_id = ? AND book_id = ? AND archived_at IS NULL AND id > ?
+      if (includeArchived && !["owner", "administrator"].includes(book.role)) return error("NOT_FOUND", 404);
+      const { results } = await db.prepare(`SELECT id, name, kind, archived_at AS archivedAt FROM ledger_accounts
+        WHERE family_id = ? AND book_id = ? AND (? OR archived_at IS NULL) AND id > ?
           AND (? IS NULL OR EXISTS (SELECT 1 FROM cashier_accounts scope JOIN cashier_grants grant ON grant.id = scope.grant_id
             WHERE scope.grant_id = ? AND scope.account_id = ledger_accounts.id AND grant.revoked_at IS NULL))
-        ORDER BY id LIMIT 101`).bind(familyId, bookId, after, book.role === "cashier" ? book.grantId : null,
+        ORDER BY id LIMIT 101`).bind(familyId, bookId, Number(includeArchived), after, book.role === "cashier" ? book.grantId : null,
         book.role === "cashier" ? book.grantId : null).all<{ id: string }>();
       return json({ accounts: results.slice(0, 100), nextCursor: results.length > 100 ? results[99].id : null });
     }
@@ -190,6 +192,35 @@ export async function journalRoute(request: Request, db: Database, headers: Head
       const { incomeMinor = "0", expenseMinor = "0" } = totals ?? {};
       return json({ from, to, currency: book.currency, incomeMinor, expenseMinor,
         netMinor: String(BigInt(incomeMinor) - BigInt(expenseMinor)) });
+    }
+
+    if (resource === "report") {
+      const { results: categoryRows } = await db.prepare(`WITH movements AS (
+          SELECT entry.category_account_id AS category_id,
+            CASE WHEN original.id IS NULL THEN entry.kind ELSE original.kind END AS kind,
+            CASE WHEN original.id IS NULL THEN entry.amount_minor ELSE -entry.amount_minor END AS signed_minor
+          FROM journal_entries entry LEFT JOIN journal_entries original
+            ON original.family_id = entry.family_id AND original.book_id = entry.book_id
+            AND original.id = entry.reversal_of_entry_id
+          WHERE entry.family_id = ? AND entry.book_id = ? AND entry.effective_date BETWEEN ? AND ?
+        )
+        SELECT account.id AS accountId, account.name, account.kind,
+          CAST(COALESCE(SUM(CASE WHEN movements.kind = 'income' THEN movements.signed_minor ELSE 0 END), 0) AS TEXT) AS incomeMinor,
+          CAST(COALESCE(SUM(CASE WHEN movements.kind = 'expense' THEN movements.signed_minor ELSE 0 END), 0) AS TEXT) AS expenseMinor,
+          CAST(COUNT(*) AS TEXT) AS entryCount
+        FROM movements JOIN ledger_accounts account ON account.family_id = ? AND account.book_id = ?
+          AND account.id = movements.category_id
+        GROUP BY account.id, account.name, account.kind
+        ORDER BY account.name COLLATE NOCASE, account.id LIMIT 1001`)
+        .bind(familyId, bookId, from, to, familyId, bookId)
+        .all<{ accountId: string; name: string; kind: string; incomeMinor: string; expenseMinor: string; entryCount: string }>();
+      if (categoryRows.length > 1000) return error("REPORT_CATEGORY_LIMIT", 422);
+      const categories = categoryRows.map(category => ({ ...category,
+        netMinor: String(BigInt(category.incomeMinor) - BigInt(category.expenseMinor)) }));
+      const incomeMinor = categories.reduce((total, category) => total + BigInt(category.incomeMinor), 0n).toString();
+      const expenseMinor = categories.reduce((total, category) => total + BigInt(category.expenseMinor), 0n).toString();
+      return json({ from, to, currency: book.currency, incomeMinor, expenseMinor,
+        netMinor: String(BigInt(incomeMinor) - BigInt(expenseMinor)), categories });
     }
 
     const cursor = url.searchParams.get("after") ?? "";
