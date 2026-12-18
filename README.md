@@ -13,3 +13,17 @@ Empieza por el [mapa general](docs/estructura.md). Para retomar el trabajo, cons
 | [Fiscal Ecuador](docs/fiscal-ecuador.md) | Separación por RUC, preparación, emisión y presentación |
 | [Facturación externa](docs/integracion-facturacion.md) | Conectores y conciliación |
 | [Cloudflare](docs/cloudflare.md) | Validación remota, cuotas y publicación |
+
+## Desarrollo local
+
+Con Node.js 24, ejecutar:
+
+```sh
+npm ci
+npm run db:local
+npm run dev
+```
+
+Wrangler indica la dirección local. La interfaz de desarrollo consulta `GET /api/v1/health`. El identificador D1 de `wrangler.jsonc` es un marcador para emulación local; el proyecto aún no tiene una configuración remota de publicación.
+
+`npm run check` valida TypeScript, `npm test` ejecuta las pruebas y `npm run build` ensambla el Worker en modo dry-run. Si el entorno impide que Wrangler escriba en su ubicación de configuración por defecto, apunta `XDG_CONFIG_HOME` a un directorio escribible.

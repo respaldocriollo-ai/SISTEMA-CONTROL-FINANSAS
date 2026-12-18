@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "sistema-control-finansas",
+  "main": "src/worker.ts",
+  "compatibility_date": "2025-04-01",
+  "assets": { "directory": "./public", "run_worker_first": ["/api/*"] },
+  "vars": { "EMAIL_ENABLED": "false", "APP_VERSION": "local" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "finansas-local",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

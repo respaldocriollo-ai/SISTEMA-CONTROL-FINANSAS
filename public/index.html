@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102523">
+  <title>Sistema Control Finansas</title>
+  <link rel="icon" href="/icon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" type="module"></script>
+</head>
+<body>
+  <header>
+    <img src="/icon.png" width="48" height="48" alt="">
+    <strong>Sistema Control Finansas</strong>
+    <label><span id="locale-label">Idioma</span>
+      <select id="locale"><option value="es">Español</option><option value="en">English</option></select>
+    </label>
+  </header>
+  <main>
+    <h1 id="title">Finanzas del hogar y de tus proyectos</h1>
+    <p id="description">Versión de desarrollo. El acceso a cuentas y registros aún está en preparación.</p>
+    <p id="status" role="status"></p>
+    <button id="retry" type="button">Comprobar conexión</button>
+  </main>
+</body>
+</html>

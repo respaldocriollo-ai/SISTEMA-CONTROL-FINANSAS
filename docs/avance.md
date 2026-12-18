@@ -6,8 +6,8 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 |---|---|---|
 | 01 | Documentación inicial de producto, arquitectura, mapa y seguimiento | Aceptado al registrar esta entrega |
 | 02 | Decisiones del piloto, límites verificados y contratos detallados | En curso |
-| 03 | Base PWA, Worker, migraciones y comprobaciones CI locales | Pendiente |
-| 04 | Diagnóstico, códigos de error, auditoría y presupuesto de CPU | Pendiente |
+| 03 | Base PWA, Worker, migraciones y comprobaciones CI locales | Aceptado (base local) |
+| 04 | Diagnóstico, códigos de error, auditoría y presupuesto de CPU | En curso |
 | 05 | Pruebas aisladas, cuenta estable y ensayo de copia/restauración | Pendiente |
 | 06 | Invitaciones, acceso, TOTP, confianza y recuperación probados | Pendiente |
 | 07 | Familias, proyectos con nombre editable y roles con pruebas de aislamiento de empleados entre proyectos y familias | Pendiente |
@@ -52,3 +52,15 @@ Registrar ID, detección (fecha, versión, módulo, ruta y requestId), pasos, es
 - D10. Vigente: recuperación con autenticador o respaldos de un uso, sin correo; reemplaza la decisión anterior de solo TOTP. Español/inglés, Telegram con gasto rápido y resúmenes, y caja con fecha efectiva anterior, motivo y auditoría. Se conserva la línea base de 20 hitos y se explicitan las subentregas ampliadas.
 
 - D11. Correo opcional para invitaciones y avisos, apagado por defecto; activar por ambiente tras verificar remitente y entrega. Ver [arquitectura](arquitectura.md).
+
+
+## Registro de implementación
+
+### Sesión 01 · límite de 20 minutos
+
+- **03 aceptado, base local:** interfaz inicial ES/EN con manifest e iconos, Worker TypeScript, D1 inicial, comandos reproducibles y flujo de CI declarado. Confirmados el HTML, el manifest y la respuesta HTTP de diagnóstico en Wrangler local. La validación de instalación por plataforma sigue en 16.
+- **04 en curso:** diagnóstico de salud sin caché, versión e ID de solicitud. Faltan auditoría persistida y medición remota de CPU.
+- **Adelantos sin cerrar hitos:** contrato opcional de transporte de correo sin proveedor y reglas puras de partida doble, préstamo y reverso. La API aún no registra operaciones ni implementa autenticación.
+- **Validación:** TypeScript, 5 pruebas, primera migración D1 y segunda ejecución sin pendientes, build dry-run. La ejecución inicial del build necesitó un directorio XDG escribible para Wrangler; se repitió con éxito. El workflow hospedado y el runtime remoto no se verificaron.
+- **Siguiente bloque:** crear ambiente de pruebas aislado y definir identidad local con alta, TOTP, recuperación y sesión. Conectar casos de uso financieros a D1 después de la autorización y medir el corte remoto. El hito 02 conserva pendientes de cuenta y cuotas, y las reglas fiscales se verifican antes de su propio módulo.
+- **Balance:** 2/20 hitos aceptados (10 %), 18 sin cerrar. El porcentaje mide entregas, no tiempo restante.
