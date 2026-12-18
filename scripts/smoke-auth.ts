@@ -101,6 +101,38 @@ assert.equal((await notices.json()).notifications.filter((notice: { entryId: str
 assert.equal((await createEntry({ ...lateEntry, amountMinor: "2600" })).status, 409);
 const after = await summary();
 assert.equal(BigInt(after.expenseMinor) - BigInt(before.expenseMinor), 2599n);
+const cashAccountResponse = await catalog("/accounts", "POST", { name: "Caja", kind: "cash" });
+const cardAccountResponse = await catalog("/accounts", "POST", { name: "Liquidación de tarjeta", kind: "cash" });
+const incomeAccountResponse = await catalog("/accounts", "POST", { name: "Ventas", kind: "income" });
+assert.deepEqual([cashAccountResponse.status, cardAccountResponse.status, incomeAccountResponse.status], [201, 201, 201]);
+const cashAccount = (await cashAccountResponse.json()).account.id;
+const cardAccount = (await cardAccountResponse.json()).account.id;
+const incomeAccount = (await incomeAccountResponse.json()).account.id;
+const mixedIncome = { kind: "income", effectiveDate: yesterday, currency: "USD", amountMinor: "10000",
+  cashAccountId: cashAccount, categoryAccountId: incomeAccount, lateReason: "Cierre retrospectivo de prueba",
+  payments: [{ method: "cash", accountId: cashAccount, amountMinor: "6000" },
+    { method: "card", accountId: cardAccount, amountMinor: "4000" }],
+};
+const mixedKey = crypto.randomUUID();
+const sendMixed = (entry: unknown) => fetch(projectPath + "/entries" + projectScope, {
+  method: "POST", headers: { cookie: session, origin, "content-type": "application/json", "idempotency-key": mixedKey },
+  body: JSON.stringify(entry),
+});
+assert.equal((await sendMixed({ ...mixedIncome, amountMinor: "9999" })).status, 422);
+const mixedReceipt = await sendMixed(mixedIncome);
+assert.equal(mixedReceipt.status, 201, JSON.stringify(await mixedReceipt.clone().json()));
+assert.deepEqual((await mixedReceipt.json()).entry.payments, mixedIncome.payments);
+const close = { date: yesterday, openingCashMinor: "1000", countedCashMinor: "6950", lateReason: "Se cerró el día siguiente" };
+assert.equal((await catalog("/cash-closure", "POST", { ...close, lateReason: "" })).status, 422);
+const closeResponse = await catalog("/cash-closure", "POST", close);
+assert.equal(closeResponse.status, 201, JSON.stringify(await closeResponse.clone().json()));
+const { closure } = await closeResponse.json();
+assert.equal(closure.expectedCashMinor, "7000");
+assert.equal(closure.differenceMinor, "-50");
+assert.equal(closure.cardNetMinor, "4000");
+assert.equal(closure.isComplete, true);
+assert.equal((await (await catalog("/cash-closure", "POST", close)).json()).closure.id, closure.id);
+assert.equal((await catalog("/cash-closure", "POST", { ...close, countedCashMinor: "7000" })).status, 409);
 const deniedJournal = await fetch(booksUrl + "/synthetic-other-home/entries?familyId=synthetic-other&from=" + yesterday + "&to=" + yesterday,
   { headers: { cookie: session } });
 assert.equal(deniedJournal.status, 404);
@@ -155,6 +187,33 @@ assert.equal((await post("recovery/confirm", { recovery: recovery.recovery, code
 assert.equal((await post("recovery", { username, backupCode: backupCodes[1], newPassword: randomToken() })).status, 401);
 const recoveredCookie = recovered.headers.getSetCookie()[0].split(";")[0];
 assert.equal((await fetch(origin + "/api/v1/auth/me", { headers: { cookie: recoveredCookie } })).status, 200);
+const cashierInvite = { familyId: "synthetic-family", role: "cashier",
+  bookId: "synthetic-shop", accountIds: ["shop-cash", "shop-expense"] };
+const foreignCashierInvite = await apiPost("invitations", { ...cashierInvite, familyId: "synthetic-other" }, session);
+assert.equal(foreignCashierInvite.status, 422);
+const unscopedInvite = await apiPost("invitations", { ...cashierInvite, accountIds: ["shop-cash", "test-expense"] }, session);
+assert.equal(unscopedInvite.status, 422);
+const directInvite = await apiPost("invitations", cashierInvite, session);
+assert.equal(directInvite.status, 201);
+const directToken = (await directInvite.json()).path.split("=")[1];
+const directStarted = await apiPost("invitations/enroll", { token: directToken,
+  username: "cashier-" + crypto.randomUUID(), password: randomToken() });
+assert.equal(directStarted.status, 201);
+const directSetup = await directStarted.json();
+const directConfirm = await apiPost("invitations/confirm", {
+  enrollment: directSetup.enrollment, code: await enrollmentCode(directSetup.setupKey),
+});
+assert.equal(directConfirm.status, 201, JSON.stringify(await directConfirm.clone().json()));
+const directCookie = directConfirm.headers.getSetCookie()[0].split(";")[0];
+const directRead = (path: string) => fetch(origin + "/api/v1/" + path, { headers: { cookie: directCookie } });
+assert.deepEqual((await (await directRead("books")).json()).books.map((book: { id: string }) => book.id),
+  ["synthetic-shop"]);
+assert.deepEqual((await (await directRead("books/synthetic-shop/accounts" + scope)).json()).accounts
+  .map((account: { id: string }) => account.id), ["shop-cash", "shop-expense"]);
+assert.equal((await directRead("books/synthetic-shop/summary" + range)).status, 404);
+assert.equal((await directRead("books/synthetic-shop/cash-closure" + scope + "&date=" + yesterday)).status, 404);
+assert.equal((await directRead("books/synthetic-home/accounts" + scope)).status, 404);
+assert.equal((await apiPost("invitations", { familyId: "synthetic-family", role: "reader" }, directCookie)).status, 404);
 const grantRoute = "books/synthetic-shop/cashiers?familyId=synthetic-family";
 const granted = await apiPost(grantRoute, { username: "caja-piloto", accountIds: ["shop-cash", "shop-expense"] }, session);
 assert.equal(granted.status, 201, JSON.stringify(await granted.clone().json()));
@@ -178,6 +237,30 @@ const capture = (categoryAccountId: string, kind: string) => fetch(origin + "/ap
 });
 assert.equal((await capture("shop-income", "income")).status, 422);
 assert.equal((await capture("shop-expense", "expense")).status, 201);
+const captureScoped = (cookie: string, amountMinor: string) =>
+  fetch(origin + "/api/v1/books/synthetic-shop/entries" + scope, {
+    method: "POST",
+    headers: { origin, cookie, "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
+    body: JSON.stringify({ ...lateEntry, kind: "expense", cashAccountId: "shop-cash", categoryAccountId: "shop-expense",
+      amountMinor, payments: [{ accountId: "shop-cash", method: "cash", amountMinor }] }),
+  });
+assert.equal((await captureScoped(directCookie, "150")).status, 201);
+assert.equal((await captureScoped(cashierSession, "250")).status, 201);
+const shift = await apiPost("books/synthetic-shop/cash-closure" + scope,
+  { date: yesterday, openingCashMinor: "1000", countedCashMinor: "850", lateReason: "Prueba de caja propia" }, directCookie);
+assert.equal(shift.status, 201, JSON.stringify(await shift.clone().json()));
+const shiftReceipt = (await shift.json()).closure;
+assert.equal(shiftReceipt.cashNetMinor, "-150");
+assert.equal(shiftReceipt.differenceMinor, "0");
+assert.equal(shiftReceipt.unspecifiedCount, 0);
+const otherShift = await cashierRead("books/synthetic-shop/cash-closure" + scope + "&date=" + yesterday);
+assert.equal(otherShift.status, 404);
+await new Promise(resolve => setTimeout(resolve, 10));
+assert.equal((await captureScoped(directCookie, "15")).status, 201);
+const immutableShift = (await (await directRead("books/synthetic-shop/cash-closure" + scope + "&date=" + yesterday)).json()).closure;
+assert.equal(immutableShift.cashNetMinor, "-150");
+assert.equal(immutableShift.laterEntries, 1);
+
 const management = "device-management?familyId=synthetic-family";
 assert.equal((await apiPost(management, { username: "piloto" }, recoveredCookie)).status, 422);
 const familyDevices = await fetch(origin + "/api/v1/" + management, { headers: { cookie: session } });
@@ -235,4 +318,4 @@ assert.ok(currentDevice);
 assert.equal((await fetch(deviceUrl + "/" + currentDevice.id, { method: "DELETE", headers: { cookie: renewedSession, origin } })).status, 200);
 assert.equal((await post("login", { username: "piloto", password }, device)).status, 403);
 assert.equal((await fetch(origin + "/api/v1/auth/me", { headers: { cookie: renewedSession } })).status, 401);
-console.log("Autenticación local verificada: sesión, TOTP de un uso, cierre, dispositivo de confianza, aislamiento, diario, invitación de un uso, recuperación sin correo, caja con permisos revocables y reemplazo asistido de dispositivos.");
+console.log("Autenticación local verificada: sesión, TOTP de un uso, cierre, dispositivo de confianza, aislamiento, diario, invitación de un uso, recuperación sin correo, caja con permisos revocables, reemplazo de dispositivos, pagos mixtos y cierres aislados.");

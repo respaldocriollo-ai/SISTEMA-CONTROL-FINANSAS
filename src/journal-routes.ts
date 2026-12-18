@@ -1,3 +1,4 @@
+import { paymentLines } from "./domain/payment-splits.ts";
 import type { Database } from "./database.ts";
 import { readJsonObject } from "./http.ts";
 import { tokenHash } from "./identity/crypto.ts";
@@ -22,13 +23,20 @@ interface Entry {
   cashAccountId: string;
   categoryAccountId: string;
   createdAt: number;
+  paymentsJson?: string | null;
 }
 
 const entryFields = `journal_entries.id, journal_entries.kind, effective_date AS effectiveDate,
   journal_entries.currency, CAST(amount_minor AS TEXT) AS amountMinor, note, late_reason AS lateReason,
-  cash_account_id AS cashAccountId, category_account_id AS categoryAccountId, journal_entries.created_at AS createdAt`;
+  cash_account_id AS cashAccountId, category_account_id AS categoryAccountId, journal_entries.created_at AS createdAt, payment_lines AS paymentsJson`;
 const idPattern = /^[a-zA-Z0-9_-]{1,128}$/;
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+
+function receipt({ paymentsJson, ...entry }: Entry) {
+  const payments = paymentsJson ? JSON.parse(paymentsJson) : null;
+  return payments ? { ...entry, payments: payments.map((line: { accountId: string; method: string; amountMinor: number }) =>
+    ({ ...line, amountMinor: String(line.amountMinor) })) } : entry;
+}
 
 function validDate(value: string): boolean {
   if (!datePattern.test(value)) return false;
@@ -113,7 +121,7 @@ export async function journalRoute(request: Request, db: Database, headers: Head
       .bind(familyId, bookId, from, to, afterDate || "9999-12-31", afterId || "~").all<Entry>();
     const entries = results.slice(0, 50);
     const last = entries.at(-1);
-    return json({ entries, nextCursor: results.length > 50 && last ? last.effectiveDate + ":" + last.id : null });
+    return json({ entries: entries.map(receipt), nextCursor: results.length > 50 && last ? last.effectiveDate + ":" + last.id : null });
   }
 
   if (request.method !== "POST" || resource !== "entries") return error("METHOD_NOT_ALLOWED", 405);
@@ -132,7 +140,11 @@ export async function journalRoute(request: Request, db: Database, headers: Head
       typeof cashAccountId !== "string" || !idPattern.test(cashAccountId) ||
       typeof categoryAccountId !== "string" || !idPattern.test(categoryAccountId) ||
       note.length > 500 || reason.length > 500) return error("INVALID_INPUT", 400);
-  const hash = await tokenHash(JSON.stringify([kind, effectiveDate, currency, amountMinor, cashAccountId, categoryAccountId, note, reason]));
+  const split = paymentLines(body.payments, cashAccountId, amountMinor);
+  if (!split) return error("INVALID_PAYMENT_SPLIT", 422);
+  const encodedPayments = body.payments === undefined ? null : JSON.stringify(split);
+  const fields = [kind, effectiveDate, currency, amountMinor, cashAccountId, categoryAccountId, note, reason];
+  const hash = await tokenHash(JSON.stringify(encodedPayments ? [...fields, split] : fields));
 
   const existing = async () => db.prepare(`SELECT ${entryFields}, request_hash AS requestHash FROM journal_entries
     WHERE family_id = ? AND book_id = ? AND actor_id = ? AND idempotency_key = ?`)
@@ -140,7 +152,7 @@ export async function journalRoute(request: Request, db: Database, headers: Head
 
   const replay = (original: Entry & { requestHash: string }) => {
     const { requestHash, ...entry } = original;
-    return requestHash === hash ? json({ entry }, 201) : error("IDEMPOTENCY_CONFLICT", 409);
+    return requestHash === hash ? json({ entry: receipt(entry) }, 201) : error("IDEMPOTENCY_CONFLICT", 409);
   };
   const prior = await existing();
   if (prior) return replay(prior);
@@ -156,8 +168,8 @@ export async function journalRoute(request: Request, db: Database, headers: Head
   const createdAt = now.getTime();
   const entry = await db.prepare(`INSERT INTO journal_entries
     (family_id, book_id, id, actor_id, effective_date, created_at, currency, amount_minor, kind,
-      cash_account_id, category_account_id, note, late_reason, idempotency_key, request_hash)
-    SELECT books.family_id, books.id, ?, ?, ?, ?, books.currency, ?, ?, cash.id, category.id, ?, ?, ?, ?
+      cash_account_id, category_account_id, note, late_reason, idempotency_key, request_hash, payment_lines, cashier_grant_id)
+    SELECT books.family_id, books.id, ?, ?, ?, ?, books.currency, ?, ?, cash.id, category.id, ?, ?, ?, ?, ?, ?
     FROM books
     JOIN ledger_accounts cash ON cash.family_id = books.family_id AND cash.book_id = books.id
     JOIN ledger_accounts category ON category.family_id = books.family_id AND category.book_id = books.id
@@ -171,13 +183,21 @@ export async function journalRoute(request: Request, db: Database, headers: Head
           AND grant.id = ? AND grant.revoked_at IS NULL))
       AND cash.id = ? AND cash.kind = 'cash' AND cash.archived_at IS NULL
       AND category.id = ? AND category.kind = ? AND category.archived_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM json_each(?) line
+        WHERE NOT EXISTS (SELECT 1 FROM ledger_accounts account
+          WHERE account.family_id = books.family_id AND account.book_id = books.id
+          AND account.id = json_extract(line.value, '$.accountId') AND account.kind = 'cash' AND account.archived_at IS NULL
+          AND (? IS NULL OR EXISTS (SELECT 1 FROM cashier_accounts scope
+            WHERE scope.grant_id = ? AND scope.account_id = account.id))))
     ON CONFLICT(family_id, book_id, actor_id, idempotency_key) DO NOTHING
     RETURNING id`)
-    .bind(id, user.id, effectiveDate, createdAt, Number(amountMinor), kind, note, effectiveDate < today ? reason : null, key, hash,
-      familyId, bookId, currency, user.id, user.id, book.grantId, cashAccountId, categoryAccountId, kind).first<{ id: string }>();
+    .bind(id, user.id, effectiveDate, createdAt, Number(amountMinor), kind, note, effectiveDate < today ? reason : null, key, hash, encodedPayments, book.role === "cashier" ? book.grantId : null,
+      familyId, bookId, currency, user.id, user.id, book.grantId, cashAccountId, categoryAccountId, kind, JSON.stringify(split),
+      book.role === "cashier" ? book.grantId : null, book.role === "cashier" ? book.grantId : null).first<{ id: string }>();
 
-  if (entry) return json({ entry: { id, effectiveDate, createdAt, currency, amountMinor, kind,
-    cashAccountId, categoryAccountId, note, lateReason: reason || null } }, 201);
+  if (entry) return json({ entry: receipt({ id, effectiveDate, createdAt, currency, amountMinor, kind,
+    cashAccountId, categoryAccountId, note, lateReason: effectiveDate < today ? reason : null,
+    paymentsJson: encodedPayments }) }, 201);
   const concurrent = await existing();
   return concurrent ? replay(concurrent) : error("INVALID_ACCOUNTS_OR_SCOPE", 422);
 }

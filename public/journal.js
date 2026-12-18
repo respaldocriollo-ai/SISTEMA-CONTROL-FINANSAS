@@ -4,6 +4,15 @@ const copy = {
     "income-label": "Ingresos del período", "expense-label": "Egresos del período",
     "kind-label": "Movimiento", "cash-label": "Cuenta", "category-label": "Rubro",
     "amount-label": "Importe", "date-label": "Fecha efectiva", "reason-label": "Motivo del registro tardío",
+    "method-label": "Método de pago", "mixed-label": "Añadir un segundo pago", "second-payment-label": "Segundo pago",
+    "second-account-label": "Cuenta", "second-method-label": "Método", "second-amount-label": "Importe del segundo pago",
+    cash: "Efectivo", card: "Tarjeta", transfer: "Transferencia", other: "Otro",
+    "closure-title": "Cierre de caja", "closure-date-label": "Fecha de cierre", "opening-cash-label": "Efectivo inicial",
+    "counted-cash-label": "Efectivo contado", "closure-reason-label": "Motivo del cierre tardío", "closure-button": "Registrar cierre",
+    expected: "Efectivo esperado", counted: "Efectivo contado", difference: "Diferencia",
+    closeSaved: "Cierre guardado.", closeExists: "Ya hay un cierre para esta fecha.",
+    incomplete: "Hay pagos sin método. El efectivo esperado puede estar incompleto.",
+    laterEntries: "El cierre tiene movimientos registrados después de haberse guardado.",
     "note-label": "Nota", "entry-button": "Registrar", "more-entries": "Ver más movimientos",
     "notice-title": "Avisos del diario", lateRecord: "Registro tardío del",
     "cashier-title": "Caja", income: "Ingreso", expense: "Egreso", ready: "Movimiento guardado.",
@@ -16,6 +25,15 @@ const copy = {
     "income-label": "Income for the period", "expense-label": "Expenses for the period",
     "kind-label": "Transaction", "cash-label": "Account", "category-label": "Category",
     "amount-label": "Amount", "date-label": "Effective date", "reason-label": "Reason for late entry",
+    "method-label": "Payment method", "mixed-label": "Add a second payment", "second-payment-label": "Second payment",
+    "second-account-label": "Account", "second-method-label": "Method", "second-amount-label": "Second payment amount",
+    cash: "Cash", card: "Card", transfer: "Transfer", other: "Other",
+    "closure-title": "Cash close", "closure-date-label": "Closing date", "opening-cash-label": "Opening cash",
+    "counted-cash-label": "Counted cash", "closure-reason-label": "Reason for late close", "closure-button": "Record cash close",
+    expected: "Expected cash", counted: "Counted cash", difference: "Difference",
+    closeSaved: "Cash close saved.", closeExists: "A cash close already exists for this date.",
+    incomplete: "Some payments have no method. Expected cash may be incomplete.",
+    laterEntries: "Some transactions were recorded after this close.",
     "note-label": "Note", "entry-button": "Save transaction", "more-entries": "Show more transactions",
     "notice-title": "Journal notices", lateRecord: "Late entry dated",
     "cashier-title": "Cash desk", income: "Income", expense: "Expense", ready: "Transaction saved.",
@@ -39,21 +57,22 @@ function minorDigits(currency) {
   return new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits;
 }
 
-function parseAmount(text, currency) {
+function parseAmount(text, currency, zeroAllowed = false) {
   const match = /^(\d+)(?:[.,](\d+))?$/.exec(text.trim());
   if (!match) return null;
   const digits = minorDigits(currency);
   if ((match[2]?.length ?? 0) > digits) return null;
   const amount = BigInt(match[1] + (match[2] ?? "").padEnd(digits, "0"));
-  return amount > 0n && amount <= 1_000_000_000_000n ? String(amount) : null;
+  return (zeroAllowed || amount > 0n) && amount <= 1_000_000_000_000n ? String(amount) : null;
 }
 
 function formatAmount(minor, locale, currency) {
   const scale = 10n ** BigInt(minorDigits(currency));
   const value = BigInt(minor);
-  const fraction = (value % scale).toString().padStart(minorDigits(currency), "0");
+  const remainder = value < 0n ? -(value % scale) : value % scale;
+  const fraction = remainder.toString().padStart(minorDigits(currency), "0");
   return new Intl.NumberFormat(locale, { style: "currency", currency, currencyDisplay: "code" })
-    .formatToParts(value / scale)
+    .formatToParts(value < 0n && value / scale === 0n ? -0 : value / scale)
     .map(part => part.type === "fraction" ? fraction : part.value)
     .join("");
 }
@@ -63,6 +82,10 @@ export function createJournal(locale) {
   const form = document.querySelector("#entry");
   const fields = form.elements;
   const more = document.querySelector("#more-entries");
+  const closurePanel = document.querySelector("#closure-panel");
+  const closureForm = document.querySelector("#closure-form");
+  let closure;
+  let closeMessage;
   let book;
   let accounts = [];
   let entries = [];
@@ -94,11 +117,31 @@ export function createJournal(locale) {
     fields.kind.options[0].textContent = words.expense;
     fields.kind.options[1].textContent = words.income;
     pane.hidden = !book;
+    document.querySelector("#closure-title").textContent = book?.role === "cashier"
+      ? (locale() === "es" ? "Cierre de mis capturas" : "Close my transactions") : words["closure-title"];
+    closurePanel.hidden = !book || !["owner", "administrator", "cashier"].includes(book.role);
+    document.querySelector("#second-payment").hidden = !fields.mixed.checked;
+    for (const select of [fields.method, fields.secondMethod]) {
+      for (const option of select.options) option.textContent = words[option.value];
+    }
     const cashier = book?.role === "cashier";
     document.querySelector(".totals").hidden = cashier;
     document.querySelector("#journal-title").textContent = cashier ? words["cashier-title"] : words["journal-title"];
     document.querySelector("#entry-status").textContent = message ? words[message] : "";
     const display = value => book && value != null ? formatAmount(value, locale(), book.currency) : "";
+    document.querySelector("#closure-status").textContent = [
+      closeMessage ? words[closeMessage] : "", closure && !closure.isComplete ? words.incomplete : "", closure?.laterEntries ? words.laterEntries : "",
+    ].filter(Boolean).join(" ");
+    document.querySelector("#closure-receipt").replaceChildren(...(closure ? [
+      ["expected", closure.expectedCashMinor], ["counted", closure.countedCashMinor], ["difference", closure.differenceMinor],
+      ["transfer", closure.transferNetMinor], ["card", closure.cardNetMinor], ["other", closure.otherNetMinor],
+    ].flatMap(([label, value]) => {
+      const term = document.createElement("dt");
+      const definition = document.createElement("dd");
+      term.textContent = words[label];
+      definition.textContent = display(value);
+      return [term, definition];
+    }) : []));
     document.querySelector("#income-total").textContent = display(totals?.incomeMinor);
     document.querySelector("#expense-total").textContent = display(totals?.expenseMinor);
     document.querySelector("#entries").replaceChildren(...entries.map(entry => {
@@ -153,17 +196,23 @@ export function createJournal(locale) {
     entries = [];
     notices = [];
     form.reset();
+    closureForm.reset();
+    closure = undefined;
+    closeMessage = undefined;
     render();
     if (!book) return;
     const to = dayInZone(book.timeZone);
     const from = new Date(Date.parse(to) - 29 * 86_400_000).toISOString().slice(0, 10);
     filter = { from, to };
     fields.date.value = to;
+    closureForm.elements.date.value = to;
     try {
       const data = await get("accounts");
       if (opened !== book) return;
       accounts = data.accounts;
-      selectItems(fields.cash, accounts.filter(account => account.kind === "cash"));
+      const cash = accounts.filter(account => account.kind === "cash");
+      selectItems(fields.cash, cash);
+      selectItems(fields.secondAccount, cash);
       fillCategories();
       await refresh(opened);
       if (opened === book && !accounts.length) message = "empty";
@@ -174,6 +223,47 @@ export function createJournal(locale) {
   }
 
   fields.kind.addEventListener("change", fillCategories);
+  fields.mixed.addEventListener("change", render);
+  closureForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!book) return;
+    const opened = book;
+    const values = new FormData(closureForm);
+    const openingCashMinor = parseAmount(String(values.get("opening")), book.currency, true);
+    const countedCashMinor = parseAmount(String(values.get("counted")), book.currency, true);
+    if (openingCashMinor === null || countedCashMinor === null) {
+      closeMessage = "invalid";
+      render();
+      return;
+    }
+    const button = closureForm.querySelector("button");
+    button.disabled = true;
+    closure = undefined;
+    closeMessage = undefined;
+    try {
+      const response = await fetch(route("cash-closure"), {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ date: values.get("date"), openingCashMinor, countedCashMinor, lateReason: values.get("reason") }),
+      });
+      const result = await response.json();
+      if (opened !== book) return;
+      if (response.ok) {
+        closure = result.closure;
+        closeMessage = "closeSaved";
+      } else if (result.code === "CASH_CLOSURE_EXISTS") {
+        const existing = await get("cash-closure", { date: values.get("date") });
+        if (opened === book) {
+          closure = existing.closure;
+          closeMessage = "closeExists";
+        }
+      } else closeMessage = result.code === "LATE_REASON_REQUIRED" ? "late" : "error";
+    } catch {
+      if (opened === book) closeMessage = "error";
+    } finally {
+      button.disabled = false;
+      render();
+    }
+  });
   more.addEventListener("click", async () => {
     const opened = book;
     try {
@@ -194,10 +284,20 @@ export function createJournal(locale) {
       render();
       return;
     }
+    const second = fields.mixed.checked ? parseAmount(fields.secondAmount.value, book.currency) : null;
+    if (fields.mixed.checked && (!second || BigInt(second) >= BigInt(amountMinor) ||
+        (fields.cash.value === fields.secondAccount.value && fields.method.value === fields.secondMethod.value))) {
+      message = "invalid";
+      render();
+      return;
+    }
+    const payments = [{ accountId: fields.cash.value, method: fields.method.value,
+      amountMinor: String(BigInt(amountMinor) - BigInt(second ?? "0")) }];
+    if (second) payments.push({ accountId: fields.secondAccount.value, method: fields.secondMethod.value, amountMinor: second });
     const payload = JSON.stringify({
       kind: fields.kind.value, effectiveDate: fields.date.value, currency: book.currency, amountMinor,
       cashAccountId: fields.cash.value, categoryAccountId: fields.category.value,
-      note: fields.note.value, lateReason: fields.reason.value,
+      note: fields.note.value, lateReason: fields.reason.value, payments,
     });
     if (pending?.payload !== payload) pending = { payload, key: crypto.randomUUID() };
     submitting = true;
@@ -212,6 +312,8 @@ export function createJournal(locale) {
         fields.amount.value = "";
         fields.note.value = "";
         fields.reason.value = "";
+        fields.secondAmount.value = "";
+        fields.mixed.checked = false;
         message = "ready";
         await refresh(opened);
       } else {

@@ -79,8 +79,12 @@
         <summary id="invite-title">Invitar a la familia</summary>
         <form id="invite-form">
           <label><span id="invite-role-label">Permiso</span>
-            <select name="role"><option value="reader">Lectura</option><option value="administrator">Administración</option></select>
+            <select name="role"><option value="reader">Lectura</option><option value="administrator">Administración</option><option value="cashier" hidden>Caja de este proyecto</option></select>
           </label>
+          <fieldset id="invite-account-scope" hidden>
+            <legend id="invite-account-label">Selecciona una cuenta de efectivo y los rubros permitidos</legend>
+            <div id="invite-accounts"></div>
+          </fieldset>
           <button id="invite-button" type="submit">Generar enlace de cinco días hábiles</button>
         </form>
         <label id="invite-link-row" hidden><span id="invite-link-label">Copia el enlace de invitación</span>
@@ -136,6 +140,18 @@
         <form id="entry">
           <label><span id="kind-label">Movimiento</span><select name="kind"><option value="expense">Egreso</option><option value="income">Ingreso</option></select></label>
           <label><span id="cash-label">Cuenta</span><select name="cash" required></select></label>
+          <label><span id="method-label">Método de pago</span><select name="method">
+            <option value="cash">Efectivo</option><option value="transfer">Transferencia</option><option value="card">Tarjeta</option><option value="other">Otro</option>
+          </select></label>
+          <label class="checkbox"><input name="mixed" type="checkbox"><span id="mixed-label">Añadir un segundo pago</span></label>
+          <fieldset id="second-payment" hidden>
+            <legend id="second-payment-label">Segundo pago</legend>
+            <label><span id="second-account-label">Cuenta</span><select name="secondAccount"></select></label>
+            <label><span id="second-method-label">Método</span><select name="secondMethod">
+              <option value="cash">Efectivo</option><option value="transfer">Transferencia</option><option value="card" selected>Tarjeta</option><option value="other">Otro</option>
+            </select></label>
+            <label><span id="second-amount-label">Importe del segundo pago</span><input name="secondAmount" inputmode="decimal" maxlength="19"></label>
+          </fieldset>
           <label><span id="category-label">Rubro</span><select name="category" required></select></label>
           <label><span id="amount-label">Importe</span><input name="amount" inputmode="decimal" required maxlength="19"></label>
           <label><span id="date-label">Fecha efectiva</span><input name="date" type="date" required></label>
@@ -144,6 +160,18 @@
           <button id="entry-button" type="submit">Registrar</button>
         </form>
         <p id="entry-status" role="status"></p>
+        <details id="closure-panel" hidden>
+          <summary id="closure-title">Cierre de caja</summary>
+          <form id="closure-form">
+            <label><span id="closure-date-label">Fecha de cierre</span><input name="date" type="date" required></label>
+            <label><span id="opening-cash-label">Efectivo inicial</span><input name="opening" inputmode="decimal" maxlength="19" required></label>
+            <label><span id="counted-cash-label">Efectivo contado</span><input name="counted" inputmode="decimal" maxlength="19" required></label>
+            <label><span id="closure-reason-label">Motivo del cierre tardío</span><input name="reason" maxlength="500"></label>
+            <button id="closure-button" type="submit">Registrar cierre</button>
+          </form>
+          <p id="closure-status" role="status"></p>
+          <dl id="closure-receipt"></dl>
+        </details>
         <ol id="entries"></ol>
         <button id="more-entries" type="button" hidden>Ver más movimientos</button>
       </section>

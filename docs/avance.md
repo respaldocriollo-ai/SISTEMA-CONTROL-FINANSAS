@@ -98,3 +98,9 @@ Registrar ID, detección (fecha, versión, módulo, ruta y requestId), pasos, es
 - D1 remoto: 11 migraciones aplicadas. Worker publicado con SHA `acac9139036559f7f58e3b25f6f9afc7216174c5` (verificar el SHA completo con el endpoint) y versión Cloudflare `da7c756d-02da-4ab8-a0eb-a50d6e22f732`. Sin datos reales; correo apagado.
 - Pasaron HTML, manifest, SHA exacto y acceso anónimo denegado. Una sesión sintética breve creada solo para la prueba remota verificó el aislamiento entre familias y una sola escritura frente a dos solicitudes simultáneas; se cerró al terminar.
 - **Bloqueo en 04/06/19:** el runtime remoto rechaza la derivación PBKDF2 actual, de 600 000 iteraciones. El diagnóstico devuelve HTTP 503 `PASSWORD_RUNTIME_UNSUPPORTED`. Falta rediseñar/verificar la autenticación compatible con Free y medir CPU del flujo real. Mantener el requisito criptográfico y no tratar la sesión de prueba como evidencia de login.
+
+## Continuación del corte remoto
+
+- **04/06:** el piloto remoto completó contraseña y TOTP con PBKDF2-SHA256 de 600.000 iteraciones y los mismos verificadores. La función nativa también falló en remoto; se mantuvo la derivación mediante una biblioteca fijada y probada, ejecutada dentro de un Durable Object SQLite privado. El corte remoto inicial verificó SHA, aislamiento y un solo gasto frente a dos envíos simultáneos. La medición de CPU/capacidad y el piloto con usuarios reales siguen pendientes.
+- **07:** invitación directa de caja limitada a proyecto y cuentas/rubros permitidos. Se comprobó enrolamiento y acceso solo al proyecto, y rechazo de rubros de otra familia o libro.
+- **08–10:** pagos mixtos, cierre de libro por responsables y cierre separado de las capturas de cada cajero. Se comprobó diferencia de efectivo, tarjeta separada, razón por fecha anterior, reintento, conflicto de cierre e inmutabilidad ante capturas posteriores. Aún faltan transferencias, conciliación externa, reversos persistidos y consolidado.

@@ -11,7 +11,8 @@ const messages = {
     accessTitle: "Iniciar sesión",
     recover: "Recuperar acceso",
     inviteTitle: "Invitar a la familia", inviteRole: "Permiso", inviteReader: "Lectura",
-    inviteAdmin: "Administración", inviteButton: "Generar enlace de cinco días hábiles",
+    inviteAdmin: "Administración", inviteCashier: "Caja de este proyecto",
+    inviteAccounts: "Selecciona una cuenta de efectivo y los rubros permitidos", inviteButton: "Generar enlace de cinco días hábiles",
     inviteLink: "Copia el enlace de invitación", inviteError: "No se pudo generar la invitación.",
     username: "Usuario",
     password: "Contraseña",
@@ -40,7 +41,8 @@ const messages = {
     accessTitle: "Sign in",
     recover: "Recover access",
     inviteTitle: "Invite to family", inviteRole: "Permission", inviteReader: "Read access",
-    inviteAdmin: "Administration", inviteButton: "Generate five-business-day link",
+    inviteAdmin: "Administration", inviteCashier: "Cash desk for this project",
+    inviteAccounts: "Select a cash account and permitted categories", inviteButton: "Generate five-business-day link",
     inviteLink: "Copy the invitation link", inviteError: "Could not generate the invitation.",
     username: "Username",
     password: "Password",
@@ -89,6 +91,8 @@ const invitePanel = document.querySelector("#invite-panel");
 const inviteForm = document.querySelector("#invite-form");
 const inviteLink = document.querySelector("#invite-link");
 const inviteLinkRow = document.querySelector("#invite-link-row");
+const inviteScope = document.querySelector("#invite-account-scope");
+const inviteAccounts = document.querySelector("#invite-accounts");
 const journal = createJournal(() => locale.value);
 const management = createManagement({
   locale: () => locale.value,
@@ -100,6 +104,11 @@ function selectBook(book) {
   invitePanel.hidden = book?.role !== "owner";
   inviteLinkRow.hidden = true;
   inviteLink.value = "";
+  inviteForm.reset();
+  inviteForm.elements.role.options[2].hidden = book?.kind !== "project";
+  inviteForm.elements.role.options[2].disabled = book?.kind !== "project";
+  inviteScope.hidden = true;
+  inviteAccounts.replaceChildren();
   render();
   management.open(book);
   return journal.open(book);
@@ -119,6 +128,7 @@ const labels = {
   "logout-button": "logout",
   "workspace-title": "workspaceTitle",
   "invite-title": "inviteTitle", "invite-role-label": "inviteRole",
+  "invite-account-label": "inviteAccounts",
   "invite-button": "inviteButton", "invite-link-label": "inviteLink",
 };
 
@@ -138,6 +148,7 @@ function render() {
   management.render();
   inviteForm.elements.role.options[0].textContent = copy.inviteReader;
   inviteForm.elements.role.options[1].textContent = copy.inviteAdmin;
+  inviteForm.elements.role.options[2].textContent = copy.inviteCashier;
   document.querySelector("#invite-status").textContent = inviteError ? copy.inviteError : "";
 }
 
@@ -254,6 +265,36 @@ logout.addEventListener("click", async () => {
   }
 });
 
+inviteForm.elements.role.addEventListener("change", async () => {
+  const book = selectedBook;
+  const role = inviteForm.elements.role.value;
+  inviteScope.hidden = role !== "cashier";
+  inviteAccounts.replaceChildren();
+  inviteError = false;
+  if (!book || role !== "cashier") return;
+  try {
+    const path = "/api/v1/books/" + encodeURIComponent(book.id) + "/accounts?familyId=" + encodeURIComponent(book.familyId);
+    const response = await fetch(path);
+    if (!response.ok) throw new Error();
+    const { accounts } = await response.json();
+    if (book !== selectedBook || inviteForm.elements.role.value !== role) return;
+    for (const account of accounts.filter(account => ["cash", "income", "expense"].includes(account.kind))) {
+      const label = document.createElement("label");
+      label.className = "checkbox";
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.name = "accountIds";
+      checkbox.value = account.id;
+      label.append(checkbox, account.name);
+      inviteAccounts.append(label);
+    }
+    inviteError = !inviteAccounts.children.length;
+  } catch {
+    if (book === selectedBook) inviteError = true;
+  }
+  render();
+});
+
 inviteForm.addEventListener("submit", async event => {
   event.preventDefault();
   if (selectedBook?.role !== "owner") return;
@@ -266,7 +307,10 @@ inviteForm.addEventListener("submit", async event => {
   try {
     const response = await fetch("/api/v1/invitations", { method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ familyId: book.familyId, role: inviteForm.elements.role.value }),
+      body: JSON.stringify({
+        familyId: book.familyId, role: inviteForm.elements.role.value, bookId: book.id,
+        accountIds: new FormData(inviteForm).getAll("accountIds"),
+      }),
     });
     if (!response.ok) throw new Error();
     const { path } = await response.json();
