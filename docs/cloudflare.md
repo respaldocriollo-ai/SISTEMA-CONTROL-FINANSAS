@@ -32,7 +32,7 @@ Medir derivación de contraseña y verificación TOTP dentro del recorrido compl
 - Verificar candidata y versión activa tras propagación con SHA esperado, ruta pública y recorrido privado sintético. Guardar por separado resultados locales, staging remoto, piloto y producción.
 - Correlacionar por ID de solicitud, ruta lógica, método, código de error seguro y versión. Definir acceso y retención antes de habilitar diagnósticos persistentes. Excluir cuerpos, consultas crudas, cookies y datos financieros identificables.
 
-Las cuotas publicadas de Free ya están contrastadas en la documentación oficial. Falta confirmar automáticamente el plan y consumo de esta cuenta y medir CPU de Finansas por ruta; el smoke HTTP, Wrangler dry-run y latencias de extremo a extremo no acreditan ese cumplimiento.
+Las cuotas publicadas de Free ya están contrastadas en la documentación oficial. GraphQL devuelve telemetría del Worker y de D1 con el perfil autorizado. La consulta de suscripciones devolvió HTTP 403, así que el plan activo sigue sin verificación automática. Un minuto aislado de 20 reportes mensuales de caja registró CPU p50 de 1,901 ms, p95 de 2,607 ms y máximo de 2,705 ms, con cero errores y 10.420 filas D1 leídas. Incluyó 30 cierres sintéticos. La muestra acredita ese recorrido y volumen. Faltan las demás rutas y las pruebas de concurrencia.
 
 ## Preparación del piloto autorizado
 

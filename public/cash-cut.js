@@ -177,6 +177,7 @@ export function createCashCut(locale) {
   let report;
   let message;
   let epoch = 0;
+  let pendingRequest;
   const selected = new Set();
 
   function exportDates() {
@@ -235,6 +236,8 @@ export function createCashCut(locale) {
 
   function invalidate() {
     ++epoch;
+    pendingRequest?.abort();
+    pendingRequest = undefined;
     exportScope.value = "all";
     selected.clear();
     report = undefined;
@@ -276,18 +279,40 @@ export function createCashCut(locale) {
     }
     message = "loading";
     render();
-    const query = new URLSearchParams({familyId: opened.familyId, accountId: input.account.value, from, to});
-    try {
-      const response = await fetch("/api/v1/books/" + encodeURIComponent(opened.id) + "/cash-cut-report?" + query);
+    const controller = new AbortController();
+    pendingRequest = controller;
+    const path = "/api/v1/books/" + encodeURIComponent(opened.id) + "/cash-cut-report?";
+    const scope = {familyId: opened.familyId, accountId: input.account.value};
+    const ranges = [];
+    const last = Date.parse(to);
+    const chunkDays = 93;
+    // Split long reports to bound JSON parsing and serialization on the Worker.
+    for (let start = Date.parse(from); start <= last; start += chunkDays * dayMs) {
+      ranges.push({ from: iso(start), to: iso(Math.min(last, start + (chunkDays - 1) * dayMs)) });
+    }
+    async function readRange(range) {
+      const query = new URLSearchParams({ ...scope, ...range });
+      const response = await fetch(path + query, { signal: controller.signal });
       if (!response.ok) throw new Error();
-      const result = await response.json();
+      return response.json();
+    }
+    try {
+      const parts = [];
+      for (let index = 0; index < ranges.length; index += 2) {
+        parts.push(...await Promise.all(ranges.slice(index, index + 2).map(readRange)));
+      }
       if (request !== epoch) return;
-      report = result;
+      report = { ...parts[0], from, to, days: parts.flatMap(part => part.days) };
       message = report.days.length ? undefined : "empty";
     } catch {
+      controller.abort();
       if (request === epoch) message = "error";
+    } finally {
+      if (request === epoch) {
+        pendingRequest = undefined;
+        render();
+      }
     }
-    if (request === epoch) render();
   }
 
   function filename(current, extension) {

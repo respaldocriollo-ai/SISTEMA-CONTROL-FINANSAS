@@ -21,3 +21,12 @@ Ver el [mapa general](estructura.md) para las decisiones vigentes y los pendient
 En PC, barra lateral plegable con grupos desplegables. En tablet horizontal, panel plegable con el mismo orden. En móvil, menú lateral que se abre bajo demanda. Los grupos serán Inicio, Registros (diario, calendario y cuentas), Análisis (reportes y monitor) y Gestión (proyectos, rubros, miembros y ajustes). Ayuda queda accesible desde el menú, y el selector de hogar o proyecto permanece visible junto a la acción de registrar. La ruta activa abre su grupo y el estado de los grupos se recuerda por dispositivo.
 
 Las transiciones de apertura y cierre serán breves y respetarán la preferencia del dispositivo de reducir movimiento. El menú funciona con teclado, muestra el foco y anuncia si un grupo está abierto. En móvil se cierra con Escape y devuelve el foco al control de apertura. Comprobar a 200 % de zoom que los controles y etiquetas siguen disponibles.
+
+## Entregar un corte de caja a un profesional
+
+1. Abre el proyecto y registra las atenciones del día en **Atenciones por caja**. Elige la caja del profesional. Si el total real fue cero, escribe 0.
+2. En **Cierre de caja**, elige esa misma caja y fecha. Registra el efectivo inicial y el contado. Guarda el cierre y elige **Generar reporte de este corte**.
+3. Usa **Descargar PDF** o **Compartir PDF** si el dispositivo muestra esa opción. El archivo incluye el nombre de la caja, las atenciones, el efectivo y los demás métodos de pago.
+4. Para control mensual o semanal, abre **Reportes de cortes por caja**. Puedes elegir el mes anterior, indicar mes y año o llenar dos fechas. En **Días a exportar**, puedes dejar el rango completo, filtrar por cierres guardados o marcar fechas concretas. Descarga Excel para revisar el detalle diario y los totales en hojas aparte.
+
+Los importes corresponden al cierre que se guardó. Si hubo movimientos posteriores, el informe lo indica. Las atenciones corresponden al último conteo registrado; si se actualizaron después del cierre, también se indica. **Sin registro** significa que no consta un conteo para ese día.

@@ -12,6 +12,12 @@ QUERY = """
 query PilotCapacity($account: string, $worker: string, $database: string, $start: Time, $end: Time) {
   viewer {
     accounts(filter: {accountTag: $account}) {
+      workerTotal: workersInvocationsAdaptive(limit: 1,
+        filter: {scriptName: $worker, datetime_geq: $start, datetime_lt: $end}) {
+        sum { requests errors subrequests }
+        quantiles { cpuTimeP50 cpuTimeP95 cpuTimeP99 }
+        max { cpuTime }
+      }
       worker: workersInvocationsAdaptive(limit: 20,
         filter: {scriptName: $worker, datetime_geq: $start, datetime_lt: $end}) {
         dimensions { scriptVersion eventType usageModel }
@@ -82,7 +88,8 @@ def main():
 
     for error in metrics.get("errors") or []:
         print(error.get("message", "Error de Cloudflare GraphQL"))
-    accounts = (metrics.get("data") or {}).get("viewer", {}).get("accounts", [])
+    viewer = (metrics.get("data") or {}).get("viewer") or {}
+    accounts = viewer.get("accounts") or []
     if not accounts:
         raise SystemExit("Cloudflare no devolvió datos para la cuenta del piloto.")
     print(json.dumps({
