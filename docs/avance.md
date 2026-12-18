@@ -25,6 +25,8 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 | 19 | Piloto sintético, validación fiscal Ecuador, cuota Free, migración y rollback | Pendiente |
 | 20 | Publicación autorizada en Worker/dominio propios y verificación | Pendiente |
 
+**Corte registrado:** 3/20 hitos aceptados (15 %); 8 en curso y 9 pendientes. El conteo mide hitos cerrados, no horas ni esfuerzo restante. Hitos aceptados: 01 (documentación), 03 (base local) y 06 (identidad en piloto sintético); las condiciones de publicación final siguen en 19–20.
+
 ## Cola de incidencias
 
 Sin incidencias de ejecución. La validación en línea de cuotas queda en el hito 02.
@@ -52,6 +54,7 @@ Registrar ID, detección (fecha, versión, módulo, ruta y requestId), pasos, es
 - D10. Vigente: recuperación con autenticador o respaldos de un uso, sin correo; reemplaza la decisión anterior de solo TOTP. Español/inglés, Telegram con gasto rápido y resúmenes, y caja con fecha efectiva anterior, motivo y auditoría. Se conserva la línea base de 20 hitos y se explicitan las subentregas ampliadas.
 
 - D11. Correo opcional para invitaciones y avisos, apagado por defecto; activar por ambiente tras verificar remitente y entrega. Ver [arquitectura](arquitectura.md).
+- D12. Catálogo ISO 4217 compartido y versionado para monedas y exponentes; el idioma localiza sus nombres y no altera el cálculo. El catálogo habilita captura correcta por moneda, pero no autoriza conversión ni consolidación de importes de distinto código. Ver [fuente y actualización](../shared/README.md).
 
 
 ## Registro de implementación
@@ -145,3 +148,4 @@ Registrar ID, detección (fecha, versión, módulo, ruta y requestId), pasos, es
 - **Despliegue del historial de importación (2026-12-18):** commit `63533b5428465778cf690e1e564208fe9f434eb7`; Worker `sistema-control-finansas-piloto`, versión `628bfc10-7dbc-41d3-9d72-ae6c36f2504b`. Sin migración. Se desplegó el listado ES/EN de 25 lotes recientes con nombres de los responsables, estado y filas; las rutas de escritura siguen reservadas a owner/administrator y el GET conserva auditoría de proyectos archivados. `smoke-pilot.mjs` confirmó SHA, HTML y módulos con historial, manifest y denegación anónima. Chromium local verificó historial antes/después de una importación, CSV de informe trazable y 390 px en ambos idiomas. No se registró una importación en la D1 remota ni se midió CPU.
 - **Diagnóstico D1 (desplegado):** `GET /api/v1/health` consulta `SELECT 1 AS ready` y distingue `ok` de `degraded`; el fallo devuelve 503, SHA, ID de solicitud y dependencia `d1: unavailable`, sin exponer el detalle de base. Commit `24a657183522ad05f7bd3c4a5850e5a4b4a5683b`; Worker `sistema-control-finansas-piloto`, versión `9bd93063-0209-4335-a94e-34562d3862f5`. Sin migración. Smoke público confirmó SHA, D1 disponible y acceso anónimo denegado. No consulta escritura ni mide CPU.
 - **Trazabilidad técnica (desplegada):** los errores 5xx y las dependencias degradadas generan eventos estructurados con código, requestId, versión, método, módulo API y duración. Las rutas se agrupan por módulo y excluyen IDs, query strings y contenido de solicitudes. Commit `54c1122af123ceb17a1def7c61f0c9ebe7625fdc`; Worker `sistema-control-finansas-piloto`, versión `2678fa6b-f2ce-4b0e-bc98-c607b4e96644`. Sin migración. TypeScript, 18 pruebas unitarias y build dry-run correctos; smoke público confirmó SHA, health y denegación anónima. La recuperación de logs usa Observability de Cloudflare y retención/alertas siguen por configurar.
+- **Monedas ISO (local):** un catálogo versionado de 179 códigos, con exponente, nombre y países, controla los nuevos proyectos, importes y exportaciones. La interfaz usa lista ES/EN. Se verifican USD/RUB/MXN/PEN y exponentes de JPY, BHD y CLF. `XXX` queda excluido. El snapshot base proviene de ISO 4217 publicado 2024-06-25 y añade XCG; se debe actualizar contra fuente oficial antes de promover producto. Sin migración. 20 pruebas unitarias, TypeScript y build dry-run pasaron; Chromium a 390 px comprobó el selector en ambos idiomas, rechazó `ZZZ` en la API y creó un proyecto PEN en D1 local. La conversión y consolidación entre monedas todavía no están implementadas.

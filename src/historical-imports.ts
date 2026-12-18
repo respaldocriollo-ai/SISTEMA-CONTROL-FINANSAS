@@ -2,6 +2,7 @@ import type { Database } from "./database.ts";
 import { readJsonObject } from "./http.ts";
 import { tokenHash } from "./identity/crypto.ts";
 import { authenticatedUser } from "./identity/routes.ts";
+import { currencyDigits as isoCurrencyDigits } from "./currency.ts";
 
 const ids = /^[A-Za-z0-9_-]{1,128}$/;
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
@@ -40,7 +41,9 @@ function todayInZone(timeZone: string, now: Date): string {
 }
 
 function currencyDigits(currency: string): number {
-  return new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
+  const digits = isoCurrencyDigits(currency);
+  if (digits === undefined) throw new RangeError("UNSUPPORTED_CURRENCY");
+  return digits;
 }
 
 function amountMinor(value: unknown, digits: number): string | null {

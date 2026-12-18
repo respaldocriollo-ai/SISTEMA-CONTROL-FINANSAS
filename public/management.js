@@ -1,7 +1,11 @@
+import { currencyCatalog, localizedCurrencyName } from "./currency-catalog.js";
+
 const translations = {
   es: {
     "manage-title": "Administrar espacio", "project-name-label": "Nuevo proyecto en la familia activa",
-    "project-currency-label": "Moneda (ISO)", "project-create-button": "Crear proyecto",
+    "project-currency-label": "Moneda del proyecto (ISO 4217)", projectCurrencyHelp: "Esta moneda define los importes de este proyecto. La conversión entre proyectos se añadirá como una operación explícita.",
+    unsupportedCurrency: "moneda heredada; selecciona una moneda ISO válida para crear proyectos nuevos",
+    "project-create-button": "Crear proyecto",
     "project-rename-label": "Nombre del proyecto activo", "project-rename-button": "Guardar nombre",
     "project-create-entity-label": "Titular jurídico (opcional)", "project-entity-label": "Titular jurídico",
     "project-entity-reason-label": "Motivo si cambia el titular",
@@ -38,7 +42,9 @@ const translations = {
   },
   en: {
     "manage-title": "Manage workspace", "project-name-label": "New project in the active family",
-    "project-currency-label": "Currency (ISO)", "project-create-button": "Create project",
+    "project-currency-label": "Project currency (ISO 4217)", projectCurrencyHelp: "This currency defines amounts in this project. Conversion between projects will be added as an explicit operation.",
+    unsupportedCurrency: "legacy currency; select a valid ISO currency for new projects",
+    "project-create-button": "Create project",
     "project-rename-label": "Active project name", "project-rename-button": "Save name",
     "project-create-entity-label": "Legal entity (optional)", "project-entity-label": "Legal entity",
     "project-entity-reason-label": "Reason if the legal entity changes",
@@ -125,6 +131,7 @@ export function createManagement({ locale, refresh }) {
   let projectEntityLoading = false;
   let projectEntityError = false;
   let projectEntityLoaded = false;
+  let currencyLocale;
 
   async function api(path, method, data) {
     const response = await fetch("/api/v1/" + path, {
@@ -139,12 +146,25 @@ export function createManagement({ locale, refresh }) {
   }
 
   function render() {
-    const words = translations[locale()];
+    const currentLocale = locale();
+    const words = translations[currentLocale];
+    if (currencyLocale !== currentLocale) {
+      const currencySelect = create.elements.currency;
+      const chosen = currencySelect.value || selected?.currency || "USD";
+      const supported = currencyCatalog.some(currency => currency.code === chosen);
+      const options = currencyCatalog.map(currency => new Option(currency.code + " — " +
+        localizedCurrencyName(currency.code, currentLocale), currency.code));
+      if (!supported && chosen) options.unshift(new Option(chosen + " — " + words.unsupportedCurrency, chosen));
+      currencySelect.replaceChildren(...options);
+      currencySelect.value = chosen;
+      currencyLocale = currentLocale;
+    }
     for (const [id, text] of Object.entries(words)) {
       const element = document.getElementById(id);
       if (element) element.textContent = text;
     }
     document.querySelector("#catalog-help").textContent = words.catalogHelp;
+    document.querySelector("#project-currency-help").textContent = words.projectCurrencyHelp;
     document.querySelector("#legal-entity-help").textContent = words.legalEntityHelp;
     for (const option of account.elements.kind.options) option.textContent = words[option.value];
     document.querySelector("#manage-status").textContent = message ? words[message] : "";
@@ -605,6 +625,7 @@ export function createManagement({ locale, refresh }) {
         const next = await action(book, new FormData(form));
         if (selected !== book) return;
         form.reset();
+        if (form === create) form.elements.currency.value = book.currency;
         await refresh(next);
         message = "saved";
       } catch (error) {

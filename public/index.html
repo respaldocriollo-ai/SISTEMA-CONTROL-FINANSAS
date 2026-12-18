@@ -96,7 +96,8 @@
         <summary id="manage-title">Administrar espacio</summary>
         <form id="project-create">
           <label><span id="project-name-label">Nuevo proyecto en la familia activa</span><input name="name" required maxlength="120"></label>
-          <label><span id="project-currency-label">Moneda (ISO)</span><input name="currency" pattern="[A-Z]{3}" required maxlength="3"></label>
+          <label><span id="project-currency-label">Moneda de este proyecto (ISO 4217)</span><select name="currency" required></select></label>
+          <p id="project-currency-help">Esta moneda define los importes de este proyecto. La conversión entre proyectos se incorporará aparte.</p>
           <label><span id="project-create-entity-label">Titular jurídico (opcional)</span><select name="legalEntityId" id="project-create-entity"></select></label>
           <button id="project-create-button" type="submit">Crear proyecto</button>
         </form>

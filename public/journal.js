@@ -1,5 +1,6 @@
 import { downloadPdf, downloadXlsx, reportFilename } from "./report-export.js";
 import { importCsvTemplate, parseImportCsv } from "./imports.js";
+import { currencyDigits } from "./currency-catalog.js";
 
 const copy = {
   es: {
@@ -222,7 +223,7 @@ function selectItems(select, items) {
 }
 
 function minorDigits(currency) {
-  return new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits;
+  return currencyDigits(currency);
 }
 
 function parseAmount(text, currency, zeroAllowed = false) {
@@ -247,7 +248,8 @@ function formatAmount(minor, locale, currency) {
   const value = BigInt(minor);
   const remainder = value < 0n ? -(value % scale) : value % scale;
   const fraction = remainder.toString().padStart(minorDigits(currency), "0");
-  return new Intl.NumberFormat(locale, { style: "currency", currency, currencyDisplay: "code" })
+  return new Intl.NumberFormat(locale, { style: "currency", currency, currencyDisplay: "code",
+    minimumFractionDigits: minorDigits(currency), maximumFractionDigits: minorDigits(currency) })
     .formatToParts(value < 0n && value / scale === 0n ? -0 : value / scale)
     .map(part => part.type === "fraction" ? fraction : part.value)
     .join("");

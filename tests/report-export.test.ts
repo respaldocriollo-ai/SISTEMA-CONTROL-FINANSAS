@@ -85,6 +85,20 @@ test("download filenames include a safe project slug", () => {
     "informe-finanzas-frio-te-2026-01-01-2026-01-31.pdf");
 });
 
+test("XLSX monetary cells preserve ISO exponents for zero and four decimal currencies", async () => {
+  const clf = { ...sample(), currency: "CLF", incomeMinor: "12345678", expenseMinor: "23450", netMinor: "12322228" };
+  const clfFiles = await readStoredZip(buildXlsx(clf, words));
+  const clfSheet = clfFiles.get("xl/worksheets/sheet1.xml")!;
+  assert.match(clfSheet, /<c r="B5" s="2"><v>1234\.5678<\/v><\/c>/);
+  assert.match(clfSheet, /<c r="D10" s="2"><v>2\.3450<\/v><\/c>/);
+  assert.match(clfFiles.get("xl/styles.xml")!, /formatCode="#,##0\.0000"/);
+
+  const jpy = { ...sample(), currency: "JPY", incomeMinor: "1234", expenseMinor: "23", netMinor: "1211" };
+  const jpyFiles = await readStoredZip(buildXlsx(jpy, words));
+  assert.match(jpyFiles.get("xl/worksheets/sheet1.xml")!, /<c r="B5" s="2"><v>1234<\/v><\/c>/);
+  assert.match(jpyFiles.get("xl/styles.xml")!, /formatCode="#,##0"/);
+});
+
 test("PDF report contains valid offsets, Spanish text and paginates long reports", async () => {
   const categories = [sample().categories[0], ...Array.from({ length: 59 }, (_, index) => ({ name: "Categoría " + index,
     kind: "expense", incomeMinor: "0", expenseMinor: "100", netMinor: "-100", entryCount: 1 }))];

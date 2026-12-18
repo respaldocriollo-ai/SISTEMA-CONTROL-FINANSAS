@@ -1,6 +1,7 @@
 import type { Database } from "./database.ts";
 import { readJsonObject } from "./http.ts";
 import { authenticatedUser } from "./identity/routes.ts";
+import { currencyInfo } from "./currency.ts";
 
 export async function booksRoute(request: Request, db: Database, headers: Headers): Promise<Response | undefined> {
   const url = new URL(request.url);
@@ -44,7 +45,7 @@ export async function booksRoute(request: Request, db: Database, headers: Header
   const legalEntityId = input.legalEntityId === null || input.legalEntityId === undefined || input.legalEntityId === "" ? null :
     typeof input.legalEntityId === "string" ? input.legalEntityId : undefined;
   if (!name || name.length > 120 || typeof input.familyId !== "string" || input.familyId.length > 128 ||
-      typeof input.currency !== "string" || !/^[A-Z]{3}$/.test(input.currency) ||
+      typeof input.currency !== "string" || !currencyInfo(input.currency) ||
       typeof input.timeZone !== "string" || input.timeZone.length > 80 ||
       legalEntityId === undefined || (legalEntityId !== null && !/^[A-Za-z0-9_-]{1,128}$/.test(legalEntityId))) return error("INVALID_INPUT", 400);
 
