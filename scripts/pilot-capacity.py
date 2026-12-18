@@ -32,6 +32,8 @@ query PilotCapacity($account: string, $worker: string, $database: string, $start
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--minutes", type=int, default=60, choices=range(5, 1441), metavar="5–1440")
+    parser.add_argument("--from", dest="from_utc", metavar="ISO-8601")
+    parser.add_argument("--to", dest="to_utc", metavar="ISO-8601")
     parser.add_argument("--config", type=Path, default=Path("wrangler.pilot.local.json"))
     args = parser.parse_args()
     config = json.loads(args.config.read_text())
@@ -46,8 +48,21 @@ def main():
     if not token:
         raise SystemExit("Falta la sesión OAuth de Wrangler. Consulta la guía operativa.")
 
-    end = dt.datetime.now(dt.timezone.utc)
-    start = end - dt.timedelta(minutes=args.minutes)
+    now = dt.datetime.now(dt.timezone.utc)
+    if bool(args.from_utc) != bool(args.to_utc):
+        parser.error("--from y --to se usan juntos.")
+    if args.from_utc:
+        try:
+            start = dt.datetime.fromisoformat(args.from_utc)
+            end = dt.datetime.fromisoformat(args.to_utc)
+            if (start.utcoffset() is None or end.utcoffset() is None or end > now
+                    or not dt.timedelta(0) < end - start <= dt.timedelta(days=1)):
+                raise ValueError
+        except ValueError:
+            parser.error("El intervalo debe incluir zona horaria, quedar en el pasado y durar hasta un día.")
+    else:
+        end = now
+        start = end - dt.timedelta(minutes=args.minutes)
     variables = {
         "account": config["account_id"], "worker": config["name"], "database": database["database_id"],
         "start": start.isoformat(), "end": end.isoformat(),

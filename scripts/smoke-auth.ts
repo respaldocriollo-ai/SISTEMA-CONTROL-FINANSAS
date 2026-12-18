@@ -428,6 +428,25 @@ assert.equal(cashierReverse.status, 404);
 assert.equal((await cashierRead("books/synthetic-shop/transfers" + scope)).status, 404);
 assert.equal((await cashierRead("books/synthetic-shop/accounts/shop-cash/reconciliations" + scope)).status, 404);
 
+const cutScope = scope + "&accountId=shop-cash";
+const activityResponse = await apiPost("books/synthetic-shop/cash-activity" + cutScope + "&date=" + yesterday,
+  { count: 6, revision: 0, detail: "Nota sintética excluida del archivo", reason: "Conteo histórico de prueba" }, cashierSession);
+assert.equal(activityResponse.status, 201, JSON.stringify(await activityResponse.clone().json()));
+const individualClose = await apiPost("books/synthetic-shop/cash-closure" + cutScope,
+  { date: yesterday, openingCashMinor: "1000", countedCashMinor: "410", lateReason: "Arqueo individual de prueba" }, cashierSession);
+assert.equal(individualClose.status, 201, JSON.stringify(await individualClose.clone().json()));
+const cashCutReportPath = "books/synthetic-shop/cash-cut-report" + cutScope + "&from=" + yesterday + "&to=" + yesterday;
+const cashCutResponse = await cashierRead(cashCutReportPath);
+assert.equal(cashCutResponse.status, 200, JSON.stringify(await cashCutResponse.clone().json()));
+const cashCut = await cashCutResponse.json();
+assert.equal(cashCut.account, "Efectivo de caja");
+assert.equal(cashCut.days[0].attentions, 6);
+assert.equal(cashCut.days[0].expected, "410");
+assert.equal(cashCut.days[0].difference, "0");
+assert.equal(cashCut.days[0].incomplete, 1);
+assert.doesNotMatch(JSON.stringify(cashCut), /Nota sintética excluida/);
+assert.equal((await cashierRead(cashCutReportPath.replace("shop-cash", "shop-expense"))).status, 404);
+
 const transferUrl = projectPath + "/transfers" + projectScope;
 const transferData = { effectiveDate: yesterday, currency: "USD", amountMinor: "250",
   fromAccountId: cashAccount, toAccountId: cardAccount, note: "Depósito de caja",
@@ -622,6 +641,8 @@ const revoked = await fetch(origin + "/api/v1/books/synthetic-shop/cashiers/" + 
 assert.equal(revoked.status, 200);
 assert.equal((await capture("shop-expense", "expense")).status, 401);
 assert.deepEqual((await (await fetch(booksUrl, { headers: { cookie: cashierReplacement } })).json()).books, []);
+assert.equal((await fetch(origin + "/api/v1/" + cashCutReportPath,
+  { headers: { cookie: cashierReplacement } })).status, 404);
 assert.equal((await post("logout", {}, session)).status, 200);
 assert.equal((await fetch(origin + "/api/v1/auth/me", { headers: { cookie: session } })).status, 401);
 const resumed = await post("login", { username: "piloto", password }, device);
@@ -635,4 +656,4 @@ assert.ok(currentDevice);
 assert.equal((await fetch(deviceUrl + "/" + currentDevice.id, { method: "DELETE", headers: { cookie: renewedSession, origin } })).status, 200);
 assert.equal((await post("login", { username: "piloto", password }, device)).status, 403);
 assert.equal((await fetch(origin + "/api/v1/auth/me", { headers: { cookie: renewedSession } })).status, 401);
-console.log("Prueba local verificada: autenticación, MFA, aislamiento por familia/proyecto, titulares auditados, rubros sugeridos opcionales e idempotentes, importación CSV histórica auditada e idempotente, bloqueos históricos, archivo/reactivación, caja, pagos mixtos, cierres, reversos, transferencias, conciliación e informes.");
+console.log("Prueba local verificada: autenticación, MFA, aislamiento por familia/proyecto, titulares auditados, rubros sugeridos opcionales e idempotentes, importación CSV histórica auditada e idempotente, bloqueos históricos, archivo/reactivación, caja, pagos mixtos, cierres, reversos, transferencias, conciliación, informes y reportes de corte por caja.");

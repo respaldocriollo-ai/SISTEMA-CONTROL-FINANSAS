@@ -90,3 +90,5 @@ XDG_CONFIG_HOME=/workspace/scratch/finansas-wrangler python scripts/pilot-capaci
 ```
 
 El comando usa el Worker y la D1 identificados en la configuración del piloto. Devuelve los percentiles y el máximo de CPU en microsegundos, separados por versión y tipo de invocación. También devuelve consultas y filas de D1 del mismo intervalo. La sesión OAuth se usa solo en la llamada a la API; el comando no imprime credenciales. Consulta períodos pequeños para las pruebas y el total diario para seguir filas y solicitudes. Cloudflare puede demorar en mostrar la telemetría reciente. Los agregados no contienen la ruta de la solicitud. Para aproximar una ruta usa un bloque de pruebas aislado y comprueba que la cantidad del bloque coincida con la telemetría.
+
+Para una ventana de pruebas con inicio y fin conocidos, usa `--from 2026-12-18T18:27:00Z --to 2026-12-18T18:28:00Z`. El piloto registró 20 consultas de cortes mensuales en ese minuto. Los filtros de tiempo son UTC e incluyen el inicio y excluyen el fin.

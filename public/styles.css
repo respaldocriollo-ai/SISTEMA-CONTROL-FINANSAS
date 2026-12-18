@@ -54,3 +54,9 @@ input, select, button, fieldset { box-sizing: border-box; min-inline-size: 0; ma
 .template-row { display: flex; align-items: center; gap: .5rem; min-height: 44px; }
 .template-row input { width: 1.2rem; height: 1.2rem; flex: 0 0 auto; }
 .template-row small { color: #c4d7d1; margin-inline-start: auto; }
+
+#cash-cut-table table { border-collapse: collapse; width: 100%; }
+#cash-cut-table th, #cash-cut-table td { padding: .45rem .6rem; text-align: start; border-bottom: 1px solid #64827d; }
+#cash-cut-table th { white-space: nowrap; }
+#cash-cut-table .cut-date-choice { display: grid; place-items: center; inline-size: 44px; min-block-size: 44px; }
+#cash-cut-table .cut-date-choice input { inline-size: 1.25rem; block-size: 1.25rem; }

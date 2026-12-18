@@ -184,7 +184,7 @@ function spreadsheetFile(rows, columns, currency, extraSheets = [], firstSheet =
   const workbookRels = `${xmlHeader}<Relationships xmlns="${packageNs}">${sheetRels}<Relationship Id="rId${paths.length + 1}" Type="${relationsNs}/styles" Target="styles.xml"/></Relationships>`;
   const digits = currency ? currencyDigits(currency) : 2;
   const decimalFormat = "#,##0" + (digits ? "." + "0".repeat(digits) : "");
-  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="${decimalFormat}"/></numFmts><fonts count="3"><font><sz val="11"/><color rgb="FF18332D"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="12"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><color rgb="FF18332D"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF236B57"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="${decimalFormat}"/></numFmts><fonts count="3"><font><sz val="11"/><color rgb="FF18332D"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="12"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><color rgb="FF18332D"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF236B57"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment wrapText="1" vertical="center"/></xf><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
   return zip([
     ["[Content_Types].xml", contentTypes], ["_rels/.rels", rootRels], ["xl/workbook.xml", workbook],
     ["xl/_rels/workbook.xml.rels", workbookRels], ...files, ["xl/styles.xml", styles],
@@ -310,17 +310,19 @@ function pdfFile(pages) {
     objects[streamId] = `<< /Length ${encoder.encode(stream).length} >>\nstream\n${stream}\nendstream`;
   });
   objects[fontId] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>";
-  let pdf = "%PDF-1.4\n";
-  const offsets = [0];
+  const header = "%PDF-1.4\n";
+  const chunks = [header];
+  const offsets = ["0000000000 65535 f \n"];
+  let bytePosition = encoder.encode(header).length;
   for (let id = 1; id < objects.length; id++) {
-    offsets[id] = encoder.encode(pdf).length;
-    pdf += id + " 0 obj\n" + objects[id] + "\nendobj\n";
+    offsets.push(String(bytePosition).padStart(10, "0") + " 00000 n \n");
+    const chunk = id + " 0 obj\n" + objects[id] + "\nendobj\n";
+    chunks.push(chunk);
+    bytePosition += encoder.encode(chunk).length;
   }
-  const xref = encoder.encode(pdf).length;
-  pdf += `xref\n0 ${objects.length}\n0000000000 65535 f \n`;
-  for (let id = 1; id < objects.length; id++) pdf += String(offsets[id]).padStart(10, "0") + " 00000 n \n";
-  pdf += `trailer\n<< /Size ${objects.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
-  return new Blob([pdf], { type: "application/pdf" });
+  chunks.push(`xref\n0 ${objects.length}\n`, ...offsets,
+    `trailer\n<< /Size ${objects.length} /Root 1 0 R >>\nstartxref\n${bytePosition}\n%%EOF\n`);
+  return new Blob(chunks, { type: "application/pdf" });
 }
 
 export function buildPdf(report, words) {
@@ -344,12 +346,15 @@ function tableRows(table, header = false) {
       }
       return `<c r="${ref}"${header && index === 0 ? ' s="1"' : ""} t="inlineStr"><is><t xml:space="preserve">${xml(amount ?? value)}</t></is></c>`;
     }).join("");
-    return `<row r="${row}">${content}</row>`;
+    return `<row r="${row}"${header && index === 0 ? ' ht="32" customHeight="1"' : ""}>${content}</row>`;
   }).join("");
 }
 
-export function buildTableXlsx(table, { columns = 5, name, freeze = false, summary } = {}) {
-  const columnXml = `<col min="1" max="${columns}" width="24" customWidth="1"/>`;
+export function buildTableXlsx(table, { columns = 5, widths = [], name, freeze = false, summary } = {}) {
+  const columnXml = widths.length
+    ? Array.from({ length: columns }, (_, index) =>
+      `<col min="${index + 1}" max="${index + 1}" width="${widths[index] ?? 20}" customWidth="1"/>`).join("")
+    : `<col min="1" max="${columns}" width="24" customWidth="1"/>`;
   const extra = summary ? [{ name: summary.name, rows: tableRows(summary.rows),
     columns: '<col min="1" max="1" width="42" customWidth="1"/><col min="2" max="4" width="28" customWidth="1"/>' }] : [];
   return spreadsheetFile(tableRows(table, freeze), columnXml, undefined, extra, {

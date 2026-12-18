@@ -2,6 +2,7 @@ import { buildTablePdf, buildTableXlsx, decimalAmount, save } from "./report-exp
 
 const strings = {
   es: {
+    explanation: "Los importes vienen del cierre guardado. El conteo muestra su última revisión.",
     title: "Reportes de cortes por caja", account: "Caja o profesional", period: "Período",
     daily: "Un día", week: "Esta semana", month: "Este mes", lastMonth: "Mes anterior",
     chooseMonth: "Elegir mes", custom: "Fechas personalizadas", monthLabel: "Mes y año",
@@ -25,6 +26,7 @@ const strings = {
     reference: "Referencia de cierre", closedAt: "Cierre guardado (UTC)",
   },
   en: {
+    explanation: "Amounts come from the saved close. Visit counts show their latest revision.",
     title: "Cash close reports", account: "Cash account or professional", period: "Period",
     daily: "One day", week: "This week", month: "This month", lastMonth: "Last month",
     chooseMonth: "Choose month", custom: "Custom dates", monthLabel: "Month and year",
@@ -132,20 +134,24 @@ export function buildCashCutFile(report, language, format, selectedDates) {
       row.currency ?? "", ...amounts.map(key => numeric(amount(row[key], row.currency))),
     ]);
     return buildTableXlsx([header, ...daily], {
-      columns: header.length, name: words.sheetDaily, freeze: true,
+      columns: header.length, widths: [14, 14, 16, 38, 40, 28, 12], name: words.sheetDaily, freeze: true,
       summary: { name: words.sheetSummary, rows: [[words.title], ...rows, ...netFlows(days, words, numeric)] },
     });
   }
 
   rows.push(...netFlows(days, words, value => value));
   if (!pdfDays.length) rows.push([words.empty]);
+  const singleDay = days.length === 1;
   const groups = pdfDays.map(row => {
-    const group = [[], [row.date, words.attentions + ": " + (row.attentions ?? words.missingAttention), auditStatus(row, words)]];
+    const line = [row.date, words.attentions + ": " + (row.attentions ?? words.missingAttention), auditStatus(row, words)];
+    const display = key => words[key] + ": " + amount(row[key], row.currency) + " " + row.currency;
+    if (!singleDay) return row.closureId ? [line, ["expected", "counted", "difference"].map(display)] : [line];
+    const group = [[], line];
     if (row.attentionRevision) group.push([words.revision, String(row.attentionRevision)]);
     if (!row.closureId) return group;
     group.push([words.reference, row.closureId], [words.closedAt, new Date(row.closedAt).toISOString()]);
     for (let offset = 0; offset < amounts.length; offset += 2) {
-      group.push(amounts.slice(offset, offset + 2).map(key => words[key] + ": " + amount(row[key], row.currency) + " " + row.currency));
+      group.push(amounts.slice(offset, offset + 2).map(display));
     }
     return group;
   });
@@ -157,6 +163,7 @@ export function createCashCut(locale) {
   const form = document.querySelector("#cash-cut-form");
   const input = form.elements;
   const totals = document.querySelector("#cash-cut-totals");
+  const explanation = document.querySelector("#cash-cut-explanation");
   const status = document.querySelector("#cash-cut-status");
   const downloads = document.querySelector("#cash-cut-downloads");
   const share = document.querySelector("#cash-cut-share");
@@ -189,6 +196,7 @@ export function createCashCut(locale) {
     for (const node of panel.querySelectorAll("[data-cut]")) node.textContent = words[node.dataset.cut];
     status.textContent = words[message] ?? "";
     downloads.hidden = !report;
+    explanation.hidden = !report?.days.length;
     share.hidden = typeof navigator.share !== "function" || typeof navigator.canShare !== "function";
     const manual = Boolean(report) && exportScope.value === "selected";
     checkHeading.hidden = !manual;
@@ -208,7 +216,10 @@ export function createCashCut(locale) {
           else selected.delete(row.date);
           renderExportState();
         });
-        select.append(checkbox);
+        const label = document.createElement("label");
+        label.className = "cut-date-choice";
+        label.append(checkbox);
+        select.append(label);
         tr.append(select);
       }
       for (const value of [row.date, row.attentions ?? words.missingAttention, auditStatus(row, words),
