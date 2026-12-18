@@ -1,15 +1,15 @@
-# SISTEMA-CONTROL-FINANSAS
-sistema control de finansas 
+# Sistema Control Finansas
 
-Plan inicial de la aplicación para gestionar las finanzas del hogar y de proyectos.
+Control financiero de familias y proyectos, con contabilidad separada por titular y un módulo fiscal opcional para Ecuador.
 
-- [Producto y decisiones abiertas](docs/producto.md)
-- [Arquitectura y reglas financieras](docs/arquitectura.md)
-- [Mapa de pantallas, acciones y APIs](docs/mapa.md)
-- [Avance, decisiones e incidencias](docs/avance.md)
+Empieza por el [mapa general](docs/estructura.md). Para retomar el trabajo, consulta el [tablero de avance](docs/avance.md).
 
-- [Plano de implementación para revisión](docs/plano.md)
-
-- [Núcleo contable y módulo fiscal de Ecuador](docs/fiscal-ecuador.md)
-
-- [Integración con sistemas de facturación](/docs/integracion-facturacion.md)
+| Documento | Qué resuelve |
+|---|---|
+| [Producto](docs/producto.md) | Alcance y experiencia de usuario |
+| [Arquitectura](docs/arquitectura.md) | Capas, datos, seguridad y reglas contables |
+| [Mapa funcional](docs/mapa.md) | Pantallas, controles, endpoints y permisos |
+| [Plano de implementación](docs/plano.md) | Contratos preliminares, pruebas y orden de entrega |
+| [Fiscal Ecuador](docs/fiscal-ecuador.md) | Separación por RUC, preparación, emisión y presentación |
+| [Facturación externa](docs/integracion-facturacion.md) | Conectores y conciliación |
+| [Cloudflare](docs/cloudflare.md) | Validación remota, cuotas y publicación |

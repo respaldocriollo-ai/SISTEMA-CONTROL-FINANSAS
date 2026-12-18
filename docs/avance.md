@@ -14,15 +14,15 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 | 08 | Registro de ingresos, gastos y transferencias con conciliación, rubros editables y conversión de moneda | Pendiente |
 | 09 | Diario, calendario, notas y proveedores desde la UI | Pendiente |
 | 10 | Dashboard y consolidación conciliados con datos de prueba | Pendiente |
-| 11 | Préstamos, tarjetas y cuotas con pruebas de capital e intereses | Pendiente |
+| 11 | Préstamos, tarjetas, inventario y cuentas por cobrar/pagar conciliados | Pendiente |
 | 12 | Inversiones, presupuestos y metas con balances verificados | Pendiente |
-| 13 | Reportes por fecha y PDF reconciliados con formato local y moneda de reporte | Pendiente |
+| 13 | Reportes por fecha, PDF, XLSX e importación histórica reconciliados con formato local y moneda de reporte | Pendiente |
 | 14 | Monitor con alertas explicables e historial insuficiente | Pendiente |
-| 15 | Telegram vinculado con confirmación y reintentos probados | Pendiente |
+| 15 | Telegram e integración de facturación con permisos y reintentos probados | Pendiente |
 | 16 | Icono original, manifest e instalación por plataforma | Pendiente |
 | 17 | Temas, navegación plegable y verificación en móvil, tablet horizontal y PC | Pendiente |
 | 18 | Ayuda contextual y recorridos guiados probados | Pendiente |
-| 19 | Piloto sintético Machala/Quito, cuota Free, migración y rollback | Pendiente |
+| 19 | Piloto sintético, validación fiscal Ecuador, cuota Free, migración y rollback | Pendiente |
 | 20 | Publicación autorizada en Worker/dominio propios y verificación | Pendiente |
 
 ## Cola de incidencias
@@ -48,3 +48,5 @@ Registrar ID, detección (fecha, versión, módulo, ruta y requestId), pasos, es
 - D08. Alcance confirmado: núcleo contable y Excel para cualquier país; módulo fiscal Ecuador por titular/RUC. La revisión de formularios y guías específicas queda pendiente de acceso a fuentes oficiales. Plan y criterios en [módulo fiscal](fiscal-ecuador.md).
 
 - D09. Reservado el contrato de importación automática de facturación externa, con conectores por titular y conciliación antes de contabilizar. Ver [diseño de integración](integracion-facturacion.md).
+
+- D10. Vigente: recuperación con autenticador o respaldos de un uso, sin correo; reemplaza la decisión anterior de solo TOTP. Español/inglés, Telegram con gasto rápido y resúmenes, y caja con fecha efectiva anterior, motivo y auditoría. Se conserva la línea base de 20 hitos y se explicitan las subentregas ampliadas.
