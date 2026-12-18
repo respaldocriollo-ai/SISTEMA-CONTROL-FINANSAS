@@ -7,6 +7,7 @@ const ids = /^[A-Za-z0-9_-]{1,128}$/;
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const importWindowMs = 15 * 60_000;
 const rowLimit = 100;
+const activePreviewLimit = 10;
 
 interface Book { timeZone: string; currency: string; }
 interface LedgerAccount { id: string; name: string; kind: string; archivedAt: number | null; }
@@ -179,15 +180,23 @@ export async function historicalImportsRoute(request: Request, db: Database, hea
       SELECT ?, ?, ?, ?, ?, ?, ?, 'preview', ?, ? FROM books JOIN family_memberships member ON member.family_id = books.family_id
       WHERE books.family_id = ? AND books.id = ? AND books.archived_at IS NULL
         AND member.user_id = ? AND member.role IN ('owner','administrator') AND member.revoked_at IS NULL
+        AND (SELECT COUNT(*) FROM journal_import_batches active WHERE active.family_id = ? AND active.book_id = ?
+          AND active.status = 'preview' AND active.expires_at > ?) < ?
       ON CONFLICT(family_id, book_id, payload_hash) DO NOTHING`)
       .bind(id, familyId, bookId, actor.id, payloadHash, payloadJson, validation.rows.length, createdAt, expiresAt,
-        familyId, bookId, actor.id).run();
+        familyId, bookId, actor.id, familyId, bookId, createdAt, activePreviewLimit).run();
     const batch: { id: string; rowCount: number; expiresAt: number; status: string } | null = inserted.meta.changes ?
       { id, rowCount: validation.rows.length, expiresAt, status: "preview" } :
       await db.prepare(`SELECT id, row_count AS rowCount, expires_at AS expiresAt, status FROM journal_import_batches
         WHERE family_id = ? AND book_id = ? AND payload_hash = ?`).bind(familyId, bookId, payloadHash)
         .first<{ id: string; rowCount: number; expiresAt: number; status: string }>();
-    if (!batch) return error("NOT_FOUND", 404);
+    if (!batch) {
+      const active = await db.prepare(`SELECT COUNT(*) AS count FROM journal_import_batches
+        WHERE family_id = ? AND book_id = ? AND status = 'preview' AND expires_at > ?`)
+        .bind(familyId, bookId, now.getTime()).first<{ count: number }>();
+      if ((active?.count ?? 0) >= activePreviewLimit) return error("IMPORT_PREVIEW_LIMIT", 429);
+      return error("NOT_FOUND", 404);
+    }
     if (batch.status === "applied") return json({ alreadyApplied: true, batchId: batch.id, rowCount: batch.rowCount });
     return json({ alreadyApplied: false, batchId: batch.id, rowCount: batch.rowCount,
       expiresAt: new Date(batch.expiresAt).toISOString(), rows: validation.rows });

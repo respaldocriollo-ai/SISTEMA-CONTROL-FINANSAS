@@ -560,6 +560,21 @@ assert.equal(importHistory.status, 200);
 const savedImport = (await importHistory.json()).imports.find((item: { id: string }) => item.id === importPreview.batchId);
 assert.equal(savedImport.status, "applied");
 assert.equal(savedImport.rowCount, 1);
+const pendingRows = Array.from({ length: 11 }, (_, index) => [{ ...importRows[0],
+  note: `Vista previa pendiente ${testSuffix}-${index}` }]);
+const pendingResponses = await Promise.all(pendingRows.map(async (rows, index) => ({ index,
+  response: await apiPost(importRoute + "/preview" + importScope, { rows }, session) })));
+assert.equal(pendingResponses.filter(item => item.response.status === 200).length, 10);
+assert.equal(pendingResponses.filter(item => item.response.status === 429).length, 1);
+const firstPending = pendingResponses.find(item => item.response.status === 200)!;
+const firstPendingBody = await firstPending.response.json();
+const repeatedPending = await apiPost(importRoute + "/preview" + importScope, { rows: pendingRows[firstPending.index] }, session);
+assert.equal(repeatedPending.status, 200);
+assert.equal((await repeatedPending.json()).batchId, firstPendingBody.batchId);
+const fullPreviewLimit = await apiPost(importRoute + "/preview" + importScope,
+  { rows: [{ ...importRows[0], note: "Onceava vista previa " + testSuffix }] }, session);
+assert.equal(fullPreviewLimit.status, 429);
+assert.equal((await fullPreviewLimit.json()).code, "IMPORT_PREVIEW_LIMIT");
 
 const management = "device-management?familyId=synthetic-family";
 assert.equal((await apiPost(management, { username: "piloto" }, recoveredCookie)).status, 422);

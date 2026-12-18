@@ -11,7 +11,7 @@ const copy = {
     "report-date-heading": "Fecha efectiva", "report-kind-heading": "Tipo", "report-detail-category-heading": "Rubro",
     "report-amount-heading": "Importe", "report-payment-heading": "Método de pago",
     "report-notes-heading": "Notas y cambios", "report-recorded-heading": "Registrado (UTC)",
-    "history-import-title": "Importar CSV histórico", "history-import-help": "Importa hasta 100 ingresos o egresos. Descarga la plantilla y revisa la vista previa antes de confirmar. La moneda debe ser la del proyecto; cada nombre de cuenta y rubro debe coincidir con el catálogo.",
+    "history-import-title": "Importar CSV histórico", "history-import-help": "CSV UTF-8: hasta 100 ingresos o egresos por archivo. Usa income/expense en kind y cash/transfer/card/other/unspecified en payment_method; el importe admite coma o punto decimal. Descarga la plantilla, revisa la vista previa y confirma en 15 minutos. Se aceptan hasta 10 vistas previas activas por proyecto. La moneda debe ser la del proyecto y cada cuenta/rubro debe coincidir con el catálogo.",
     "import-file-label": "Archivo CSV", "import-template-button": "Descargar plantilla CSV",
     "import-preview-button": "Validar y previsualizar", "import-confirm-button": "Importar movimientos",
     "import-row-heading": "Fila", "import-date-heading": "Fecha", "import-kind-heading": "Tipo",
@@ -28,6 +28,7 @@ const copy = {
     importDone: "Se importaron los movimientos. El archivo y sus notas quedan registrados para auditoría.",
     importInvalid: "Corrige los errores de las filas marcadas y vuelve a previsualizar.",
     importError: "No se pudo validar el archivo. Revisa su formato e inténtalo de nuevo.",
+    importPreviewLimit: "Este proyecto ya tiene 10 vistas previas pendientes. Espera 15 minutos a que venzan y vuelve a intentarlo.",
     importCsvTooLarge: "El CSV supera el límite de 32 KB.", importCsvHeader: "Revisa los encabezados de la plantilla CSV.",
     importCsvColumns: "Una fila tiene un número de columnas distinto al encabezado.", importCsvQuote: "Hay comillas sin cerrar o mal ubicadas.",
     importRowLimit: "El archivo puede contener hasta 100 movimientos.", importEmpty: "La plantilla no tiene movimientos.",
@@ -98,7 +99,7 @@ const copy = {
     "report-date-heading": "Effective date", "report-kind-heading": "Type", "report-detail-category-heading": "Category",
     "report-amount-heading": "Amount", "report-payment-heading": "Payment method",
     "report-notes-heading": "Notes and changes", "report-recorded-heading": "Recorded (UTC)",
-    "history-import-title": "Import historical CSV", "history-import-help": "Import up to 100 income or expense entries. Download the template and review the preview before confirming. The currency must match the project; each account and category name must match the catalog.",
+    "history-import-title": "Import historical CSV", "history-import-help": "UTF-8 CSV: up to 100 income or expense entries per file. Use income/expense for kind and cash/transfer/card/other/unspecified for payment_method; amounts accept a comma or period decimal. Download the template, review the preview, and confirm within 15 minutes. Each project allows up to 10 active previews. Currency must match the project, and each account/category must match its catalog.",
     "import-file-label": "CSV file", "import-template-button": "Download CSV template",
     "import-preview-button": "Validate and preview", "import-confirm-button": "Import transactions",
     "import-row-heading": "Row", "import-date-heading": "Date", "import-kind-heading": "Type",
@@ -115,6 +116,7 @@ const copy = {
     importDone: "Transactions imported. Their source rows and notes remain available for audit.",
     importInvalid: "Fix the marked rows and preview the file again.",
     importError: "Could not validate the file. Check its format and try again.",
+    importPreviewLimit: "This project already has 10 pending previews. Wait 15 minutes for them to expire, then try again.",
     importCsvTooLarge: "The CSV exceeds the 32 KB limit.", importCsvHeader: "Review the CSV template headers.",
     importCsvColumns: "A row has a different number of columns than the header.", importCsvQuote: "Quotes are unclosed or misplaced.",
     importRowLimit: "The file can contain up to 100 transactions.", importEmpty: "The template has no transactions.",
@@ -981,7 +983,9 @@ export function createJournal(locale) {
       });
       const result = await response.json();
       if (opened !== book) return;
-      if (!response.ok) {
+      if (response.status === 429 && result.code === "IMPORT_PREVIEW_LIMIT") {
+        importMessage = "importPreviewLimit";
+      } else if (!response.ok) {
         importErrors = Array.isArray(result.errors) ? result.errors : [];
         importMessage = importErrors.length ? "importInvalid" : "importError";
       } else if (result.alreadyApplied) {

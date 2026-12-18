@@ -26,6 +26,7 @@ function sample(categories = [{ name: "Café & útiles <niñez>", kind: "expense
     expenseMinor: "23450", netMinor: "100006", categories, transactions: [{ id: "entry-1", effectiveDate: "2026-01-29",
       kind: "expense", amountMinor: "23450", signedMinor: "23450", note: "Compra de prueba", lateReason: "Recibo tardío",
       reversalOfEntryId: null as string | null, reversalReason: null as string | null,
+      importBatchId: null as string | null, importRowNumber: null as number | null,
       isReversal: false as boolean, isReversed: false as boolean, categoryName: "Café & útiles <niñez>",
       createdAt: "2026-01-30T02:15:00.000Z", payments: [{ method: "card", amountMinor: "23450", signedMinor: "23450" }] }] };
 }
