@@ -7,3 +7,5 @@ Plan inicial de la aplicación para gestionar las finanzas del hogar y de proyec
 - [Arquitectura y reglas financieras](docs/arquitectura.md)
 - [Mapa de pantallas, acciones y APIs](docs/mapa.md)
 - [Avance, decisiones e incidencias](docs/avance.md)
+
+- [Plano de implementación para revisión](docs/plano.md)

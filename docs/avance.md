@@ -5,7 +5,7 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 | ID | Entrega y evidencia de aceptación | Estado |
 |---|---|---|
 | 01 | Documentación inicial de producto, arquitectura, mapa y seguimiento | Aceptado al registrar esta entrega |
-| 02 | Decisiones del piloto, límites verificados y contratos detallados | Pendiente |
+| 02 | Decisiones del piloto, límites verificados y contratos detallados | En curso |
 | 03 | Base PWA, Worker, migraciones y comprobaciones CI locales | Pendiente |
 | 04 | Diagnóstico, códigos de error, auditoría y presupuesto de CPU | Pendiente |
 | 05 | Pruebas aisladas, cuenta estable y ensayo de copia/restauración | Pendiente |
@@ -42,3 +42,5 @@ Registrar ID, detección (fecha, versión, módulo, ruta y requestId), pasos, es
 - D05. Confirmado: orientación internacional con monedas múltiples, países e idiomas independientes; empleados con captura acotada al proyecto; recuperación solo con TOTP. Pendientes: idiomas de lanzamiento, fiscalidad, titulares jurídicos, importación y permisos de Telegram. Probar precisión multidivisa, permisos y revocación, y protección contra reutilización de TOTP.
 
 - D06. Revisadas las lecciones de Aventura Saber. Se incorpora una prueba vertical sintética remota antes de ampliar módulos, medición por ruta y verificación de SHA y esquema al publicar. Ver [plan de validación](cloudflare.md). Las cuotas del proyecto siguen pendientes.
+
+- D07. Plano de backend, frontend, APIs, recorridos y dependencias listo para revisión. Hito 02 en curso; programación pendiente de la indicación del propietario. Ver [plano](plano.md).
