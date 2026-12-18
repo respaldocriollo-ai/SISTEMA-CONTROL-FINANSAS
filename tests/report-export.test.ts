@@ -14,6 +14,8 @@ const words = {
   reportKindIncome: "Ingreso", reportKindExpense: "Egreso", reportDetail: "Detalle de movimientos", reportDate: "Fecha efectiva",
   reportMovementType: "Tipo", reportAmount: "Importe", reportPayment: "Método de pago", reportNotes: "Notas y cambios",
   reportRecorded: "Registrado (UTC)", reportReversal: "Reverso de", reportUnspecified: "Sin clasificar",
+  reportImported: "Importación CSV · lote",
+  reportImportRow: "fila",
   income: "Ingreso", expense: "Egreso", cash: "Efectivo", card: "Tarjeta", transfer: "Transferencia", other: "Otro",
   lateRecord: "Registro tardío", reversed: "Asiento revertido",
 };
@@ -71,6 +73,9 @@ test("XLSX report is a valid package with exact monetary cells and escaped text"
   assert.match(reversedSheet, /<c r="D14" s="2"><v>-234\.50<\/v><\/c>/);
   assert.match(reversedSheet, /Reverso de Egreso/);
   assert.match(reversedSheet, /Tarjeta: -234\.50 USD/);
+  const imported = { ...sample(), transactions: [{ ...sample().transactions[0], importBatchId: "batch-123", importRowNumber: 2 }] };
+  const importedSheet = (await readStoredZip(buildXlsx(imported, words))).get("xl/worksheets/sheet1.xml")!;
+  assert.match(importedSheet, /Importación CSV · lote batch-123 · fila 2/);
 });
 
 test("download filenames include a safe project slug", () => {
@@ -90,6 +95,10 @@ test("PDF report contains valid offsets, Spanish text and paginates long reports
   assert.ok(pdf.includes(Buffer.from("2026-01-29").toString("hex")));
   assert.ok(pdf.includes(Buffer.from("Compra de prueba").toString("hex")));
   assert.ok(pdf.includes(Buffer.from("Tarjeta: 234.50 USD").toString("hex")));
+  const importedPdf = Buffer.from(await buildPdf({ ...sample(), transactions: [{ ...sample().transactions[0],
+    importBatchId: "batch-123", importRowNumber: 2 }] }, words).arrayBuffer()).toString("ascii");
+  assert.ok(importedPdf.includes(Buffer.from("batch-123").toString("hex")));
+  assert.ok(importedPdf.includes(Buffer.from("fila 2").toString("hex")));
   assert.ok(Number(/\/Count (\d+)/.exec(pdf)?.[1]) > 1);
   const xref = Number(/startxref\n(\d+)\n%%EOF/.exec(pdf)?.[1]);
   assert.equal(bytes.toString("ascii", xref, xref + 4), "xref");

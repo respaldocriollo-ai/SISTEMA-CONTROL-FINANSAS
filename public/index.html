@@ -206,6 +206,31 @@
             <button id="report-download-pdf" type="button" hidden>Descargar PDF</button>
           </div>
         </details>
+        <details id="history-import-panel" hidden>
+          <summary id="history-import-title">Importar CSV histórico</summary>
+          <p id="history-import-help">Importa hasta 100 ingresos o egresos de un proyecto. Usa la plantilla y revisa la vista previa antes de confirmar. Solo se aceptan registros en la moneda del proyecto.</p>
+          <div class="report-actions">
+            <button id="import-template-button" type="button">Descargar plantilla CSV</button>
+            <label class="import-file-label"><span id="import-file-label">Archivo CSV</span><input id="import-file" type="file" accept=".csv,text/csv"></label>
+            <button id="import-preview-button" type="button">Validar y previsualizar</button>
+            <button id="import-confirm-button" type="button" disabled>Importar movimientos</button>
+          </div>
+          <p id="import-status" role="status" aria-live="polite"></p>
+          <ul id="import-errors"></ul>
+          <div class="table-scroll">
+            <table id="import-preview-table" hidden>
+              <thead><tr>
+                <th id="import-row-heading" scope="col">Fila</th>
+                <th id="import-date-heading" scope="col">Fecha</th>
+                <th id="import-kind-heading" scope="col">Tipo</th>
+                <th id="import-amount-heading" scope="col">Importe</th>
+                <th id="import-category-heading" scope="col">Rubro</th>
+                <th id="import-note-heading" scope="col">Nota</th>
+              </tr></thead>
+              <tbody id="import-preview-rows"></tbody>
+            </table>
+          </div>
+        </details>
         <details id="notice-panel" hidden>
           <summary id="notice-title">Avisos del diario</summary>
           <ul id="notices"></ul>

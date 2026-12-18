@@ -520,6 +520,46 @@ const detailTotals = report.transactions.reduce((sum: { income: bigint; expense:
 }, { income: 0n, expense: 0n });
 assert.equal(detailTotals.income.toString(), report.incomeMinor);
 assert.equal(detailTotals.expense.toString(), report.expenseMinor);
+const importRoute = "books/synthetic-home/imports";
+const importScope = "?familyId=synthetic-family";
+const importRows = [{ date: yesterday, kind: "expense", amount: "12,34", currency: "USD", cash_account: "Efectivo",
+  category: "Gastos", payment_method: "cash", note: "Importación histórica piloto " + testSuffix,
+  late_reason: "Carga histórica de prueba" }];
+assert.equal((await apiPost(importRoute + "/preview" + importScope, { rows: importRows }, recoveredCookie)).status, 404);
+assert.equal((await cashierRead(importRoute + importScope)).status, 404);
+const invalidImport = await apiPost(importRoute + "/preview" + importScope, { rows: [{ ...importRows[0], amount: "1.234,56", category: "No existe" }] }, session);
+assert.equal(invalidImport.status, 422);
+assert.ok((await invalidImport.json()).errors.length >= 2);
+const previewResponse = await apiPost(importRoute + "/preview" + importScope, { rows: importRows }, session);
+assert.equal(previewResponse.status, 200, JSON.stringify(await previewResponse.clone().json()));
+const importPreview = await previewResponse.json();
+assert.equal(importPreview.rows[0].amountMinor, "1234");
+assert.equal(importPreview.rows[0].rowNumber, 1);
+const previewRetry = await apiPost(importRoute + "/preview" + importScope, { rows: importRows }, session);
+assert.equal((await previewRetry.json()).batchId, importPreview.batchId);
+const commitImport = () => apiPost(importRoute + "/" + importPreview.batchId + "/commit" + importScope, { rows: importRows }, session);
+assert.equal((await apiPost(importRoute + "/" + importPreview.batchId + "/commit" + importScope,
+  { rows: [{ ...importRows[0], note: "Archivo alterado" }] }, session)).status, 409);
+const imported = await commitImport();
+assert.equal(imported.status, 201, JSON.stringify(await imported.clone().json()));
+assert.equal((await imported.json()).importedCount, 1);
+const importRetry = await commitImport();
+assert.equal(importRetry.status, 200);
+assert.equal((await importRetry.json()).alreadyApplied, true);
+const importedReport = await fetch(origin + "/api/v1/books/synthetic-home/report" + scope + "&from=" + yesterday + "&to=" + yesterday,
+  { headers: { cookie: session } });
+assert.equal(importedReport.status, 200);
+const importedReportBody = await importedReport.json();
+const importedTransaction = importedReportBody.transactions.find((item: { note: string }) => item.note === importRows[0].note);
+assert.ok(importedTransaction);
+assert.equal(importedTransaction.signedMinor, "1234");
+assert.equal(importedTransaction.importBatchId, importPreview.batchId);
+assert.equal(importedTransaction.importRowNumber, 1);
+const importHistory = await fetch(origin + "/api/v1/" + importRoute + importScope, { headers: { cookie: session } });
+assert.equal(importHistory.status, 200);
+const savedImport = (await importHistory.json()).imports.find((item: { id: string }) => item.id === importPreview.batchId);
+assert.equal(savedImport.status, "applied");
+assert.equal(savedImport.rowCount, 1);
 
 const management = "device-management?familyId=synthetic-family";
 assert.equal((await apiPost(management, { username: "piloto" }, recoveredCookie)).status, 422);
@@ -578,4 +618,4 @@ assert.ok(currentDevice);
 assert.equal((await fetch(deviceUrl + "/" + currentDevice.id, { method: "DELETE", headers: { cookie: renewedSession, origin } })).status, 200);
 assert.equal((await post("login", { username: "piloto", password }, device)).status, 403);
 assert.equal((await fetch(origin + "/api/v1/auth/me", { headers: { cookie: renewedSession } })).status, 401);
-console.log("Prueba local verificada: autenticación, MFA, aislamiento por familia/proyecto, titulares auditados, rubros sugeridos opcionales e idempotentes, bloqueos históricos, archivo/reactivación, caja, pagos mixtos, cierres, reversos, transferencias, conciliación e informes.");
+console.log("Prueba local verificada: autenticación, MFA, aislamiento por familia/proyecto, titulares auditados, rubros sugeridos opcionales e idempotentes, importación CSV histórica auditada e idempotente, bloqueos históricos, archivo/reactivación, caja, pagos mixtos, cierres, reversos, transferencias, conciliación e informes.");

@@ -8,6 +8,7 @@ import { categoryTemplatesRoute } from "./category-templates.ts";
 import { bookLegalEntityHistoryRoute, legalEntitiesRoute } from "./legal-entities.ts";
 import { invitationsRoute } from "./identity/invitations.ts";
 import { journalRoute } from "./journal-routes.ts";
+import { historicalImportsRoute } from "./historical-imports.ts";
 import { ledgerOperationsRoute } from "./ledger-operations.ts";
 import { booksRoute } from "./books.ts";
 import { InputError } from "./http.ts";
@@ -58,6 +59,8 @@ export default {
         if (templates) return templates;
         const catalog = await catalogRoute(request, env.DB, new Headers(headers));
         if (catalog) return catalog;
+        const historicalImports = await historicalImportsRoute(request, env.DB, new Headers(headers));
+        if (historicalImports) return historicalImports;
         const journal = await journalRoute(request, env.DB, new Headers(headers));
         if (journal) return journal;
         const ledgerOperations = await ledgerOperationsRoute(request, env.DB, new Headers(headers));

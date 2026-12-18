@@ -32,8 +32,14 @@ input, select, button, fieldset { box-sizing: border-box; min-inline-size: 0; ma
 #report-transaction-table td:nth-child(6) { min-width: 18rem; white-space: normal; overflow-wrap: anywhere; }
 #report-transaction-table tr.is-reversal { color: #f3c783; }
 .report-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .75rem; }
+.import-file-label { display: flex; flex: 1 1 14rem; flex-wrap: wrap; align-items: center; gap: .5rem; min-inline-size: 0; max-inline-size: 100%; }
+.import-file-label input[type="file"] { inline-size: 100%; }
+#import-preview-table { border-collapse: collapse; width: 100%; min-width: 42rem; }
+#import-preview-table th, #import-preview-table td { padding: .55rem .75rem; border-bottom: 1px solid #64827d; text-align: start; vertical-align: top; }
+#import-errors li { color: #ffd18b; overflow-wrap: anywhere; }
 #report-download-xlsx, #report-download-pdf { background: #f4c05b; border-color: #c28a23; color: #102523; }
 #catalog-list .catalog-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding-block: .6rem; border-bottom: 1px solid #64827d; }
+#catalog-list { padding-inline-start: 0; }
 #catalog-list .catalog-row label { display: flex; flex: 1 1 100%; align-items: center; gap: .5rem; }
 #catalog-list .catalog-row input { flex: 1 1 12rem; }
 #catalog-list .catalog-row.is-archived { border-style: dashed; }

@@ -27,6 +27,8 @@ interface Entry {
   reversalOfEntryId?: string | null;
   reversalReason?: string | null;
   reversedByEntryId?: string | null;
+  importBatchId?: string | null;
+  importRowNumber?: number | null;
   requestHash?: string;
 }
 
@@ -225,6 +227,7 @@ export async function journalRoute(request: Request, db: Database, headers: Head
           CAST(CASE WHEN original.id IS NULL THEN entry.amount_minor ELSE -entry.amount_minor END AS TEXT) AS signedMinor,
           entry.note, entry.late_reason AS lateReason, entry.created_at AS createdAt,
           entry.reversal_of_entry_id AS reversalOfEntryId, entry.reversal_reason AS reversalReason,
+          entry.import_batch_id AS importBatchId, entry.import_row_number AS importRowNumber,
           (SELECT reversal.id FROM journal_entries reversal WHERE reversal.family_id = entry.family_id
             AND reversal.book_id = entry.book_id AND reversal.reversal_of_entry_id = entry.id LIMIT 1) AS reversedByEntryId,
           category.name AS categoryName, entry.payment_lines AS paymentsJson
@@ -238,6 +241,7 @@ export async function journalRoute(request: Request, db: Database, headers: Head
         .bind(familyId, bookId, from, to).all<{
           id: string; effectiveDate: string; kind: string; amountMinor: string; signedMinor: string; note: string;
           lateReason: string | null; createdAt: number; reversalOfEntryId: string | null; reversalReason: string | null;
+          importBatchId: string | null; importRowNumber: number | null;
           reversedByEntryId: string | null; categoryName: string; paymentsJson: string | null;
         }>();
       if (transactionRows.length > 1000) return error("REPORT_ENTRY_LIMIT", 422);

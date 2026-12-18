@@ -1,4 +1,5 @@
 import { downloadPdf, downloadXlsx, reportFilename } from "./report-export.js";
+import { importCsvTemplate, parseImportCsv } from "./imports.js";
 
 const copy = {
   es: {
@@ -10,11 +11,41 @@ const copy = {
     "report-date-heading": "Fecha efectiva", "report-kind-heading": "Tipo", "report-detail-category-heading": "Rubro",
     "report-amount-heading": "Importe", "report-payment-heading": "Método de pago",
     "report-notes-heading": "Notas y cambios", "report-recorded-heading": "Registrado (UTC)",
+    "history-import-title": "Importar CSV histórico", "history-import-help": "Importa hasta 100 ingresos o egresos. Descarga la plantilla y revisa la vista previa antes de confirmar. La moneda debe ser la del proyecto; cada nombre de cuenta y rubro debe coincidir con el catálogo.",
+    "import-file-label": "Archivo CSV", "import-template-button": "Descargar plantilla CSV",
+    "import-preview-button": "Validar y previsualizar", "import-confirm-button": "Importar movimientos",
+    "import-row-heading": "Fila", "import-date-heading": "Fecha", "import-kind-heading": "Tipo",
+    "import-amount-heading": "Importe", "import-category-heading": "Rubro", "import-note-heading": "Nota",
     "report-run": "Generar informe", reportNote: "Incluye ingresos y gastos netos de reversos; no incluye transferencias internas.",
     reportIncome: "Ingresos", reportExpense: "Egresos", reportNet: "Neto", reportCount: "Movimientos",
     reportCategory: "Rubro", reportPeriod: "Período", reportCurrency: "Moneda", reportBook: "Proyecto", reportType: "Tipo de rubro",
     reportDetail: "Detalle de movimientos", reportDate: "Fecha efectiva", reportMovementType: "Tipo", reportAmount: "Importe", reportPayment: "Método de pago",
     reportNotes: "Notas y cambios", reportRecorded: "Registrado (UTC)", reportUnspecified: "Sin clasificar", reportReversal: "Reverso de",
+    reportImported: "Importación CSV · lote",
+    reportImportRow: "fila",
+    importChooseFile: "Selecciona un archivo CSV.", importPreviewReady: "Vista previa válida. No se ha guardado ningún movimiento.",
+    importAlready: "Este archivo ya fue importado; no se duplicaron movimientos.",
+    importDone: "Se importaron los movimientos. El archivo y sus notas quedan registrados para auditoría.",
+    importInvalid: "Corrige los errores de las filas marcadas y vuelve a previsualizar.",
+    importError: "No se pudo validar el archivo. Revisa su formato e inténtalo de nuevo.",
+    importCsvTooLarge: "El CSV supera el límite de 32 KB.", importCsvHeader: "Revisa los encabezados de la plantilla CSV.",
+    importCsvColumns: "Una fila tiene un número de columnas distinto al encabezado.", importCsvQuote: "Hay comillas sin cerrar o mal ubicadas.",
+    importRowLimit: "El archivo puede contener hasta 100 movimientos.", importEmpty: "La plantilla no tiene movimientos.",
+    importExpired: "La vista previa venció. Vuelve a seleccionar el archivo y validar.",
+    importMismatch: "El archivo cambió después de la vista previa. Valida el archivo de nuevo.",
+    importFieldError: "Fila {row}: revisa el campo {field} ({code}).",
+    importFieldDate: "fecha", importFieldKind: "tipo", importFieldCurrency: "moneda", importFieldAmount: "importe",
+    importFieldPayment: "método de pago", importFieldCash: "cuenta", importFieldCategory: "rubro", importFieldNote: "nota",
+    importFieldLateReason: "motivo tardío", importErrDate: "Fecha no válida.", importErrFuture: "No se admiten fechas futuras.",
+    importErrKind: "Tipo inválido; usa income o expense.", importErrCurrency: "La moneda no coincide con la del proyecto.",
+    importErrAmount: "Importe inválido para la moneda o fuera del rango.", importErrPayment: "Método de pago no válido.",
+    importErrCashRequired: "Indica una cuenta de efectivo.", importErrCashMissing: "La cuenta no existe o está archivada.",
+    importErrCashAmbiguous: "Hay más de una cuenta con ese nombre.", importErrCategoryRequired: "Indica un rubro.",
+    importErrCategoryMissing: "El rubro no existe, está archivado o no corresponde al tipo.",
+    importErrCategoryAmbiguous: "Hay más de un rubro con ese nombre.", importErrLate: "El registro anterior requiere un motivo de al menos 3 caracteres.",
+    importErrNote: "La nota supera 500 caracteres.", importErrLateLength: "El motivo supera 500 caracteres.",
+    importErrLimit: "El archivo puede contener hasta 100 filas.", importErrCatalog: "Hay demasiadas cuentas o rubros para resolver el archivo.",
+    importErrGeneric: "Fila no válida.",
     reportTotalIncome: "Ingresos totales", reportTotalExpense: "Egresos totales", reportTotalNet: "Neto del período",
     reportEmpty: "No hay movimientos en este período.", reportReady: "Informe actualizado.",
     reportInvalid: "Revisa el intervalo; debe ser de hasta 366 días.", reportError: "No se pudo generar el informe.",
@@ -67,11 +98,41 @@ const copy = {
     "report-date-heading": "Effective date", "report-kind-heading": "Type", "report-detail-category-heading": "Category",
     "report-amount-heading": "Amount", "report-payment-heading": "Payment method",
     "report-notes-heading": "Notes and changes", "report-recorded-heading": "Recorded (UTC)",
+    "history-import-title": "Import historical CSV", "history-import-help": "Import up to 100 income or expense entries. Download the template and review the preview before confirming. The currency must match the project; each account and category name must match the catalog.",
+    "import-file-label": "CSV file", "import-template-button": "Download CSV template",
+    "import-preview-button": "Validate and preview", "import-confirm-button": "Import transactions",
+    "import-row-heading": "Row", "import-date-heading": "Date", "import-kind-heading": "Type",
+    "import-amount-heading": "Amount", "import-category-heading": "Category", "import-note-heading": "Note",
     "report-run": "Generate report", reportNote: "Includes income and expenses net of reversals; internal transfers are excluded.",
     reportIncome: "Income", reportExpense: "Expenses", reportNet: "Net", reportCount: "Transactions",
     reportCategory: "Category", reportPeriod: "Period", reportCurrency: "Currency", reportBook: "Project", reportType: "Category type",
     reportDetail: "Transaction details", reportDate: "Effective date", reportMovementType: "Type", reportAmount: "Amount", reportPayment: "Payment method",
     reportNotes: "Notes and changes", reportRecorded: "Recorded (UTC)", reportUnspecified: "Unclassified", reportReversal: "Reversal of",
+    reportImported: "CSV import · batch",
+    reportImportRow: "row",
+    importChooseFile: "Choose a CSV file.", importPreviewReady: "Preview is valid. No transactions have been saved.",
+    importAlready: "This file was already imported; no transactions were duplicated.",
+    importDone: "Transactions imported. Their source rows and notes remain available for audit.",
+    importInvalid: "Fix the marked rows and preview the file again.",
+    importError: "Could not validate the file. Check its format and try again.",
+    importCsvTooLarge: "The CSV exceeds the 32 KB limit.", importCsvHeader: "Review the CSV template headers.",
+    importCsvColumns: "A row has a different number of columns than the header.", importCsvQuote: "Quotes are unclosed or misplaced.",
+    importRowLimit: "The file can contain up to 100 transactions.", importEmpty: "The template has no transactions.",
+    importExpired: "The preview expired. Select the file and validate it again.",
+    importMismatch: "The file changed after preview. Validate it again.",
+    importFieldError: "Row {row}: review {field} ({code}).",
+    importFieldDate: "date", importFieldKind: "type", importFieldCurrency: "currency", importFieldAmount: "amount",
+    importFieldPayment: "payment method", importFieldCash: "account", importFieldCategory: "category", importFieldNote: "note",
+    importFieldLateReason: "late reason", importErrDate: "Invalid date.", importErrFuture: "Future dates are not accepted.",
+    importErrKind: "Invalid type; use income or expense.", importErrCurrency: "Currency does not match the project.",
+    importErrAmount: "Invalid amount for this currency or outside the limit.", importErrPayment: "Invalid payment method.",
+    importErrCashRequired: "Choose a cash account.", importErrCashMissing: "The account does not exist or is archived.",
+    importErrCashAmbiguous: "More than one account has this name.", importErrCategoryRequired: "Choose a category.",
+    importErrCategoryMissing: "The category is missing, archived, or has the wrong type.",
+    importErrCategoryAmbiguous: "More than one category has this name.", importErrLate: "Earlier dates need a reason of at least 3 characters.",
+    importErrNote: "The note exceeds 500 characters.", importErrLateLength: "The reason exceeds 500 characters.",
+    importErrLimit: "The file can contain up to 100 rows.", importErrCatalog: "Too many accounts or categories to resolve this file.",
+    importErrGeneric: "Invalid row.",
     reportTotalIncome: "Total income", reportTotalExpense: "Total expenses", reportTotalNet: "Period net",
     reportEmpty: "There are no transactions in this period.", reportReady: "Report updated.",
     reportInvalid: "Review the date range; it must be no longer than 366 days.", reportError: "Could not generate the report.",
@@ -115,6 +176,21 @@ const copy = {
     error: "The request could not be completed. You can try again.",
     empty: "This workspace has no accounts and categories for recording transactions.",
   },
+};
+
+const importErrorKeys = {
+  INVALID_DATE: "importErrDate", FUTURE_ENTRY: "importErrFuture", INVALID_KIND: "importErrKind",
+  CURRENCY_MISMATCH: "importErrCurrency", INVALID_AMOUNT: "importErrAmount", INVALID_PAYMENT_METHOD: "importErrPayment",
+  CASH_ACCOUNT_REQUIRED: "importErrCashRequired", CASH_ACCOUNT_NOT_FOUND: "importErrCashMissing", AMBIGUOUS_ACCOUNT: "importErrCashAmbiguous",
+  CATEGORY_REQUIRED: "importErrCategoryRequired", CATEGORY_NOT_FOUND: "importErrCategoryMissing", AMBIGUOUS_CATEGORY: "importErrCategoryAmbiguous",
+  NOTE_TOO_LONG: "importErrNote", LATE_REASON_TOO_LONG: "importErrLateLength", LATE_REASON_REQUIRED: "importErrLate",
+  IMPORT_ROW_LIMIT: "importErrLimit", IMPORT_CATALOG_LIMIT: "importErrCatalog",
+};
+
+const importFieldKeys = {
+  date: "importFieldDate", kind: "importFieldKind", currency: "importFieldCurrency", amount: "importFieldAmount",
+  payment_method: "importFieldPayment", cash_account: "importFieldCash", category: "importFieldCategory",
+  note: "importFieldNote", late_reason: "importFieldLateReason",
 };
 
 function dayInZone(zone) {
@@ -174,6 +250,10 @@ export function createJournal(locale) {
   const reportDownloadXlsx = document.querySelector("#report-download-xlsx");
   const reportDownloadPdf = document.querySelector("#report-download-pdf");
   const reportTransactionPanel = document.querySelector("#report-transaction-panel");
+  const importPanel = document.querySelector("#history-import-panel");
+  const importFile = document.querySelector("#import-file");
+  const importPreviewButton = document.querySelector("#import-preview-button");
+  const importConfirmButton = document.querySelector("#import-confirm-button");
   const fields = form.elements;
   const more = document.querySelector("#more-entries");
   const closurePanel = document.querySelector("#closure-panel");
@@ -199,6 +279,11 @@ export function createJournal(locale) {
   let totals;
   let report;
   let reportMessage;
+  let importMessage;
+  let importErrors = [];
+  let importRows = [];
+  let pendingImport;
+  let importBusy = false;
   let message;
   let pending;
   let next;
@@ -283,6 +368,30 @@ export function createJournal(locale) {
     fields.kind.options[1].textContent = words.income;
     pane.hidden = !book;
     const manager = ["owner", "administrator"].includes(book?.role);
+    const display = value => book && value != null ? formatAmount(value, locale(), book.currency) : "";
+    importPanel.hidden = !manager;
+    document.querySelector("#import-status").textContent = importMessage ? words[importMessage] : "";
+    document.querySelector("#import-errors").replaceChildren(...importErrors.map(item => {
+      const error = document.createElement("li");
+      const field = words[importFieldKeys[item.field]] ?? item.field;
+      const code = words[importErrorKeys[item.code]] ?? words.importErrGeneric;
+      error.textContent = words.importFieldError.replace("{row}", String(item.rowNumber + 1))
+        .replace("{field}", field).replace("{code}", code);
+      return error;
+    }));
+    document.querySelector("#import-preview-table").hidden = !importRows.length;
+    importPreviewButton.disabled = importBusy;
+    importConfirmButton.disabled = !pendingImport || importBusy;
+    document.querySelector("#import-preview-rows").replaceChildren(...importRows.map(item => {
+      const row = document.createElement("tr");
+      const values = [item.rowNumber + 1, item.effectiveDate, words[item.kind], display(item.amountMinor), item.categoryName, item.note];
+      row.append(...values.map(value => {
+        const cell = document.createElement("td");
+        cell.textContent = String(value ?? "");
+        return cell;
+      }));
+      return row;
+    }));
     transferPanel.hidden = !manager || !accounts.filter(account => account.kind === "cash").length || accounts.filter(account => account.kind === "cash").length < 2;
     reconciliationPanel.hidden = !manager || !accounts.some(account => account.kind === "cash");
     document.querySelector("#closure-title").textContent = book?.role === "cashier"
@@ -296,7 +405,6 @@ export function createJournal(locale) {
     document.querySelector(".totals").hidden = cashier;
     document.querySelector("#journal-title").textContent = cashier ? words["cashier-title"] : words["journal-title"];
     document.querySelector("#entry-status").textContent = message ? words[message] : "";
-    const display = value => book && value != null ? formatAmount(value, locale(), book.currency) : "";
     document.querySelector("#transfer-status").textContent = transferMessage ? words[transferMessage] : "";
     document.querySelector("#transfers").replaceChildren(...transfers.map(transfer => {
       const item = document.createElement("li");
@@ -381,7 +489,8 @@ export function createJournal(locale) {
         transaction.categoryName, display(transaction.signedMinor), transaction.payments.map(payment =>
           (words[payment.method] ?? words.reportUnspecified) + ": " + display(payment.signedMinor ?? payment.amountMinor)).join(" · "),
         [transaction.note, transaction.lateReason && words.lateRecord + ": " + transaction.lateReason,
-          transaction.reversalReason && words.reportReversal + ": " + transaction.reversalReason].filter(Boolean).join(" · "),
+          transaction.reversalReason && words.reportReversal + ": " + transaction.reversalReason,
+          transaction.importBatchId && words.reportImported + " " + transaction.importBatchId + " · " + words.reportImportRow + " " + transaction.importRowNumber].filter(Boolean).join(" · "),
         transaction.createdAt.replace("T", " ").replace("Z", "")];
       row.append(...values.map(value => {
         const cell = document.createElement("td");
@@ -473,6 +582,10 @@ export function createJournal(locale) {
   async function open(opened) {
     book = opened;
     message = undefined;
+    importMessage = undefined;
+    importErrors = [];
+    importRows = [];
+    pendingImport = undefined;
     pending = undefined;
     next = undefined;
     totals = undefined;
@@ -752,6 +865,7 @@ export function createJournal(locale) {
           numberCell(payment.signedMinor ?? payment.amountMinor) + " " + report.currency).join("; ");
         const notes = [transaction.note, transaction.lateReason && words.lateRecord + ": " + transaction.lateReason,
           transaction.reversalReason && words.reportReversal + ": " + transaction.reversalReason,
+          transaction.importBatchId && words.reportImported + " " + transaction.importBatchId + " · " + words.reportImportRow + " " + transaction.importRowNumber,
           transaction.isReversed && words.reversed].filter(Boolean).join(" · ");
         return [transaction.effectiveDate, type, transaction.categoryName, numberCell(transaction.signedMinor), payments,
           notes, transaction.createdAt].map((value, index) => index === 3 ? value : textCell(value)).join(delimiter);
@@ -827,6 +941,96 @@ export function createJournal(locale) {
     } finally {
       submitting = false;
       submit.disabled = false;
+      render();
+    }
+  });
+
+  document.querySelector("#import-template-button").addEventListener("click", () => {
+    const url = URL.createObjectURL(new Blob([importCsvTemplate()], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "plantilla-finansas.csv";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  });
+
+  importFile.addEventListener("change", () => {
+    pendingImport = undefined;
+    importRows = [];
+    importErrors = [];
+    importMessage = undefined;
+    render();
+  });
+
+  importPreviewButton.addEventListener("click", async () => {
+    if (!book || importBusy) return;
+    const file = importFile.files?.[0];
+    if (!file) { importMessage = "importChooseFile"; render(); return; }
+    const opened = book;
+    pendingImport = undefined;
+    importRows = [];
+    importErrors = [];
+    importMessage = undefined;
+    importBusy = true;
+    render();
+    try {
+      const rows = parseImportCsv(await file.text());
+      if (opened !== book) return;
+      const response = await fetch(route("imports/preview"), {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ rows }),
+      });
+      const result = await response.json();
+      if (opened !== book) return;
+      if (!response.ok) {
+        importErrors = Array.isArray(result.errors) ? result.errors : [];
+        importMessage = importErrors.length ? "importInvalid" : "importError";
+      } else if (result.alreadyApplied) {
+        importMessage = "importAlready";
+      } else {
+        importRows = result.rows;
+        pendingImport = { batchId: result.batchId, rows };
+        importMessage = "importPreviewReady";
+      }
+    } catch (error) {
+      if (opened === book) {
+        const keys = { IMPORT_FILE_TOO_LARGE: "importCsvTooLarge", INVALID_IMPORT_HEADER: "importCsvHeader",
+          INVALID_CSV_COLUMNS: "importCsvColumns", INVALID_CSV_QUOTE: "importCsvQuote",
+          IMPORT_ROW_LIMIT: "importRowLimit", IMPORT_EMPTY: "importEmpty" };
+        importMessage = keys[error.message] ?? "importError";
+      }
+    } finally {
+      importBusy = false;
+      render();
+    }
+  });
+
+  importConfirmButton.addEventListener("click", async () => {
+    if (!book || !pendingImport || importBusy) return;
+    const opened = book;
+    importBusy = true;
+    render();
+    try {
+      const response = await fetch(route("imports/" + encodeURIComponent(pendingImport.batchId) + "/commit"), {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ rows: pendingImport.rows }),
+      });
+      const result = await response.json();
+      if (opened !== book) return;
+      if (response.ok) {
+        importMessage = result.alreadyApplied ? "importAlready" : "importDone";
+        pendingImport = undefined;
+        report = undefined;
+        reportMessage = undefined;
+        await refresh(opened).catch(() => {});
+      } else if (result.code === "IMPORT_PREVIEW_EXPIRED") importMessage = "importExpired";
+      else if (result.code === "IMPORT_PREVIEW_MISMATCH") importMessage = "importMismatch";
+      else {
+        importErrors = Array.isArray(result.errors) ? result.errors : [];
+        importMessage = importErrors.length ? "importInvalid" : "importError";
+      }
+    } catch {
+      if (opened === book) importMessage = "importError";
+    } finally {
+      importBusy = false;
       render();
     }
   });
