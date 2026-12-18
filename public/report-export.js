@@ -83,6 +83,38 @@ function zip(files) {
   });
 }
 
+function transactionType(transaction, words) {
+  return transaction.isReversal ? words.reportReversal + " " + (words[transaction.kind] ?? transaction.kind) :
+    words[transaction.kind] ?? transaction.kind;
+}
+
+function transactionPayments(transaction, report, words) {
+  return (transaction.payments ?? []).map(payment =>
+    (words[payment.method] ?? words.reportUnspecified ?? payment.method) + ": " +
+    decimalAmount(payment.signedMinor ?? payment.amountMinor, report.currency) + " " + report.currency).join("; ");
+}
+
+function transactionNotes(transaction, words) {
+  return [transaction.note, transaction.lateReason && words.lateRecord + ": " + transaction.lateReason,
+    transaction.reversalReason && words.reportReversal + ": " + transaction.reversalReason,
+    transaction.isReversed && words.reversed].filter(Boolean).join(" · ");
+}
+
+function transactionPdfLines(transaction, report, words) {
+  return [
+    ...wrap(transaction.effectiveDate + " · " + transactionType(transaction, words) + " · " + transaction.categoryName)
+      .map(text => ({ text, size: 10 })),
+    ...wrap(words.reportAmount + ": " + report.currency + " " + decimalAmount(transaction.signedMinor, report.currency))
+      .map(text => ({ text, size: 9 })),
+    ...wrap(words.reportPayment + ": " + (transactionPayments(transaction, report, words) || words.reportUnspecified))
+      .map(text => ({ text, size: 9 })),
+    ...wrap(words.reportNotes + ": " + (transactionNotes(transaction, words) || "—"))
+      .map(text => ({ text, size: 9 })),
+    ...wrap(words.reportRecorded + ": " + transaction.createdAt).map(text => ({ text, size: 9 })),
+    { text: "", size: 6 },
+  ];
+}
+
 function spreadsheet(report, words) {
   const textCell = (row, column, value, style = 0) => `<c r="${columnName(column)}${row}" s="${style}" t="inlineStr"><is><t xml:space="preserve">${xml(value)}</t></is></c>`;
   const amountCell = (row, column, value) => `<c r="${columnName(column)}${row}" s="2"><v>${decimalAmount(value, report.currency)}</v></c>`;
@@ -91,6 +123,9 @@ function spreadsheet(report, words) {
     if (!Number.isSafeInteger(number) || number < 0) throw new Error("Invalid report count");
     return `<c r="${columnName(column)}${row}"><v>${number}</v></c>`;
   };
+  const detailTitleRow = 11 + report.categories.length;
+  const detailHeaderRow = detailTitleRow + 1;
+  const detailRows = report.transactions ?? [];
   const rows = [
     [textCell(1, 1, words.reportTitle, 1)],
     [textCell(2, 1, words.reportBook, 3), textCell(2, 2, report.bookName ?? "")],
@@ -110,8 +145,19 @@ function spreadsheet(report, words) {
         amountCell(row, 5, category.netMinor), integerCell(row, 6, category.entryCount), textCell(row, 7, report.currency),
       ];
     }),
+    [],
+    [textCell(detailTitleRow, 1, words.reportDetail, 1)],
+    [words.reportDate, words.reportMovementType, words.reportCategory, words.reportAmount, words.reportPayment,
+      words.reportNotes, words.reportRecorded].map((value, index) => textCell(detailHeaderRow, index + 1, value, 1)),
+    ...detailRows.map((transaction, index) => {
+      const row = detailHeaderRow + index + 1;
+      return [textCell(row, 1, transaction.effectiveDate), textCell(row, 2, transactionType(transaction, words)),
+        textCell(row, 3, transaction.categoryName), amountCell(row, 4, transaction.signedMinor),
+        textCell(row, 5, transactionPayments(transaction, report, words)), textCell(row, 6, transactionNotes(transaction, words)),
+        textCell(row, 7, transaction.createdAt)];
+    }),
   ].map((cells, index) => `<row r="${index + 1}">${cells.join("")}</row>`).join("");
-  const columns = `<col min="1" max="1" width="34" customWidth="1"/><col min="2" max="2" width="18" customWidth="1"/><col min="3" max="5" width="16" customWidth="1"/><col min="6" max="6" width="14" customWidth="1"/><col min="7" max="7" width="12" customWidth="1"/>`;
+  const columns = `<col min="1" max="1" width="20" customWidth="1"/><col min="2" max="2" width="22" customWidth="1"/><col min="3" max="3" width="34" customWidth="1"/><col min="4" max="4" width="16" customWidth="1"/><col min="5" max="5" width="38" customWidth="1"/><col min="6" max="6" width="55" customWidth="1"/><col min="7" max="7" width="26" customWidth="1"/>`;
   const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>${columns}</cols><sheetData>${rows}</sheetData></worksheet>`;
   const workbook = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Finanzas" sheetId="1" r:id="rId1"/></sheets></workbook>`;
   const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`;
@@ -212,6 +258,19 @@ function reportPdf(report, words) {
       " | " + words.reportCount + ": " + category.entryCount).map(text => ({ text, size: 9 })));
     if (pages.at(-1).length + categoryLines.length > 45) pages.push(repeatedHeader.slice());
     pages.at(-1).push(...categoryLines);
+  }
+  const transactions = report.transactions ?? [];
+  if (transactions.length) {
+    const detailHeader = heading.slice(0, 4).concat([{ text: words.reportDetail, size: 12 }]);
+    const firstLines = transactionPdfLines(transactions[0], report, words);
+    if (pages.at(-1).length + firstLines.length + 2 <= 45) {
+      pages.at(-1).push({ text: "", size: 9 }, { text: words.reportDetail, size: 12 });
+    } else pages.push(detailHeader.slice());
+    for (const transaction of transactions) {
+      const transactionLines = transactionPdfLines(transaction, report, words);
+      if (pages.at(-1).length + transactionLines.length > 45) pages.push(detailHeader.slice());
+      pages.at(-1).push(...transactionLines);
+    }
   }
   const streams = pages.map(lines => lines.map((line, index) => {
     const y = 790 - index * 16;

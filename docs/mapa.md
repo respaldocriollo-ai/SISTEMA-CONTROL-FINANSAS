@@ -14,7 +14,7 @@ Permisos se comprueban en el servidor. El mapa distingue rutas ya implementadas 
 | Rubros / Elegir sugerencias para hogar o proyecto | GET/POST /books/:id/category-templates?familyId=…&locale=es o en | selección opcional, nombres traducidos, selección repetible sin duplicar ni sobrescribir; solo owner/administrator |
 | Menú / Expandir / Replegar | estado local de navegación | ruta activa, grupos abiertos, teclado, foco y movimiento reducido |
 | Dashboard / Cambiar fechas / Consolidar | GET /reports/summary | libros autorizados, fechas, métricas; excluir transferencias internas |
-| Informe / Elegir fechas / Ver rubros / Descargar | GET /books/:id/report; exportación local CSV, XLSX y PDF | totales y rubros, moneda del libro, reversos netos por fecha efectiva; lectura para familia, denegado a caja; los archivos se generan en el navegador |
+| Informe / Elegir fechas / Ver detalle / Descargar | GET /books/:id/report; exportación local CSV, XLSX y PDF | totales por rubro y cada movimiento con nota, método de pago, registro UTC y reversos; rango limitado a 1.000 rubros o movimientos; lectura para familia, denegado a caja |
 | Diario / Guardar / Revertir | POST /books/:id/entries, POST /books/:id/entries/:entryId/reverse | asiento original inmutable, reverso completo enlazado, razón, autor, idempotencia y resumen neto |
 | Transferencias / Guardar / Consultar | GET/POST /books/:id/transfers | dos cuentas de efectivo del mismo libro/moneda, fecha efectiva, nota, permiso de responsable, dos lados balanceados |
 | Conciliación / Revisar / Guardar | GET/POST /books/:id/accounts/:accountId/reconciliations | saldo inicial/final del estado, movimiento del libro, diferencia y aviso de movimientos posteriores; snapshot inmutable |

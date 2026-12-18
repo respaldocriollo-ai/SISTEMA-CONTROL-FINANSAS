@@ -252,7 +252,16 @@ const sendMixed = (entry: unknown) => fetch(projectPath + "/entries" + projectSc
 assert.equal((await sendMixed({ ...mixedIncome, amountMinor: "9999" })).status, 422);
 const mixedReceipt = await sendMixed(mixedIncome);
 assert.equal(mixedReceipt.status, 201, JSON.stringify(await mixedReceipt.clone().json()));
-assert.deepEqual((await mixedReceipt.json()).entry.payments, mixedIncome.payments);
+const mixedReceiptBody = await mixedReceipt.json();
+assert.deepEqual(mixedReceiptBody.entry.payments, mixedIncome.payments);
+const projectReport = await fetch(projectPath + "/report" + projectScope + "&from=" + yesterday + "&to=" + yesterday,
+  { headers: { cookie: session } });
+assert.equal(projectReport.status, 200);
+const projectReportBody = await projectReport.json();
+const reportedMixedIncome = projectReportBody.transactions.find((item: { id: string }) => item.id === mixedReceiptBody.entry.id);
+assert.deepEqual(reportedMixedIncome.payments.map((payment: { method: string; amountMinor: string }) =>
+  ({ method: payment.method, amountMinor: payment.amountMinor })), mixedIncome.payments.map(payment =>
+  ({ method: payment.method, amountMinor: String(payment.amountMinor) })));
 const close = { date: yesterday, openingCashMinor: "1000", countedCashMinor: "6950", lateReason: "Se cerró el día siguiente" };
 assert.equal((await catalog("/cash-closure", "POST", { ...close, lateReason: "" })).status, 422);
 const closeResponse = await catalog("/cash-closure", "POST", close);
@@ -326,7 +335,10 @@ assert.ok(readerBooks.books.every((book: { legalEntityId: string | null }) => bo
 const readerReport = await fetch(origin + "/api/v1/books/synthetic-home/report" + scope + "&from=" + yesterday + "&to=" + yesterday,
   { headers: { cookie: recoveredCookie } });
 assert.equal(readerReport.status, 200);
-assert.equal((await readerReport.json()).currency, "USD");
+const readerReportBody = await readerReport.json();
+assert.equal(readerReportBody.currency, "USD");
+assert.ok(readerReportBody.transactions.some((item: { note: string; signedMinor: string; payments: { method: string }[] }) =>
+  item.note === "Compra de prueba" && item.signedMinor === "2599" && item.payments[0].method === "unspecified"));
 assert.equal((await fetch(origin + homeTemplatesPath, { headers: { cookie: recoveredCookie } })).status, 404);
 const cashierInvite = { familyId: "synthetic-family", role: "cashier",
   bookId: "synthetic-shop", accountIds: ["shop-cash", "shop-expense"] };
@@ -494,6 +506,20 @@ assert.equal(report.expenseMinor, summaryAfterReversal.expenseMinor);
 assert.equal(report.netMinor, summaryAfterReversal.netMinor);
 assert.ok(report.categories.some((category: { accountId: string; entryCount: string }) =>
   category.accountId === "test-expense" && Number(category.entryCount) >= 2));
+const reportedOriginal = report.transactions.find((item: { id: string }) => item.id === recorded.id);
+const reportedReversal = report.transactions.find((item: { id: string }) => item.id === reversalReceipt.id);
+assert.equal(reportedOriginal.signedMinor, "2599");
+assert.equal(reportedOriginal.isReversed, true);
+assert.equal(reportedReversal.signedMinor, "-2599");
+assert.equal(reportedReversal.isReversal, true);
+assert.equal(reportedReversal.reversalReason, reverseData.reason);
+assert.ok(reportedReversal.payments.every((payment: { signedMinor: string }) => payment.signedMinor.startsWith("-")));
+const detailTotals = report.transactions.reduce((sum: { income: bigint; expense: bigint }, item: { kind: string; signedMinor: string }) => {
+  sum[item.kind as "income" | "expense"] += BigInt(item.signedMinor);
+  return sum;
+}, { income: 0n, expense: 0n });
+assert.equal(detailTotals.income.toString(), report.incomeMinor);
+assert.equal(detailTotals.expense.toString(), report.expenseMinor);
 
 const management = "device-management?familyId=synthetic-family";
 assert.equal((await apiPost(management, { username: "piloto" }, recoveredCookie)).status, 422);

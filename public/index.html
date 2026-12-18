@@ -183,6 +183,23 @@
               <tbody id="report-rows"></tbody>
             </table>
           </div>
+          <details id="report-transaction-panel" hidden>
+            <summary id="report-transaction-summary">Detalle de movimientos</summary>
+            <div class="table-scroll">
+              <table id="report-transaction-table">
+                <thead><tr>
+                  <th id="report-date-heading" scope="col">Fecha efectiva</th>
+                  <th id="report-kind-heading" scope="col">Tipo</th>
+                  <th id="report-detail-category-heading" scope="col">Rubro</th>
+                  <th id="report-amount-heading" scope="col">Importe</th>
+                  <th id="report-payment-heading" scope="col">Método de pago</th>
+                  <th id="report-notes-heading" scope="col">Notas y cambios</th>
+                  <th id="report-recorded-heading" scope="col">Registrado (UTC)</th>
+                </tr></thead>
+                <tbody id="report-transaction-rows"></tbody>
+              </table>
+            </div>
+          </details>
           <div id="report-download-actions" class="report-actions" role="group" aria-labelledby="report-title">
             <button id="report-download-csv" type="button" hidden>Descargar CSV</button>
             <button id="report-download-xlsx" type="button" hidden>Descargar Excel (.xlsx)</button>

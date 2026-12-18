@@ -11,13 +11,21 @@ const words = {
   reportFile: "informe-finanzas", reportTitle: "Informe de finanzas", reportPeriod: "Período", reportCurrency: "Moneda", reportBook: "Proyecto",
   reportTotalIncome: "Ingresos totales", reportTotalExpense: "Egresos totales", reportTotalNet: "Neto del período",
   reportCategory: "Rubro", reportIncome: "Ingresos", reportExpense: "Egresos", reportNet: "Neto", reportCount: "Movimientos",
-  reportKindIncome: "Ingreso", reportKindExpense: "Egreso",
+  reportKindIncome: "Ingreso", reportKindExpense: "Egreso", reportDetail: "Detalle de movimientos", reportDate: "Fecha efectiva",
+  reportMovementType: "Tipo", reportAmount: "Importe", reportPayment: "Método de pago", reportNotes: "Notas y cambios",
+  reportRecorded: "Registrado (UTC)", reportReversal: "Reverso de", reportUnspecified: "Sin clasificar",
+  income: "Ingreso", expense: "Egreso", cash: "Efectivo", card: "Tarjeta", transfer: "Transferencia", other: "Otro",
+  lateRecord: "Registro tardío", reversed: "Asiento revertido",
 };
 
 function sample(categories = [{ name: "Café & útiles <niñez>", kind: "expense", incomeMinor: "0",
   expenseMinor: "23450", netMinor: "-23450", entryCount: 4 }]) {
   return { bookName: "Hogar de pruebas", from: "2026-01-01", to: "2026-01-31", currency: "USD", incomeMinor: "123456",
-    expenseMinor: "23450", netMinor: "100006", categories };
+    expenseMinor: "23450", netMinor: "100006", categories, transactions: [{ id: "entry-1", effectiveDate: "2026-01-29",
+      kind: "expense", amountMinor: "23450", signedMinor: "23450", note: "Compra de prueba", lateReason: "Recibo tardío",
+      reversalOfEntryId: null as string | null, reversalReason: null as string | null,
+      isReversal: false as boolean, isReversed: false as boolean, categoryName: "Café & útiles <niñez>",
+      createdAt: "2026-01-30T02:15:00.000Z", payments: [{ method: "card", amountMinor: "23450", signedMinor: "23450" }] }] };
 }
 
 function readStoredZip(blob: Blob) {
@@ -50,7 +58,19 @@ test("XLSX report is a valid package with exact monetary cells and escaped text"
   assert.match(sheet, /<c r="B5" s="2"><v>1234\.56<\/v><\/c>/);
   assert.match(sheet, /<c r="D10" s="2"><v>234\.50<\/v><\/c>/);
   assert.match(sheet, /<c r="A9" s="1"/);
+  assert.match(sheet, /<c r="A12" s="1"[^>]*t="inlineStr"/);
+  assert.match(sheet, /<c r="A14" s="0" t="inlineStr"><is><t xml:space="preserve">2026-01-29<\/t>/);
+  assert.match(sheet, /<c r="D14" s="2"><v>234\.50<\/v><\/c>/);
+  assert.match(sheet, /Compra de prueba/);
+  assert.match(sheet, /Tarjeta: 234\.50 USD/);
   assert.doesNotMatch(sheet, /<f>/);
+  const reversal = buildXlsx({ ...sample(), transactions: [{ ...sample().transactions[0], isReversal: true,
+    signedMinor: "-23450", reversalReason: "Duplicado",
+    payments: [{ method: "card", amountMinor: "23450", signedMinor: "-23450" }] }] }, words);
+  const reversedSheet = (await readStoredZip(reversal)).get("xl/worksheets/sheet1.xml")!;
+  assert.match(reversedSheet, /<c r="D14" s="2"><v>-234\.50<\/v><\/c>/);
+  assert.match(reversedSheet, /Reverso de Egreso/);
+  assert.match(reversedSheet, /Tarjeta: -234\.50 USD/);
 });
 
 test("download filenames include a safe project slug", () => {
@@ -67,6 +87,9 @@ test("PDF report contains valid offsets, Spanish text and paginates long reports
   assert.ok(pdf.startsWith("%PDF-1.4\n"));
   assert.match(pdf, /\/Encoding \/WinAnsiEncoding/);
   assert.match(pdf, /<436166e9202620fa74696c6573203c6e69f1657a3e>/i);
+  assert.ok(pdf.includes(Buffer.from("2026-01-29").toString("hex")));
+  assert.ok(pdf.includes(Buffer.from("Compra de prueba").toString("hex")));
+  assert.ok(pdf.includes(Buffer.from("Tarjeta: 234.50 USD").toString("hex")));
   assert.ok(Number(/\/Count (\d+)/.exec(pdf)?.[1]) > 1);
   const xref = Number(/startxref\n(\d+)\n%%EOF/.exec(pdf)?.[1]);
   assert.equal(bytes.toString("ascii", xref, xref + 4), "xref");

@@ -7,13 +7,18 @@ const copy = {
     "report-title": "Informe por rubro", "report-from-label": "Desde", "report-to-label": "Hasta",
     "report-category-heading": "Rubro", "report-income-heading": "Ingresos", "report-expense-heading": "Egresos",
     "report-net-heading": "Neto", "report-count-heading": "Movimientos",
+    "report-date-heading": "Fecha efectiva", "report-kind-heading": "Tipo", "report-detail-category-heading": "Rubro",
+    "report-amount-heading": "Importe", "report-payment-heading": "Método de pago",
+    "report-notes-heading": "Notas y cambios", "report-recorded-heading": "Registrado (UTC)",
     "report-run": "Generar informe", reportNote: "Incluye ingresos y gastos netos de reversos; no incluye transferencias internas.",
     reportIncome: "Ingresos", reportExpense: "Egresos", reportNet: "Neto", reportCount: "Movimientos",
     reportCategory: "Rubro", reportPeriod: "Período", reportCurrency: "Moneda", reportBook: "Proyecto", reportType: "Tipo de rubro",
+    reportDetail: "Detalle de movimientos", reportDate: "Fecha efectiva", reportMovementType: "Tipo", reportAmount: "Importe", reportPayment: "Método de pago",
+    reportNotes: "Notas y cambios", reportRecorded: "Registrado (UTC)", reportUnspecified: "Sin clasificar", reportReversal: "Reverso de",
     reportTotalIncome: "Ingresos totales", reportTotalExpense: "Egresos totales", reportTotalNet: "Neto del período",
     reportEmpty: "No hay movimientos en este período.", reportReady: "Informe actualizado.",
     reportInvalid: "Revisa el intervalo; debe ser de hasta 366 días.", reportError: "No se pudo generar el informe.",
-    reportLimit: "Hay más de 1.000 rubros con actividad. Divide el intervalo o archiva rubros sin uso.",
+    reportLimit: "Hay más de 1.000 rubros con actividad o movimientos en el intervalo. Divide las fechas para generar el informe.",
     "report-download-csv": "Descargar CSV", "report-download-xlsx": "Descargar Excel (.xlsx)", "report-download-pdf": "Descargar PDF",
     reportTitle: "Informe de finanzas", reportFile: "informe-finanzas",
     reportKindIncome: "Ingreso", reportKindExpense: "Egreso",
@@ -59,13 +64,18 @@ const copy = {
     "report-title": "Report by category", "report-from-label": "From", "report-to-label": "Through",
     "report-category-heading": "Category", "report-income-heading": "Income", "report-expense-heading": "Expenses",
     "report-net-heading": "Net", "report-count-heading": "Transactions",
+    "report-date-heading": "Effective date", "report-kind-heading": "Type", "report-detail-category-heading": "Category",
+    "report-amount-heading": "Amount", "report-payment-heading": "Payment method",
+    "report-notes-heading": "Notes and changes", "report-recorded-heading": "Recorded (UTC)",
     "report-run": "Generate report", reportNote: "Includes income and expenses net of reversals; internal transfers are excluded.",
     reportIncome: "Income", reportExpense: "Expenses", reportNet: "Net", reportCount: "Transactions",
     reportCategory: "Category", reportPeriod: "Period", reportCurrency: "Currency", reportBook: "Project", reportType: "Category type",
+    reportDetail: "Transaction details", reportDate: "Effective date", reportMovementType: "Type", reportAmount: "Amount", reportPayment: "Payment method",
+    reportNotes: "Notes and changes", reportRecorded: "Recorded (UTC)", reportUnspecified: "Unclassified", reportReversal: "Reversal of",
     reportTotalIncome: "Total income", reportTotalExpense: "Total expenses", reportTotalNet: "Period net",
     reportEmpty: "There are no transactions in this period.", reportReady: "Report updated.",
     reportInvalid: "Review the date range; it must be no longer than 366 days.", reportError: "Could not generate the report.",
-    reportLimit: "More than 1,000 categories have activity. Narrow the date range or archive unused categories.",
+    reportLimit: "More than 1,000 categories with activity or transactions in this period. Narrow the date range to generate the report.",
     "report-download-csv": "Download CSV", "report-download-xlsx": "Download Excel (.xlsx)", "report-download-pdf": "Download PDF",
     reportTitle: "Finance report", reportFile: "finance-report",
     reportKindIncome: "Income", reportKindExpense: "Expense",
@@ -163,6 +173,7 @@ export function createJournal(locale) {
   const reportDownloadCsv = document.querySelector("#report-download-csv");
   const reportDownloadXlsx = document.querySelector("#report-download-xlsx");
   const reportDownloadPdf = document.querySelector("#report-download-pdf");
+  const reportTransactionPanel = document.querySelector("#report-transaction-panel");
   const fields = form.elements;
   const more = document.querySelector("#more-entries");
   const closurePanel = document.querySelector("#closure-panel");
@@ -353,6 +364,26 @@ export function createJournal(locale) {
       name.textContent = category.name;
       const values = [display(category.incomeMinor), display(category.expenseMinor), display(category.netMinor), category.entryCount];
       row.append(name, ...values.map(value => {
+        const cell = document.createElement("td");
+        cell.textContent = value;
+        return cell;
+      }));
+      return row;
+    }));
+    reportTransactionPanel.hidden = !report?.transactions?.length;
+    document.querySelector("#report-transaction-summary").textContent = report ?
+      words.reportDetail + " (" + (report.transactions?.length ?? 0) + ")" : words.reportDetail;
+    document.querySelector("#report-transaction-rows").replaceChildren(...(report?.transactions ?? []).map(transaction => {
+      const row = document.createElement("tr");
+      if (transaction.isReversal) row.className = "is-reversal";
+      const type = transaction.isReversal ? words.reportReversal + " " + words[transaction.kind] : words[transaction.kind];
+      const values = [transaction.effectiveDate, type + (transaction.isReversed ? " · " + words.reversed : ""),
+        transaction.categoryName, display(transaction.signedMinor), transaction.payments.map(payment =>
+          (words[payment.method] ?? words.reportUnspecified) + ": " + display(payment.signedMinor ?? payment.amountMinor)).join(" · "),
+        [transaction.note, transaction.lateReason && words.lateRecord + ": " + transaction.lateReason,
+          transaction.reversalReason && words.reportReversal + ": " + transaction.reversalReason].filter(Boolean).join(" · "),
+        transaction.createdAt.replace("T", " ").replace("Z", "")];
+      row.append(...values.map(value => {
         const cell = document.createElement("td");
         cell.textContent = value;
         return cell;
@@ -666,7 +697,7 @@ export function createJournal(locale) {
       if (response.ok) {
         report = result;
         reportMessage = result.categories.length ? "reportReady" : "reportEmpty";
-      } else reportMessage = result.code === "REPORT_CATEGORY_LIMIT" ? "reportLimit" : "reportError";
+      } else reportMessage = ["REPORT_CATEGORY_LIMIT", "REPORT_ENTRY_LIMIT"].includes(result.code) ? "reportLimit" : "reportError";
     } catch {
       if (opened === book) reportMessage = "reportError";
     } finally {
@@ -711,6 +742,20 @@ export function createJournal(locale) {
         category.kind === "income" ? words.reportKindIncome : words.reportKindExpense,
         numberCell(category.incomeMinor), numberCell(category.expenseMinor), numberCell(category.netMinor),
         category.entryCount, report.currency].map((value, index) => index >= 2 && index <= 5 ? value : textCell(value)).join(delimiter)),
+      "",
+      [words.reportDetail].map(textCell).join(delimiter),
+      [words.reportDate, words.reportMovementType, words.reportCategory, words.reportAmount, words.reportPayment,
+        words.reportNotes, words.reportRecorded].map(textCell).join(delimiter),
+      ...(report.transactions ?? []).map(transaction => {
+        const type = transaction.isReversal ? words.reportReversal + " " + words[transaction.kind] : words[transaction.kind];
+        const payments = transaction.payments.map(payment => (words[payment.method] ?? words.reportUnspecified) + ": " +
+          numberCell(payment.signedMinor ?? payment.amountMinor) + " " + report.currency).join("; ");
+        const notes = [transaction.note, transaction.lateReason && words.lateRecord + ": " + transaction.lateReason,
+          transaction.reversalReason && words.reportReversal + ": " + transaction.reversalReason,
+          transaction.isReversed && words.reversed].filter(Boolean).join(" · ");
+        return [transaction.effectiveDate, type, transaction.categoryName, numberCell(transaction.signedMinor), payments,
+          notes, transaction.createdAt].map((value, index) => index === 3 ? value : textCell(value)).join(delimiter);
+      }),
     ];
     const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
     const link = document.createElement("a");

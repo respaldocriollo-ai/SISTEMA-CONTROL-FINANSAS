@@ -219,8 +219,42 @@ export async function journalRoute(request: Request, db: Database, headers: Head
         netMinor: String(BigInt(category.incomeMinor) - BigInt(category.expenseMinor)) }));
       const incomeMinor = categories.reduce((total, category) => total + BigInt(category.incomeMinor), 0n).toString();
       const expenseMinor = categories.reduce((total, category) => total + BigInt(category.expenseMinor), 0n).toString();
+      const { results: transactionRows } = await db.prepare(`SELECT entry.id, entry.effective_date AS effectiveDate,
+          CASE WHEN original.id IS NULL THEN entry.kind ELSE original.kind END AS kind,
+          CAST(entry.amount_minor AS TEXT) AS amountMinor,
+          CAST(CASE WHEN original.id IS NULL THEN entry.amount_minor ELSE -entry.amount_minor END AS TEXT) AS signedMinor,
+          entry.note, entry.late_reason AS lateReason, entry.created_at AS createdAt,
+          entry.reversal_of_entry_id AS reversalOfEntryId, entry.reversal_reason AS reversalReason,
+          (SELECT reversal.id FROM journal_entries reversal WHERE reversal.family_id = entry.family_id
+            AND reversal.book_id = entry.book_id AND reversal.reversal_of_entry_id = entry.id LIMIT 1) AS reversedByEntryId,
+          category.name AS categoryName, entry.payment_lines AS paymentsJson
+        FROM journal_entries entry LEFT JOIN journal_entries original
+          ON original.family_id = entry.family_id AND original.book_id = entry.book_id
+          AND original.id = entry.reversal_of_entry_id
+        JOIN ledger_accounts category ON category.family_id = entry.family_id AND category.book_id = entry.book_id
+          AND category.id = entry.category_account_id
+        WHERE entry.family_id = ? AND entry.book_id = ? AND entry.effective_date BETWEEN ? AND ?
+        ORDER BY entry.effective_date, entry.created_at, entry.id LIMIT 1001`)
+        .bind(familyId, bookId, from, to).all<{
+          id: string; effectiveDate: string; kind: string; amountMinor: string; signedMinor: string; note: string;
+          lateReason: string | null; createdAt: number; reversalOfEntryId: string | null; reversalReason: string | null;
+          reversedByEntryId: string | null; categoryName: string; paymentsJson: string | null;
+        }>();
+      if (transactionRows.length > 1000) return error("REPORT_ENTRY_LIMIT", 422);
+      const transactions = transactionRows.map(({ paymentsJson, createdAt, ...entry }) => {
+        const paymentLines = paymentsJson ? JSON.parse(paymentsJson) as { method: string; amountMinor: number }[] :
+          [{ method: "unspecified", amountMinor: Number(entry.amountMinor) }];
+        const isReversal = Boolean(entry.reversalOfEntryId);
+        return { ...entry, createdAt: new Date(createdAt).toISOString(),
+          isReversal, isReversed: Boolean(entry.reversedByEntryId),
+          payments: paymentLines.map(line => {
+            const amountMinor = String(line.amountMinor);
+            return { method: line.method, amountMinor,
+              signedMinor: isReversal ? "-" + amountMinor : amountMinor };
+          }) };
+      });
       return json({ from, to, currency: book.currency, incomeMinor, expenseMinor,
-        netMinor: String(BigInt(incomeMinor) - BigInt(expenseMinor)), categories });
+        netMinor: String(BigInt(incomeMinor) - BigInt(expenseMinor)), categories, transactions });
     }
 
     const cursor = url.searchParams.get("after") ?? "";
