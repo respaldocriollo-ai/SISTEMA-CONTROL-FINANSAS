@@ -9,7 +9,7 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 | 03 | Base PWA, Worker, migraciones y comprobaciones CI locales | Aceptado (base local) |
 | 04 | Diagnóstico, códigos de error, auditoría y presupuesto de CPU | En curso |
 | 05 | Pruebas aisladas, cuenta estable y ensayo de copia/restauración | Pendiente |
-| 06 | Invitaciones, acceso, TOTP, confianza y recuperación probados | Pendiente |
+| 06 | Invitaciones, acceso, TOTP, confianza y recuperación probados | En curso |
 | 07 | Familias, proyectos con nombre editable y roles con pruebas de aislamiento de empleados entre proyectos y familias | Pendiente |
 | 08 | Registro de ingresos, gastos y transferencias con conciliación, rubros editables y conversión de moneda | Pendiente |
 | 09 | Diario, calendario, notas y proveedores desde la UI | Pendiente |
@@ -64,3 +64,5 @@ Registrar ID, detección (fecha, versión, módulo, ruta y requestId), pasos, es
 - **Validación:** TypeScript, 5 pruebas, primera migración D1 y segunda ejecución sin pendientes, build dry-run. La ejecución inicial del build necesitó un directorio XDG escribible para Wrangler; se repitió con éxito. El workflow hospedado y el runtime remoto no se verificaron.
 - **Siguiente bloque:** crear ambiente de pruebas aislado y definir identidad local con alta, TOTP, recuperación y sesión. Conectar casos de uso financieros a D1 después de la autorización y medir el corte remoto. El hito 02 conserva pendientes de cuenta y cuotas, y las reglas fiscales se verifican antes de su propio módulo.
 - **Balance:** 2/20 hitos aceptados (10 %), 18 sin cerrar. El porcentaje mide entregas, no tiempo restante.
+- **06 iniciado:** segunda migración para usuarios, membresías, TOTP, respaldos, sesiones y dispositivos. Regla de seis meses calendario validada al fin de mes, al vencer y al revocar. La autenticación todavía no está conectada a la API. Validación final: 6 pruebas, dos migraciones aplicadas localmente y build dry-run correcto.
+- **Cronómetro:** 2 min 40 s hasta la validación y registro del segundo bloque, dentro del límite de 20 min.
