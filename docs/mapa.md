@@ -6,7 +6,7 @@ Permisos se comprueban por servidor. Rutas propuestas; contratos se congelan con
 |---|---|---|
 | Entrar / Verificar / Confiar | POST /auth/login, /auth/totp, /auth/devices | usuario, sesión, dispositivo; revocación y expiración |
 | Invitar / Aceptar | POST /invitations, /invitations/accept | rol, familia, caducidad 48 h; enlace de entrada estable tras alta |
-| Seguridad / Restablecer / Revocar | POST /auth/recovery, DELETE /auth/devices/:id | identidad verificada, revocación y auditoría |
+| Seguridad / Restablecer / Revocar | POST /auth/recovery, DELETE /auth/devices/:id | TOTP como única prueba, uso único, revocación y auditoría |
 | Selector / Crear / Renombrar / Archivar proyecto | GET /books, POST /books, PATCH /books/:id | nombre editable, ID estable, familia, moneda, estado y miembros |
 | Rubros / Crear / Editar / Archivar / Reactivar | GET/POST /books/:id/categories, PATCH /books/:id/categories/:categoryId | nombre, tipo, orden y estado; preservar referencias históricas |
 | Rubros / Aplicar sugerencias | POST /books/:id/categories/apply-template | selección opcional; repetir sin duplicar ni sobrescribir |
@@ -20,5 +20,7 @@ Permisos se comprueban por servidor. Rutas propuestas; contratos se congelan con
 | Perfil / Vincular Telegram | POST /integrations/telegram/link, /integrations/telegram/webhook | vínculo, borrador, confirmación y deduplicación |
 | Administración / Miembros / Permisos | PATCH /memberships/:id | actor, rol, estado, alcance y auditoría |
 | Ayuda / Instalar | manifest y ayuda contextual | guía de proyecto, registro, reporte, alertas y glosario; enlace estable |
+| Configuración / País, idioma y monedas | PATCH /profile/preferences, GET /catalog/currencies | país, idioma, zona horaria y moneda como campos independientes |
+| Proyecto / Dar o revocar acceso de caja | PUT/DELETE /books/:id/cashiers/:userId | concesión de proyecto, cuentas y rubros autorizados; sin acceso familiar |
 
 Cada control se entrega con estado vacío, carga, éxito, error, permisos y prueba de recorrido. Mantener este mapa al cambiar contratos; agregar nombre exacto de campo, tipo, obligatoriedad, origen y consumidor al especificar cada endpoint. Respuesta de error común: code, message, requestId y errores de campos sin datos sensibles.

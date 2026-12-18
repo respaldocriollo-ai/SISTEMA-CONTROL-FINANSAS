@@ -10,13 +10,13 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 | 04 | Diagnóstico, códigos de error, auditoría y presupuesto de CPU | Pendiente |
 | 05 | Pruebas aisladas, cuenta estable y ensayo de copia/restauración | Pendiente |
 | 06 | Invitaciones, acceso, TOTP, confianza y recuperación probados | Pendiente |
-| 07 | Familias, proyectos con nombre editable y roles con pruebas entre espacios | Pendiente |
-| 08 | Registro de ingresos, gastos y transferencias con conciliación y rubros editables | Pendiente |
+| 07 | Familias, proyectos con nombre editable y roles con pruebas de aislamiento de empleados entre proyectos y familias | Pendiente |
+| 08 | Registro de ingresos, gastos y transferencias con conciliación, rubros editables y conversión de moneda | Pendiente |
 | 09 | Diario, calendario, notas y proveedores desde la UI | Pendiente |
 | 10 | Dashboard y consolidación conciliados con datos de prueba | Pendiente |
 | 11 | Préstamos, tarjetas y cuotas con pruebas de capital e intereses | Pendiente |
 | 12 | Inversiones, presupuestos y metas con balances verificados | Pendiente |
-| 13 | Reportes por fecha y PDF reconciliados | Pendiente |
+| 13 | Reportes por fecha y PDF reconciliados con formato local y moneda de reporte | Pendiente |
 | 14 | Monitor con alertas explicables e historial insuficiente | Pendiente |
 | 15 | Telegram vinculado con confirmación y reintentos probados | Pendiente |
 | 16 | Icono original, manifest e instalación por plataforma | Pendiente |
@@ -38,3 +38,5 @@ Registrar ID, detección (fecha, versión, módulo, ruta y requestId), pasos, es
 - D03. Propuestas pendientes: alcance fiscal, visibilidad por rol, recuperación, Telegram, dominio, volúmenes y adjuntos. Registrar resolución y consecuencias en cada cambio de este documento.
 
 - D04. Confirmado: proyectos con nombre libre, rubros editables y sugerencias opcionales, navegación plegable y animaciones accesibles. Validar renombrado y archivo sobre datos históricos, aplicación repetida de sugerencias y navegación por teclado en los tres tamaños.
+
+- D05. Confirmado: orientación internacional con monedas múltiples, países e idiomas independientes; empleados con captura acotada al proyecto; recuperación solo con TOTP. Pendientes: idiomas de lanzamiento, fiscalidad, titulares jurídicos, importación y permisos de Telegram. Probar precisión multidivisa, permisos y revocación, y protección contra reutilización de TOTP.

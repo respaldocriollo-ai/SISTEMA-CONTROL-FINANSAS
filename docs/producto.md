@@ -14,10 +14,10 @@ El monitor comenzará con reglas reproducibles: gasto superior al ingreso, acumu
 
 ## Decisiones para conversar antes de implementar cada módulo
 
-1. ¿Machala y Quito tendrán el mismo titular jurídico y cuentas separadas? Mi propuesta es un libro por proyecto y otro para el hogar, con consolidación solo para usuarios autorizados.
-2. ¿Qué ve un hijo o un empleado? Propongo ofrecer captura con acceso a sus propios registros, y permisos separados para ver saldos, exportar y administrar.
-3. ¿El piloto es control interno en USD por fecha efectiva de caja o requiere desde el inicio facturas por cobrar, inventario, impuestos o integración con el SRI? ¿Hay saldos o históricos que importar?
-4. Si se pierde el autenticador, ¿aceptas códigos de recuperación de un solo uso y un procedimiento asistido con verificación? Si olvidas la contraseña, propongo código del autenticador más código de recuperación o enlace seguro al correo verificado.
+1. ¿El piloto requiere facturas por cobrar, inventario, impuestos o integración con el SRI? ¿Hay saldos o históricos que importar? ¿Hay proyectos con titulares jurídicos distintos?
+2. ¿Qué idiomas estrenamos además de español? Propuesta: inglés como segundo idioma y ruso como siguiente candidato. País, idioma, zona horaria y moneda se eligen por separado.
+3. Para empleados queda confirmado el acceso por proyecto, con permiso explícito para registrar ingresos de caja y egresos con notas. El propietario administra esos permisos y las correcciones. Los permisos de hijos quedan por definir.
+4. Recuperación de contraseña confirmada solo mediante autenticador. Si se pierde el autenticador, actualmente no hay recuperación autónoma.
 5. ¿Qué permitimos por Telegram? Propongo registrar gastos con confirmación y consultar resúmenes acotados por chat privado. Para PDFs o detalles, la aplicación exigiría iniciar sesión.
 6. ¿Qué dominio usarás y cuántas familias, miembros y movimientos diarios estimas para el piloto? ¿Necesitas adjuntos de comprobantes desde el inicio o basta con referencia y nota?
 7. ¿Qué alertas te interesan primero y qué monto considerarías un gasto hormiga? Sugiero umbrales por libro en lugar de un importe único.
