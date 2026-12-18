@@ -1,4 +1,5 @@
 import type { Database } from "./database.ts";
+import { tokenHash } from "./identity/crypto.ts";
 import { authenticatedUser } from "./identity/routes.ts";
 import { readJsonObject } from "./http.ts";
 import { currencyInfo } from "./currency.ts";
@@ -18,7 +19,8 @@ function validDay(value: string) {
 
 export async function consolidationRoute(request: Request, db: Database, headers: Headers) {
   const url = new URL(request.url);
-  if (url.pathname !== "/api/v1/reports/summary") return;
+  const history = /^\/api\/v1\/reports\/summary\/snapshots(?:\/([a-f0-9-]{36}))?$/.exec(url.pathname);
+  if (url.pathname !== "/api/v1/reports/summary" && !history) return;
   const json = (value: unknown, status = 200) => Response.json(value, { status, headers });
   const error = (code: string, status: number) => json({ code, requestId: headers.get("x-request-id") }, status);
   const user = await authenticatedUser(request, db);
@@ -26,9 +28,30 @@ export async function consolidationRoute(request: Request, db: Database, headers
   if (request.method !== "GET" && request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);
   if (request.method === "POST" && request.headers.get("origin") !== url.origin) return error("ORIGIN_REQUIRED", 403);
   const familyId = url.searchParams.get("familyId") ?? "";
+  if (!/^[\w-]{1,128}$/.test(familyId)) return error("INVALID_INPUT", 400);
+  if (history) {
+    if (request.method !== "GET") return error("METHOD_NOT_ALLOWED", 405);
+    const snapshotId = history[1];
+    const scope = `FROM consolidation_snapshots s JOIN family_memberships m ON m.family_id = s.family_id
+      JOIN users u ON u.id = s.actor_id
+      WHERE s.family_id = ? AND m.user_id = ? AND m.revoked_at IS NULL`;
+    if (snapshotId) {
+      const snapshot = await db.prepare(`SELECT s.id, s.payload, s.created_at AS createdAt, u.username AS author
+        ${scope} AND s.id = ?`).bind(familyId, user.id, snapshotId)
+        .first<{id: string; payload: string; createdAt: number; author: string}>();
+      if (!snapshot) return error("NOT_FOUND", 404);
+      const { payload, ...metadata } = snapshot;
+      return json({ ...JSON.parse(payload), snapshot: metadata });
+    }
+    const { results } = await db.prepare(`SELECT s.id, s.created_at AS createdAt, u.username AS author,
+      json_extract(s.payload, '$.from') AS "from", json_extract(s.payload, '$.to') AS "to",
+      json_extract(s.payload, '$.estimate.currency') AS currency
+      ${scope} ORDER BY s.created_at DESC, s.id DESC LIMIT 20`).bind(familyId, user.id).all();
+    return json({ snapshots: results });
+  }
   const from = url.searchParams.get("from") ?? "";
   const to = url.searchParams.get("to") ?? "";
-  if (!/^[\w-]{1,128}$/.test(familyId) || !validDay(from) || !validDay(to) || from > to ||
+  if (!validDay(from) || !validDay(to) || from > to ||
       Date.parse(to) - Date.parse(from) > 366 * 86_400_000) return error("INVALID_INPUT", 400);
   const { results } = await db.prepare(`WITH permitted AS (
     SELECT b.id, b.family_id, b.currency
@@ -81,10 +104,28 @@ export async function consolidationRoute(request: Request, db: Database, headers
     });
     const income = converted.reduce((sum, row) => sum + BigInt(row.convertedIncomeMinor), 0n);
     const expense = converted.reduce((sum, row) => sum + BigInt(row.convertedExpenseMinor), 0n);
-    return json({ from, to, totals, converted, estimate: {
+    const report = { from, to, totals, converted, estimate: {
       currency: target, quoteDate, source, incomeMinor: String(income),
       expenseMinor: String(expense), netMinor: String(income - expense),
-    } });
+    } };
+    const payload = JSON.stringify(report);
+    const fingerprint = await tokenHash(payload);
+    if (body.save !== true) return json({ ...report, fingerprint });
+    if (body.fingerprint !== fingerprint) return error("CONSOLIDATION_CHANGED", 409);
+    await db.prepare(`INSERT INTO consolidation_snapshots
+      (family_id, id, actor_id, created_at, fingerprint, payload)
+      SELECT m.family_id, ?, m.user_id, ?, ?, ? FROM family_memberships m
+      WHERE m.family_id = ? AND m.user_id = ? AND m.revoked_at IS NULL
+        AND m.role IN ('owner','administrator')
+      ON CONFLICT(family_id, fingerprint) DO NOTHING`)
+      .bind(crypto.randomUUID(), Date.now(), fingerprint, payload, familyId, user.id).run();
+    const snapshot = await db.prepare(`SELECT s.id, s.created_at AS createdAt, u.username AS author
+      FROM consolidation_snapshots s JOIN family_memberships m ON m.family_id = s.family_id
+      JOIN users u ON u.id = s.actor_id
+      WHERE s.family_id = ? AND s.fingerprint = ? AND m.user_id = ? AND m.revoked_at IS NULL
+        AND m.role IN ('owner','administrator')`).bind(familyId, fingerprint, user.id)
+      .first<{id: string; createdAt: number; author: string}>();
+    return snapshot ? json({ ...report, snapshot }) : error("NOT_FOUND", 404);
   } catch (cause) {
     if (cause instanceof Error && ["INVALID_EXCHANGE_RATE", "UNSUPPORTED_CURRENCY"].includes(cause.message)) {
       return error(cause.message, 422);

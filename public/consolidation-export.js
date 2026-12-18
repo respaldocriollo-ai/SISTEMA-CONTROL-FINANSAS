@@ -17,6 +17,11 @@ function reportRows(report, locale) {
     ...report.totals.map(row => [row.currency, { decimal: String(row.bookCount) },
       ...["incomeMinor", "expenseMinor", "netMinor"].map(key => number(row[key], row.currency))]),
   ];
+  if (report.snapshot) {
+    rows.push([], [es ? "Referencia guardada" : "Saved reference", report.snapshot.id],
+      [es ? "Guardado por" : "Saved by", report.snapshot.author],
+      [es ? "Fecha de guardado (UTC)" : "Saved at (UTC)", new Date(report.snapshot.createdAt).toISOString()]);
+  }
   const estimate = report.estimate;
   if (estimate) {
     rows.push([], [es ? "Estimación" : "Estimate", estimate.currency],

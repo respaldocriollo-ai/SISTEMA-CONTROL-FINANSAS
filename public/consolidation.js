@@ -4,6 +4,8 @@ import { formatAmount } from "./journal.js";
 
 const copy = {
   es: {
+    save: "Guardar estimación", history: "Estimaciones guardadas", saved: "Estimación guardada.",
+    noHistory: "Todavía no hay estimaciones guardadas.", changed: "Los movimientos cambiaron. Calcula la estimación de nuevo antes de guardarla.",
     download: "Descargar CSV", downloadXlsx: "Descargar Excel", downloadPdf: "Descargar PDF",
     title: "Resumen familiar por moneda", from: "Desde", to: "Hasta", load: "Consultar",
     scope: "Incluye los espacios activos de esta familia. Los traslados internos quedan fuera de ingresos y egresos.",
@@ -14,6 +16,8 @@ const copy = {
     quoteError: "Revisa las tasas, la fecha y la fuente.", loading: "Consultando…",
   },
   en: {
+    save: "Save estimate", history: "Saved estimates", saved: "Estimate saved.",
+    noHistory: "There are no saved estimates yet.", changed: "Transactions changed. Recalculate the estimate before saving it.",
     download: "Download CSV", downloadXlsx: "Download Excel", downloadPdf: "Download PDF",
     title: "Family summary by currency", from: "From", to: "Through", load: "View summary",
     scope: "Includes this family's active spaces. Internal transfers are excluded from income and expenses.",
@@ -34,9 +38,14 @@ export function createConsolidation(locale) {
   const status = document.querySelector("#consolidation-status");
   const estimate = document.querySelector("#consolidation-estimate");
   const download = document.querySelector("#consolidation-downloads");
+  const save = document.querySelector("#consolidation-save");
+  const history = document.querySelector("#consolidation-history");
+  const historyList = document.querySelector("#consolidation-history-list");
   const target = convert.elements.currency;
   target.replaceChildren(...currencyCatalog.map(item => new Option(item.code, item.code)));
   let familyId;
+  let canSave = false;
+  let historyRequest = 0;
   let report;
   let message;
   let revision = 0;
@@ -61,11 +70,14 @@ export function createConsolidation(locale) {
       }
       return row;
     }));
-    convert.hidden = !report;
+    convert.hidden = !report || Boolean(report.snapshot);
+    save.hidden = !canSave || !report?.fingerprint || !report.estimate || Boolean(report.snapshot);
+    save.disabled = message === "loading";
     download.hidden = !report;
     const quote = report?.estimate;
     estimate.textContent = quote ? [
-      words.estimate, report.from + " – " + report.to, quote.quoteDate, quote.source,
+      report.snapshot ? words.saved + " " + report.snapshot.author + " · " +
+        new Date(report.snapshot.createdAt).toLocaleString(locale()) : words.estimate, report.from + " – " + report.to, quote.quoteDate, quote.source,
       ...["income", "expense", "net"].map(key => words[key] + " " + money(quote[key + "Minor"], quote.currency)),
       ...report.converted.filter(row => row.currency !== quote.currency).map(row => row.currency + " → " + quote.currency + " × " + row.rate),
     ].join(" · ") : "";
@@ -88,7 +100,7 @@ export function createConsolidation(locale) {
     if (!familyId) return;
     const request = ++revision;
     message = "loading";
-    if (report) delete report.estimate;
+    if (report && !payload?.save) delete report.estimate;
     render();
     const query = new URLSearchParams({ familyId, from: period.elements.from.value, to: period.elements.to.value });
     try {
@@ -98,18 +110,74 @@ export function createConsolidation(locale) {
       const result = await response.json();
       if (request !== revision) return;
       if (!response.ok) {
-        message = response.status === 422 ? "quoteError" : "error";
+        message = response.status === 409 ? "changed" : response.status === 422 ? "quoteError" : "error";
         return;
       }
       report = result;
       message = undefined;
       if (!payload) renderRates();
+      if (result.snapshot) {
+        message = "saved";
+        if (history.open) void refreshHistory();
+      }
     } catch {
       if (request === revision) message = "error";
     } finally {
       if (request === revision) render();
     }
   }
+
+  const historyUrl = (id = "") => "/api/v1/reports/summary/snapshots" + (id ? "/" + id : "") +
+    "?" + new URLSearchParams({familyId});
+
+  async function refreshHistory() {
+    if (!familyId) return;
+    const current = ++historyRequest;
+    historyList.replaceChildren(Object.assign(document.createElement("li"), {textContent: copy[locale()].loading}));
+    try {
+      const response = await fetch(historyUrl());
+      if (!response.ok) throw new Error();
+      const {snapshots} = await response.json();
+      if (current !== historyRequest) return;
+      historyList.replaceChildren(...snapshots.map(item => {
+        const row = document.createElement("li");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = [item.from + " – " + item.to, item.currency, item.author,
+          new Date(item.createdAt).toLocaleString(locale())].join(" · ");
+        button.addEventListener("click", async () => {
+          const request = ++revision;
+          try {
+            const response = await fetch(historyUrl(item.id));
+            if (!response.ok) throw new Error();
+            const snapshot = await response.json();
+            if (request !== revision) return;
+            report = snapshot;
+            message = undefined;
+            period.elements.from.value = snapshot.from;
+            period.elements.to.value = snapshot.to;
+          } catch {
+            if (request === revision) message = "error";
+          }
+          render();
+        });
+        row.append(button);
+        return row;
+      }));
+      if (!snapshots.length) historyList.append(Object.assign(document.createElement("li"), {textContent: copy[locale()].noHistory}));
+    } catch {
+      if (current === historyRequest) historyList.replaceChildren(
+        Object.assign(document.createElement("li"), {textContent: copy[locale()].error}));
+    }
+  }
+
+  history.addEventListener("toggle", () => { if (history.open) void refreshHistory(); });
+  save.addEventListener("click", () => {
+    if (!report?.estimate || !report.fingerprint || !canSave) return;
+    const {currency, quoteDate, source} = report.estimate;
+    const quotes = Object.fromEntries(report.converted.map(row => [row.currency, row.rate]));
+    void load({currency, quoteDate, source, rates: quotes, save: true, fingerprint: report.fingerprint});
+  });
 
   for (const button of download.querySelectorAll("button")) {
     button.addEventListener("click", () => {
@@ -136,8 +204,12 @@ export function createConsolidation(locale) {
     render,
     open(book) {
       const next = book && book.role !== "cashier" ? book.familyId : undefined;
+      canSave = ["owner", "administrator"].includes(book?.role);
       if (next === familyId) return;
       ++revision;
+      ++historyRequest;
+      history.open = false;
+      historyList.replaceChildren();
       familyId = next;
       panel.hidden = !next;
       panel.open = false;
