@@ -88,7 +88,7 @@
             <select name="role"><option value="reader">Lectura</option><option value="administrator">Administración</option><option value="cashier" hidden>Caja de este proyecto</option></select>
           </label>
           <fieldset id="invite-account-scope" hidden>
-            <legend id="invite-account-label">Selecciona una cuenta de efectivo y los rubros permitidos</legend>
+            <legend id="invite-account-label">Selecciona las cajas y los rubros permitidos</legend>
             <div id="invite-accounts"></div>
           </fieldset>
           <button id="invite-button" type="submit">Generar enlace de cinco días hábiles</button>
@@ -270,6 +270,19 @@
           <button id="entry-button" type="submit">Registrar</button>
         </form>
         <p id="entry-status" role="status"></p>
+        <details id="cash-activity" hidden>
+          <summary id="cash-activity-title">Atenciones por caja</summary>
+          <form id="cash-activity-form">
+            <label><span data-label="account">Caja</span><select name="account" required></select></label>
+            <label><span data-label="date">Fecha</span><input type="date" name="day" required></label>
+            <label><span data-label="count">Total de atenciones del día</span><input type="number" name="count" min="0" max="9999" required></label>
+            <label><span data-label="detail">Actividad general, sin datos de pacientes</span><input name="detail" maxlength="240"></label>
+            <label><span data-label="reason">Motivo de la corrección o del registro tardío</span><input name="reason" maxlength="240"></label>
+            <button type="submit" disabled>Guardar conteo</button>
+          </form>
+          <p id="cash-activity-status" role="status"></p>
+          <ol id="cash-activity-history"></ol>
+        </details>
         <details id="transfer-panel" hidden>
           <summary id="transfer-title">Transferir entre cuentas</summary>
           <form id="transfer-form">

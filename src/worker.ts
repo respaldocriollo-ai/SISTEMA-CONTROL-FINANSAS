@@ -1,4 +1,5 @@
 import { cashClosuresRoute } from "./cash-closures.ts";
+import { cashActivityRoute } from "./cash-activity.ts";
 import type { PasswordExecutorBinding } from "./identity/password-executor.ts";
 export { PasswordExecutor } from "./identity/password-executor.ts";
 import { deviceManagement } from "./identity/device-management.ts";
@@ -78,6 +79,8 @@ export default {
         if (journal) return journal;
         const ledgerOperations = await ledgerOperationsRoute(request, env.DB, new Headers(headers));
         if (ledgerOperations) return ledgerOperations;
+        const activity = await cashActivityRoute(request, env.DB, new Headers(headers));
+        if (activity) return activity;
         const closure = await cashClosuresRoute(request, env.DB, new Headers(headers));
         if (closure) return closure;
         const cashiers = await cashiersRoute(request, env.DB, new Headers(headers));

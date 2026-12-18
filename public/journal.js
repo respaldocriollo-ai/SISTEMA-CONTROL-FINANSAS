@@ -1,3 +1,4 @@
+import { createCashActivity } from "./cash-activity.js";
 import { downloadPdf, downloadXlsx, reportFilename } from "./report-export.js";
 import { importCsvTemplate, parseImportCsv } from "./imports.js";
 import { currencyDigits } from "./currency-catalog.js";
@@ -256,6 +257,7 @@ function formatAmount(minor, locale, currency) {
 }
 
 export function createJournal(locale) {
+  const cashActivity = createCashActivity(locale);
   const pane = document.querySelector("#journal");
   const form = document.querySelector("#entry");
   const reportPanel = document.querySelector("#report-panel");
@@ -397,6 +399,7 @@ export function createJournal(locale) {
   }
 
   function render() {
+    cashActivity.render();
     const words = copy[locale()];
     for (const [id, label] of Object.entries(words)) {
       const element = document.getElementById(id);
@@ -633,6 +636,7 @@ export function createJournal(locale) {
 
   async function open(opened) {
     book = opened;
+    cashActivity.open();
     message = undefined;
     importMessage = undefined;
     importErrors = [];
@@ -677,6 +681,7 @@ export function createJournal(locale) {
       if (opened !== book) return;
       accounts = data.accounts;
       const cash = accounts.filter(account => account.kind === "cash");
+      cashActivity.open(opened, cash, to);
       selectItems(fields.cash, cash);
       selectItems(fields.secondAccount, cash);
       selectItems(transferForm.elements.fromAccount, cash);
