@@ -1,0 +1,82 @@
+# Operar el piloto de Finansas en Cloudflare
+
+Esta es la vía que funcionó en diciembre de 2026 desde Codex Cloud. Usa Git para publicar el código y **Wrangler para desplegar el Worker**. Subir un commit a GitHub no despliega el piloto. Se ejecutan todos los comandos desde la raíz del repositorio.
+
+## Destino autorizado
+
+| Recurso | Valor |
+|---|---|
+| Worker | `sistema-control-finansas-piloto` |
+| Base D1 | `sistema-control-finansas-piloto` |
+| UUID de D1 | `01c75917-b1ef-4ea1-ab78-eca102a8a707` |
+| URL | https://sistema-control-finansas-piloto.mundo-aventuras-saber.workers.dev |
+| Cuenta | La que muestra el sufijo `mundo-aventuras-saber.workers.dev`; en la autorización original el ID empieza por `66bc03834442` |
+| Configuración de despliegue | `wrangler.pilot.local.json`, ignorada por Git |
+| Configuración de emulación | `wrangler.jsonc`; lleva una base de ejemplo y se usa para desarrollo local |
+
+El sufijo workers.dev pertenece a toda la cuenta. El nombre anterior al sufijo distingue el Worker. No renombrar el sufijo ni recrear la base existente. Verificar el UUID y la cuenta antes de cualquier escritura remota. Si un entorno ve otra cuenta o un recurso con el mismo nombre pero distinto UUID, detener esa operación y comprobar el destino.
+
+## 1. Confirmar o recuperar la sesión de Wrangler
+
+Con Node 24 y dependencias congeladas, utilizar el Wrangler instalado en el repositorio. En Codex Cloud, usar la misma ruta de configuración escribible en todas las invocaciones. Así se evitan los errores de escritura en el directorio por defecto y se reutiliza la autorización mientras esté disponible.
+
+```sh
+npm ci
+export XDG_CONFIG_HOME=/workspace/scratch/finansas-wrangler
+mkdir -p "$XDG_CONFIG_HOME"
+chmod 700 "$XDG_CONFIG_HOME"
+./node_modules/.bin/wrangler whoami
+```
+
+Si `whoami` dice que no hay sesión, lanzar este comando **y dejarlo corriendo** mientras el usuario aprueba en el navegador:
+
+```sh
+./node_modules/.bin/wrangler login --device --browser=false \
+  --scopes account:read user:read workers:write workers_scripts:write d1:write
+```
+
+1. La terminal muestra la URL de verificación y el código temporal. Pedir al usuario que abra [la verificación de dispositivos de Cloudflare](https://dash.cloudflare.com/oauth2/device/verify) en su **Chrome habitual**, introduzca el código vigente y apruebe el consentimiento de Wrangler. Puede autenticarse en Cloudflare dentro de su navegador sin compartir su contraseña.
+2. Esperar que **esa misma terminal** diga `Successfully logged in.` Ejecutar `whoami` de nuevo y confirmar la cuenta. Ver el panel Workers & Pages o iniciar sesión allí no basta.
+3. Si caduca el código, volver a ejecutar el comando para generar uno nuevo. Si el usuario no ve el escritorio remoto, darle la URL y el código vigente para su navegador habitual. El flujo de dispositivo funciona sin redirigir a `localhost`, a diferencia del OAuth con callback local.
+
+Tratar las credenciales de Wrangler como secretos locales. No guardar tokens, contraseñas, códigos temporales, cookies ni archivos de autorización en Git. Si la sesión se pierde al cambiar de entorno, repetir el flujo. El modelo de IA elegido no concede acceso por sí mismo.
+
+## 2. Preparar la versión y validar el destino
+
+Con el checkout limpio y la versión a desplegar guardada en Git, confirmar el SHA. Si falta el archivo del piloto, obtener el ID completo de cuenta de `whoami` y verificar la base con `wrangler d1 list` o el panel. Pasar ambos IDs confirmados al generador. Este no publica ni sobrescribe un archivo existente.
+
+```sh
+sha="$(git rev-parse HEAD)"
+node scripts/configure-pilot.mjs "$FINANSAS_ACCOUNT_ID" "$FINANSAS_PILOT_D1_ID" "$sha"
+```
+
+Si ya existe, revisar su cuenta, nombre del Worker, UUID de D1 y el binding `DB`. Actualizar solo `vars.APP_VERSION` al SHA que se va a publicar. Conservar `EMAIL_ENABLED=false`, `workers_dev=true` y el secreto remoto `TOTP_KEY`. No copiar `.dev.vars` ni sembrar credenciales de emulación en la nube. Utilizar siempre el argumento `--config wrangler.pilot.local.json` al operar el piloto. Si Wrangler ofrece crear un binding o recurso nuevo, detenerse y comprobar por qué no encuentra el existente.
+
+```sh
+config=wrangler.pilot.local.json
+npm run check
+npm test
+npm run prebuild
+./node_modules/.bin/wrangler deploy --dry-run --config "$config"
+./node_modules/.bin/wrangler d1 migrations list DB --remote --config "$config"
+```
+
+El dry-run verifica el paquete y los bindings declarados. Una migración pendiente requiere verificar compatibilidad y respaldo/recuperación antes de aplicarla al D1 de destino. Con autorización para el despliegue, aplicar las migraciones pendientes antes del Worker que depende de ellas:
+
+```sh
+./node_modules/.bin/wrangler d1 migrations apply DB --remote --config "$config"
+./node_modules/.bin/wrangler deploy --config "$config"
+```
+
+Registrar URL, SHA, versión que devuelve Wrangler y migraciones aplicadas. Si hay que volver a una versión anterior, consultar primero los despliegues del piloto y confirmar que esa versión admite el esquema actual. Un rollback del Worker no revierte D1.
+
+## 3. Verificar la versión publicada
+
+Desde Codex Cloud, habilitar el proxy del entorno para Node si el acceso directo a workers.dev falla. La prueba es de solo lectura y también comprueba que los libros no son públicos.
+
+```sh
+NODE_USE_ENV_PROXY=1 node scripts/smoke-pilot.mjs \
+  https://sistema-control-finansas-piloto.mundo-aventuras-saber.workers.dev "$sha"
+```
+
+Si la salud devuelve un SHA anterior inmediatamente tras el deploy, volver a comprobar tras la propagación; no dar por publicado el cambio hasta que coincida. Guardar el resultado en [el tablero](avance.md). Además, probar por separado el flujo autenticado y las métricas de CPU en el piloto antes de promover a producción. Hoy el error conocido `PASSWORD_RUNTIME_UNSUPPORTED` corresponde al verificador de contraseña en el runtime remoto; no indica que la sesión de Wrangler haya expirado. Se comprobó previamente el aislamiento y la deduplicación con una sesión sintética cerrada al terminar. El ingreso normal y su consumo remoto siguen pendientes.

@@ -22,6 +22,8 @@ Las cifras de Free siguen pendientes de verificación directa para este proyecto
 
 ## Preparación del piloto autorizado
 
+Para ejecutar la conexión o publicación, seguir la [guía operativa de Wrangler](operacion-cloudflare.md).
+
 Reservar el nombre `sistema-control-finansas-piloto` tanto para el Worker como para su D1. Usar un subdominio `workers.dev` de la cuenta, sin asociar zonas o rutas de otros proyectos. Verificar primero cuenta, disponibilidad del nombre y que el D1 seleccionado corresponde al piloto. Generar desde la raíz `node scripts/configure-pilot.mjs ACCOUNT_ID PILOT_D1_ID GIT_SHA`. La configuración resultante se guarda fuera de Git y fija nombre, binding y SHA. Si ya existe, inspeccionar el destino antes de reemplazarla.
 
 Compilar recursos, simular el despliegue con esa configuración, listar y aplicar migraciones solo al D1 identificado del piloto. Crear la clave TOTP como secreto del Worker piloto, sin imprimirla. Sembrar exclusivamente datos sintéticos y verificar el SHA publicado, el HTML, el rechazo de acceso anónimo, el recorrido autenticado, la deduplicación y los permisos. La prueba local o un HTTP 200 no acreditan capacidad Free: medir CPU y consumo en el Worker remoto. No conectar datos reales ni activar correo para este piloto.
