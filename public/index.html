@@ -160,6 +160,36 @@
           <button id="entry-button" type="submit">Registrar</button>
         </form>
         <p id="entry-status" role="status"></p>
+        <details id="transfer-panel" hidden>
+          <summary id="transfer-title">Transferir entre cuentas</summary>
+          <form id="transfer-form">
+            <label><span id="transfer-from-label">Desde</span><select name="fromAccount" required></select></label>
+            <label><span id="transfer-to-label">Hacia</span><select name="toAccount" required></select></label>
+            <label><span id="transfer-amount-label">Importe</span><input name="amount" inputmode="decimal" required maxlength="19"></label>
+            <label><span id="transfer-date-label">Fecha efectiva</span><input name="date" type="date" required></label>
+            <label><span id="transfer-reason-label">Motivo del registro tardío</span><input name="reason" maxlength="500"></label>
+            <label><span id="transfer-note-label">Nota</span><input name="note" maxlength="500"></label>
+            <button id="transfer-button" type="submit">Guardar transferencia</button>
+          </form>
+          <p id="transfer-status" role="status"></p>
+          <ol id="transfers"></ol>
+        </details>
+        <details id="reconciliation-panel" hidden>
+          <summary id="reconciliation-title">Conciliar una cuenta</summary>
+          <form id="reconciliation-form">
+            <label><span id="reconciliation-account-label">Cuenta</span><select name="account" required></select></label>
+            <label><span id="reconciliation-start-label">Inicio del período</span><input name="periodStart" type="date" required></label>
+            <label><span id="reconciliation-end-label">Fin del período</span><input name="periodEnd" type="date" required></label>
+            <label><span id="statement-opening-label">Saldo inicial del estado de cuenta</span><input name="opening" inputmode="decimal" required maxlength="20"></label>
+            <label><span id="statement-closing-label">Saldo final del estado de cuenta</span><input name="closing" inputmode="decimal" required maxlength="20"></label>
+            <label><span id="reconciliation-note-label">Nota</span><input name="note" maxlength="500"></label>
+            <button id="reconciliation-button" type="submit">Guardar conciliación</button>
+          </form>
+          <p id="reconciliation-status" role="status"></p>
+          <dl id="reconciliation-receipt"></dl>
+          <p id="reconciliation-health" role="status"></p>
+          <ol id="reconciliations"></ol>
+        </details>
         <details id="closure-panel" hidden>
           <summary id="closure-title">Cierre de caja</summary>
           <form id="closure-form">

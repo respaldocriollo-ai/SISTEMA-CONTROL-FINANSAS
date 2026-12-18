@@ -24,11 +24,18 @@ interface Entry {
   categoryAccountId: string;
   createdAt: number;
   paymentsJson?: string | null;
+  reversalOfEntryId?: string | null;
+  reversalReason?: string | null;
+  reversedByEntryId?: string | null;
+  requestHash?: string;
 }
 
 const entryFields = `journal_entries.id, journal_entries.kind, effective_date AS effectiveDate,
   journal_entries.currency, CAST(amount_minor AS TEXT) AS amountMinor, note, late_reason AS lateReason,
-  cash_account_id AS cashAccountId, category_account_id AS categoryAccountId, journal_entries.created_at AS createdAt, payment_lines AS paymentsJson`;
+  cash_account_id AS cashAccountId, category_account_id AS categoryAccountId, journal_entries.created_at AS createdAt,
+  payment_lines AS paymentsJson, reversal_of_entry_id AS reversalOfEntryId, reversal_reason AS reversalReason,
+  (SELECT reversal.id FROM journal_entries reversal WHERE reversal.family_id = journal_entries.family_id
+    AND reversal.book_id = journal_entries.book_id AND reversal.reversal_of_entry_id = journal_entries.id LIMIT 1) AS reversedByEntryId`;
 const idPattern = /^[a-zA-Z0-9_-]{1,128}$/;
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -46,9 +53,9 @@ function validDate(value: string): boolean {
 
 export async function journalRoute(request: Request, db: Database, headers: Headers): Promise<Response | undefined> {
   const url = new URL(request.url);
-  const path = /^\/api\/v1\/books\/([a-zA-Z0-9_-]{1,128})\/(entries|accounts|summary|notifications)$/.exec(url.pathname);
+  const path = /^\/api\/v1\/books\/([a-zA-Z0-9_-]{1,128})\/(entries|accounts|summary|notifications)(?:\/([a-zA-Z0-9_-]{1,128})\/(reverse))?$/.exec(url.pathname);
   if (!path) return;
-  const [, bookId, resource] = path;
+  const [, bookId, resource, targetEntryId, action] = path;
   const json = (value: unknown, status = 200) => Response.json(value, { status, headers });
   const error = (code: string, status: number) => json({ code, requestId: headers.get("x-request-id") }, status);
 
@@ -66,6 +73,75 @@ export async function journalRoute(request: Request, db: Database, headers: Head
     WHERE books.family_id = ? AND books.id = ? AND (members.user_id IS NOT NULL OR grant.id IS NOT NULL)`)
     .bind(user.id, user.id, familyId, bookId).first<Book>();
   if (!book) return error("NOT_FOUND", 404);
+
+  if (action === "reverse") {
+    if (request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);
+    if (request.headers.get("origin") !== url.origin) return error("ORIGIN_REQUIRED", 403);
+    if (!["owner", "administrator"].includes(book.role)) return error("NOT_FOUND", 404);
+    if (book.archivedAt) return error("NOT_FOUND", 404);
+    const key = request.headers.get("idempotency-key") ?? "";
+    if (!idPattern.test(key)) return error("IDEMPOTENCY_KEY_REQUIRED", 400);
+    const body = await readJsonObject(request);
+    const effectiveDate = body.effectiveDate;
+    const reason = typeof body.reason === "string" ? body.reason.trim() : "";
+    if (typeof effectiveDate !== "string" || !validDate(effectiveDate) || reason.length < 3 || reason.length > 500) {
+      return error("INVALID_INPUT", 400);
+    }
+    const original = await db.prepare(`SELECT ${entryFields} FROM journal_entries
+      WHERE family_id = ? AND book_id = ? AND id = ?`)
+      .bind(familyId, bookId, targetEntryId).first<Entry>();
+    if (!original || original.reversalOfEntryId) return error("NOT_FOUND", 404);
+    const data = [original.id, effectiveDate, reason];
+    const hash = await tokenHash(JSON.stringify(data));
+    const existing = async () => db.prepare(`SELECT ${entryFields}, request_hash AS requestHash FROM journal_entries
+      WHERE family_id = ? AND book_id = ? AND actor_id = ? AND idempotency_key = ?`)
+      .bind(familyId, bookId, user.id, key).first<Entry & { requestHash: string }>();
+    const replay = (row: Entry & { requestHash: string }) => {
+      const { requestHash, ...entry } = row;
+      return requestHash === hash ? json({ entry: receipt(entry) }, 201) : error("IDEMPOTENCY_CONFLICT", 409);
+    };
+    const prior = await existing();
+    if (prior) return replay(prior);
+
+    const now = new Date();
+    const parts = Object.fromEntries(new Intl.DateTimeFormat("en", { timeZone: book.timeZone,
+      year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now).map(part => [part.type, part.value]));
+    const today = parts.year + "-" + parts.month + "-" + parts.day;
+    if (effectiveDate > today) return error("FUTURE_ENTRY", 422);
+    const alreadyReversed = await db.prepare(`SELECT 1 AS found FROM journal_entries
+      WHERE family_id = ? AND book_id = ? AND reversal_of_entry_id = ? LIMIT 1`)
+      .bind(familyId, bookId, original.id).first();
+    if (alreadyReversed) return error("ENTRY_ALREADY_REVERSED", 409);
+
+    const id = crypto.randomUUID();
+    const inserted = await db.prepare(`INSERT INTO journal_entries
+      (family_id, book_id, id, actor_id, effective_date, created_at, currency, amount_minor, kind,
+       cash_account_id, category_account_id, note, late_reason, idempotency_key, request_hash,
+       payment_lines, cashier_grant_id, reversal_of_entry_id, reversal_reason)
+      SELECT original.family_id, original.book_id, ?, ?, ?, ?, original.currency, original.amount_minor,
+        CASE original.kind WHEN 'income' THEN 'expense' ELSE 'income' END,
+        original.cash_account_id, original.category_account_id, ?, ?, ?, ?, original.payment_lines, NULL, original.id, ?
+      FROM journal_entries original
+      JOIN books ON books.family_id = original.family_id AND books.id = original.book_id AND books.archived_at IS NULL
+      JOIN family_memberships member ON member.family_id = books.family_id AND member.user_id = ?
+        AND member.role IN ('owner','administrator') AND member.revoked_at IS NULL
+      WHERE original.family_id = ? AND original.book_id = ? AND original.id = ?
+        AND original.reversal_of_entry_id IS NULL AND books.currency = original.currency
+        AND NOT EXISTS (SELECT 1 FROM journal_entries reversal
+          WHERE reversal.family_id = original.family_id AND reversal.book_id = original.book_id
+            AND reversal.reversal_of_entry_id = original.id)
+      ON CONFLICT DO NOTHING RETURNING id`)
+      .bind(id, user.id, effectiveDate, now.getTime(), `Reverso de ${original.id}`, effectiveDate < today ? reason : null,
+        key, hash, reason, user.id, familyId, bookId, original.id).first<{ id: string }>();
+    if (inserted) {
+      const reversal = await db.prepare(`SELECT ${entryFields} FROM journal_entries WHERE family_id = ? AND book_id = ? AND id = ?`)
+        .bind(familyId, bookId, id).first<Entry>();
+      return reversal ? json({ entry: receipt(reversal) }, 201) : error("INTERNAL_ERROR", 500);
+    }
+    const concurrent = await existing();
+    if (concurrent) return replay(concurrent);
+    return error("ENTRY_ALREADY_REVERSED", 409);
+  }
 
   if (request.method === "GET") {
     if (book.role === "cashier" && resource !== "accounts") return error("NOT_FOUND", 404);
@@ -100,9 +176,16 @@ export async function journalRoute(request: Request, db: Database, headers: Head
 
     if (resource === "summary") {
       const totals = await db.prepare(`SELECT
-        CAST(COALESCE(SUM(CASE kind WHEN 'income' THEN amount_minor ELSE 0 END),0) AS TEXT) AS incomeMinor,
-        CAST(COALESCE(SUM(CASE kind WHEN 'expense' THEN amount_minor ELSE 0 END),0) AS TEXT) AS expenseMinor
-        FROM journal_entries WHERE family_id = ? AND book_id = ? AND effective_date BETWEEN ? AND ?`)
+        CAST(COALESCE(SUM(CASE
+          WHEN original.id IS NOT NULL AND original.kind = 'income' THEN -entry.amount_minor
+          WHEN original.id IS NULL AND entry.kind = 'income' THEN entry.amount_minor ELSE 0 END),0) AS TEXT) AS incomeMinor,
+        CAST(COALESCE(SUM(CASE
+          WHEN original.id IS NOT NULL AND original.kind = 'expense' THEN -entry.amount_minor
+          WHEN original.id IS NULL AND entry.kind = 'expense' THEN entry.amount_minor ELSE 0 END),0) AS TEXT) AS expenseMinor
+        FROM journal_entries entry LEFT JOIN journal_entries original
+          ON original.family_id = entry.family_id AND original.book_id = entry.book_id
+          AND original.id = entry.reversal_of_entry_id
+        WHERE entry.family_id = ? AND entry.book_id = ? AND entry.effective_date BETWEEN ? AND ?`)
         .bind(familyId, bookId, from, to).first<{ incomeMinor: string; expenseMinor: string }>();
       const { incomeMinor = "0", expenseMinor = "0" } = totals ?? {};
       return json({ from, to, currency: book.currency, incomeMinor, expenseMinor,
@@ -124,7 +207,7 @@ export async function journalRoute(request: Request, db: Database, headers: Head
     return json({ entries: entries.map(receipt), nextCursor: results.length > 50 && last ? last.effectiveDate + ":" + last.id : null });
   }
 
-  if (request.method !== "POST" || resource !== "entries") return error("METHOD_NOT_ALLOWED", 405);
+  if (request.method !== "POST" || resource !== "entries" || targetEntryId) return error("METHOD_NOT_ALLOWED", 405);
   if (request.headers.get("origin") !== url.origin) return error("ORIGIN_REQUIRED", 403);
   if (book.archivedAt || !["owner", "administrator", "cashier"].includes(book.role)) return error("NOT_FOUND", 404);
 
@@ -197,7 +280,7 @@ export async function journalRoute(request: Request, db: Database, headers: Head
 
   if (entry) return json({ entry: receipt({ id, effectiveDate, createdAt, currency, amountMinor, kind,
     cashAccountId, categoryAccountId, note, lateReason: effectiveDate < today ? reason : null,
-    paymentsJson: encodedPayments }) }, 201);
+    paymentsJson: encodedPayments, reversalOfEntryId: null, reversalReason: null, reversedByEntryId: null }) }, 201);
   const concurrent = await existing();
   return concurrent ? replay(concurrent) : error("INVALID_ACCOUNTS_OR_SCOPE", 422);
 }

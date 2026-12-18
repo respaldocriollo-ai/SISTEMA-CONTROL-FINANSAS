@@ -6,6 +6,7 @@ import { catalogRoute } from "./catalog.ts";
 import { cashiersRoute } from "./cashiers.ts";
 import { invitationsRoute } from "./identity/invitations.ts";
 import { journalRoute } from "./journal-routes.ts";
+import { ledgerOperationsRoute } from "./ledger-operations.ts";
 import { booksRoute } from "./books.ts";
 import { InputError } from "./http.ts";
 import type { Database } from "./database.ts";
@@ -51,6 +52,8 @@ export default {
         if (catalog) return catalog;
         const journal = await journalRoute(request, env.DB, new Headers(headers));
         if (journal) return journal;
+        const ledgerOperations = await ledgerOperationsRoute(request, env.DB, new Headers(headers));
+        if (ledgerOperations) return ledgerOperations;
         const closure = await cashClosuresRoute(request, env.DB, new Headers(headers));
         if (closure) return closure;
         const cashiers = await cashiersRoute(request, env.DB, new Headers(headers));

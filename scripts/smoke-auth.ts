@@ -13,7 +13,8 @@ const scopes = await Promise.all(["ip:local", "ip:127.0.0.1", "ip:::1", "ip:::ff
   "user:synthetic-owner", "user:synthetic-cashier", "user:synthetic-peer", "recovery-user:synthetic-peer"].map(tokenHash));
 const peerSecret = await encryptTotp(Uint8Array.from(Buffer.from(totpHex, "hex")), fixtureKey, "synthetic-peer");
 const cashierSecret = await encryptTotp(Uint8Array.from(Buffer.from(totpHex, "hex")), fixtureKey, "synthetic-cashier");
-const setup = spawnSync("node", ["node_modules/wrangler/bin/wrangler.js", "d1", "execute", "DB", "--local", "--command",
+const persistArgs = process.env.FINANSAS_LOCAL_STATE ? ["--persist-to", process.env.FINANSAS_LOCAL_STATE] : [];
+const setup = spawnSync("node", ["node_modules/wrangler/bin/wrangler.js", "d1", "execute", "DB", "--local", ...persistArgs, "--command",
   `DELETE FROM login_limits WHERE scope_hash IN (${scopes.map(hash => "'" + hash + "'").join(",")});
    UPDATE totp_credentials SET last_accepted_step = NULL WHERE user_id IN ('synthetic-owner','synthetic-cashier','synthetic-peer');
    UPDATE totp_credentials SET encrypted_secret = '${peerSecret}' WHERE user_id = 'synthetic-peer';
@@ -261,6 +262,88 @@ const immutableShift = (await (await directRead("books/synthetic-shop/cash-closu
 assert.equal(immutableShift.cashNetMinor, "-150");
 assert.equal(immutableShift.laterEntries, 1);
 
+const cashierExpenseResponse = await captureScoped(cashierSession, "175");
+assert.equal(cashierExpenseResponse.status, 201);
+const { entry: cashierExpense } = await cashierExpenseResponse.json();
+const cashierReverse = await fetch(origin + "/api/v1/books/synthetic-shop/entries/" + cashierExpense.id + "/reverse" + scope, {
+  method: "POST", headers: { origin, cookie: cashierSession, "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
+  body: JSON.stringify({ effectiveDate: yesterday, reason: "Corrección no autorizada" }),
+});
+assert.equal(cashierReverse.status, 404);
+assert.equal((await cashierRead("books/synthetic-shop/transfers" + scope)).status, 404);
+assert.equal((await cashierRead("books/synthetic-shop/accounts/shop-cash/reconciliations" + scope)).status, 404);
+
+const transferUrl = projectPath + "/transfers" + projectScope;
+const transferData = { effectiveDate: yesterday, currency: "USD", amountMinor: "250",
+  fromAccountId: cashAccount, toAccountId: cardAccount, note: "Depósito de caja",
+  lateReason: "Registrado al conciliar el corte" };
+const transferKey = crypto.randomUUID();
+const postTransfer = (data: unknown, key = transferKey) => fetch(transferUrl, { method: "POST",
+  headers: { origin, cookie: session, "content-type": "application/json", "idempotency-key": key },
+  body: JSON.stringify(data),
+});
+const [transferResponse, transferRetry] = await Promise.all([postTransfer(transferData), postTransfer(transferData)]);
+assert.equal(transferResponse.status, 201, JSON.stringify(await transferResponse.clone().json()));
+const transferReceipt = (await transferResponse.json()).transfer;
+assert.equal(transferReceipt.amountMinor, "250");
+assert.equal(transferRetry.status, 201);
+assert.equal((await transferRetry.json()).transfer.id, transferReceipt.id);
+assert.equal((await postTransfer({ ...transferData, amountMinor: "251" })).status, 409);
+const transferList = await fetch(transferUrl + "&from=" + yesterday + "&to=" + yesterday, { headers: { cookie: session } });
+assert.equal(transferList.status, 200);
+assert.equal((await transferList.json()).transfers.length, 1);
+assert.equal((await postTransfer({ ...transferData, fromAccountId: "test-cash" }, crypto.randomUUID())).status, 422);
+
+const reconciliationUrl = projectPath + "/accounts/" + cardAccount + "/reconciliations" + projectScope;
+const reconciliationData = { periodStart: yesterday, periodEnd: yesterday,
+  statementOpeningMinor: "1000", statementClosingMinor: "5250", note: "Estado de cuenta de prueba" };
+const reconciliationKey = crypto.randomUUID();
+const postReconciliation = (data: unknown, key = reconciliationKey) => fetch(reconciliationUrl, { method: "POST",
+  headers: { origin, cookie: session, "content-type": "application/json", "idempotency-key": key },
+  body: JSON.stringify(data),
+});
+const reconciliationResponse = await postReconciliation(reconciliationData);
+assert.equal(reconciliationResponse.status, 201, JSON.stringify(await reconciliationResponse.clone().json()));
+const firstReconciliation = (await reconciliationResponse.json()).reconciliation;
+assert.equal(firstReconciliation.ledgerNetMinor, "4250");
+assert.equal(firstReconciliation.varianceMinor, "0");
+assert.equal((await postReconciliation(reconciliationData)).status, 201);
+assert.equal((await postReconciliation({ ...reconciliationData, statementClosingMinor: "5251" })).status, 409);
+const postLaterTransfer = await postTransfer({ ...transferData, amountMinor: "50", fromAccountId: cardAccount,
+  toAccountId: cashAccount, lateReason: "Apareció un depósito tardío" }, crypto.randomUUID());
+assert.equal(postLaterTransfer.status, 201);
+const reconciliationHistory = await fetch(reconciliationUrl, { headers: { cookie: session } });
+const [storedReconciliation] = (await reconciliationHistory.json()).reconciliations;
+assert.equal(storedReconciliation.id, firstReconciliation.id);
+assert.equal(storedReconciliation.laterMovements, 1);
+
+const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Guayaquil" }).format(new Date());
+const reverseUrl = base + "entries/" + recorded.id + "/reverse" + scope;
+const summaryRange = scope + "&from=" + yesterday + "&to=" + today;
+const summaryBeforeReversal = await (await fetch(base + "summary" + summaryRange, { headers: { cookie: session } })).json();
+const reverseData = { effectiveDate: today, reason: "El gasto se registró por duplicado" };
+const reverseKey = crypto.randomUUID();
+const reverseRequest = (data: unknown, key = reverseKey) => fetch(reverseUrl, { method: "POST",
+  headers: { origin, cookie: session, "content-type": "application/json", "idempotency-key": key },
+  body: JSON.stringify(data),
+});
+const [reversalResponse, reversalRetry] = await Promise.all([reverseRequest(reverseData), reverseRequest(reverseData)]);
+assert.equal(reversalResponse.status, 201, JSON.stringify(await reversalResponse.clone().json()));
+const reversalReceipt = (await reversalResponse.json()).entry;
+assert.equal(reversalReceipt.reversalOfEntryId, recorded.id);
+assert.equal(reversalReceipt.kind, "income");
+assert.equal(reversalRetry.status, 201);
+assert.equal((await reversalRetry.json()).entry.id, reversalReceipt.id);
+assert.equal((await reverseRequest(reverseData, crypto.randomUUID())).status, 409);
+const entriesAfterReversal = await fetch(base + "entries" + scope + "&from=" + yesterday + "&to=" + today,
+  { headers: { cookie: session } });
+const visibleEntries = (await entriesAfterReversal.json()).entries;
+assert.equal(visibleEntries.find((item: { id: string }) => item.id === recorded.id).reversedByEntryId, reversalReceipt.id);
+assert.equal(visibleEntries.find((item: { id: string }) => item.id === reversalReceipt.id).reversalOfEntryId, recorded.id);
+const summaryAfterReversal = await (await fetch(base + "summary" + summaryRange, { headers: { cookie: session } })).json();
+assert.equal(BigInt(summaryAfterReversal.expenseMinor), BigInt(summaryBeforeReversal.expenseMinor) - BigInt(recorded.amountMinor));
+assert.equal(summaryAfterReversal.incomeMinor, summaryBeforeReversal.incomeMinor);
+
 const management = "device-management?familyId=synthetic-family";
 assert.equal((await apiPost(management, { username: "piloto" }, recoveredCookie)).status, 422);
 const familyDevices = await fetch(origin + "/api/v1/" + management, { headers: { cookie: session } });
@@ -318,4 +401,4 @@ assert.ok(currentDevice);
 assert.equal((await fetch(deviceUrl + "/" + currentDevice.id, { method: "DELETE", headers: { cookie: renewedSession, origin } })).status, 200);
 assert.equal((await post("login", { username: "piloto", password }, device)).status, 403);
 assert.equal((await fetch(origin + "/api/v1/auth/me", { headers: { cookie: renewedSession } })).status, 401);
-console.log("Autenticación local verificada: sesión, TOTP de un uso, cierre, dispositivo de confianza, aislamiento, diario, invitación de un uso, recuperación sin correo, caja con permisos revocables, reemplazo de dispositivos, pagos mixtos y cierres aislados.");
+console.log("Prueba local verificada: autenticación, MFA, aislamiento por familia/proyecto, caja, pagos mixtos, cierres, reversos inmutables, transferencias deduplicadas, conciliación y detección de movimientos posteriores.");

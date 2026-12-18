@@ -20,6 +20,14 @@ export interface JournalEntry {
   readonly postings: readonly Posting[];
 }
 
+export interface Transfer {
+  readonly bookId: string;
+  readonly currency: string;
+  readonly from: Account;
+  readonly to: Account;
+  readonly amountMinor: bigint;
+}
+
 export function assertBalanced(entry: JournalEntry): void {
   let balance = 0n;
   let debit = 0n;
@@ -68,4 +76,28 @@ export function reverseEntry(entry: JournalEntry): JournalEntry {
       side: posting.side === "debit" ? "credit" : "debit",
     })),
   };
+}
+
+export function recordTransfer(from: Account, to: Account, amountMinor: bigint): Transfer {
+  if (from.kind !== "asset" || to.kind !== "asset" || from.id === to.id) {
+    throw new Error("INVALID_TRANSFER_ACCOUNTS");
+  }
+  if (from.bookId !== to.bookId || from.currency !== to.currency) {
+    throw new Error("TRANSFER_SCOPE_MISMATCH");
+  }
+  if (amountMinor <= 0n) throw new Error("INVALID_TRANSFER_AMOUNT");
+  return { bookId: from.bookId, currency: from.currency, from, to, amountMinor };
+}
+
+export function transferPostings(transfer: Transfer): JournalEntry {
+  const entry: JournalEntry = {
+    bookId: transfer.bookId,
+    currency: transfer.currency,
+    postings: [
+      { account: transfer.to, side: "debit", minor: transfer.amountMinor },
+      { account: transfer.from, side: "credit", minor: transfer.amountMinor },
+    ],
+  };
+  assertBalanced(entry);
+  return entry;
 }

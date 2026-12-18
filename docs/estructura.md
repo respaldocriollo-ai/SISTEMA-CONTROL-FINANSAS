@@ -1,6 +1,6 @@
 # Mapa general de Sistema Control Finansas
 
-**Estado: arquitectura en revisión, 1 de 20 hitos aceptados.** El hito 02 está en curso. La programación empieza cuando el propietario indique que se puede arrancar.
+**Estado: implementación piloto en curso, 3 de 20 hitos aceptados (15 %).** La arquitectura sigue abierta a módulos, pero las interfaces de los cortes en curso deben respetar los contratos, permisos e invariantes registrados antes de ampliar el alcance.
 
 ```mermaid
 flowchart TD

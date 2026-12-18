@@ -1,6 +1,6 @@
 # Mapa funcional inicial
 
-Permisos se comprueban por servidor. Rutas propuestas; contratos se congelan con ejemplos antes de implementarse.
+Permisos se comprueban en el servidor. El mapa distingue rutas ya implementadas de módulos planificados; contratos vigentes y evidencia local están en [contratos](contratos-locales.md) y [avance](avance.md).
 
 | Pantalla / control | Acción y contrato | Datos y comprobación |
 |---|---|---|
@@ -12,7 +12,9 @@ Permisos se comprueban por servidor. Rutas propuestas; contratos se congelan con
 | Rubros / Aplicar sugerencias | POST /books/:id/categories/apply-template | selección opcional; repetir sin duplicar ni sobrescribir |
 | Menú / Expandir / Replegar | estado local de navegación | ruta activa, grupos abiertos, teclado, foco y movimiento reducido |
 | Dashboard / Cambiar fechas / Consolidar | GET /reports/summary | libros autorizados, fechas, métricas; excluir transferencias internas |
-| Diario / Guardar / Corregir | POST /books/:id/entries, POST /entries/:id/reverse | importe menor, moneda, fecha, cuenta, categoría, proveedor, nota, autor, idempotencia |
+| Diario / Guardar / Revertir | POST /books/:id/entries, POST /books/:id/entries/:entryId/reverse | asiento original inmutable, reverso completo enlazado, razón, autor, idempotencia y resumen neto |
+| Transferencias / Guardar / Consultar | GET/POST /books/:id/transfers | dos cuentas de efectivo del mismo libro/moneda, fecha efectiva, nota, permiso de responsable, dos lados balanceados |
+| Conciliación / Revisar / Guardar | GET/POST /books/:id/accounts/:accountId/reconciliations | saldo inicial/final del estado, movimiento del libro, diferencia y aviso de movimientos posteriores; snapshot inmutable |
 | Calendario / Añadir nota | GET /books/:id/calendar, POST /books/:id/notes | fecha local, texto, recordatorio o vencimiento; no alterar caja |
 | Cuentas / Tarjeta / Préstamo / Inversión | GET /books/:id/accounts, POST /books/:id/obligations | tipo, importe, cuenta vinculada, vencimiento; reglas de partidas |
 | Reportes / Descargar PDF | GET /reports/statement | fecha inclusiva, libros, totales, página; exportación coherente |

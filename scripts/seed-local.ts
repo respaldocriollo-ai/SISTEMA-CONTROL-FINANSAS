@@ -51,8 +51,9 @@ INSERT OR IGNORE INTO ledger_accounts VALUES
 `;
 const sqlPath = dir + "/seed.sql";
 writeFileSync(sqlPath, sql, { mode: 0o600 });
+const persistArgs = process.env.FINANSAS_LOCAL_STATE ? ["--persist-to", process.env.FINANSAS_LOCAL_STATE] : [];
 const command = spawnSync("node", [
-  "node_modules/wrangler/bin/wrangler.js", "d1", "execute", "DB", "--local", "--file", sqlPath,
+  "node_modules/wrangler/bin/wrangler.js", "d1", "execute", "DB", "--local", ...persistArgs, "--file", sqlPath,
 ], { stdio: "inherit" });
 if (command.status !== 0) process.exit(command.status ?? 1);
 console.log("Cuenta sintética lista. Credenciales locales en " + fixturePath);

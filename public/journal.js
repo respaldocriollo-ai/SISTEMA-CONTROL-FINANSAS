@@ -13,6 +13,24 @@ const copy = {
     closeSaved: "Cierre guardado.", closeExists: "Ya hay un cierre para esta fecha.",
     incomplete: "Hay pagos sin método. El efectivo esperado puede estar incompleto.",
     laterEntries: "El cierre tiene movimientos registrados después de haberse guardado.",
+    "transfer-title": "Transferir entre cuentas", "transfer-from-label": "Desde", "transfer-to-label": "Hacia",
+    "transfer-amount-label": "Importe", "transfer-date-label": "Fecha efectiva", "transfer-reason-label": "Motivo del registro tardío",
+    "transfer-note-label": "Nota", "transfer-button": "Guardar transferencia", transferSaved: "Transferencia guardada.",
+    transferInvalid: "Revisa las cuentas y el importe.", transferError: "No se pudo guardar la transferencia.",
+    transferLate: "Indica por qué esta transferencia se registra con fecha anterior.",
+    "reconciliation-title": "Conciliar una cuenta", "reconciliation-account-label": "Cuenta",
+    "reconciliation-start-label": "Inicio del período", "reconciliation-end-label": "Fin del período",
+    "statement-opening-label": "Saldo inicial del estado de cuenta", "statement-closing-label": "Saldo final del estado de cuenta",
+    "reconciliation-note-label": "Nota", "reconciliation-button": "Guardar conciliación",
+    reconciliationSaved: "Conciliación guardada.", reconciliationInvalid: "Revisa los saldos y las fechas.",
+    reconciliationError: "No se pudo guardar la conciliación.", reconciliationDifference: "Diferencia",
+    reconciliationLedger: "Movimiento del libro", reconciliationStatement: "Movimiento del estado de cuenta",
+    reconciliationLater: "Hay movimientos posteriores; revisa la conciliación de nuevo.",
+    reconciliationMatch: "Los movimientos coinciden.", reconciliationVariance: "Hay una diferencia por investigar.",
+    transferPrefix: "Transferencia", transferFrom: "Desde", transferTo: "hacia",
+    reverseAction: "Revertir asiento", reverseReason: "Motivo de la corrección", reverseDate: "Fecha del reverso",
+    reverseButton: "Guardar reverso", reverseSaved: "Reverso guardado.", reversed: "Asiento revertido",
+    reversal: "Reverso de", reversalConflict: "Este asiento ya tiene un reverso.",
     "note-label": "Nota", "entry-button": "Registrar", "more-entries": "Ver más movimientos",
     "notice-title": "Avisos del diario", lateRecord: "Registro tardío del",
     "cashier-title": "Caja", income: "Ingreso", expense: "Egreso", ready: "Movimiento guardado.",
@@ -34,6 +52,24 @@ const copy = {
     closeSaved: "Cash close saved.", closeExists: "A cash close already exists for this date.",
     incomplete: "Some payments have no method. Expected cash may be incomplete.",
     laterEntries: "Some transactions were recorded after this close.",
+    "transfer-title": "Transfer between accounts", "transfer-from-label": "From", "transfer-to-label": "To",
+    "transfer-amount-label": "Amount", "transfer-date-label": "Effective date", "transfer-reason-label": "Reason for late entry",
+    "transfer-note-label": "Note", "transfer-button": "Save transfer", transferSaved: "Transfer saved.",
+    transferInvalid: "Review the accounts and amount.", transferError: "The transfer could not be saved.",
+    transferLate: "Explain why this transfer has an earlier effective date.",
+    "reconciliation-title": "Reconcile an account", "reconciliation-account-label": "Account",
+    "reconciliation-start-label": "Period start", "reconciliation-end-label": "Period end",
+    "statement-opening-label": "Statement opening balance", "statement-closing-label": "Statement closing balance",
+    "reconciliation-note-label": "Note", "reconciliation-button": "Save reconciliation",
+    reconciliationSaved: "Reconciliation saved.", reconciliationInvalid: "Review the balances and dates.",
+    reconciliationError: "The reconciliation could not be saved.", reconciliationDifference: "Difference",
+    reconciliationLedger: "Ledger movement", reconciliationStatement: "Statement movement",
+    reconciliationLater: "Later movements were recorded; review this reconciliation again.",
+    reconciliationMatch: "The movements match.", reconciliationVariance: "There is a difference to investigate.",
+    transferPrefix: "Transfer", transferFrom: "From", transferTo: "to",
+    reverseAction: "Reverse entry", reverseReason: "Correction reason", reverseDate: "Reversal date",
+    reverseButton: "Save reversal", reverseSaved: "Reversal saved.", reversed: "Entry reversed",
+    reversal: "Reversal of", reversalConflict: "This entry already has a reversal.",
     "note-label": "Note", "entry-button": "Save transaction", "more-entries": "Show more transactions",
     "notice-title": "Journal notices", lateRecord: "Late entry dated",
     "cashier-title": "Cash desk", income: "Income", expense: "Expense", ready: "Transaction saved.",
@@ -66,6 +102,14 @@ function parseAmount(text, currency, zeroAllowed = false) {
   return (zeroAllowed || amount > 0n) && amount <= 1_000_000_000_000n ? String(amount) : null;
 }
 
+function parseSignedAmount(text, currency) {
+  const normalized = text.trim();
+  const negative = normalized.startsWith("-");
+  const value = parseAmount(negative ? normalized.slice(1) : normalized, currency, true);
+  if (value === null) return null;
+  return negative && value !== "0" ? "-" + value : value;
+}
+
 function formatAmount(minor, locale, currency) {
   const scale = 10n ** BigInt(minorDigits(currency));
   const value = BigInt(minor);
@@ -84,8 +128,20 @@ export function createJournal(locale) {
   const more = document.querySelector("#more-entries");
   const closurePanel = document.querySelector("#closure-panel");
   const closureForm = document.querySelector("#closure-form");
+  const transferPanel = document.querySelector("#transfer-panel");
+  const transferForm = document.querySelector("#transfer-form");
+  const reconciliationPanel = document.querySelector("#reconciliation-panel");
+  const reconciliationForm = document.querySelector("#reconciliation-form");
   let closure;
   let closeMessage;
+  let transfers = [];
+  let transferMessage;
+  let reconciliationSnapshot;
+  let reconciliations = [];
+  let reconciliationMessage;
+  let transferPending;
+  let reconciliationPending;
+  const reversalPending = new Map();
   let book;
   let accounts = [];
   let entries = [];
@@ -108,6 +164,63 @@ export function createJournal(locale) {
     return response.json();
   }
 
+  async function submitReversal(entry, form) {
+    if (!book) return;
+    const opened = book;
+    const values = new FormData(form);
+    const payload = JSON.stringify({ effectiveDate: values.get("date"), reason: values.get("reason") });
+    if (String(values.get("reason") ?? "").trim().length < 3) {
+      message = "invalid";
+      render();
+      return;
+    }
+    let pendingReversal = reversalPending.get(entry.id);
+    if (pendingReversal?.payload !== payload) {
+      pendingReversal = { payload, key: crypto.randomUUID() };
+      reversalPending.set(entry.id, pendingReversal);
+    }
+    const button = form.querySelector("button");
+    button.disabled = true;
+    try {
+      const response = await fetch(route("entries/" + encodeURIComponent(entry.id) + "/reverse"), {
+        method: "POST", headers: { "content-type": "application/json", "idempotency-key": pendingReversal.key }, body: payload,
+      });
+      const result = await response.json();
+      if (opened !== book) return;
+      if (response.ok) {
+        reversalPending.delete(entry.id);
+        message = "reverseSaved";
+        await refresh(opened);
+      } else if (result.code === "ENTRY_ALREADY_REVERSED") message = "reversalConflict";
+      else message = result.code === "LATE_REASON_REQUIRED" ? "late" : "error";
+    } catch {
+      if (opened === book) message = "error";
+    } finally {
+      button.disabled = false;
+      render();
+    }
+  }
+
+  async function refreshTransfers(opened = book) {
+    if (!opened || !["owner", "administrator"].includes(opened.role)) return;
+    const data = await get("transfers", filter);
+    if (opened === book) transfers = data.transfers;
+  }
+
+  async function refreshReconciliations(accountId, opened = book) {
+    if (!opened || !accountId || !["owner", "administrator"].includes(opened.role)) {
+      reconciliations = [];
+      return;
+    }
+    const data = await get("accounts/" + encodeURIComponent(accountId) + "/reconciliations");
+    if (opened === book && reconciliationForm.elements.account.value === accountId) {
+      reconciliations = data.reconciliations;
+      if (reconciliationSnapshot?.accountId === accountId) {
+        reconciliationSnapshot = reconciliations.find(item => item.id === reconciliationSnapshot.id) ?? reconciliationSnapshot;
+      }
+    }
+  }
+
   function render() {
     const words = copy[locale()];
     for (const [id, label] of Object.entries(words)) {
@@ -117,6 +230,9 @@ export function createJournal(locale) {
     fields.kind.options[0].textContent = words.expense;
     fields.kind.options[1].textContent = words.income;
     pane.hidden = !book;
+    const manager = ["owner", "administrator"].includes(book?.role);
+    transferPanel.hidden = !manager || !accounts.filter(account => account.kind === "cash").length || accounts.filter(account => account.kind === "cash").length < 2;
+    reconciliationPanel.hidden = !manager || !accounts.some(account => account.kind === "cash");
     document.querySelector("#closure-title").textContent = book?.role === "cashier"
       ? (locale() === "es" ? "Cierre de mis capturas" : "Close my transactions") : words["closure-title"];
     closurePanel.hidden = !book || !["owner", "administrator", "cashier"].includes(book.role);
@@ -129,6 +245,37 @@ export function createJournal(locale) {
     document.querySelector("#journal-title").textContent = cashier ? words["cashier-title"] : words["journal-title"];
     document.querySelector("#entry-status").textContent = message ? words[message] : "";
     const display = value => book && value != null ? formatAmount(value, locale(), book.currency) : "";
+    document.querySelector("#transfer-status").textContent = transferMessage ? words[transferMessage] : "";
+    document.querySelector("#transfers").replaceChildren(...transfers.map(transfer => {
+      const item = document.createElement("li");
+      item.textContent = [transfer.effectiveDate, words.transferPrefix, transfer.fromAccount, words.transferTo,
+        transfer.toAccount, display(transfer.amountMinor), transfer.note, transfer.lateReason].filter(Boolean).join(" · ");
+      return item;
+    }));
+    document.querySelector("#reconciliation-status").textContent = reconciliationMessage ? words[reconciliationMessage] : "";
+    document.querySelector("#reconciliation-receipt").replaceChildren(...(reconciliationSnapshot ? [
+      ["reconciliationLedger", reconciliationSnapshot.ledgerNetMinor],
+      ["reconciliationStatement", String(BigInt(reconciliationSnapshot.statementClosingMinor) - BigInt(reconciliationSnapshot.statementOpeningMinor))],
+      ["reconciliationDifference", reconciliationSnapshot.varianceMinor],
+    ].flatMap(([label, value]) => {
+      const term = document.createElement("dt");
+      const definition = document.createElement("dd");
+      term.textContent = words[label];
+      definition.textContent = display(value);
+      return [term, definition];
+    }) : []));
+    document.querySelector("#reconciliation-health").textContent = reconciliationSnapshot ?
+      (reconciliationSnapshot.laterMovements > 0 ? words.reconciliationLater :
+        reconciliationSnapshot.varianceMinor === "0" ? words.reconciliationMatch : words.reconciliationVariance) : "";
+    document.querySelector("#reconciliations").replaceChildren(...reconciliations.map(item => {
+      const row = document.createElement("li");
+      const statement = BigInt(item.statementClosingMinor) - BigInt(item.statementOpeningMinor);
+      row.textContent = [item.periodStart + " — " + item.periodEnd, item.accountName,
+        words.reconciliationDifference + ": " + display(item.varianceMinor),
+        item.laterMovements > 0 ? words.reconciliationLater : statement === BigInt(item.ledgerNetMinor) ? words.reconciliationMatch : words.reconciliationVariance]
+        .join(" · ");
+      return row;
+    }));
     document.querySelector("#closure-status").textContent = [
       closeMessage ? words[closeMessage] : "", closure && !closure.isComplete ? words.incomplete : "", closure?.laterEntries ? words.laterEntries : "",
     ].filter(Boolean).join(" ");
@@ -146,8 +293,45 @@ export function createJournal(locale) {
     document.querySelector("#expense-total").textContent = display(totals?.expenseMinor);
     document.querySelector("#entries").replaceChildren(...entries.map(entry => {
       const element = document.createElement("li");
-      element.textContent = [entry.effectiveDate, words[entry.kind], display(entry.amountMinor), entry.note, entry.lateReason]
-        .filter(Boolean).join(" · ");
+      const line = document.createElement("span");
+      line.textContent = [entry.effectiveDate, entry.reversalOfEntryId ? words.reversal : words[entry.kind],
+        display(entry.amountMinor), entry.note, entry.reversalReason, entry.lateReason].filter(Boolean).join(" · ");
+      element.append(line);
+      if (entry.reversedByEntryId) {
+        const status = document.createElement("span");
+        status.textContent = " · " + words.reversed;
+        element.append(status);
+      } else if (manager && !entry.reversalOfEntryId) {
+        const details = document.createElement("details");
+        const summary = document.createElement("summary");
+        summary.textContent = words.reverseAction;
+        const form = document.createElement("form");
+        const dateLabel = document.createElement("label");
+        dateLabel.textContent = words.reverseDate;
+        const date = document.createElement("input");
+        date.type = "date";
+        date.name = "date";
+        date.required = true;
+        date.value = dayInZone(book.timeZone);
+        dateLabel.append(date);
+        const reasonLabel = document.createElement("label");
+        reasonLabel.textContent = words.reverseReason;
+        const reason = document.createElement("input");
+        reason.name = "reason";
+        reason.maxLength = 500;
+        reason.required = true;
+        reasonLabel.append(reason);
+        const button = document.createElement("button");
+        button.type = "submit";
+        button.textContent = words.reverseButton;
+        form.append(dateLabel, reasonLabel, button);
+        form.addEventListener("submit", event => {
+          event.preventDefault();
+          submitReversal(entry, form);
+        });
+        details.append(summary, form);
+        element.append(details);
+      }
       return element;
     }));
     document.querySelector("#notice-panel").hidden = !notices.length;
@@ -195,8 +379,18 @@ export function createJournal(locale) {
     accounts = [];
     entries = [];
     notices = [];
+    transfers = [];
+    reconciliations = [];
+    reconciliationSnapshot = undefined;
+    transferMessage = undefined;
+    reconciliationMessage = undefined;
+    transferPending = undefined;
+    reconciliationPending = undefined;
+    reversalPending.clear();
     form.reset();
     closureForm.reset();
+    transferForm.reset();
+    reconciliationForm.reset();
     closure = undefined;
     closeMessage = undefined;
     render();
@@ -213,8 +407,15 @@ export function createJournal(locale) {
       const cash = accounts.filter(account => account.kind === "cash");
       selectItems(fields.cash, cash);
       selectItems(fields.secondAccount, cash);
+      selectItems(transferForm.elements.fromAccount, cash);
+      selectItems(transferForm.elements.toAccount, cash);
+      selectItems(reconciliationForm.elements.account, cash);
+      if (cash.length > 1) transferForm.elements.toAccount.selectedIndex = 1;
       fillCategories();
-      await refresh(opened);
+      transferForm.elements.date.value = to;
+      reconciliationForm.elements.periodEnd.value = to;
+      reconciliationForm.elements.periodStart.value = from;
+      await Promise.all([refresh(opened), refreshTransfers(opened), refreshReconciliations(cash[0]?.id, opened)]);
       if (opened === book && !accounts.length) message = "empty";
     } catch {
       if (opened === book) message = "error";
@@ -224,6 +425,103 @@ export function createJournal(locale) {
 
   fields.kind.addEventListener("change", fillCategories);
   fields.mixed.addEventListener("change", render);
+  transferForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!book) return;
+    const opened = book;
+    const values = new FormData(transferForm);
+    const amountMinor = parseAmount(String(values.get("amount")), book.currency);
+    const effectiveDate = String(values.get("date"));
+    const lateReason = String(values.get("reason") ?? "").trim();
+    const note = String(values.get("note") ?? "").trim();
+    if (!amountMinor || !values.get("fromAccount") || !values.get("toAccount") ||
+        values.get("fromAccount") === values.get("toAccount")) {
+      transferMessage = "transferInvalid";
+      render();
+      return;
+    }
+    if (effectiveDate < dayInZone(book.timeZone) && !lateReason) {
+      transferMessage = "transferLate";
+      render();
+      return;
+    }
+    const data = { effectiveDate, currency: book.currency, amountMinor,
+      fromAccountId: values.get("fromAccount"), toAccountId: values.get("toAccount"), note, lateReason };
+    const payload = JSON.stringify(data);
+    if (transferPending?.payload !== payload) transferPending = { payload, key: crypto.randomUUID() };
+    const button = transferForm.querySelector("button");
+    button.disabled = true;
+    transferMessage = undefined;
+    try {
+      const response = await fetch(route("transfers"), { method: "POST",
+        headers: { "content-type": "application/json", "idempotency-key": transferPending.key }, body: payload });
+      const result = await response.json();
+      if (opened !== book) return;
+      if (response.ok) {
+        transferPending = undefined;
+        transferMessage = "transferSaved";
+        transferForm.reset();
+        transferForm.elements.date.value = dayInZone(book.timeZone);
+        if (accounts.filter(account => account.kind === "cash").length > 1) transferForm.elements.toAccount.selectedIndex = 1;
+        await refreshTransfers(opened);
+        await refreshReconciliations(reconciliationForm.elements.account.value, opened);
+      } else transferMessage = result.code === "LATE_REASON_REQUIRED" ? "transferLate" : "transferError";
+    } catch {
+      if (opened === book) transferMessage = "transferError";
+    } finally {
+      button.disabled = false;
+      render();
+    }
+  });
+  reconciliationForm.elements.account.addEventListener("change", async () => {
+    reconciliationSnapshot = undefined;
+    reconciliationMessage = undefined;
+    try {
+      await refreshReconciliations(reconciliationForm.elements.account.value);
+    } catch {
+      reconciliationMessage = "reconciliationError";
+    }
+    render();
+  });
+  reconciliationForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!book) return;
+    const opened = book;
+    const values = new FormData(reconciliationForm);
+    const statementOpeningMinor = parseSignedAmount(String(values.get("opening")), book.currency);
+    const statementClosingMinor = parseSignedAmount(String(values.get("closing")), book.currency);
+    if (statementOpeningMinor === null || statementClosingMinor === null || !values.get("account")) {
+      reconciliationMessage = "reconciliationInvalid";
+      render();
+      return;
+    }
+    const data = { periodStart: values.get("periodStart"), periodEnd: values.get("periodEnd"),
+      statementOpeningMinor, statementClosingMinor, note: String(values.get("note") ?? "").trim() };
+    const payload = JSON.stringify(data);
+    if (reconciliationPending?.payload !== payload) reconciliationPending = { payload, key: crypto.randomUUID() };
+    const accountId = String(values.get("account"));
+    const button = reconciliationForm.querySelector("button");
+    button.disabled = true;
+    reconciliationMessage = undefined;
+    try {
+      const response = await fetch(route("accounts/" + encodeURIComponent(accountId) + "/reconciliations"), {
+        method: "POST", headers: { "content-type": "application/json", "idempotency-key": reconciliationPending.key }, body: payload,
+      });
+      const result = await response.json();
+      if (opened !== book) return;
+      if (response.ok) {
+        reconciliationPending = undefined;
+        reconciliationSnapshot = result.reconciliation;
+        reconciliationMessage = "reconciliationSaved";
+        await refreshReconciliations(accountId, opened);
+      } else reconciliationMessage = "reconciliationError";
+    } catch {
+      if (opened === book) reconciliationMessage = "reconciliationError";
+    } finally {
+      button.disabled = false;
+      render();
+    }
+  });
   closureForm.addEventListener("submit", async event => {
     event.preventDefault();
     if (!book) return;
