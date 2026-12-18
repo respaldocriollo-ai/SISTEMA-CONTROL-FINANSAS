@@ -46,3 +46,5 @@ Registrar ID, detección (fecha, versión, módulo, ruta y requestId), pasos, es
 - D07. Plano de backend, frontend, APIs, recorridos y dependencias listo para revisión. Hito 02 en curso; programación pendiente de la indicación del propietario. Ver [plano](plano.md).
 
 - D08. Alcance confirmado: núcleo contable y Excel para cualquier país; módulo fiscal Ecuador por titular/RUC. La revisión de formularios y guías específicas queda pendiente de acceso a fuentes oficiales. Plan y criterios en [módulo fiscal](fiscal-ecuador.md).
+
+- D09. Reservado el contrato de importación automática de facturación externa, con conectores por titular y conciliación antes de contabilizar. Ver [diseño de integración](integracion-facturacion.md).

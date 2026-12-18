@@ -11,3 +11,5 @@ Plan inicial de la aplicación para gestionar las finanzas del hogar y de proyec
 - [Plano de implementación para revisión](docs/plano.md)
 
 - [Núcleo contable y módulo fiscal de Ecuador](docs/fiscal-ecuador.md)
+
+- [Integración con sistemas de facturación](/docs/integracion-facturacion.md)
