@@ -70,7 +70,7 @@ export async function invitationsRoute(
       SELECT ?, token_hash, ?, ?, ?, ?, ? FROM invitations
       WHERE token_hash = ? AND expires_at > ? AND consumed_at IS NULL
       AND (SELECT COUNT(*) FROM enrollments WHERE invite_hash = invitations.token_hash AND expires_at > ?) < 3`)
-      .bind(await tokenHash(enrollment), userId, username, await passwordVerifier(password),
+      .bind(await tokenHash(enrollment), userId, username, await passwordVerifier(password, undefined, env.PASSWORD_EXECUTOR),
         await encryptTotp(secret, env.TOTP_KEY, userId), expiresAt, inviteHash, Date.now(), now).run();
     if (stored.meta.changes !== 1) return error("INVITATION_UNAVAILABLE", 409);
 

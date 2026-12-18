@@ -1,3 +1,4 @@
+import { deriveWithExecutor, type PasswordExecutorBinding } from "./password-executor.ts";
 const encoder = new TextEncoder();
 const iterations = 600_000;
 
@@ -25,7 +26,8 @@ function equal(left: string, right: string): boolean {
   return difference === 0;
 }
 
-export async function passwordVerifier(password: string, salt = randomToken()): Promise<string> {
+export async function passwordVerifier(password: string, salt = randomToken(), executor?: PasswordExecutorBinding): Promise<string> {
+  if (executor) return deriveWithExecutor(executor, password, salt);
   const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits(
     { name: "PBKDF2", hash: "SHA-256", salt: unhex(salt), iterations }, key, 256,
@@ -33,9 +35,9 @@ export async function passwordVerifier(password: string, salt = randomToken()): 
   return salt + ":" + hex(new Uint8Array(bits));
 }
 
-export async function verifyPassword(password: string, verifier: string): Promise<boolean> {
+export async function verifyPassword(password: string, verifier: string, executor?: PasswordExecutorBinding): Promise<boolean> {
   const [salt] = verifier.split(":");
-  return equal(await passwordVerifier(password, salt), verifier);
+  return equal(await passwordVerifier(password, salt, executor), verifier);
 }
 
 async function encryptionKey(secret: string): Promise<CryptoKey> {

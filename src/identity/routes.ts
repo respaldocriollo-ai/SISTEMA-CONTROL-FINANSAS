@@ -1,3 +1,4 @@
+import type { PasswordExecutorBinding } from "./password-executor.ts";
 import { readJsonObject } from "../http.ts";
 import type { Database } from "../database.ts";
 import { createBackupCodes, decryptTotp, encryptTotp, matchingStep, passwordVerifier, randomToken, tokenHash, totpSetup, verifyPassword } from "./crypto.ts";
@@ -6,6 +7,7 @@ import { trustExpiresAt } from "./device-trust.ts";
 export interface IdentityEnvironment {
   DB: Database;
   TOTP_KEY?: string;
+  PASSWORD_EXECUTOR?: PasswordExecutorBinding;
 }
 
 const sessionLifetime = 12 * 60 * 60;
@@ -121,7 +123,7 @@ export async function identityRoute(request: Request, env: IdentityEnvironment, 
       if (!account) return error("INVALID_CREDENTIALS", 401);
       if (!await allowAttempt(env.DB, "recovery-user:" + account.id, now, 5)) return error("RATE_LIMIT", 429);
 
-      if (assisted && !await verifyPassword(password, account.password_verifier)) return error("INVALID_CREDENTIALS", 401);
+      if (assisted && !await verifyPassword(password, account.password_verifier, env.PASSWORD_EXECUTOR)) return error("INVALID_CREDENTIALS", 401);
       const recovery = randomToken();
       const secret = crypto.getRandomValues(new Uint8Array(20));
       const expiresAt = now + 10 * 60_000;
@@ -129,7 +131,7 @@ export async function identityRoute(request: Request, env: IdentityEnvironment, 
         (token_hash, code_hash, user_id, password_verifier, encrypted_secret, expires_at)
         SELECT ?, code_hash, user_id, ?, ?, ? FROM available_recovery_codes
         WHERE code_hash = ? AND user_id = ?`)
-        .bind(await tokenHash(recovery), assisted ? account.password_verifier : await passwordVerifier(password),
+        .bind(await tokenHash(recovery), assisted ? account.password_verifier : await passwordVerifier(password, undefined, env.PASSWORD_EXECUTOR),
           await encryptTotp(secret, env.TOTP_KEY, account.id), expiresAt, codeHash, account.id).run();
       if (row.meta.changes !== 1) return error("INVALID_CREDENTIALS", 401);
       return json({ recovery, expiresAt, ...totpSetup(secret, username) }, 201);
@@ -213,7 +215,7 @@ export async function identityRoute(request: Request, env: IdentityEnvironment, 
     WHERE username = ? AND disabled_at IS NULL AND verified_at IS NOT NULL`).bind(username).first<Credential>();
   if (account && !await allowAttempt(env.DB, "user:" + account.id, now, 8)) return error("RATE_LIMIT", 429);
 
-  const verified = await verifyPassword(body.password, account?.password_verifier ?? dummyVerifier);
+  const verified = await verifyPassword(body.password, account?.password_verifier ?? dummyVerifier, env.PASSWORD_EXECUTOR);
   if (!account || !verified) return error("INVALID_CREDENTIALS", 401);
 
   const device = cookie(request, "__Host-finansas_device");

@@ -1,3 +1,5 @@
+import type { PasswordExecutorBinding } from "./identity/password-executor.ts";
+export { PasswordExecutor } from "./identity/password-executor.ts";
 import { deviceManagement } from "./identity/device-management.ts";
 import { catalogRoute } from "./catalog.ts";
 import { cashiersRoute } from "./cashiers.ts";
@@ -12,6 +14,7 @@ interface Environment {
   APP_VERSION?: string;
   DB?: Database;
   TOTP_KEY?: string;
+  PASSWORD_EXECUTOR?: PasswordExecutorBinding;
 }
 
 export default {
@@ -35,11 +38,11 @@ export default {
 
     if (env.DB) {
       try {
-        const response = await identityRoute(request, { DB: env.DB, TOTP_KEY: env.TOTP_KEY }, new Headers(headers));
+        const response = await identityRoute(request, { DB: env.DB, TOTP_KEY: env.TOTP_KEY, PASSWORD_EXECUTOR: env.PASSWORD_EXECUTOR }, new Headers(headers));
         if (response) return response;
         const device = await deviceManagement(request, env.DB, new Headers(headers));
         if (device) return device;
-        const invitation = await invitationsRoute(request, { DB: env.DB, TOTP_KEY: env.TOTP_KEY }, new Headers(headers));
+        const invitation = await invitationsRoute(request, { DB: env.DB, TOTP_KEY: env.TOTP_KEY, PASSWORD_EXECUTOR: env.PASSWORD_EXECUTOR }, new Headers(headers));
         if (invitation) return invitation;
         const books = await booksRoute(request, env.DB, new Headers(headers));
         if (books) return books;

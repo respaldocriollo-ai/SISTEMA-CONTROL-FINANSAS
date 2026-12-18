@@ -3,6 +3,9 @@
   "name": "sistema-control-finansas",
   "main": "src/worker.ts",
   "compatibility_date": "2025-04-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": { "bindings": [{ "name": "PASSWORD_EXECUTOR", "class_name": "PasswordExecutor" }] },
+  "migrations": [{ "tag": "password-executor-v1", "new_sqlite_classes": ["PasswordExecutor"] }],
   "assets": { "directory": "./public", "run_worker_first": ["/api/*"] },
   "vars": { "EMAIL_ENABLED": "false", "APP_VERSION": "local" },
   "d1_databases": [
