@@ -8,3 +8,8 @@ button, select { font: inherit; min-height: 44px; border-radius: .4rem; padding:
 button { color: #102523; background: #a9e2ce; border: 1px solid #a9e2ce; font-weight: 650; }
 button:disabled { opacity: .75; }
 :focus-visible { outline: 3px solid #ffda87; outline-offset: 4px; }
+form { display: grid; gap: 1rem; max-width: 24rem; margin-block: 1.5rem; }
+form label { display: grid; gap: .25rem; }
+input:not([type=checkbox]) { font: inherit; min-height: 44px; background: #172f2c; color: inherit; border: 1px solid #9ab5ae; padding-inline: .65rem; border-radius: .4rem; }
+form .checkbox { display: flex; gap: .6rem; align-items: center; min-height: 44px; }
+.checkbox input { width: 1.2rem; height: 1.2rem; }

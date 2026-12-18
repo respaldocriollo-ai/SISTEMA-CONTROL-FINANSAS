@@ -7,11 +7,11 @@ import worker from "../src/worker.ts";
 
 test("health reports the configured build and unknown API routes fail closed", async () => {
   const env = { APP_VERSION: "test-sha" };
-  const health = worker.fetch(new Request("https://app.test/api/v1/health"), env);
+  const health = await worker.fetch(new Request("https://app.test/api/v1/health"), env);
   assert.equal(health.status, 200);
   assert.deepEqual(await health.json(), { status: "ok", version: "test-sha" });
   assert.equal(health.headers.get("cache-control"), "no-store");
-  const missing = worker.fetch(new Request("https://app.test/api/accounts"), env);
+  const missing = await worker.fetch(new Request("https://app.test/api/accounts"), env);
   assert.equal(missing.status, 404);
   assert.equal((await missing.json()).requestId, missing.headers.get("x-request-id"));
 });

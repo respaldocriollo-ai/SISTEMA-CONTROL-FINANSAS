@@ -66,3 +66,9 @@ Registrar ID, detección (fecha, versión, módulo, ruta y requestId), pasos, es
 - **Balance:** 2/20 hitos aceptados (10 %), 18 sin cerrar. El porcentaje mide entregas, no tiempo restante.
 - **06 iniciado:** segunda migración para usuarios, membresías, TOTP, respaldos, sesiones y dispositivos. Regla de seis meses calendario validada al fin de mes, al vencer y al revocar. La autenticación todavía no está conectada a la API. Validación final: 6 pruebas, dos migraciones aplicadas localmente y build dry-run correcto.
 - **Cronómetro:** 2 min 40 s hasta la validación y registro del segundo bloque, dentro del límite de 20 min.
+
+## Registro de implementación · sesión 02
+
+- **06 en curso:** Worker conectado a D1 para login con PBKDF2 y TOTP, sesión y confianza revocables, límite de intentos y recuperación por código de respaldo. La pantalla de acceso funciona con la cuenta sintética. Falta alta por invitación, provisión de TOTP y respaldos desde la aplicación, y medir el coste criptográfico remoto.
+- **05 en curso:** cuenta sintética estable provisionada de manera repetible y exclusivamente en D1 local. Falta ensayo remoto de copia/restauración.
+- **07 en curso:** lista de libros autorizados y creación de proyectos por propietario o administrador. El recorrido HTTP verificó lectura y creación en la familia propia y denegación en la ajena. Faltan altas de miembros, revocación de concesiones y catálogo editable.

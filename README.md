@@ -27,3 +27,7 @@ npm run dev
 Wrangler indica la dirección local. La interfaz de desarrollo consulta `GET /api/v1/health`. El identificador D1 de `wrangler.jsonc` es un marcador para emulación local; el proyecto aún no tiene una configuración remota de publicación.
 
 `npm run check` valida TypeScript, `npm test` ejecuta las pruebas y `npm run build` ensambla el Worker en modo dry-run. Si el entorno impide que Wrangler escriba en su ubicación de configuración por defecto, apunta `XDG_CONFIG_HOME` a un directorio escribible.
+
+### Cuenta sintética local
+
+Con las migraciones aplicadas, ejecutar `npm run seed:local` antes de iniciar Wrangler. La cuenta de pruebas es `piloto`; su contraseña y material de prueba se guardan en `.wrangler/local-fixture/account.json` y la clave de cifrado en `.dev.vars`, ambos ignorados por Git. No reutilizar estas credenciales fuera de la emulación. Con Wrangler en el puerto local 8787, `npm run smoke:auth` comprueba inicio de sesión, aislamiento de proyectos y revocación de la sesión. La comprobación requiere un código TOTP nuevo si ya se usó el del intervalo anterior.

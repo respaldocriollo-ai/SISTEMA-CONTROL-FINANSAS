@@ -1,0 +1,187 @@
+import { readJsonObject } from "../http.ts";
+import type { Database } from "../database.ts";
+import { decryptTotp, matchingStep, passwordVerifier, randomToken, tokenHash, verifyPassword } from "./crypto.ts";
+import { trustExpiresAt } from "./device-trust.ts";
+
+export interface IdentityEnvironment {
+  DB: Database;
+  TOTP_KEY?: string;
+}
+
+const sessionLifetime = 12 * 60 * 60;
+const limitWindow = 15 * 60_000;
+const dummyVerifier = "0".repeat(64) + ":" + "0".repeat(64);
+
+interface Credential {
+  id: string;
+  password_verifier: string;
+  encrypted_secret: string;
+  key_version: string;
+}
+
+function cookie(request: Request, name: string): string | undefined {
+  const parts = request.headers.get("cookie")?.split(";") ?? [];
+  const value = parts.find(part => part.trim().startsWith(name + "="))?.trim().slice(name.length + 1);
+  return value && /^[a-f0-9]{64}$/.test(value) ? value : undefined;
+}
+
+function setCookie(response: Response, name: string, value: string, maxAge: number): void {
+  response.headers.append("set-cookie", name + "=" + value +
+    "; Max-Age=" + maxAge + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+}
+
+async function allowAttempt(db: Database, scope: string, now: number, maximum: number): Promise<boolean> {
+  const hash = await tokenHash(scope);
+  const bucket = Math.floor(now / limitWindow) * limitWindow;
+  const row = await db.prepare(`INSERT INTO login_limits (scope_hash, window_start, attempts)
+    VALUES (?, ?, 1)
+    ON CONFLICT(scope_hash) DO UPDATE SET
+      attempts = CASE WHEN window_start = excluded.window_start THEN attempts + 1 ELSE 1 END,
+      window_start = excluded.window_start
+    WHERE login_limits.window_start <> excluded.window_start OR attempts < ?
+    RETURNING attempts`).bind(hash, bucket, maximum).first<{ attempts: number }>();
+  return row !== null;
+}
+
+export async function authenticatedUser(request: Request, db: Database): Promise<{ id: string; username: string } | null> {
+  const session = cookie(request, "__Host-finansas_session");
+  if (!session) return null;
+  return db.prepare(`SELECT users.id, users.username FROM sessions JOIN users ON users.id = sessions.user_id
+    WHERE sessions.token_hash = ? AND sessions.revoked_at IS NULL AND sessions.expires_at > ?
+    AND users.disabled_at IS NULL`).bind(await tokenHash(session), Date.now()).first();
+}
+
+export async function identityRoute(request: Request, env: IdentityEnvironment, headers: Headers): Promise<Response | undefined> {
+  const url = new URL(request.url);
+  const path = url.pathname;
+  if (!["/api/v1/auth/login", "/api/v1/auth/logout", "/api/v1/auth/me", "/api/v1/auth/recovery"].includes(path)) return;
+
+  const json = (value: unknown, status = 200) => Response.json(value, { status, headers });
+  const error = (code: string, status: number) => json({ code, requestId: headers.get("x-request-id") }, status);
+  if (path === "/api/v1/auth/me") {
+    if (request.method !== "GET") return error("METHOD_NOT_ALLOWED", 405);
+    const user = await authenticatedUser(request, env.DB);
+    return user ? json({ user }) : error("AUTH_REQUIRED", 401);
+  }
+
+  if (request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);
+  if (request.headers.get("origin") !== url.origin) return error("ORIGIN_REQUIRED", 403);
+
+  if (path === "/api/v1/auth/logout") {
+    const session = cookie(request, "__Host-finansas_session");
+    if (session) {
+      await env.DB.prepare("UPDATE sessions SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL")
+        .bind(Date.now(), await tokenHash(session)).run();
+    }
+    const response = json({ status: "signed_out" });
+    setCookie(response, "__Host-finansas_session", "", 0);
+    return response;
+  }
+
+  if (path === "/api/v1/auth/recovery") {
+    const body = await readJsonObject(request);
+    const username = typeof body.username === "string" ? body.username.trim().toLowerCase() : "";
+    if (!/^[a-z0-9_.-]{3,48}$/.test(username) || typeof body.backupCode !== "string" ||
+        !/^[a-f0-9]{64}$/.test(body.backupCode) || typeof body.newPassword !== "string" ||
+        body.newPassword.length < 12 || body.newPassword.length > 256) return error("INVALID_INPUT", 400);
+
+    const now = Date.now();
+    const ip = request.headers.get("cf-connecting-ip") ?? "local";
+    if (!await allowAttempt(env.DB, "recovery-ip:" + ip, now, 12)) return error("RATE_LIMIT", 429);
+    const account = await env.DB.prepare("SELECT id FROM users WHERE username = ? AND disabled_at IS NULL")
+      .bind(username).first<{ id: string }>();
+    const codeHash = await tokenHash(body.backupCode);
+    if (!account) return error("INVALID_CREDENTIALS", 401);
+    if (!await allowAttempt(env.DB, "recovery-user:" + account.id, now, 5)) return error("RATE_LIMIT", 429);
+    const eligible = await env.DB.prepare(`SELECT 1 FROM recovery_codes
+      WHERE code_hash = ? AND user_id = ? AND consumed_at IS NULL`).bind(codeHash, account.id).first();
+    if (!eligible) return error("INVALID_CREDENTIALS", 401);
+
+    const verifier = await passwordVerifier(body.newPassword);
+    const operation = crypto.randomUUID();
+    const applied = "EXISTS (SELECT 1 FROM recovery_codes WHERE code_hash = ? AND consumed_by = ?)";
+    const results = await env.DB.batch([
+      env.DB.prepare(`UPDATE recovery_codes SET consumed_at = ?, consumed_by = ?
+        WHERE code_hash = ? AND user_id = ? AND consumed_at IS NULL
+        AND EXISTS (SELECT 1 FROM users WHERE id = ? AND disabled_at IS NULL)`)
+        .bind(now, operation, codeHash, account.id, account.id),
+      env.DB.prepare(`UPDATE users SET password_verifier = ? WHERE id = ? AND ${applied}`)
+        .bind(verifier, account.id, codeHash, operation),
+      env.DB.prepare(`UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL AND ${applied}`)
+        .bind(now, account.id, codeHash, operation),
+      env.DB.prepare(`UPDATE trusted_devices SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL AND ${applied}`)
+        .bind(now, account.id, codeHash, operation),
+    ]);
+    if (results[0].meta.changes !== 1) return error("INVALID_CREDENTIALS", 401);
+    const response = json({ status: "password_reset" });
+    setCookie(response, "__Host-finansas_session", "", 0);
+    setCookie(response, "__Host-finansas_device", "", 0);
+    return response;
+  }
+
+  if (!env.TOTP_KEY) return error("AUTH_UNAVAILABLE", 503);
+  const body = await readJsonObject(request);
+  const username = typeof body.username === "string" ? body.username.trim().toLowerCase() : "";
+  if (!/^[a-z0-9_.-]{3,48}$/.test(username) || typeof body.password !== "string" ||
+      body.password.length < 1 || body.password.length > 256) return error("INVALID_INPUT", 400);
+
+  const now = Date.now();
+  const ip = request.headers.get("cf-connecting-ip") ?? "local";
+  if (!await allowAttempt(env.DB, "ip:" + ip, now, 30)) return error("RATE_LIMIT", 429);
+
+  const account = await env.DB.prepare(`SELECT users.id, password_verifier, encrypted_secret, key_version
+    FROM users JOIN totp_credentials ON users.id = totp_credentials.user_id
+    WHERE username = ? AND disabled_at IS NULL AND verified_at IS NOT NULL`).bind(username).first<Credential>();
+  if (account && !await allowAttempt(env.DB, "user:" + account.id, now, 8)) return error("RATE_LIMIT", 429);
+
+  const verified = await verifyPassword(body.password, account?.password_verifier ?? dummyVerifier);
+  if (!account || !verified) return error("INVALID_CREDENTIALS", 401);
+
+  const device = cookie(request, "__Host-finansas_device");
+  const trusted = device && await env.DB.prepare(`SELECT 1 FROM trusted_devices
+    WHERE token_hash = ? AND user_id = ? AND expires_at > ? AND revoked_at IS NULL`)
+    .bind(await tokenHash(device), account.id, now).first();
+
+  if (!trusted) {
+    if (typeof body.code !== "string" || !/^\d{6}$/.test(body.code)) return error("TOTP_REQUIRED", 401);
+    if (account.key_version !== "1") return error("AUTH_UNAVAILABLE", 503);
+    const secret = await decryptTotp(account.encrypted_secret, env.TOTP_KEY, account.id);
+    const step = await matchingStep(secret, body.code, now);
+    if (step === null) return error("INVALID_CREDENTIALS", 401);
+    const accepted = await env.DB.prepare(`UPDATE totp_credentials SET last_accepted_step = ?
+      WHERE user_id = ? AND (last_accepted_step IS NULL OR last_accepted_step < ?)`)
+      .bind(step, account.id, step).run();
+    if (accepted.meta.changes !== 1) return error("INVALID_CREDENTIALS", 401);
+  }
+
+  const session = randomToken();
+  const sessionHash = await tokenHash(session);
+  const trustedHash = trusted && device ? await tokenHash(device) : null;
+  const writes = [
+    env.DB.prepare(`INSERT INTO sessions (token_hash, user_id, created_at, expires_at)
+      SELECT ?, id, ?, ? FROM users WHERE id = ? AND password_verifier = ? AND disabled_at IS NULL
+      AND (? IS NULL OR EXISTS (SELECT 1 FROM trusted_devices WHERE token_hash = ?
+        AND user_id = users.id AND expires_at > ? AND revoked_at IS NULL))`)
+      .bind(sessionHash, now, now + sessionLifetime * 1000, account.id, account.password_verifier,
+        trustedHash, trustedHash, now),
+  ];
+  const previousSession = cookie(request, "__Host-finansas_session");
+  if (previousSession) {
+    writes.push(env.DB.prepare(`UPDATE sessions SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL
+      AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?)`)
+      .bind(now, await tokenHash(previousSession), sessionHash));
+  }
+  const newDevice = !trusted && body.trust === true ? randomToken() : null;
+  const expires = trustExpiresAt(new Date(now)).getTime();
+  if (newDevice) {
+    writes.push(env.DB.prepare(`INSERT INTO trusted_devices (token_hash, user_id, created_at, expires_at)
+      SELECT ?, user_id, ?, ? FROM sessions WHERE token_hash = ?`)
+      .bind(await tokenHash(newDevice), now, expires, sessionHash));
+  }
+  const results = await env.DB.batch(writes);
+  if (results[0].meta.changes !== 1) return error("INVALID_CREDENTIALS", 401);
+  const response = json({ user: { id: account.id, username } });
+  setCookie(response, "__Host-finansas_session", session, sessionLifetime);
+  if (newDevice) setCookie(response, "__Host-finansas_device", newDevice, Math.floor((expires - now) / 1000));
+  return response;
+}

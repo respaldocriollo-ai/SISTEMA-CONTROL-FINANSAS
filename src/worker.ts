@@ -1,9 +1,16 @@
+import { booksRoute } from "./books.ts";
+import { InputError } from "./http.ts";
+import type { Database } from "./database.ts";
+import { identityRoute } from "./identity/routes.ts";
+
 interface Environment {
   APP_VERSION?: string;
+  DB?: Database;
+  TOTP_KEY?: string;
 }
 
 export default {
-  fetch(request: Request, env: Environment): Response {
+  async fetch(request: Request, env: Environment): Promise<Response> {
     const requestId = crypto.randomUUID();
     const path = new URL(request.url).pathname;
     const headers = {
@@ -21,6 +28,18 @@ export default {
       });
     }
 
+    if (env.DB) {
+      try {
+        const response = await identityRoute(request, { DB: env.DB, TOTP_KEY: env.TOTP_KEY }, new Headers(headers));
+        if (response) return response;
+        const books = await booksRoute(request, env.DB, new Headers(headers));
+        if (books) return books;
+      } catch (error) {
+        if (error instanceof InputError) return Response.json({ code: error.code, requestId }, { status: error.status, headers });
+        console.error(JSON.stringify({ code: "INTERNAL_ERROR", requestId, version: env.APP_VERSION ?? "unknown" }));
+        return Response.json({ code: "INTERNAL_ERROR", requestId }, { status: 500, headers });
+      }
+    }
     return Response.json({ code: "NOT_FOUND", requestId }, { status: 404, headers });
   },
 };

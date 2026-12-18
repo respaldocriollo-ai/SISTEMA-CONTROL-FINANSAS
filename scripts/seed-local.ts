@@ -1,0 +1,47 @@
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { encryptTotp, passwordVerifier, randomToken, tokenHash } from "../src/identity/crypto.ts";
+
+const dir = ".wrangler/local-fixture";
+const fixturePath = dir + "/account.json";
+const userId = "synthetic-owner";
+const username = "piloto";
+mkdirSync(dir, { recursive: true, mode: 0o700 });
+
+interface Fixture {
+  password: string;
+  totpHex: string;
+  backupCode: string;
+  key: string;
+}
+
+const fixture: Fixture = existsSync(fixturePath)
+  ? JSON.parse(readFileSync(fixturePath, "utf8"))
+  : { password: randomToken(), totpHex: randomToken().slice(0, 40), backupCode: randomToken(), key: randomToken() };
+if (existsSync(".dev.vars")) {
+  const key = /^TOTP_KEY=([a-f0-9]{64})$/m.exec(readFileSync(".dev.vars", "utf8"))?.[1];
+  if (key !== fixture.key) throw new Error("Existing .dev.vars does not match local fixture; it was preserved.");
+} else {
+  writeFileSync(".dev.vars", "TOTP_KEY=" + fixture.key + "\n", { mode: 0o600 });
+}
+if (!existsSync(fixturePath)) writeFileSync(fixturePath, JSON.stringify(fixture), { mode: 0o600 });
+
+const verifier = await passwordVerifier(fixture.password);
+const encrypted = await encryptTotp(Uint8Array.from(Buffer.from(fixture.totpHex, "hex")), fixture.key, userId);
+const recoveryHash = await tokenHash(fixture.backupCode);
+const q = (value: string) => "'" + value.replaceAll("'", "''") + "'";
+const sql = `
+INSERT OR IGNORE INTO users VALUES (${q(userId)}, ${q(username)}, ${q(verifier)}, NULL);
+INSERT OR IGNORE INTO totp_credentials VALUES (${q(userId)}, ${q(encrypted)}, '1', 1, NULL);
+INSERT OR IGNORE INTO recovery_codes (code_hash, user_id, consumed_at) VALUES (${q(recoveryHash)}, ${q(userId)}, NULL);
+INSERT OR IGNORE INTO families VALUES ('synthetic-family', 'Familia de pruebas'), ('synthetic-other', 'Otra familia');
+INSERT OR IGNORE INTO family_memberships VALUES ('synthetic-family', ${q(userId)}, 'owner', NULL);
+INSERT OR IGNORE INTO books VALUES ('synthetic-family','synthetic-home',NULL,'household','Hogar de pruebas','USD','America/Guayaquil',NULL), ('synthetic-other','synthetic-other-home',NULL,'household','Otro hogar','USD','America/Guayaquil',NULL);
+`;
+const sqlPath = dir + "/seed.sql";
+writeFileSync(sqlPath, sql, { mode: 0o600 });
+const command = spawnSync("node", [
+  "node_modules/wrangler/bin/wrangler.js", "d1", "execute", "DB", "--local", "--file", sqlPath,
+], { stdio: "inherit" });
+if (command.status !== 0) process.exit(command.status ?? 1);
+console.log("Cuenta sintética lista. Credenciales locales en " + fixturePath);

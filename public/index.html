@@ -20,7 +20,29 @@
   </header>
   <main>
     <h1 id="title">Finanzas del hogar y de tus proyectos</h1>
-    <p id="description">Versión de desarrollo. El acceso a cuentas y registros aún está en preparación.</p>
+    <p id="description">Versión de desarrollo. Usa únicamente tu cuenta de pruebas.</p>
+    <section id="access" hidden>
+      <h2 id="access-title">Iniciar sesión</h2>
+      <form id="login">
+        <label><span id="username-label">Usuario</span>
+          <input name="username" autocomplete="username" required minlength="3" maxlength="48">
+        </label>
+        <label><span id="password-label">Contraseña</span>
+          <input name="password" type="password" autocomplete="current-password" required maxlength="256">
+        </label>
+        <label><span id="code-label">Código del autenticador</span>
+          <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}">
+        </label>
+        <label class="checkbox"><input name="trust" type="checkbox"><span id="trust-label">Confiar en este dispositivo durante seis meses</span></label>
+        <button id="login-button" type="submit">Entrar</button>
+      </form>
+    </section>
+    <section id="workspace" hidden>
+      <h2 id="workspace-title">Tus espacios</h2>
+      <ul id="books"></ul>
+      <button id="logout-button" type="button">Cerrar sesión</button>
+    </section>
+    <p id="access-status" role="status"></p>
     <p id="status" role="status"></p>
     <button id="retry" type="button">Comprobar conexión</button>
   </main>
