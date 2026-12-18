@@ -82,3 +82,26 @@ test("cash-cut report limits data to the assigned account and preserves missing 
     sql.close();
   }
 });
+
+test("cash-cut workbook includes all February days or only the chosen dates", async () => {
+  const { buildCashCutFile } = await import("../public/cash-cut.js" as string) as {
+    buildCashCutFile(report: unknown, locale: string, format: string, selectedDates?: Set<string>): Blob;
+  };
+  const report = {
+    project: "Consultorio", account: "Dra. Lucía", timeZone: "UTC",
+    from: "2024-02-01", to: "2024-02-29", today: "2024-02-28", generatedAt: "2024-02-28T17:00:00Z",
+    days: [{date: "2024-02-01", attentions: 0, attentionRevision: 1, closureId: null}],
+  };
+  const full = await buildCashCutFile(report, "es", "xlsx").text();
+  assert.match(full, /name="Detalle diario"/);
+  assert.match(full, /name="Resumen"/);
+  assert.match(full, /autoFilter ref="A1:S30"/);
+  assert.match(full, /state="frozen"/);
+  assert.match(full, /<c r="B2"><v>0<\/v><\/c>/);
+  assert.match(full, /Fecha futura/);
+  const selection = new Set(["2024-02-01", "2024-02-29"]);
+  const chosen = await buildCashCutFile(report, "es", "xlsx", selection).text();
+  assert.match(chosen, /autoFilter ref="A1:S3"/);
+  assert.match(chosen, /2024-02-29/);
+  assert.doesNotMatch(chosen, /2024-02-15/);
+});

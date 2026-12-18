@@ -163,18 +163,31 @@ function spreadsheet(report, words) {
   return spreadsheetFile(rows, columns, report.currency);
 }
 
-function spreadsheetFile(rows, columns, currency) {
-  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>${columns}</cols><sheetData>${rows}</sheetData></worksheet>`;
-  const workbook = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Finanzas" sheetId="1" r:id="rId1"/></sheets></workbook>`;
-  const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`;
-  const rootRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
-  const workbookRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
+function spreadsheetFile(rows, columns, currency, extraSheets = [], firstSheet = {}) {
+  const sheets = [{ name: "Finanzas", rows, columns, ...firstSheet }, ...extraSheets];
+  const xmlHeader = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const spreadsheetNs = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+  const packageNs = "http://schemas.openxmlformats.org/package/2006/relationships";
+  const relationsNs = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  const views = '<sheetViews><sheetView workbookViewId="0"><pane xSplit="1" ySplit="1" topLeftCell="B2" activePane="bottomRight" state="frozen"/></sheetView></sheetViews>';
+  const paths = sheets.map((_, index) => `worksheets/sheet${index + 1}.xml`);
+  const files = sheets.map((sheet, index) => [`xl/${paths[index]}`, `${xmlHeader}<worksheet xmlns="${spreadsheetNs}">${sheet.freeze ? views : ""}<cols>${sheet.columns}</cols><sheetData>${sheet.rows}</sheetData>${sheet.filter ? `<autoFilter ref="${sheet.filter}"/>` : ""}</worksheet>`]);
+  const sheetList = sheets.map((sheet, index) =>
+    `<sheet name="${xml(sheet.name)}" sheetId="${index + 1}" r:id="rId${index + 1}"/>`).join("");
+  const workbook = `${xmlHeader}<workbook xmlns="${spreadsheetNs}" xmlns:r="${relationsNs}"><sheets>${sheetList}</sheets></workbook>`;
+  const sheetTypes = paths.map(path =>
+    `<Override PartName="/xl/${path}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("");
+  const contentTypes = `${xmlHeader}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${sheetTypes}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`;
+  const rootRels = `${xmlHeader}<Relationships xmlns="${packageNs}"><Relationship Id="rId1" Type="${relationsNs}/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
+  const sheetRels = paths.map((path, index) =>
+    `<Relationship Id="rId${index + 1}" Type="${relationsNs}/worksheet" Target="${path}"/>`).join("");
+  const workbookRels = `${xmlHeader}<Relationships xmlns="${packageNs}">${sheetRels}<Relationship Id="rId${paths.length + 1}" Type="${relationsNs}/styles" Target="styles.xml"/></Relationships>`;
   const digits = currency ? currencyDigits(currency) : 2;
   const decimalFormat = "#,##0" + (digits ? "." + "0".repeat(digits) : "");
   const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="${decimalFormat}"/></numFmts><fonts count="3"><font><sz val="11"/><color rgb="FF18332D"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="12"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><color rgb="FF18332D"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF236B57"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
   return zip([
     ["[Content_Types].xml", contentTypes], ["_rels/.rels", rootRels], ["xl/workbook.xml", workbook],
-    ["xl/_rels/workbook.xml.rels", workbookRels], ["xl/worksheets/sheet1.xml", sheet], ["xl/styles.xml", styles],
+    ["xl/_rels/workbook.xml.rels", workbookRels], ...files, ["xl/styles.xml", styles],
   ]);
 }
 
@@ -318,8 +331,8 @@ export function downloadPdf(report, words) {
   save(buildPdf(report, words), reportFilename(report, words, "pdf"));
 }
 
-export function buildTableXlsx(table, { columns = 5 } = {}) {
-  const rows = table.map((cells, index) => {
+function tableRows(table, header = false) {
+  return table.map((cells, index) => {
     const row = index + 1;
     const content = cells.map((value, column) => {
       if (value === "" || value == null) return "";
@@ -329,20 +342,33 @@ export function buildTableXlsx(table, { columns = 5 } = {}) {
           amount.replace(/[^0-9]/g, "").replace(/^0+/, "").replace(/0+$/, "").length <= 15) {
         return `<c r="${ref}"><v>${amount}</v></c>`;
       }
-      return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xml(amount ?? value)}</t></is></c>`;
+      return `<c r="${ref}"${header && index === 0 ? ' s="1"' : ""} t="inlineStr"><is><t xml:space="preserve">${xml(amount ?? value)}</t></is></c>`;
     }).join("");
     return `<row r="${row}">${content}</row>`;
   }).join("");
-  return spreadsheetFile(rows, `<col min="1" max="${columns}" width="22" customWidth="1"/>`);
 }
 
-export function buildTablePdf(title, table) {
-  const pages = [[{ text: title, size: 16 }]];
-  for (const row of table) {
-    const text = row.map(value => typeof value === "object" ? value.decimal : value).join("  |  ");
-    const lines = wrap(text).map(line => ({text: line, size: 10}));
-    if (pages.at(-1).length + lines.length > 45) pages.push([{ text: title, size: 16 }]);
+export function buildTableXlsx(table, { columns = 5, name, freeze = false, summary } = {}) {
+  const columnXml = `<col min="1" max="${columns}" width="24" customWidth="1"/>`;
+  const extra = summary ? [{ name: summary.name, rows: tableRows(summary.rows),
+    columns: '<col min="1" max="1" width="42" customWidth="1"/><col min="2" max="4" width="28" customWidth="1"/>' }] : [];
+  return spreadsheetFile(tableRows(table, freeze), columnXml, undefined, extra, {
+    ...(name ? { name } : {}), freeze,
+    filter: freeze ? "A1:" + columnName(columns) + table.length : undefined,
+  });
+}
+
+export function buildTablePdf(title, table, { repeat = [], groups = [] } = {}) {
+  const linesFor = row => wrap(row.map(value => typeof value === "object" ? value.decimal : value)
+    .join("  |  ")).map(text => ({ text, size: 10 }));
+  const titleLine = [{ text: title, size: 16 }];
+  const repeatedHeader = [...titleLine, ...repeat.flatMap(linesFor)];
+  const pages = [titleLine.slice()];
+  const append = lines => {
+    if (pages.at(-1).length + lines.length > 45) pages.push(repeatedHeader.slice());
     pages.at(-1).push(...lines);
-  }
+  };
+  for (const row of table) append(linesFor(row));
+  for (const group of groups) append(group.flatMap(linesFor));
   return pdfFile(pages);
 }

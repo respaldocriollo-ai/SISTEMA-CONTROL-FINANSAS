@@ -17,7 +17,10 @@ const strings = {
     error: "No se pudo consultar el corte.", shareError: "No se pudo compartir. Puedes descargar el PDF.",
     project: "Proyecto", generatedAt: "Generado (UTC)", attentionTotal: "Atenciones registradas",
     registeredDays: "Días con conteo", closedDays: "Días con cierre", documentedDays: "Días del período",
-    future: "Fecha futura", revision: "Revisión del conteo", attentionAfter: "Conteo registrado después del cierre",
+    exportScope: "Días a exportar", allDays: "Todo el período", onlyClosed: "Solo días con cierre guardado",
+    selectedDays: "Días que marque", selectDay: "Incluir", includeDate: "Incluir fecha",
+    chosen: "Días incluidos en la exportación", selectedRange: "Selección aplicada",
+    sheetDaily: "Detalle diario", sheetSummary: "Resumen", future: "Fecha futura", revision: "Revisión del conteo", attentionAfter: "Conteo registrado después del cierre",
     timeZone: "Zona horaria", flowTotals: "Flujos netos de cierres guardados",
     reference: "Referencia de cierre", closedAt: "Cierre guardado (UTC)",
   },
@@ -37,7 +40,10 @@ const strings = {
     error: "Could not load the cash close report.", shareError: "Could not share. You can download the PDF.",
     project: "Project", generatedAt: "Generated (UTC)", attentionTotal: "Recorded visits",
     registeredDays: "Days with visit counts", closedDays: "Days with closes", documentedDays: "Days in period",
-    future: "Future date", revision: "Visit count revision", attentionAfter: "Visit count recorded after close",
+    exportScope: "Days to export", allDays: "Entire period", onlyClosed: "Only days with saved closes",
+    selectedDays: "Days I select", selectDay: "Include", includeDate: "Include date",
+    chosen: "Days included in the export", selectedRange: "Selected days",
+    sheetDaily: "Daily detail", sheetSummary: "Summary", future: "Future date", revision: "Visit count revision", attentionAfter: "Visit count recorded after close",
     timeZone: "Time zone", flowTotals: "Net flows from saved closes",
     reference: "Close reference", closedAt: "Close saved (UTC)",
   },
@@ -75,19 +81,19 @@ function amount(value, currency) {
   catch { return value + " [minor]"; }
 }
 
-function coverage(days, words) {
+function coverage(days, words, periodDays = days.length) {
   return [
     [words.attentionTotal, String(days.reduce((total, day) => total + (day.attentions ?? 0), 0))],
     [words.registeredDays, String(days.filter(day => day.attentions !== null).length)],
     [words.closedDays, String(days.filter(day => day.closureId).length)],
-    [words.documentedDays, String(days.length)],
+    [words.documentedDays, String(periodDays)],
   ];
 }
 
-function metadata(report, days, words) {
+function metadata(report, days, words, periodDays) {
   return [[words.project, report.project], [words.account, report.account],
     [words.from, report.from, words.to, report.to], [words.timeZone, report.timeZone], [words.generatedAt, report.generatedAt],
-    ...coverage(days, words)];
+    ...coverage(days, words, periodDays)];
 }
 
 function netFlows(days, words, numeric) {
@@ -107,36 +113,43 @@ function netFlows(days, words, numeric) {
   return rows;
 }
 
-export function buildCashCutFile(report, language, format) {
+export function buildCashCutFile(report, language, format, selectedDates) {
   const words = strings[language];
-  const days = withCalendar(report);
+  const calendar = withCalendar(report);
+  const days = calendar.filter(row => !selectedDates || selectedDates.has(row.date));
+  const pdfDays = selectedDates ? days : days.filter(row => row.closureId || row.attentions !== null);
   const numeric = value => /^-?\d+(?:\.\d+)?$/.test(value) ? {decimal: value} : value;
-  const rows = metadata(report, days, words);
+  const rows = metadata(report, days, words, calendar.length);
+  if (selectedDates) rows.splice(3, 0, [words.selectedRange, String(days.length)]);
   if (format === "xlsx") {
-    rows.unshift([words.title]);
     for (const row of rows.slice(-4)) row[1] = numeric(row[1]);
-    rows.push(...netFlows(days, words, numeric), [], ["date", "attentions", "revision", "closure", "reference", "closedAt", "currency", ...amounts].map(key => words[key]));
-    for (const row of days) rows.push([
+    const header = ["date", "attentions", "revision", "closure", "reference", "closedAt", "currency", ...amounts]
+      .map(key => words[key]);
+    const daily = days.map(row => [
       row.date, row.attentions === null ? words.missingAttention : numeric(String(row.attentions)),
-      row.attentionRevision ? numeric(String(row.attentionRevision)) : "", auditStatus(row, words), row.closureId ?? "", row.closedAt ? new Date(row.closedAt).toISOString() : "",
+      row.attentionRevision ? numeric(String(row.attentionRevision)) : "", auditStatus(row, words),
+      row.closureId ?? "", row.closedAt ? new Date(row.closedAt).toISOString() : "",
       row.currency ?? "", ...amounts.map(key => numeric(amount(row[key], row.currency))),
     ]);
-    return buildTableXlsx(rows, {columns: 19});
+    return buildTableXlsx([header, ...daily], {
+      columns: header.length, name: words.sheetDaily, freeze: true,
+      summary: { name: words.sheetSummary, rows: [[words.title], ...rows, ...netFlows(days, words, numeric)] },
+    });
   }
 
   rows.push(...netFlows(days, words, value => value));
-  // A PDF with no records includes the requested period and makes the absence explicit.
-  if (!report.days.length) rows.push([words.empty]);
-  for (const row of report.days) {
-    rows.push([], [row.date, words.attentions + ": " + (row.attentions ?? words.missingAttention), auditStatus(row, words)]);
-    if (row.attentionRevision) rows.push([words.revision, String(row.attentionRevision)]);
-    if (!row.closureId) continue;
-    rows.push([words.reference, row.closureId], [words.closedAt, new Date(row.closedAt).toISOString()]);
+  if (!pdfDays.length) rows.push([words.empty]);
+  const groups = pdfDays.map(row => {
+    const group = [[], [row.date, words.attentions + ": " + (row.attentions ?? words.missingAttention), auditStatus(row, words)]];
+    if (row.attentionRevision) group.push([words.revision, String(row.attentionRevision)]);
+    if (!row.closureId) return group;
+    group.push([words.reference, row.closureId], [words.closedAt, new Date(row.closedAt).toISOString()]);
     for (let offset = 0; offset < amounts.length; offset += 2) {
-      rows.push(amounts.slice(offset, offset + 2).map(key => words[key] + ": " + amount(row[key], row.currency) + " " + row.currency));
+      group.push(amounts.slice(offset, offset + 2).map(key => words[key] + ": " + amount(row[key], row.currency) + " " + row.currency));
     }
-  }
-  return buildTablePdf(words.title, rows);
+    return group;
+  });
+  return buildTablePdf(words.title, rows, { repeat: metadata(report, days, words).slice(0, 3), groups });
 }
 
 export function createCashCut(locale) {
@@ -147,6 +160,9 @@ export function createCashCut(locale) {
   const status = document.querySelector("#cash-cut-status");
   const downloads = document.querySelector("#cash-cut-downloads");
   const share = document.querySelector("#cash-cut-share");
+  const exportScope = document.querySelector("#cash-cut-export-scope");
+  const selection = document.querySelector("#cash-cut-selection");
+  const checkHeading = document.querySelector("#cash-cut-check-heading");
   const table = document.querySelector("#cash-cut-table");
   const body = document.querySelector("#cash-cut-days");
   let opened;
@@ -154,6 +170,19 @@ export function createCashCut(locale) {
   let report;
   let message;
   let epoch = 0;
+  const selected = new Set();
+
+  function exportDates() {
+    if (!report || exportScope.value === "all") return undefined;
+    return exportScope.value === "closed" ? new Set(report.days.filter(row => row.closureId).map(row => row.date)) : selected;
+  }
+
+  function renderExportState() {
+    const dates = exportDates();
+    selection.hidden = dates === undefined;
+    selection.textContent = dates ? strings[locale()].chosen + ": " + dates.size : "";
+    for (const button of downloads.querySelectorAll("button")) button.disabled = dates?.size === 0;
+  }
 
   function render() {
     const words = strings[locale()];
@@ -161,11 +190,27 @@ export function createCashCut(locale) {
     status.textContent = words[message] ?? "";
     downloads.hidden = !report;
     share.hidden = typeof navigator.share !== "function" || typeof navigator.canShare !== "function";
-    table.hidden = !report?.days.length;
+    const manual = Boolean(report) && exportScope.value === "selected";
+    checkHeading.hidden = !manual;
+    table.hidden = !manual && !report?.days.length;
     const days = report ? withCalendar(report) : [];
     totals.textContent = report ? [report.account, ...coverage(days, words).map(([label, value]) => label + ": " + value)].join(" · ") : "";
-    body.replaceChildren(...(report?.days ?? []).map(row => {
+    body.replaceChildren(...(manual ? days : report?.days ?? []).map(row => {
       const tr = document.createElement("tr");
+      if (manual) {
+        const select = document.createElement("td");
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.checked = selected.has(row.date);
+        checkbox.setAttribute("aria-label", words.includeDate + " " + row.date);
+        checkbox.addEventListener("change", () => {
+          if (checkbox.checked) selected.add(row.date);
+          else selected.delete(row.date);
+          renderExportState();
+        });
+        select.append(checkbox);
+        tr.append(select);
+      }
       for (const value of [row.date, row.attentions ?? words.missingAttention, auditStatus(row, words),
         amount(row.counted, row.currency), amount(row.difference, row.currency)]) {
         const cell = document.createElement("td");
@@ -174,10 +219,13 @@ export function createCashCut(locale) {
       }
       return tr;
     }));
+    renderExportState();
   }
 
   function invalidate() {
     ++epoch;
+    exportScope.value = "all";
+    selected.clear();
     report = undefined;
     message = undefined;
   }
@@ -233,19 +281,21 @@ export function createCashCut(locale) {
 
   function filename(current, extension) {
     const account = current.account.normalize("NFKD").replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 42);
-    return ["corte", account || "caja", current.from, current.to].join("-") + "." + extension;
+    const suffix = exportScope.value === "closed" ? "cerrados" : exportScope.value === "selected" ? "seleccion" : "";
+    return ["corte", account || "caja", current.from, current.to, suffix].filter(Boolean).join("-") + "." + extension;
   }
 
+  exportScope.addEventListener("change", render);
   for (const button of downloads.querySelectorAll("[data-cut-format]")) {
     button.addEventListener("click", () => {
-      if (report) save(buildCashCutFile(report, locale(), button.dataset.cutFormat), filename(report, button.dataset.cutFormat));
+      if (report) save(buildCashCutFile(report, locale(), button.dataset.cutFormat, exportDates()), filename(report, button.dataset.cutFormat));
     });
   }
   share.addEventListener("click", async () => {
     if (!report) return;
     const current = report;
     try {
-      const file = new File([buildCashCutFile(current, locale(), "pdf")], filename(current, "pdf"), {type: "application/pdf"});
+      const file = new File([buildCashCutFile(current, locale(), "pdf", exportDates())], filename(current, "pdf"), {type: "application/pdf"});
       if (!navigator.canShare({files: [file]})) {
         save(file, file.name);
         return;

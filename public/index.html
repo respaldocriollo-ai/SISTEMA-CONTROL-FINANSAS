@@ -382,13 +382,21 @@
           <p id="cash-cut-status" role="status"></p>
           <p id="cash-cut-totals"></p>
           <div id="cash-cut-downloads" class="report-actions" hidden>
+            <label><span data-cut="exportScope">Días a exportar</span>
+              <select id="cash-cut-export-scope">
+                <option value="all" data-cut="allDays">Todo el período</option>
+                <option value="closed" data-cut="onlyClosed">Solo días con cierre guardado</option>
+                <option value="selected" data-cut="selectedDays">Días que marque</option>
+              </select>
+            </label>
             <button type="button" data-cut-format="pdf" data-cut="pdf">Descargar PDF</button>
             <button type="button" data-cut-format="xlsx" data-cut="xlsx">Descargar Excel</button>
             <button type="button" id="cash-cut-share" data-cut="share" hidden>Compartir PDF</button>
           </div>
+          <p id="cash-cut-selection" role="status" hidden></p>
           <div id="cash-cut-table" class="table-scroll" hidden>
             <table>
-              <thead><tr><th scope="col" data-cut="date">Fecha</th><th scope="col" data-cut="attentions">Atenciones</th>
+              <thead><tr><th scope="col" id="cash-cut-check-heading" data-cut="selectDay" hidden>Incluir</th><th scope="col" data-cut="date">Fecha</th><th scope="col" data-cut="attentions">Atenciones</th>
                 <th scope="col" data-cut="closure">Cierre</th><th scope="col" data-cut="counted">Contado</th>
                 <th scope="col" data-cut="difference">Diferencia</th></tr></thead>
               <tbody id="cash-cut-days"></tbody>
