@@ -19,13 +19,16 @@ Permisos se comprueban en el servidor. El mapa distingue rutas ya implementadas 
 | Diario / Guardar / Revertir | POST /books/:id/entries, POST /books/:id/entries/:entryId/reverse | asiento original inmutable, reverso completo enlazado, razón, autor, idempotencia y resumen neto |
 | Transferencias / Guardar / Consultar | GET/POST /books/:id/transfers | dos cuentas de efectivo del mismo libro/moneda, fecha efectiva, nota, permiso de responsable, dos lados balanceados |
 | Conciliación / Revisar / Guardar | GET/POST /books/:id/accounts/:accountId/reconciliations | saldo inicial/final del estado, movimiento del libro, diferencia y aviso de movimientos posteriores; snapshot inmutable |
+| Caja / Guardar y consultar cierre individual | GET/POST /books/:id/cash-closure con `accountId` | efectivo esperado, contado y métodos netos; cierre inmutable por cuenta y fecha |
+| Caja / Atenciones / Corregir conteo | GET/POST /books/:id/cash-activity | conteos por caja y fecha con revisión y acceso según la concesión |
+| Caja / Reportes / PDF / Excel / Compartir | GET /books/:id/cash-cut-report | día, semana, mes o fechas libres; elegir días cerrados o marcados; Excel con resumen y detalle diario; PDF compartible en navegadores compatibles |
 | Calendario / Añadir nota | GET /books/:id/calendar, POST /books/:id/notes | fecha local, texto, recordatorio o vencimiento; no alterar caja |
 | Cuentas / Tarjeta / Préstamo / Inversión | GET /books/:id/accounts, POST /books/:id/obligations | tipo, importe, cuenta vinculada, vencimiento; reglas de partidas |
 | Reportes / Descargar PDF | GET /reports/statement | fecha inclusiva, libros, totales, página; exportación coherente |
 | Monitor / Ver cálculo | GET /reports/risks | regla, periodo, umbral, evidencia y suficiencia |
 | Perfil / Vincular Telegram | POST /integrations/telegram/link, /integrations/telegram/webhook | vínculo, borrador, confirmación y deduplicación |
 | Administración / Miembros / Permisos | PATCH /memberships/:id | actor, rol, estado, alcance y auditoría |
-| Ayuda / Instalar | manifest, botón `beforeinstallprompt` cuando el navegador lo ofrece y pasos para Safari/iOS, Android y Chrome/Edge | guía de proyecto, registro, reporte, alertas y glosario; instalación real por plataforma aún por verificar; sin caché financiera offline |
+| Ayuda / Instalar | manifest, botón `beforeinstallprompt` cuando el navegador lo ofrece y pasos para Safari/iOS, Android y Chrome/Edge | guía de proyecto, registro, reporte, alertas y glosario; instalación nativa comprobada en Chromium Linux; otras plataformas pendientes; sin caché financiera offline |
 | Configuración / País, idioma y monedas | PATCH /profile/preferences, GET /catalog/currencies | país, idioma, zona horaria y moneda como campos independientes |
 | Proyecto / Dar o revocar acceso de caja | PUT/DELETE /books/:id/cashiers/:userId | concesión de proyecto, cuentas y rubros autorizados; sin acceso familiar |
 

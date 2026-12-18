@@ -80,3 +80,13 @@ NODE_USE_ENV_PROXY=1 node scripts/smoke-pilot.mjs \
 ```
 
 Si la salud devuelve un SHA anterior inmediatamente tras el deploy, volver a comprobar tras la propagación; no dar por publicado el cambio hasta que coincida. Guardar el resultado en [el tablero](avance.md). Además, probar por separado el flujo autenticado y las métricas de CPU en el piloto antes de promover a producción. En las primeras versiones el error `PASSWORD_RUNTIME_UNSUPPORTED` corresponde al verificador de contraseña en el runtime remoto; no indica que la sesión de Wrangler haya expirado. Se comprobó previamente el aislamiento y la deduplicación con una sesión sintética cerrada al terminar. El ingreso normal y la recuperación ya pasaron en el piloto con el ejecutor PBKDF2 privado. La medición de CPU y capacidad sigue pendiente.
+
+## Leer métricas del piloto
+
+Con la sesión de Wrangler activa, desde la raíz del repositorio ejecuta:
+
+```sh
+XDG_CONFIG_HOME=/workspace/scratch/finansas-wrangler python scripts/pilot-capacity.py --minutes 60
+```
+
+El comando usa el Worker y la D1 identificados en la configuración del piloto. Devuelve los percentiles y el máximo de CPU en microsegundos, separados por versión y tipo de invocación. También devuelve consultas y filas de D1 del mismo intervalo. La sesión OAuth se usa solo en la llamada a la API; el comando no imprime credenciales. Consulta períodos pequeños para las pruebas y el total diario para seguir filas y solicitudes. Cloudflare puede demorar en mostrar la telemetría reciente. Los agregados no contienen la ruta de la solicitud. Para aproximar una ruta usa un bloque de pruebas aislado y comprueba que la cantidad del bloque coincida con la telemetría.
