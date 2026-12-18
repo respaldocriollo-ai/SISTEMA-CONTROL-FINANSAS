@@ -1,3 +1,4 @@
+import { cashCutReportRoute } from "./cash-cut-report.ts";
 import { consolidationRoute } from "./consolidation.ts";
 import { cashClosuresRoute } from "./cash-closures.ts";
 import { cashActivityRoute } from "./cash-activity.ts";
@@ -82,6 +83,8 @@ export default {
         if (journal) return journal;
         const ledgerOperations = await ledgerOperationsRoute(request, env.DB, new Headers(headers));
         if (ledgerOperations) return ledgerOperations;
+        const cashCutReport = await cashCutReportRoute(request, env.DB, new Headers(headers));
+        if (cashCutReport) return cashCutReport;
         const activity = await cashActivityRoute(request, env.DB, new Headers(headers));
         if (activity) return activity;
         const closure = await cashClosuresRoute(request, env.DB, new Headers(headers));

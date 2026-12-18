@@ -34,7 +34,9 @@ export function createCashActivity(locale) {
     panel.querySelector("summary").textContent = words.title;
     for (const label of form.querySelectorAll("[data-label]")) label.textContent = words[label.dataset.label];
     button.textContent = words.save;
-    button.disabled = saving || revision === undefined;
+    const editingDisabled = saving || revision === undefined;
+    button.disabled = editingDisabled;
+    for (const field of [fields.count, fields.detail, fields.reason]) field.disabled = editingDisabled;
     status.textContent = words[message] ?? "";
   }
   function path() {

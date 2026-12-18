@@ -1,3 +1,4 @@
+import { createCashCut } from "./cash-cut.js";
 import { createCashActivity } from "./cash-activity.js";
 import { downloadPdf, downloadXlsx, reportFilename } from "./report-export.js";
 import { importCsvTemplate, parseImportCsv } from "./imports.js";
@@ -66,6 +67,7 @@ const copy = {
     "method-label": "Método de pago", "mixed-label": "Añadir un segundo pago", "second-payment-label": "Segundo pago",
     "second-account-label": "Cuenta", "second-method-label": "Método", "second-amount-label": "Importe del segundo pago",
     cash: "Efectivo", card: "Tarjeta sin especificar", deposit: "Depósito bancario", credit_card: "Tarjeta de crédito", debit_card: "Tarjeta de débito", transfer: "Transferencia", other: "Otro",
+    closureReport: "Generar reporte de este corte",
     "closure-title": "Cierre de caja", "closure-account-label": "Caja", "closure-view": "Consultar cierre guardado",
     closureGeneral: "Proyecto completo", closureShift: "Mis capturas", internalCash: "Traslados netos de efectivo",
     closureMissing: "Todavía no hay cierre para esta selección.", closureLoaded: "Cierre guardado.", "closure-date-label": "Fecha de cierre", "opening-cash-label": "Efectivo inicial",
@@ -161,6 +163,7 @@ const copy = {
     "method-label": "Payment method", "mixed-label": "Add a second payment", "second-payment-label": "Second payment",
     "second-account-label": "Account", "second-method-label": "Method", "second-amount-label": "Second payment amount",
     cash: "Cash", card: "Unspecified card", deposit: "Bank deposit", credit_card: "Credit card", debit_card: "Debit card", transfer: "Transfer", other: "Other",
+    closureReport: "Generate report for this close",
     "closure-title": "Cash close", "closure-account-label": "Cash account", "closure-view": "View saved close",
     closureGeneral: "Entire project", closureShift: "My transactions", internalCash: "Net internal cash transfers",
     closureMissing: "There is no saved close for this selection.", closureLoaded: "Saved close.", "closure-date-label": "Closing date", "opening-cash-label": "Opening cash",
@@ -262,6 +265,7 @@ export function formatAmount(minor, locale, currency) {
 
 export function createJournal(locale) {
   const cashActivity = createCashActivity(locale);
+  const cashCut = createCashCut(locale);
   const pane = document.querySelector("#journal");
   const form = document.querySelector("#entry");
   const reportPanel = document.querySelector("#report-panel");
@@ -278,6 +282,7 @@ export function createJournal(locale) {
   const more = document.querySelector("#more-entries");
   const closurePanel = document.querySelector("#closure-panel");
   const closureForm = document.querySelector("#closure-form");
+  const closureReport = document.querySelector("#closure-report");
   let closureRequest = 0;
   const transferPanel = document.querySelector("#transfer-panel");
   const transferForm = document.querySelector("#transfer-form");
@@ -405,6 +410,7 @@ export function createJournal(locale) {
 
   function render() {
     cashActivity.render();
+    cashCut.render();
     const words = copy[locale()];
     for (const [id, label] of Object.entries(words)) {
       const element = document.getElementById(id);
@@ -454,6 +460,8 @@ export function createJournal(locale) {
     }));
     transferPanel.hidden = !manager || !accounts.filter(account => account.kind === "cash").length || accounts.filter(account => account.kind === "cash").length < 2;
     reconciliationPanel.hidden = !manager || !accounts.some(account => account.kind === "cash");
+    closureReport.textContent = words.closureReport;
+    closureReport.hidden = !closure?.accountId;
     const allCash = closureForm.elements.account.options[0];
     if (allCash) allCash.textContent = words[book?.role === "cashier" ? "closureShift" : "closureGeneral"];
     closurePanel.hidden = !book || !["owner", "administrator", "cashier"].includes(book.role);
@@ -645,6 +653,7 @@ export function createJournal(locale) {
   async function open(opened) {
     book = opened;
     cashActivity.open();
+    cashCut.open();
     message = undefined;
     importMessage = undefined;
     importErrors = [];
@@ -690,6 +699,7 @@ export function createJournal(locale) {
       accounts = data.accounts;
       const cash = accounts.filter(account => account.kind === "cash");
       cashActivity.open(opened, cash, to);
+      cashCut.open(opened, cash, to);
       selectItems(closureForm.elements.account, [{ id: "", name: "" }, ...cash]);
       if (cash.length === 1) closureForm.elements.account.value = cash[0].id;
       selectItems(fields.cash, cash);
@@ -835,6 +845,9 @@ export function createJournal(locale) {
       if (current()) closeMessage = "error";
     }
     render();
+  });
+  closureReport.addEventListener("click", () => {
+    if (closure?.accountId) cashCut.show(closure.accountId, closure.date);
   });
   closureForm.addEventListener("submit", async event => {
     event.preventDefault();

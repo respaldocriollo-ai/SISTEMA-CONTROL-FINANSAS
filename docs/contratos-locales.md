@@ -75,3 +75,9 @@ La vista previa no crea asientos, vence en 15 minutos y hay un máximo de 10 lot
 ### Atenciones por caja
 
 `GET /api/v1/books/:bookId/cash-activity?familyId=…&accountId=…&date=AAAA-MM-DD` muestra las últimas 20 revisiones de una caja activa. Acceden propietarios, administradores y cajeros con concesión para esa cuenta. `POST` en la misma ruta recibe `count` (0 a 9999), `revision` (0 para inicio), `detail` y `reason` (hasta 240 caracteres cada uno). El total sustituye al anterior en la vista diaria y conserva todas las revisiones. Se pide motivo en registros atrasados y correcciones. Una revisión obsoleta devuelve 409. La descripción es para actividad general, por ejemplo «consultas y procedimientos», sin datos de pacientes.
+
+### Reporte de cortes por caja
+
+`GET /api/v1/books/:bookId/cash-cut-report?familyId=…&accountId=…&from=AAAA-MM-DD&to=AAAA-MM-DD` consulta hasta 366 días inclusive para una cuenta de caja activa. Acceden responsables del proyecto y cajeros con permiso vigente sobre esa cuenta. La respuesta trae el último conteo y revisión de atenciones de cada día con datos, el arqueo individual guardado si existe, métodos de pago netos, referencia de cierre e indicadores de movimientos o conteos posteriores. El conteo faltante es `null` y el cero registrado se conserva. Los datos monetarios del arqueo son cadenas en unidades menores. Los movimientos posteriores generan un aviso y el arqueo conserva su importe original.
+
+PDF y Excel se generan en el dispositivo. El PDF incluye los días con datos y subtotales por medio de pago. Excel incorpora todos los días del rango y distingue cierre faltante, conteo faltante y fechas futuras. La interfaz ofrece corte diario, semana actual, mes actual, mes anterior, elección de mes y fechas libres. Los archivos usan nombres de caja y proyecto, datos agregados y referencias de cierre. Se omiten notas, textos de la actividad y datos de pacientes. El menú de compartir depende del navegador.

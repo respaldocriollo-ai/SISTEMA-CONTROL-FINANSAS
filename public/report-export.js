@@ -318,10 +318,11 @@ export function downloadPdf(report, words) {
   save(buildPdf(report, words), reportFilename(report, words, "pdf"));
 }
 
-export function buildTableXlsx(table) {
+export function buildTableXlsx(table, { columns = 5 } = {}) {
   const rows = table.map((cells, index) => {
     const row = index + 1;
     const content = cells.map((value, column) => {
+      if (value === "" || value == null) return "";
       const ref = columnName(column + 1) + row;
       const amount = typeof value === "object" ? value.decimal : null;
       if (amount !== null && /^-?\d+(?:\.\d+)?$/.test(amount) &&
@@ -332,7 +333,7 @@ export function buildTableXlsx(table) {
     }).join("");
     return `<row r="${row}">${content}</row>`;
   }).join("");
-  return spreadsheetFile(rows, '<col min="1" max="5" width="28" customWidth="1"/>');
+  return spreadsheetFile(rows, `<col min="1" max="${columns}" width="22" customWidth="1"/>`);
 }
 
 export function buildTablePdf(title, table) {
