@@ -51,6 +51,12 @@ export default {
         if (cashiers) return cashiers;
       } catch (error) {
         if (error instanceof InputError) return Response.json({ code: error.code, requestId }, { status: error.status, headers });
+        if (error instanceof Error && error.name === "NotSupportedError" &&
+            /pbkdf2 failed: iteration counts above/i.test(error.message)) {
+          console.error(JSON.stringify({ code: "PASSWORD_RUNTIME_UNSUPPORTED", requestId,
+            version: env.APP_VERSION ?? "unknown" }));
+          return Response.json({ code: "PASSWORD_RUNTIME_UNSUPPORTED", requestId }, { status: 503, headers });
+        }
         console.error(JSON.stringify({ code: "INTERNAL_ERROR", requestId, version: env.APP_VERSION ?? "unknown" }));
         return Response.json({ code: "INTERNAL_ERROR", requestId }, { status: 500, headers });
       }
