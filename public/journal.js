@@ -66,7 +66,9 @@ const copy = {
     "method-label": "Método de pago", "mixed-label": "Añadir un segundo pago", "second-payment-label": "Segundo pago",
     "second-account-label": "Cuenta", "second-method-label": "Método", "second-amount-label": "Importe del segundo pago",
     cash: "Efectivo", card: "Tarjeta sin especificar", deposit: "Depósito bancario", credit_card: "Tarjeta de crédito", debit_card: "Tarjeta de débito", transfer: "Transferencia", other: "Otro",
-    "closure-title": "Cierre de caja", "closure-date-label": "Fecha de cierre", "opening-cash-label": "Efectivo inicial",
+    "closure-title": "Cierre de caja", "closure-account-label": "Caja", "closure-view": "Consultar cierre guardado",
+    closureGeneral: "Proyecto completo", closureShift: "Mis capturas", internalCash: "Traslados netos de efectivo",
+    closureMissing: "Todavía no hay cierre para esta selección.", closureLoaded: "Cierre guardado.", "closure-date-label": "Fecha de cierre", "opening-cash-label": "Efectivo inicial",
     "counted-cash-label": "Efectivo contado", "closure-reason-label": "Motivo del cierre tardío", "closure-button": "Registrar cierre",
     expected: "Efectivo esperado", counted: "Efectivo contado", difference: "Diferencia",
     closeSaved: "Cierre guardado.", closeExists: "Ya hay un cierre para esta fecha.",
@@ -159,7 +161,9 @@ const copy = {
     "method-label": "Payment method", "mixed-label": "Add a second payment", "second-payment-label": "Second payment",
     "second-account-label": "Account", "second-method-label": "Method", "second-amount-label": "Second payment amount",
     cash: "Cash", card: "Unspecified card", deposit: "Bank deposit", credit_card: "Credit card", debit_card: "Debit card", transfer: "Transfer", other: "Other",
-    "closure-title": "Cash close", "closure-date-label": "Closing date", "opening-cash-label": "Opening cash",
+    "closure-title": "Cash close", "closure-account-label": "Cash account", "closure-view": "View saved close",
+    closureGeneral: "Entire project", closureShift: "My transactions", internalCash: "Net internal cash transfers",
+    closureMissing: "There is no saved close for this selection.", closureLoaded: "Saved close.", "closure-date-label": "Closing date", "opening-cash-label": "Opening cash",
     "counted-cash-label": "Counted cash", "closure-reason-label": "Reason for late close", "closure-button": "Record cash close",
     expected: "Expected cash", counted: "Counted cash", difference: "Difference",
     closeSaved: "Cash close saved.", closeExists: "A cash close already exists for this date.",
@@ -274,6 +278,7 @@ export function createJournal(locale) {
   const more = document.querySelector("#more-entries");
   const closurePanel = document.querySelector("#closure-panel");
   const closureForm = document.querySelector("#closure-form");
+  let closureRequest = 0;
   const transferPanel = document.querySelector("#transfer-panel");
   const transferForm = document.querySelector("#transfer-form");
   const reconciliationPanel = document.querySelector("#reconciliation-panel");
@@ -449,8 +454,8 @@ export function createJournal(locale) {
     }));
     transferPanel.hidden = !manager || !accounts.filter(account => account.kind === "cash").length || accounts.filter(account => account.kind === "cash").length < 2;
     reconciliationPanel.hidden = !manager || !accounts.some(account => account.kind === "cash");
-    document.querySelector("#closure-title").textContent = book?.role === "cashier"
-      ? (locale() === "es" ? "Cierre de mis capturas" : "Close my transactions") : words["closure-title"];
+    const allCash = closureForm.elements.account.options[0];
+    if (allCash) allCash.textContent = words[book?.role === "cashier" ? "closureShift" : "closureGeneral"];
     closurePanel.hidden = !book || !["owner", "administrator", "cashier"].includes(book.role);
     document.querySelector("#second-payment").hidden = !fields.mixed.checked;
     for (const select of [fields.method, fields.secondMethod]) {
@@ -496,6 +501,7 @@ export function createJournal(locale) {
     ].filter(Boolean).join(" ");
     document.querySelector("#closure-receipt").replaceChildren(...(closure ? [
       ["expected", closure.expectedCashMinor], ["counted", closure.countedCashMinor], ["difference", closure.differenceMinor],
+      ...(closure.accountId ? [["internalCash", closure.internalCashNetMinor]] : []),
       ["transfer", closure.transferNetMinor], ["deposit", closure.depositNetMinor],
       ["credit_card", closure.creditCardNetMinor], ["debit_card", closure.debitCardNetMinor],
       ["card", closure.cardNetMinor], ["other", closure.otherNetMinor],
@@ -684,6 +690,8 @@ export function createJournal(locale) {
       accounts = data.accounts;
       const cash = accounts.filter(account => account.kind === "cash");
       cashActivity.open(opened, cash, to);
+      selectItems(closureForm.elements.account, [{ id: "", name: "" }, ...cash]);
+      if (cash.length === 1) closureForm.elements.account.value = cash[0].id;
       selectItems(fields.cash, cash);
       selectItems(fields.secondAccount, cash);
       selectItems(transferForm.elements.fromAccount, cash);
@@ -802,6 +810,32 @@ export function createJournal(locale) {
       render();
     }
   });
+  for (const input of [closureForm.elements.account, closureForm.elements.date]) {
+    input.addEventListener("change", () => {
+      ++closureRequest;
+      closure = undefined;
+      closeMessage = undefined;
+      render();
+    });
+  }
+  document.querySelector("#closure-view").addEventListener("click", async () => {
+    if (!book || !closureForm.elements.date.reportValidity()) return;
+    const opened = book;
+    const requestId = ++closureRequest;
+    const { account, date } = closureForm.elements;
+    const query = { date: date.value, ...(account.value ? { accountId: account.value } : {}) };
+    const current = () => requestId === closureRequest && opened === book && date.value === query.date && account.value === (query.accountId ?? "");
+    try {
+      const response = await fetch(route("cash-closure", query));
+      const result = await response.json();
+      if (!current()) return;
+      closure = result.closure;
+      closeMessage = response.ok ? "closureLoaded" : result.code === "CASH_CLOSURE_NOT_FOUND" ? "closureMissing" : "error";
+    } catch {
+      if (current()) closeMessage = "error";
+    }
+    render();
+  });
   closureForm.addEventListener("submit", async event => {
     event.preventDefault();
     if (!book) return;
@@ -814,29 +848,35 @@ export function createJournal(locale) {
       render();
       return;
     }
-    const button = closureForm.querySelector("button");
+    const accountId = String(values.get("account") ?? "");
+    const date = String(values.get("date"));
+    const query = accountId ? { accountId } : {};
+    const requestId = ++closureRequest;
+    const current = () => requestId === closureRequest && opened === book && closureForm.elements.account.value === accountId &&
+      closureForm.elements.date.value === date;
+    const button = closureForm.querySelector('button[type="submit"]');
     button.disabled = true;
     closure = undefined;
     closeMessage = undefined;
     try {
-      const response = await fetch(route("cash-closure"), {
+      const response = await fetch(route("cash-closure", query), {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ date: values.get("date"), openingCashMinor, countedCashMinor, lateReason: values.get("reason") }),
       });
       const result = await response.json();
-      if (opened !== book) return;
+      if (!current()) return;
       if (response.ok) {
         closure = result.closure;
         closeMessage = "closeSaved";
       } else if (result.code === "CASH_CLOSURE_EXISTS") {
-        const existing = await get("cash-closure", { date: values.get("date") });
-        if (opened === book) {
+        const existing = await get("cash-closure", { date, ...query });
+        if (current()) {
           closure = existing.closure;
           closeMessage = "closeExists";
         }
       } else closeMessage = result.code === "LATE_REASON_REQUIRED" ? "late" : "error";
     } catch {
-      if (opened === book) closeMessage = "error";
+      if (current()) closeMessage = "error";
     } finally {
       button.disabled = false;
       render();

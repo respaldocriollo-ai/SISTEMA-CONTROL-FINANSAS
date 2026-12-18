@@ -11,6 +11,7 @@ interface CashClosure {
   openingCashMinor: string;
   countedCashMinor: string;
   cashNetMinor: string;
+  internalCashNetMinor: string;
   transferNetMinor: string;
   cardNetMinor: string;
   depositNetMinor: string;
@@ -32,7 +33,7 @@ const fields = `id, effective_date AS date, closed_at AS closedAt, closed_by AS 
   unspecified_count AS unspecifiedCount, late_reason AS lateReason, note`;
 
 function closureTotals(closure: CashClosure) {
-  const expected = BigInt(closure.openingCashMinor) + BigInt(closure.cashNetMinor);
+  const expected = BigInt(closure.openingCashMinor) + BigInt(closure.cashNetMinor) + BigInt(closure.internalCashNetMinor);
   return { ...closure, expectedCashMinor: String(expected),
     differenceMinor: String(BigInt(closure.countedCashMinor) - expected),
     isComplete: closure.unspecifiedCount === 0 };
@@ -77,12 +78,40 @@ export async function cashClosuresRoute(request: Request, db: Database, headers:
       AND (member.role IN ('owner','administrator') OR grant.id IS NOT NULL)`)
     .bind(user.id, user.id, familyId, bookId).first<{ timeZone: string; grantId: string | null }>();
   if (!book) return error("NOT_FOUND", 404);
-  const table = book.grantId ? "cashier_shift_closures" : "cash_closures";
-  const keyFields = book.grantId ? "grant_id, effective_date" : "family_id, book_id, effective_date";
-  const get = (date: string) => db.prepare(`SELECT ${fields} FROM ${table}
-    WHERE family_id = ? AND book_id = ? AND effective_date = ? ${book.grantId ? "AND grant_id = ?" : ""}`)
-    .bind(familyId, bookId, date, ...(book.grantId ? [book.grantId] : [])).first<CashClosure>();
+  const accountId = url.searchParams.get("accountId");
+  if (accountId !== null && !/^[a-zA-Z0-9_-]{1,128}$/.test(accountId)) return error("INVALID_INPUT", 400);
+  const accountScope = `EXISTS (SELECT 1 FROM ledger_accounts a
+    WHERE a.family_id = ? AND a.book_id = ? AND a.id = ? AND a.kind = 'cash'
+      AND a.archived_at IS NULL AND (? IS NULL OR EXISTS (
+        SELECT 1 FROM cashier_accounts s WHERE s.family_id = a.family_id AND s.book_id = a.book_id
+          AND s.account_id = a.id AND s.grant_id = ?)))`;
+  const accountArgs = [familyId, bookId, accountId, book.grantId, book.grantId];
+  if (accountId && !(await db.prepare(`SELECT 1 AS allowed WHERE ${accountScope}`).bind(...accountArgs).first())) {
+    return error("NOT_FOUND", 404);
+  }
+  const table = accountId ? "cash_account_closures" : book.grantId ? "cashier_shift_closures" : "cash_closures";
+  const keyFields = accountId ? "family_id, book_id, account_id, effective_date" : book.grantId ? "grant_id, effective_date" : "family_id, book_id, effective_date";
+  const resultFields = fields + (accountId
+    ? ", account_id AS accountId, CAST(internal_cash_net_minor AS TEXT) AS internalCashNetMinor"
+    : ", '0' AS internalCashNetMinor");
+  const accountOrGrant = accountId ?? book.grantId;
+  const get = (date: string) => db.prepare(`SELECT ${resultFields} FROM ${table}
+    WHERE family_id = ? AND book_id = ? AND effective_date = ? ${accountId ? "AND account_id = ?" : book.grantId ? "AND grant_id = ?" : ""}`)
+    .bind(familyId, bookId, date, ...(accountOrGrant ? [accountOrGrant] : [])).first<CashClosure>();
   const lateEntries = async (closure: CashClosure) => {
+    if (accountId) {
+      const result = await db.prepare(`SELECT (
+        SELECT COUNT(*) FROM journal_entries entry WHERE entry.family_id = ? AND entry.book_id = ?
+          AND entry.effective_date = ? AND entry.created_at >= ? AND EXISTS (
+            SELECT 1 FROM journal_payments p WHERE p.family_id = entry.family_id AND p.book_id = entry.book_id
+              AND p.entry_id = entry.id AND p.account_id = ?)
+      ) + (
+        SELECT COUNT(*) FROM journal_transfers WHERE family_id = ? AND book_id = ? AND effective_date = ?
+          AND created_at >= ? AND (from_account_id = ? OR to_account_id = ?)
+      ) AS count`).bind(familyId, bookId, closure.date, closure.closedAt, accountId,
+        familyId, bookId, closure.date, closure.closedAt, accountId, accountId).first<{count: number}>();
+      return result?.count ?? 0;
+    }
     const result = await db.prepare(`SELECT COUNT(*) AS count FROM journal_entries
       WHERE family_id = ? AND book_id = ? AND effective_date = ? AND created_at > ?
       AND (? IS NULL OR cashier_grant_id = ?)`)
@@ -111,16 +140,19 @@ export async function cashClosuresRoute(request: Request, db: Database, headers:
   if (date < today && !reason) return error("LATE_REASON_REQUIRED", 422);
   const lateReason = date < today ? reason : null;
 
+  const cashTransfers = `COALESCE((SELECT SUM(CASE WHEN to_account_id = ? THEN amount_minor ELSE -amount_minor END)
+    FROM journal_transfers WHERE family_id = books.family_id AND book_id = books.id AND effective_date = ?
+      AND (from_account_id = ? OR to_account_id = ?)), 0)`;
   const row = await db.prepare(`WITH payments AS (
     SELECT payment.method, CASE entry.kind WHEN 'income' THEN payment.amount_minor ELSE -payment.amount_minor END AS net
     FROM journal_entries entry JOIN journal_payments payment ON payment.family_id = entry.family_id
       AND payment.book_id = entry.book_id AND payment.entry_id = entry.id
     WHERE entry.family_id = ? AND entry.book_id = ? AND entry.effective_date = ?
-      AND (? IS NULL OR entry.cashier_grant_id = ?)
+      ${accountId ? "AND payment.account_id = ?" : "AND (? IS NULL OR entry.cashier_grant_id = ?)"}
   )
   INSERT INTO ${table} (family_id, book_id, effective_date, id, closed_by, closed_at, currency,
     opening_cash_minor, counted_cash_minor, cash_net_minor, transfer_net_minor, card_net_minor, deposit_net_minor, credit_card_net_minor, debit_card_net_minor, other_net_minor,
-    unspecified_count, late_reason, note ${book.grantId ? ", grant_id" : ""})
+    unspecified_count, late_reason, note ${accountId ? ", account_id, internal_cash_net_minor" : book.grantId ? ", grant_id" : ""})
   SELECT books.family_id, books.id, ?, ?, access.user_id, ?, books.currency, ?, ?,
     COALESCE((SELECT SUM(net) FROM payments WHERE method = 'cash'),0),
     COALESCE((SELECT SUM(net) FROM payments WHERE method = 'transfer'),0),
@@ -129,13 +161,15 @@ export async function cashClosuresRoute(request: Request, db: Database, headers:
     COALESCE((SELECT SUM(net) FROM payments WHERE method = 'credit_card'),0),
     COALESCE((SELECT SUM(net) FROM payments WHERE method = 'debit_card'),0),
     COALESCE((SELECT SUM(net) FROM payments WHERE method = 'other'),0),
-    (SELECT COUNT(*) FROM payments WHERE method = 'unspecified'), ?, ? ${book.grantId ? ", access.id" : ""}
+    (SELECT COUNT(*) FROM payments WHERE method = 'unspecified'), ?, ? ${accountId ? ", ?, " + cashTransfers : book.grantId ? ", access.id" : ""}
   FROM books JOIN ${book.grantId ? "cashier_grants" : "family_memberships"} access ON access.family_id = books.family_id
   WHERE books.family_id = ? AND books.id = ? AND books.archived_at IS NULL AND access.user_id = ?
     AND access.revoked_at IS NULL ${book.grantId ? "AND access.id = ? AND access.book_id = books.id" : "AND access.role IN ('owner','administrator')"}
-  ON CONFLICT(${keyFields}) DO NOTHING RETURNING ${fields}`)
-    .bind(familyId, bookId, date, book.grantId, book.grantId, date, crypto.randomUUID(), now.getTime(), Number(openingCashMinor),
-      Number(countedCashMinor), lateReason, note, familyId, bookId, user.id, ...(book.grantId ? [book.grantId] : [])).first<CashClosure>();
+    ${accountId ? "AND " + accountScope : ""}
+  ON CONFLICT(${keyFields}) DO NOTHING RETURNING ${resultFields}`)
+    .bind(familyId, bookId, date, ...(accountId ? [accountId] : [book.grantId, book.grantId]), date, crypto.randomUUID(), now.getTime(), Number(openingCashMinor),
+      Number(countedCashMinor), lateReason, note, ...(accountId ? [accountId, accountId, date, accountId, accountId] : []),
+      familyId, bookId, user.id, ...(book.grantId ? [book.grantId] : []), ...(accountId ? accountArgs : [])).first<CashClosure>();
   if (row) return json({ closure: { ...closureTotals(row), laterEntries: 0 } }, 201);
   const previous = await get(date);
   if (!previous) return error("NOT_FOUND", 404);

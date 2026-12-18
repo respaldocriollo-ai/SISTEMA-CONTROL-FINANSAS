@@ -168,3 +168,9 @@ Registrar ID, detección (fecha, versión, módulo, ruta y requestId), pasos, es
 - El piloto ya reúne identidad, permisos por proyecto, diario con reversos, cierres, conciliación por rango, atenciones por caja, importación y reportes. El avance formal se mantiene en 3 de 20 hitos aceptados. Permanecen abiertos el arqueo individual por caja, consolidación entre monedas, presupuesto de CPU, instalación real por plataforma y los módulos financieros, fiscales y de integración posteriores.
 - La cola no registra una incidencia activa. El fallo histórico de PBKDF2 quedó resuelto en el piloto mediante el ejecutor privado descrito arriba.
 - Piloto actualizado con el commit `04c387e` y la versión Cloudflare `802190cd-a285-4cac-a4fd-27f22e54d8c4`. D1 aplicó 0021 tras verificar el respaldo. Las primeras lecturas devolvieron el SHA anterior durante la propagación. La repetición confirmó el SHA nuevo, las tres opciones y el acceso privado. El cierre autenticado se comprobó localmente.
+
+## Arqueo individual por caja
+
+- Pendiente operativo cerrado en código y validación local. El cierre permite elegir una caja autorizada y una fecha, anotar efectivo inicial y contado, y recuperar el comprobante. El cálculo suma los pagos en efectivo y el traslado neto de la caja. Tarjetas, transferencias de clientes y depósitos quedan desglosados. Se considera físico todo traslado interno que afecta a la cuenta elegida como caja física.
+- Una caja tiene un cierre inmutable por día. Una captura posterior activa un aviso al consultar el comprobante. El cajero puede operar solo en cuentas asignadas. Se mantienen los cierres anteriores por proyecto o turno.
+- Verificación: 23 pruebas, TypeScript y recorrido SQLite con dos cajas, traslado entre ellas, reintento, conflicto, consulta y revocación. Se restauró y verificó el respaldo del piloto con 0022 y se compararon los cierres anteriores.
