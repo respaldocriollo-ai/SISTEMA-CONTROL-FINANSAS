@@ -1,0 +1,122 @@
+const topics = {
+  es: {
+    title: "Ayuda", open: "Ir a esta sección", unavailable: "La sección no está disponible para este espacio. Revisa los permisos o la configuración de la caja.",
+    entry: ["Registrar un cobro o egreso", [
+      "Elige la caja, el rubro y el método de pago. Para un pago mixto, indica el segundo método y su importe.",
+      "Confirma la fecha y el importe. Si la fecha es anterior, escribe el motivo del registro tardío.",
+    ]],
+    activity: ["Registrar atenciones", [
+      "Elige la caja del profesional y la fecha. Escribe el total del día y, si hace falta, una descripción general sin datos de pacientes.",
+      "Si corriges el total, indica el motivo. La revisión anterior queda en el historial.",
+    ]],
+    close: ["Cuadrar el efectivo del día", [
+      "En Cierre de caja, elige una caja individual, anota el efectivo inicial y el efectivo contado.",
+      "Guarda el cierre y revisa la diferencia. Si hay movimientos posteriores, vuelve a consultar el comprobante antes de compartirlo.",
+    ]],
+    cut: ["Descargar el corte del profesional", [
+      "Desde el comprobante, abre el reporte de ese corte. Para una semana o mes, elige la caja y el período en Reportes de cortes por caja.",
+      "Descarga el PDF para enviar o el Excel para revisar los días. Puedes exportar todo el rango, los días cerrados o solo los que marques.",
+    ]],
+    invite: ["Dar acceso a una asistente", [
+      "En el proyecto, genera una invitación de caja. Marca las cajas y rubros que puede usar esa persona.",
+      "La invitación dura cinco días hábiles. Después del alta puede volver desde la página estable de Finansas.",
+    ]],
+    consolidated: ["Consultar el resumen familiar", [
+      "Selecciona el período para ver ingresos y egresos por moneda.",
+      "Para estimar en una moneda común, indica la fecha, fuente y tasas de cambio. Guarda la estimación si necesitas consultarla más adelante.",
+    ]],
+  },
+  en: {
+    title: "Help", open: "Open this section", unavailable: "This section is unavailable for this space. Check your permissions or cash account setup.",
+    entry: ["Record income or an expense", [
+      "Choose the cash account, category and payment method. For a split payment, specify the second method and its amount.",
+      "Confirm the date and amount. For a backdated transaction, enter the reason.",
+    ]],
+    activity: ["Record visits", [
+      "Choose the professional's cash account and the date. Enter the daily total and an optional general description without patient information.",
+      "Provide a reason for corrections. The previous revision remains in the history.",
+    ]],
+    close: ["Count the day's cash", [
+      "In Cash close, choose an individual account and enter the opening and counted cash.",
+      "Save the close and review the difference. If later transactions appear, check the saved close before sharing it.",
+    ]],
+    cut: ["Download a professional's report", [
+      "Open the report from a saved close. For a week or month, choose the account and period in Cash close reports.",
+      "Download a PDF to send or an Excel file to review daily rows. Export the full period, saved closes or just marked days.",
+    ]],
+    invite: ["Grant access to a cash desk", [
+      "Create a cash desk invitation in the project and choose the accounts and categories the assistant can use.",
+      "The invitation lasts five business days. After signing up, the assistant can return from the permanent Finansas page.",
+    ]],
+    consolidated: ["View the family summary", [
+      "Select the period to see income and expenses by currency.",
+      "For an estimate in one currency, enter the date, source and exchange rates. Save the estimate to revisit it later.",
+    ]],
+  },
+};
+
+const destinations = {
+  entry: "#entry", activity: "#cash-activity", close: "#closure-panel",
+  cut: "#cash-cut", invite: "#invite-panel", consolidated: "#consolidation",
+};
+
+export function createHelp(locale) {
+  const panel = document.querySelector("#workspace-help");
+  const list = document.querySelector("#workspace-help-topics");
+  const status = document.querySelector("#workspace-help-status");
+  let role;
+  let kind;
+  let renderedKey;
+
+  function render() {
+    const words = topics[locale()];
+    const nextKey = [locale(), role, kind].join(":");
+    if (renderedKey === nextKey) return;
+    renderedKey = nextKey;
+    panel.hidden = !role;
+    panel.querySelector("summary").textContent = words.title;
+    status.textContent = "";
+    const keys = role === "cashier" ? ["entry", "activity", "close", "cut"] :
+      ["owner", "administrator"].includes(role) ?
+        ["entry", "activity", "close", "cut", ...(role === "owner" && kind === "project" ? ["invite"] : []), "consolidated"] :
+        ["consolidated"];
+    list.replaceChildren(...keys.map(key => {
+      const [title, steps] = words[key];
+      const section = document.createElement("details");
+      const summary = document.createElement("summary");
+      summary.textContent = title;
+      const instructions = document.createElement("ol");
+      for (const step of steps) {
+        instructions.append(Object.assign(document.createElement("li"), { textContent: step }));
+      }
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = words.open;
+      button.addEventListener("click", () => {
+        const target = document.querySelector(destinations[key]);
+        if (target.closest("[hidden]")) {
+          status.textContent = words.unavailable;
+          return;
+        }
+        status.textContent = "";
+        if (target.tagName === "DETAILS") {
+          target.open = true;
+          target.querySelector("summary").focus();
+        } else target.querySelector("input, select, button")?.focus();
+      });
+      section.append(summary, instructions, button);
+      return section;
+    }));
+  }
+
+  return {
+    render,
+    open(book) {
+      role = book?.role;
+      kind = book?.kind;
+      if (!role) panel.open = false;
+      status.textContent = "";
+      render();
+    },
+  };
+}

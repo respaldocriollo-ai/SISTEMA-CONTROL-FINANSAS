@@ -21,11 +21,11 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 | 15 | Telegram e integración de facturación con permisos y reintentos probados | Pendiente |
 | 16 | Icono original, manifest, instalación y ayuda por plataforma | En curso |
 | 17 | Temas, navegación plegable y verificación en móvil, tablet horizontal y PC | Pendiente |
-| 18 | Ayuda contextual y recorridos guiados probados | Pendiente |
+| 18 | Ayuda contextual y recorridos guiados probados | En curso |
 | 19 | Piloto sintético, validación fiscal Ecuador, cuota Free, migración y rollback | Pendiente |
 | 20 | Publicación autorizada en Worker/dominio propios y verificación | Pendiente |
 
-**Corte registrado:** 3/20 hitos aceptados (15 %); 9 en curso y 8 pendientes. El conteo mide hitos cerrados, no horas ni esfuerzo restante. Hitos aceptados: 01 (documentación), 03 (base local) y 06 (identidad en piloto sintético); las condiciones de publicación final siguen en 19–20.
+**Corte registrado:** 3/20 hitos aceptados (15 %); 10 en curso y 7 pendientes. El conteo mide hitos cerrados, no horas ni esfuerzo restante. Hitos aceptados: 01 (documentación), 03 (base local) y 06 (identidad en piloto sintético); las condiciones de publicación final siguen en 19–20.
 
 ## Cola de incidencias
 
@@ -196,3 +196,6 @@ Registrar ID, detección (fecha, versión, módulo, ruta y requestId), pasos, es
 - Capacidad: la API GraphQL devolvió telemetría del piloto y quedó reproducible en `scripts/pilot-capacity.py`. Primera muestra de la versión de reportes `bb60e02f`: 12 invocaciones fetch, cero errores, CPU p50 1,416 ms, p95/p99 y máximo 7,767 ms. Es una muestra agregada con poco tráfico; faltan mediciones bajo carga representativa y atribución por ruta.
 - Prueba de capacidad de cortes en Cloudflare: proyecto sintético de 30 cierres diarios, con 20 lecturas autenticadas del mismo mes a las 18:27 UTC. Resultado: 20 respuestas correctas, p50 de CPU 1,901 ms, p95 2,607 ms, máximo 2,705 ms, latencia mediana de extremo a extremo 291,5 ms. D1 registró 40 consultas de lectura, 10.420 filas leídas y ninguna escritura en ese minuto. El proyecto de prueba se archivó y se cerró la sesión. El endpoint de suscripciones respondió HTTP 403 con el OAuth vigente, por lo que no queda verificada la suscripción de la cuenta. Esta muestra no certifica las demás rutas ni el comportamiento concurrente.
 - Revisión de informes: controles comprobados a 320, 390, 1024 y 1440 px. Excel de año bisiesto con 366 días y PDF con fechas completas. El PDF diario conserva el detalle de medios y referencia. El PDF de varios días usa formato resumido. Se optimizó el cálculo de offsets del PDF para evitar volver a codificar todo el documento por página. El smoke autenticado completo pasó sobre D1 local nueva e incluye arqueo, atención, reporte y revocación.
+- Pulido y Prueba HTTP autenticada en `1ebe393`, Worker `974d606e-48c5-47c1-b646-37b7365b1047`. PDF más compacto por período y generación lineal. Sin cambios de esquema.
+- Ayuda inicial para cierre, atenciones, cobros y exportación. Los responsables también ven orientación sobre invitaciones y consolidado según su rol. Los botones de ayuda llevan a la sección operativa sin publicar datos. Hito 18 queda en curso.
+- Tras aceptar una invitación se abre el aviso de acceso rápido con la página estable de ingreso. La invitación se elimina de la URL. El nombre y el icono se declaran también para el acceso en dispositivos Apple. Se ensayó el recorrido completo con una asistente sintética y la instalación real en un perfil aislado de Chromium Linux.

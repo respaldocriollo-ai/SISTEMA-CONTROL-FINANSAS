@@ -1,3 +1,4 @@
+import { createHelp } from "./help.js";
 import { createConsolidation } from "./consolidation.js";
 import { createManagement } from "./management.js";
 import { createActivation } from "./activation.js";
@@ -26,6 +27,8 @@ const messages = {
     logout: "Cerrar sesión",
     workspaceTitle: "Tus espacios",
     installTitle: "Instalar acceso rápido",
+    installWelcome: "Tu cuenta ya está lista. Guarda el acceso de Finansas para volver a entrar.",
+    stableLogin: "Página de ingreso de Finansas",
     installHelp: "Instala este acceso en tu dispositivo. Los datos financieros requieren conexión y no se guardan sin conexión.",
     installButton: "Instalar aplicación",
     installAccepted: "Aplicación instalada.", installDismissed: "Instalación cancelada.", installDone: "Esta aplicación ya está instalada.",
@@ -60,6 +63,8 @@ const messages = {
     logout: "Sign out",
     workspaceTitle: "Your spaces",
     installTitle: "Install quick access",
+    installWelcome: "Your account is ready. Save the Finansas shortcut to sign in again.",
+    stableLogin: "Finansas sign-in page",
     installHelp: "Install this shortcut on your device. Financial data requires a connection and is not stored offline.",
     installButton: "Install app",
     installAccepted: "App installed.", installDismissed: "Installation cancelled.", installDone: "This app is already installed.",
@@ -82,7 +87,7 @@ let accessMessage;
 const access = document.querySelector("#access");
 const activation = createActivation({
   locale: () => locale.value,
-  enter: () => refreshSession(),
+  enter: completedMode => refreshSession(completedMode === "invitation"),
   back: () => showSignedOut(),
   hide: () => {
     access.hidden = true;
@@ -90,6 +95,8 @@ const activation = createActivation({
   },
 });
 const workspace = document.querySelector("#workspace");
+const installPanel = document.querySelector("#install-panel");
+const welcome = document.querySelector("#install-welcome");
 const installButton = document.querySelector("#install-button");
 const installStatus = document.querySelector("#install-status");
 let pendingInstallPrompt;
@@ -107,6 +114,7 @@ const inviteLinkRow = document.querySelector("#invite-link-row");
 const inviteScope = document.querySelector("#invite-account-scope");
 const inviteAccounts = document.querySelector("#invite-accounts");
 const consolidation = createConsolidation(() => locale.value);
+const help = createHelp(() => locale.value);
 const journal = createJournal(() => locale.value);
 const management = createManagement({
   locale: () => locale.value,
@@ -114,6 +122,7 @@ const management = createManagement({
 });
 function selectBook(book) {
   selectedBook = book;
+  help.open(book);
   consolidation.open(book);
   inviteError = false;
   invitePanel.hidden = book?.role !== "owner";
@@ -149,6 +158,7 @@ const labels = {
 
 function render() {
   consolidation.render();
+  help.render();
   const copy = messages[locale.value];
   document.documentElement.lang = locale.value;
   document.querySelector("#locale-label").textContent = copy.label;
@@ -160,6 +170,8 @@ function render() {
   for (const [id, key] of Object.entries(labels)) document.getElementById(id).textContent = copy[key];
   document.querySelector("#access-status").textContent = accessMessage ? copy[accessMessage] : "";
   document.querySelector("#install-title").textContent = copy.installTitle;
+  document.querySelector("#stable-login-link").textContent = copy.stableLogin;
+  welcome.textContent = copy.installWelcome;
   document.querySelector("#install-help").textContent = installHelp(locale.value);
   installButton.textContent = copy.installButton;
   installStatus.textContent = installMessage ? copy[installMessage] : "";
@@ -207,7 +219,7 @@ installButton.addEventListener("click", async () => {
   try {
     await prompt.prompt();
     const choice = await prompt.userChoice;
-    installMessage = choice.outcome === "accepted" ? "installAccepted" : "installDismissed";
+    if (installMessage !== "installDone") installMessage = choice.outcome === "accepted" ? "installAccepted" : "installDismissed";
   } catch {
     installMessage = "installDismissed";
   } finally {
@@ -236,6 +248,8 @@ checkConnection();
 
 
 function showSignedOut() {
+  welcome.hidden = true;
+  installPanel.open = false;
   access.hidden = false;
   workspace.hidden = true;
   books.replaceChildren();
@@ -266,11 +280,18 @@ async function showWorkspace(selectedKey) {
   }
 }
 
-async function refreshSession() {
+async function refreshSession(offerInstall = false) {
   try {
     const response = await fetch("/api/v1/auth/me");
-    if (response.ok) await showWorkspace();
-    else showSignedOut();
+    if (response.ok) {
+      await showWorkspace();
+      const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+      if (offerInstall && !standalone) {
+        welcome.hidden = false;
+        installPanel.open = true;
+        installPanel.querySelector("summary").focus();
+      }
+    } else showSignedOut();
   } catch {
     showSignedOut();
     accessMessage = "accessError";

@@ -6,6 +6,8 @@
   <meta name="theme-color" content="#102523">
   <title>Sistema Control Finansas</title>
   <link rel="icon" href="/icon.png">
+  <meta name="apple-mobile-web-app-title" content="Sistema Control Finansas">
+  <link rel="apple-touch-icon" href="/icon.png">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/styles.css">
   <script src="/app.js" type="module"></script>
@@ -76,11 +78,18 @@
       <h2 id="workspace-title">Tus espacios</h2>
       <details id="install-panel">
         <summary id="install-title">Instalar acceso rápido</summary>
+        <p id="install-welcome" hidden>Tu cuenta ya está lista. Guarda el acceso de Finansas para volver a entrar.</p>
+        <p><a id="stable-login-link" href="/">Página de ingreso de Finansas</a></p>
         <p id="install-help">Instala este acceso en tu dispositivo. Los datos financieros requieren conexión y no se guardan sin conexión.</p>
         <button id="install-button" type="button" hidden>Instalar aplicación</button>
         <p id="install-status" role="status" aria-live="polite"></p>
       </details>
       <label><span id="book-label">Espacio</span> <select id="books"></select></label>
+      <details id="workspace-help" hidden>
+        <summary id="workspace-help-title">Ayuda</summary>
+        <div id="workspace-help-topics"></div>
+        <p id="workspace-help-status" role="status"></p>
+      </details>
       <details id="consolidation" hidden>
         <summary data-copy="title">Resumen familiar por moneda</summary>
         <form id="consolidation-period">

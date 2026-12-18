@@ -162,6 +162,10 @@ export function createActivation({ locale, enter, back, hide }) {
   });
 
   backButton.addEventListener("click", () => { close(); back(); });
-  document.querySelector("#activation-done").addEventListener("click", () => { close(); enter(); });
+  document.querySelector("#activation-done").addEventListener("click", () => {
+    const completedMode = mode;
+    close();
+    enter(completedMode);
+  });
   return { open, render };
 }
