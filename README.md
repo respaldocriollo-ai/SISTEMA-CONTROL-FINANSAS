@@ -13,6 +13,7 @@ Empieza por el [mapa general](docs/estructura.md). Para retomar el trabajo, cons
 | [Fiscal Ecuador](docs/fiscal-ecuador.md) | Separación por RUC, preparación, emisión y presentación |
 | [Facturación externa](docs/integracion-facturacion.md) | Conectores y conciliación |
 | [Cloudflare](docs/cloudflare.md) | Validación remota, cuotas y publicación |
+| [Contratos locales](docs/contratos-locales.md) | Rutas implementadas, límites y prueba reproducible |
 
 ## Desarrollo local
 

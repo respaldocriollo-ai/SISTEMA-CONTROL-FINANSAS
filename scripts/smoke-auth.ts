@@ -43,7 +43,25 @@ const createBook = (familyId: string) => fetch(booksUrl, { method: "POST",
   body: JSON.stringify({ ...draft, familyId }),
 });
 assert.equal((await createBook("synthetic-other")).status, 404);
-assert.equal((await createBook("synthetic-family")).status, 201);
+const createdBook = await createBook("synthetic-family");
+assert.equal(createdBook.status, 201);
+const { book: project } = await createdBook.json();
+const projectPath = booksUrl + "/" + project.id;
+const projectScope = "?familyId=synthetic-family";
+const catalog = async (path: string, method: string, data: unknown) => fetch(projectPath + path + projectScope, {
+  method, headers: { cookie: session, origin, "content-type": "application/json" }, body: JSON.stringify(data),
+});
+const renamed = await catalog("", "PATCH", { name: "Panadería de pruebas" });
+assert.equal((await renamed.json()).book.name, "Panadería de pruebas");
+const addedCategory = await catalog("/accounts", "POST", { name: "Harina", kind: "expense" });
+assert.equal(addedCategory.status, 201);
+const { account: category } = await addedCategory.json();
+const retired = await catalog("/accounts/" + category.id, "PATCH", { archived: true });
+assert.equal((await retired.json()).account.archivedAt > 0, true);
+const existingAccounts = await fetch(projectPath + "/accounts" + projectScope, { headers: { cookie: session } });
+assert.deepEqual((await existingAccounts.json()).accounts, []);
+const reopened = await catalog("/accounts/" + category.id, "PATCH", { archived: false, name: "Ingredientes" });
+assert.equal((await reopened.json()).account.name, "Ingredientes");
 const yesterday = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
 const base = booksUrl + "/synthetic-home/";
 const scope = "?familyId=synthetic-family";
@@ -65,11 +83,14 @@ const createEntry = (input: unknown) => fetch(base + "entries" + scope, { method
 });
 assert.equal((await createEntry(entry)).status, 422);
 const lateEntry = { ...entry, lateReason: "Recibo entregado después del cierre" };
-const stored = await createEntry(lateEntry);
+const [stored, reissued] = await Promise.all([createEntry(lateEntry), createEntry(lateEntry)]);
 assert.equal(stored.status, 201, JSON.stringify(await stored.clone().json()));
-const reissued = await createEntry(lateEntry);
 assert.equal(reissued.status, 201);
-assert.deepEqual(await reissued.json(), await stored.json());
+const { entry: recorded } = await stored.json();
+assert.deepEqual(await reissued.json(), { entry: recorded });
+const notices = await fetch(base + "notifications" + scope, { headers: { cookie: session } });
+assert.equal(notices.status, 200);
+assert.equal((await notices.json()).notifications.filter((notice: { entryId: string }) => notice.entryId === recorded.id).length, 1);
 assert.equal((await createEntry({ ...lateEntry, amountMinor: "2600" })).status, 409);
 const after = await summary();
 assert.equal(BigInt(after.expenseMinor) - BigInt(before.expenseMinor), 2599n);
@@ -142,6 +163,7 @@ const cashierAccounts = await cashierRead("books/synthetic-shop/accounts?familyI
 assert.deepEqual((await cashierAccounts.json()).accounts.map((account: { id: string }) => account.id),
   ["shop-cash", "shop-expense"]);
 assert.equal((await cashierRead("books/synthetic-shop/summary" + range)).status, 404);
+assert.equal((await cashierRead("books/synthetic-shop/notifications" + scope)).status, 404);
 assert.equal((await cashierRead("books/synthetic-home/accounts?familyId=synthetic-family")).status, 404);
 const capture = (categoryAccountId: string, kind: string) => fetch(origin + "/api/v1/books/synthetic-shop/entries" + scope, {
   method: "POST", headers: { origin, cookie: cashierSession, "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
@@ -156,5 +178,15 @@ assert.equal(revoked.status, 200);
 assert.equal((await capture("shop-expense", "expense")).status, 404);
 assert.equal((await post("logout", {}, session)).status, 200);
 assert.equal((await fetch(origin + "/api/v1/auth/me", { headers: { cookie: session } })).status, 401);
-assert.equal((await post("login", { username: "piloto", password }, device)).status, 200);
+const resumed = await post("login", { username: "piloto", password }, device);
+assert.equal(resumed.status, 200);
+const renewedSession = resumed.headers.getSetCookie()[0].split(";")[0];
+const deviceUrl = origin + "/api/v1/auth/devices";
+const trustedList = await fetch(deviceUrl, { headers: { cookie: renewedSession } });
+const { devices } = await trustedList.json();
+assert.ok(devices.length > 0);
+for (const trusted of devices) {
+  assert.equal((await fetch(deviceUrl + "/" + trusted.id, { method: "DELETE", headers: { cookie: renewedSession, origin } })).status, 200);
+}
+assert.equal((await post("login", { username: "piloto", password }, device)).status, 401);
 console.log("Autenticación local verificada: sesión, TOTP de un uso, cierre, dispositivo de confianza, aislamiento, diario, invitación de un uso, recuperación sin correo y caja con permisos revocables.");

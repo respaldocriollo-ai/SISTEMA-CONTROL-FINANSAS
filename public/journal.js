@@ -5,6 +5,7 @@ const copy = {
     "kind-label": "Movimiento", "cash-label": "Cuenta", "category-label": "Rubro",
     "amount-label": "Importe", "date-label": "Fecha efectiva", "reason-label": "Motivo del registro tardío",
     "note-label": "Nota", "entry-button": "Registrar", "more-entries": "Ver más movimientos",
+    "notice-title": "Avisos del diario", lateRecord: "Registro tardío del",
     "cashier-title": "Caja", income: "Ingreso", expense: "Egreso", ready: "Movimiento guardado.",
     invalid: "Revisa el importe, la cuenta y el rubro.", late: "Indica por qué el registro es tardío.",
     error: "No se pudo completar la operación. Puedes volver a intentar.",
@@ -16,6 +17,7 @@ const copy = {
     "kind-label": "Transaction", "cash-label": "Account", "category-label": "Category",
     "amount-label": "Amount", "date-label": "Effective date", "reason-label": "Reason for late entry",
     "note-label": "Note", "entry-button": "Save transaction", "more-entries": "Show more transactions",
+    "notice-title": "Journal notices", lateRecord: "Late entry dated",
     "cashier-title": "Cash desk", income: "Income", expense: "Expense", ready: "Transaction saved.",
     invalid: "Review the amount, account and category.", late: "Enter the reason for the late entry.",
     error: "The request could not be completed. You can try again.",
@@ -64,6 +66,7 @@ export function createJournal(locale) {
   let book;
   let accounts = [];
   let entries = [];
+  let notices = [];
   let totals;
   let message;
   let pending;
@@ -104,6 +107,12 @@ export function createJournal(locale) {
         .filter(Boolean).join(" · ");
       return element;
     }));
+    document.querySelector("#notice-panel").hidden = !notices.length;
+    document.querySelector("#notices").replaceChildren(...notices.map(notice => {
+      const element = document.createElement("li");
+      element.textContent = words.lateRecord + " " + notice.effectiveDate;
+      return element;
+    }));
     more.hidden = !next;
     form.hidden = book?.role === "reader" || !accounts.some(account => account.kind === "cash") ||
       !accounts.some(account => account.kind === "income" || account.kind === "expense");
@@ -119,12 +128,14 @@ export function createJournal(locale) {
     if (append && !cursor) return;
     more.disabled = true;
     try {
-      const [summary, list] = await Promise.all([
+      const [summary, list, feed] = await Promise.all([
         get("summary", filter),
         get("entries", cursor ? { ...filter, after: cursor } : filter),
+        ["owner", "administrator"].includes(opened.role) && !append ? get("notifications") : null,
       ]);
       if (opened !== book) return;
       totals = summary;
+      if (feed) notices = feed.notifications;
       entries = append ? [...entries, ...list.entries] : list.entries;
       next = list.nextCursor;
     } finally {
@@ -140,6 +151,7 @@ export function createJournal(locale) {
     totals = undefined;
     accounts = [];
     entries = [];
+    notices = [];
     form.reset();
     render();
     if (!book) return;

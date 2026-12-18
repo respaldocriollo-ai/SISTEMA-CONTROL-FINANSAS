@@ -8,12 +8,12 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 | 02 | Decisiones del piloto, límites verificados y contratos detallados | En curso |
 | 03 | Base PWA, Worker, migraciones y comprobaciones CI locales | Aceptado (base local) |
 | 04 | Diagnóstico, códigos de error, auditoría y presupuesto de CPU | En curso |
-| 05 | Pruebas aisladas, cuenta estable y ensayo de copia/restauración | Pendiente |
+| 05 | Pruebas aisladas, cuenta estable y ensayo de copia/restauración | En curso |
 | 06 | Invitaciones, acceso, TOTP, confianza y recuperación probados | En curso |
-| 07 | Familias, proyectos con nombre editable y roles con pruebas de aislamiento de empleados entre proyectos y familias | Pendiente |
-| 08 | Registro de ingresos, gastos y transferencias con conciliación, rubros editables y conversión de moneda | Pendiente |
-| 09 | Diario, calendario, notas y proveedores desde la UI | Pendiente |
-| 10 | Dashboard y consolidación conciliados con datos de prueba | Pendiente |
+| 07 | Familias, proyectos con nombre editable y roles con pruebas de aislamiento de empleados entre proyectos y familias | En curso |
+| 08 | Registro de ingresos, gastos y transferencias con conciliación, rubros editables y conversión de moneda | En curso |
+| 09 | Diario, calendario, notas y proveedores desde la UI | En curso |
+| 10 | Dashboard y consolidación conciliados con datos de prueba | En curso |
 | 11 | Préstamos, tarjetas, inventario y cuentas por cobrar/pagar conciliados | Pendiente |
 | 12 | Inversiones, presupuestos y metas con balances verificados | Pendiente |
 | 13 | Reportes por fecha, PDF, XLSX e importación histórica reconciliados con formato local y moneda de reporte | Pendiente |
@@ -72,6 +72,16 @@ Registrar ID, detección (fecha, versión, módulo, ruta y requestId), pasos, es
 - **06 en curso:** Worker conectado a D1 para login con PBKDF2 y TOTP, sesión y confianza revocables, límite de intentos y recuperación por código de respaldo. La pantalla de acceso funciona con la cuenta sintética. Falta alta por invitación, provisión de TOTP y respaldos desde la aplicación, y medir el coste criptográfico remoto.
 - **05 en curso:** cuenta sintética estable provisionada de manera repetible y exclusivamente en D1 local. Falta ensayo remoto de copia/restauración.
 - **07 en curso:** lista de libros autorizados y creación de proyectos por propietario o administrador. El recorrido HTTP verificó lectura y creación en la familia propia y denegación en la ajena. Faltan altas de miembros, revocación de concesiones y catálogo editable.
-- **06, ampliación:** enlace de invitación manual de 48 h para lectura o administración, alta con QR generado en el navegador, ocho códigos de respaldo al confirmar, y recuperación que sustituye contraseña y TOTP y revoca las sesiones, dispositivos y códigos anteriores. Verificado por HTTP. El navegador móvil verificó alta, QR, códigos, ingreso, idioma y cierre. Pendiente medir CPU remota y completar consola de dispositivos.
+- **06, ampliación:** enlace de invitación manual de 48 h para lectura o administración, alta con QR generado en el navegador, ocho códigos de respaldo al confirmar, y recuperación que sustituye contraseña y TOTP y revoca las sesiones, dispositivos y códigos anteriores. Verificado por HTTP. El navegador móvil verificó alta, QR, códigos, ingreso, idioma y cierre. Pendiente medir CPU remota y ofrecer la alternativa de usar TOTP en recuperación sin cambiar autenticador.
 - **07, ampliación:** concesión de caja para una cuenta existente, limitada al proyecto y las cuentas autorizadas. La prueba verificó que no ve hogar, reportes ni rubros no concedidos y que la revocación surte efecto. Falta invitar directamente a una cuenta nueva como cajero.
 - **08–10 en curso:** captura inicial de ingresos/egresos con partida doble representada en D1, diario y resumen por rango. El recorrido verificó fecha anterior con justificación, rechazo sin motivo, reintento idéntico y conflicto al cambiar el importe. En Chromium móvil se registró un gasto con coma decimal y se comprobó que apareció en el diario. Faltan reversos persistidos, transferencias, cierres de caja, divisas y consolidado.
+
+### Corte al final de la sesión 02
+
+- **06–07:** consola de dispositivos con revocación comprobada; pantalla de creación y cambio de nombre de proyectos y creación de cuentas/rubros. Archivo, renombrado y reactivación de rubros probados por HTTP. Alta directa de cajero externo y panel de concesiones siguen pendientes.
+- **08–10:** intento doble simultáneo comprobado, con un solo asiento y un solo aviso a responsables por registro tardío. El diario presenta el aviso y respeta el aislamiento; permanece pendiente el cierre de caja con métodos de pago, el reverso persistido y el consolidado.
+- **Evidencia final:** TypeScript, 6 pruebas unitarias, 10 migraciones locales, recorrido HTTP completo y build dry-run correctos. Chromium móvil verificó ingreso, creación de proyecto/cuenta, captura y diario, invitación con QR, respaldos e idioma. El flujo de CI incluye la prueba HTTP local; su ejecución hospedada queda por observar.
+- **Bloqueo remoto:** Wrangler respondió que la sesión no está autenticada. No se crearon recursos ni se desplegó a Cloudflare. El piloto remoto requiere una conexión de cuenta autorizada y sus propios Worker, D1 y secretos.
+- **Siguiente corte local:** completar alta de cajero sin membresía familiar y su panel, continuar pagos mixtos y cierre auditado. En remoto, medir CPU de autenticación y consulta antes de afirmar compatibilidad con Free.
+- **Balance:** 2/20 aceptados (10 %), 8 en curso (02, 04, 05, 06, 07, 08, 09, 10) y 10 pendientes. Quedan 18 hitos sin cerrar.
+- **Cronómetro:** 18 min 38 s hasta registrar la verificación del corte final, dentro de la ventana de 20 minutos.

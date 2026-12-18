@@ -86,12 +86,41 @@
         </label>
         <p id="invite-status" role="status"></p>
       </details>
+      <details id="manage-panel" hidden>
+        <summary id="manage-title">Administrar espacio</summary>
+        <form id="project-create">
+          <label><span id="project-name-label">Nuevo proyecto en la familia activa</span><input name="name" required maxlength="120"></label>
+          <label><span id="project-currency-label">Moneda (ISO)</span><input name="currency" pattern="[A-Z]{3}" required maxlength="3"></label>
+          <button id="project-create-button" type="submit">Crear proyecto</button>
+        </form>
+        <form id="project-rename" hidden>
+          <label><span id="project-rename-label">Nombre del proyecto activo</span><input name="name" required maxlength="120"></label>
+          <button id="project-rename-button" type="submit">Guardar nombre</button>
+        </form>
+        <form id="account-create">
+          <label><span id="account-name-label">Nombre de cuenta o rubro</span><input name="name" required maxlength="120"></label>
+          <label><span id="account-kind-label">Tipo</span><select name="kind">
+            <option value="cash">Cuenta de efectivo</option><option value="income">Rubro de ingreso</option><option value="expense">Rubro de egreso</option>
+          </select></label>
+          <button id="account-create-button" type="submit">Crear cuenta o rubro</button>
+        </form>
+        <p id="manage-status" role="status"></p>
+      </details>
+      <details id="devices-panel">
+        <summary id="devices-title">Dispositivos de confianza</summary>
+        <ul id="devices"></ul>
+        <p id="devices-status" role="status"></p>
+      </details>
       <section id="journal" hidden>
         <h2 id="journal-title">Diario</h2>
         <div class="totals">
           <p><span id="income-label">Ingresos del período</span> <strong id="income-total"></strong></p>
           <p><span id="expense-label">Egresos del período</span> <strong id="expense-total"></strong></p>
         </div>
+        <details id="notice-panel" hidden>
+          <summary id="notice-title">Avisos del diario</summary>
+          <ul id="notices"></ul>
+        </details>
         <form id="entry">
           <label><span id="kind-label">Movimiento</span><select name="kind"><option value="expense">Egreso</option><option value="income">Ingreso</option></select></label>
           <label><span id="cash-label">Cuenta</span><select name="cash" required></select></label>

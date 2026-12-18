@@ -1,3 +1,4 @@
+import { createManagement } from "./management.js";
 import { createActivation } from "./activation.js";
 import { createJournal } from "./journal.js";
 
@@ -83,6 +84,10 @@ const inviteForm = document.querySelector("#invite-form");
 const inviteLink = document.querySelector("#invite-link");
 const inviteLinkRow = document.querySelector("#invite-link-row");
 const journal = createJournal(() => locale.value);
+const management = createManagement({
+  locale: () => locale.value,
+  refresh: book => showWorkspace(bookKey(book)),
+});
 function selectBook(book) {
   selectedBook = book;
   inviteError = false;
@@ -90,6 +95,7 @@ function selectBook(book) {
   inviteLinkRow.hidden = true;
   inviteLink.value = "";
   render();
+  management.open(book);
   return journal.open(book);
 }
 const bookKey = book => book.familyId + ":" + book.id;
@@ -122,6 +128,7 @@ function render() {
   document.querySelector("#access-status").textContent = accessMessage ? copy[accessMessage] : "";
   journal.render();
   activation.render();
+  management.render();
   inviteForm.elements.role.options[0].textContent = copy.inviteReader;
   inviteForm.elements.role.options[1].textContent = copy.inviteAdmin;
   document.querySelector("#invite-status").textContent = inviteError ? copy.inviteError : "";
@@ -153,7 +160,7 @@ function showSignedOut() {
   selectBook();
 }
 
-async function showWorkspace() {
+async function showWorkspace(selectedKey) {
   access.hidden = true;
   workspace.hidden = false;
   books.replaceChildren();
@@ -168,7 +175,9 @@ async function showWorkspace() {
       item.textContent = book.name + " · " + book.currency;
       books.append(item);
     }
-    await selectBook(data[0]);
+    const chosen = data.find(book => bookKey(book) === selectedKey) ?? data[0];
+    if (chosen) books.value = bookKey(chosen);
+    await selectBook(chosen);
   } catch {
     accessMessage = "booksError";
   }

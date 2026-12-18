@@ -54,7 +54,9 @@ export async function authenticatedUser(request: Request, db: Database): Promise
 export async function identityRoute(request: Request, env: IdentityEnvironment, headers: Headers): Promise<Response | undefined> {
   const url = new URL(request.url);
   const path = url.pathname;
-  if (!["/api/v1/auth/login", "/api/v1/auth/logout", "/api/v1/auth/me", "/api/v1/auth/recovery", "/api/v1/auth/recovery/confirm"].includes(path)) return;
+  const devices = /^\/api\/v1\/auth\/devices(?:\/([a-f0-9-]{32,36}))?$/.exec(path);
+  if (!devices && !["/api/v1/auth/login", "/api/v1/auth/logout", "/api/v1/auth/me",
+    "/api/v1/auth/recovery", "/api/v1/auth/recovery/confirm"].includes(path)) return;
 
   const json = (value: unknown, status = 200) => Response.json(value, { status, headers });
   const error = (code: string, status: number) => json({ code, requestId: headers.get("x-request-id") }, status);
@@ -62,6 +64,25 @@ export async function identityRoute(request: Request, env: IdentityEnvironment, 
     if (request.method !== "GET") return error("METHOD_NOT_ALLOWED", 405);
     const user = await authenticatedUser(request, env.DB);
     return user ? json({ user }) : error("AUTH_REQUIRED", 401);
+  }
+
+  if (devices) {
+    const user = await authenticatedUser(request, env.DB);
+    if (!user) return error("AUTH_REQUIRED", 401);
+    const deviceId = devices[1];
+    const now = Date.now();
+    if (!deviceId && request.method === "GET") {
+      const { results } = await env.DB.prepare(`SELECT public_id AS id, created_at AS createdAt, expires_at AS expiresAt
+        FROM trusted_devices WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?
+        ORDER BY created_at DESC LIMIT 50`).bind(user.id, now).all();
+      return json({ devices: results });
+    }
+    if (!deviceId || request.method !== "DELETE") return error("METHOD_NOT_ALLOWED", 405);
+    if (request.headers.get("origin") !== url.origin) return error("ORIGIN_REQUIRED", 403);
+    const revoked = await env.DB.prepare(`UPDATE trusted_devices SET revoked_at = ?
+      WHERE user_id = ? AND public_id = ? AND revoked_at IS NULL AND expires_at > ?`)
+      .bind(now, user.id, deviceId, now).run();
+    return revoked.meta.changes === 1 ? json({ status: "revoked" }) : error("NOT_FOUND", 404);
   }
 
   if (request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);
@@ -214,9 +235,9 @@ export async function identityRoute(request: Request, env: IdentityEnvironment, 
   const newDevice = !trusted && body.trust === true ? randomToken() : null;
   const expires = trustExpiresAt(new Date(now)).getTime();
   if (newDevice) {
-    writes.push(env.DB.prepare(`INSERT INTO trusted_devices (token_hash, user_id, created_at, expires_at)
-      SELECT ?, user_id, ?, ? FROM sessions WHERE token_hash = ?`)
-      .bind(await tokenHash(newDevice), now, expires, sessionHash));
+    writes.push(env.DB.prepare(`INSERT INTO trusted_devices (token_hash, user_id, created_at, expires_at, public_id)
+      SELECT ?, user_id, ?, ?, ? FROM sessions WHERE token_hash = ?`)
+      .bind(await tokenHash(newDevice), now, expires, crypto.randomUUID(), sessionHash));
   }
   const results = await env.DB.batch(writes);
   if (results[0].meta.changes !== 1) return error("INVALID_CREDENTIALS", 401);

@@ -38,7 +38,7 @@ function validDate(value: string): boolean {
 
 export async function journalRoute(request: Request, db: Database, headers: Headers): Promise<Response | undefined> {
   const url = new URL(request.url);
-  const path = /^\/api\/v1\/books\/([a-zA-Z0-9_-]{1,128})\/(entries|accounts|summary)$/.exec(url.pathname);
+  const path = /^\/api\/v1\/books\/([a-zA-Z0-9_-]{1,128})\/(entries|accounts|summary|notifications)$/.exec(url.pathname);
   if (!path) return;
   const [, bookId, resource] = path;
   const json = (value: unknown, status = 200) => Response.json(value, { status, headers });
@@ -61,6 +61,18 @@ export async function journalRoute(request: Request, db: Database, headers: Head
 
   if (request.method === "GET") {
     if (book.role === "cashier" && resource !== "accounts") return error("NOT_FOUND", 404);
+    if (resource === "notifications") {
+      if (!["owner", "administrator"].includes(book.role)) return error("NOT_FOUND", 404);
+      const { results } = await db.prepare(`SELECT journal_notifications.entry_id AS entryId,
+        journal_notifications.kind, journal_notifications.created_at AS createdAt, journal_entries.effective_date AS effectiveDate
+        FROM journal_notifications JOIN journal_entries
+          ON journal_notifications.family_id = journal_entries.family_id
+          AND journal_notifications.book_id = journal_entries.book_id AND journal_notifications.entry_id = journal_entries.id
+        WHERE journal_notifications.family_id = ? AND journal_notifications.book_id = ?
+        ORDER BY journal_notifications.created_at DESC, journal_notifications.entry_id DESC LIMIT 10`)
+        .bind(familyId, bookId).all();
+      return json({ notifications: results });
+    }
     if (resource === "accounts") {
       const after = url.searchParams.get("after") ?? "";
       if (after && !idPattern.test(after)) return error("INVALID_INPUT", 400);
@@ -161,7 +173,7 @@ export async function journalRoute(request: Request, db: Database, headers: Head
       AND category.id = ? AND category.kind = ? AND category.archived_at IS NULL
     ON CONFLICT(family_id, book_id, actor_id, idempotency_key) DO NOTHING
     RETURNING id`)
-    .bind(id, user.id, effectiveDate, createdAt, Number(amountMinor), kind, note, reason || null, key, hash,
+    .bind(id, user.id, effectiveDate, createdAt, Number(amountMinor), kind, note, effectiveDate < today ? reason : null, key, hash,
       familyId, bookId, currency, user.id, user.id, book.grantId, cashAccountId, categoryAccountId, kind).first<{ id: string }>();
 
   if (entry) return json({ entry: { id, effectiveDate, createdAt, currency, amountMinor, kind,
