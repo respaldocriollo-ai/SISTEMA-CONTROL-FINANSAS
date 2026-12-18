@@ -6,8 +6,8 @@ El plano complementa producto, arquitectura, mapa y validación Cloudflare. Las 
 
 - **Prueba técnica:** instalación local, identidad TOTP, dos familias ficticias, proyecto y cuenta, registro con notas, reintento sin duplicados, resumen y prueba remota de aislamiento. Un usuario sintético estable de pruebas, con datos y credenciales separados.
 - **Piloto familiar:** alta por invitación, dispositivos confiables durante seis meses, proyectos con nombres libres, catálogo editable, empleados de caja, cuentas, ingresos, egresos, transferencias, reversos, diario y resumen por fechas. Diseño adaptable. Moneda original y conversión especificada desde el modelo inicial.
-- **Producto previsto:** conciliación y cierres, préstamos, tarjetas, inversiones, presupuestos, calendario, consolidado, PDF, monitor de riesgo, Telegram, PWA instalable con icono propio, ayuda guiada y publicación en Cloudflare.
-- **Producto ampliado:** inventario, cuentas por cobrar/pagar, importaciones, XLSX, extensión fiscal de Ecuador y conectores de facturación. Quedan por definir el orden de entrega, requisitos fiscales aplicables, proveedor y adjuntos. Android en tienda es una ampliación futura. El control interno puede funcionar sin emitir documentos fiscales.
+- **Producto previsto:** conciliación y cierres, préstamos, tarjetas, inversiones, presupuestos, calendario, consolidado, informes PDF/XLSX, monitor de riesgo, Telegram, PWA instalable con icono propio, ayuda guiada y publicación en Cloudflare.
+- **Producto ampliado:** inventario, cuentas por cobrar/pagar, importaciones, extensión fiscal de Ecuador y conectores de facturación. Quedan por definir el orden de entrega, requisitos fiscales aplicables, proveedor y adjuntos. Android en tienda es una ampliación futura. El control interno puede funcionar sin emitir documentos fiscales.
 
 ## Backend y reglas de negocio
 

@@ -1,0 +1,250 @@
+const encoder = new TextEncoder();
+
+function decimalAmount(minor, currency) {
+  if (!/^-?\d+$/.test(String(minor))) throw new Error("Invalid report amount");
+  const digits = new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits;
+  const value = BigInt(minor);
+  const absolute = value < 0n ? -value : value;
+  const scale = 10n ** BigInt(digits);
+  const fraction = digits ? "." + (absolute % scale).toString().padStart(digits, "0") : "";
+  return (value < 0n ? "-" : "") + (absolute / scale).toString() + fraction;
+}
+
+function xml(value) {
+  let safe = "";
+  for (const character of String(value ?? "")) {
+    const point = character.codePointAt(0);
+    safe += point >= 0x20 && point <= 0xD7FF || point >= 0xE000 && point <= 0xFFFD || point >= 0x10000 && point <= 0x10FFFF
+      ? character : "\uFFFD";
+  }
+  return safe.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;").replaceAll("'", "&apos;");
+}
+
+function columnName(number) {
+  let name = "";
+  while (number > 0) {
+    const remainder = (number - 1) % 26;
+    name = String.fromCharCode(65 + remainder) + name;
+    number = Math.floor((number - 1) / 26);
+  }
+  return name;
+}
+
+function crc32(bytes) {
+  let crc = 0xFFFFFFFF;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit++) crc = crc & 1 ? (crc >>> 1) ^ 0xEDB88320 : crc >>> 1;
+  }
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+
+function littleEndian(size, values) {
+  const bytes = new Uint8Array(size);
+  const view = new DataView(bytes.buffer);
+  for (const [method, offset, value] of values) view[method](offset, value, true);
+  return bytes;
+}
+
+function zip(files) {
+  const localParts = [];
+  const directoryParts = [];
+  let offset = 0;
+  for (const [name, contents] of files) {
+    const fileName = encoder.encode(name);
+    const data = encoder.encode(contents);
+    const checksum = crc32(data);
+    const localHeader = littleEndian(30, [
+      ["setUint32", 0, 0x04034B50], ["setUint16", 4, 20], ["setUint16", 6, 0x0800],
+      ["setUint16", 8, 0], ["setUint16", 10, 0], ["setUint16", 12, 0x0021],
+      ["setUint32", 14, checksum], ["setUint32", 18, data.length], ["setUint32", 22, data.length],
+      ["setUint16", 26, fileName.length], ["setUint16", 28, 0],
+    ]);
+    localParts.push(localHeader, fileName, data);
+    const directoryHeader = littleEndian(46, [
+      ["setUint32", 0, 0x02014B50], ["setUint16", 4, 20], ["setUint16", 6, 20],
+      ["setUint16", 8, 0x0800], ["setUint16", 10, 0], ["setUint16", 12, 0],
+      ["setUint16", 14, 0x0021], ["setUint32", 16, checksum], ["setUint32", 20, data.length],
+      ["setUint32", 24, data.length], ["setUint16", 28, fileName.length], ["setUint16", 30, 0],
+      ["setUint16", 32, 0], ["setUint16", 34, 0], ["setUint32", 36, 0], ["setUint32", 42, offset],
+    ]);
+    directoryParts.push(directoryHeader, fileName);
+    offset += localHeader.length + fileName.length + data.length;
+  }
+  const directorySize = directoryParts.reduce((total, part) => total + part.length, 0);
+  const end = littleEndian(22, [
+    ["setUint32", 0, 0x06054B50], ["setUint16", 4, 0], ["setUint16", 6, 0],
+    ["setUint16", 8, files.length], ["setUint16", 10, files.length],
+    ["setUint32", 12, directorySize], ["setUint32", 16, offset], ["setUint16", 20, 0],
+  ]);
+  return new Blob([...localParts, ...directoryParts, end], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+}
+
+function spreadsheet(report, words) {
+  const textCell = (row, column, value, style = 0) => `<c r="${columnName(column)}${row}" s="${style}" t="inlineStr"><is><t xml:space="preserve">${xml(value)}</t></is></c>`;
+  const amountCell = (row, column, value) => `<c r="${columnName(column)}${row}" s="2"><v>${decimalAmount(value, report.currency)}</v></c>`;
+  const integerCell = (row, column, value) => {
+    const number = Number(value);
+    if (!Number.isSafeInteger(number) || number < 0) throw new Error("Invalid report count");
+    return `<c r="${columnName(column)}${row}"><v>${number}</v></c>`;
+  };
+  const rows = [
+    [textCell(1, 1, words.reportTitle, 1)],
+    [textCell(2, 1, words.reportBook, 3), textCell(2, 2, report.bookName ?? "")],
+    [textCell(3, 1, words.reportPeriod, 3), textCell(3, 2, report.from + " — " + report.to)],
+    [textCell(4, 1, words.reportCurrency, 3), textCell(4, 2, report.currency)],
+    [textCell(5, 1, words.reportTotalIncome, 3), amountCell(5, 2, report.incomeMinor)],
+    [textCell(6, 1, words.reportTotalExpense, 3), amountCell(6, 2, report.expenseMinor)],
+    [textCell(7, 1, words.reportTotalNet, 3), amountCell(7, 2, report.netMinor)],
+    [],
+    [words.reportCategory, words.reportType, words.reportIncome, words.reportExpense, words.reportNet, words.reportCount, words.reportCurrency]
+      .map((value, index) => textCell(9, index + 1, value, 1)),
+    ...report.categories.map((category, index) => {
+      const row = index + 10;
+      return [
+        textCell(row, 1, category.name), textCell(row, 2, category.kind === "income" ? words.reportKindIncome : words.reportKindExpense),
+        amountCell(row, 3, category.incomeMinor), amountCell(row, 4, category.expenseMinor),
+        amountCell(row, 5, category.netMinor), integerCell(row, 6, category.entryCount), textCell(row, 7, report.currency),
+      ];
+    }),
+  ].map((cells, index) => `<row r="${index + 1}">${cells.join("")}</row>`).join("");
+  const columns = `<col min="1" max="1" width="34" customWidth="1"/><col min="2" max="2" width="18" customWidth="1"/><col min="3" max="5" width="16" customWidth="1"/><col min="6" max="6" width="14" customWidth="1"/><col min="7" max="7" width="12" customWidth="1"/>`;
+  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>${columns}</cols><sheetData>${rows}</sheetData></worksheet>`;
+  const workbook = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Finanzas" sheetId="1" r:id="rId1"/></sheets></workbook>`;
+  const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`;
+  const rootRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
+  const workbookRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
+  const digits = new Intl.NumberFormat("en", { style: "currency", currency: report.currency }).resolvedOptions().maximumFractionDigits;
+  const decimalFormat = "#,##0" + (digits ? "." + "0".repeat(digits) : "");
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="${decimalFormat}"/></numFmts><fonts count="3"><font><sz val="11"/><color rgb="FF18332D"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="12"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><color rgb="FF18332D"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF236B57"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+  return zip([
+    ["[Content_Types].xml", contentTypes], ["_rels/.rels", rootRels], ["xl/workbook.xml", workbook],
+    ["xl/_rels/workbook.xml.rels", workbookRels], ["xl/worksheets/sheet1.xml", sheet], ["xl/styles.xml", styles],
+  ]);
+}
+
+function save(blob, filename) {
+  const link = document.createElement("a");
+  const url = URL.createObjectURL(blob);
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
+function filenamePart(value) {
+  return String(value ?? "").normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "proyecto";
+}
+
+export function reportFilename(report, words, extension) {
+  return words.reportFile + "-" + filenamePart(report.bookName) + "-" + report.from + "-" + report.to + "." + extension;
+}
+
+export function buildXlsx(report, words) {
+  return spreadsheet(report, words);
+}
+
+export function downloadXlsx(report, words) {
+  save(buildXlsx(report, words), reportFilename(report, words, "xlsx"));
+}
+
+const winAnsiExtras = new Map([
+  [0x20AC, 0x80], [0x201A, 0x82], [0x0192, 0x83], [0x201E, 0x84], [0x2026, 0x85], [0x2020, 0x86],
+  [0x2021, 0x87], [0x02C6, 0x88], [0x2030, 0x89], [0x0160, 0x8A], [0x2039, 0x8B], [0x0152, 0x8C],
+  [0x017D, 0x8E], [0x2018, 0x91], [0x2019, 0x92], [0x201C, 0x93], [0x201D, 0x94], [0x2022, 0x95],
+  [0x2013, 0x96], [0x2014, 0x97], [0x02DC, 0x98], [0x2122, 0x99], [0x0161, 0x9A], [0x203A, 0x9B],
+  [0x0153, 0x9C], [0x017E, 0x9E], [0x0178, 0x9F],
+]);
+
+function pdfString(text) {
+  let hex = "";
+  for (const character of String(text)) {
+    const point = character.codePointAt(0);
+    const byte = point <= 0x7F || point >= 0xA0 && point <= 0xFF ? point : winAnsiExtras.get(point) ?? 0x3F;
+    hex += byte.toString(16).padStart(2, "0");
+  }
+  return "<" + hex + ">";
+}
+
+function wrap(text, width = 82) {
+  const words = String(text).split(/\s+/);
+  const lines = [];
+  let line = "";
+  for (let word of words) {
+    if (line && line.length + word.length + 1 > width) {
+      lines.push(line);
+      line = "";
+    }
+    while (word.length > width) {
+      if (line) { lines.push(line); line = ""; }
+      lines.push(word.slice(0, width));
+      word = word.slice(width);
+    }
+    line = line ? line + " " + word : word;
+  }
+  if (line) lines.push(line);
+  return lines.length ? lines : [""];
+}
+
+function reportPdf(report, words) {
+  const heading = [
+    { text: words.reportTitle, size: 16 },
+    { text: words.reportBook + ": " + (report.bookName ?? ""), size: 11 },
+    { text: words.reportPeriod + ": " + report.from + " — " + report.to, size: 11 },
+    { text: words.reportCurrency + ": " + report.currency, size: 11 },
+    { text: words.reportTotalIncome + ": " + report.currency + " " + decimalAmount(report.incomeMinor, report.currency), size: 11 },
+    { text: words.reportTotalExpense + ": " + report.currency + " " + decimalAmount(report.expenseMinor, report.currency), size: 11 },
+    { text: words.reportTotalNet + ": " + report.currency + " " + decimalAmount(report.netMinor, report.currency), size: 11 },
+    { text: "", size: 9 },
+    { text: words.reportCategory + " · " + words.reportIncome + " / " + words.reportExpense + " / " + words.reportNet, size: 11 },
+  ];
+  const repeatedHeader = heading.slice(0, 4).concat([{ text: words.reportCategory, size: 11 }]);
+  const pages = [heading.slice()];
+  for (const category of report.categories) {
+    const categoryLines = wrap(category.name).map(text => ({ text, size: 10 }));
+    categoryLines.push(...wrap("  " + words.reportIncome + ": " + report.currency + " " + decimalAmount(category.incomeMinor, report.currency) +
+      " | " + words.reportExpense + ": " + report.currency + " " + decimalAmount(category.expenseMinor, report.currency) +
+      " | " + words.reportNet + ": " + report.currency + " " + decimalAmount(category.netMinor, report.currency) +
+      " | " + words.reportCount + ": " + category.entryCount).map(text => ({ text, size: 9 })));
+    if (pages.at(-1).length + categoryLines.length > 45) pages.push(repeatedHeader.slice());
+    pages.at(-1).push(...categoryLines);
+  }
+  const streams = pages.map(lines => lines.map((line, index) => {
+    const y = 790 - index * 16;
+    return `BT /F1 ${line.size} Tf 48 ${y} Td ${pdfString(line.text)} Tj ET`;
+  }).join("\n"));
+  const objects = [];
+  const fontId = 3 + streams.length * 2;
+  objects[1] = "<< /Type /Catalog /Pages 2 0 R >>";
+  objects[2] = `<< /Type /Pages /Kids [${streams.map((_, index) => (3 + index * 2) + " 0 R").join(" ")}] /Count ${streams.length} >>`;
+  streams.forEach((stream, index) => {
+    const pageId = 3 + index * 2;
+    const streamId = pageId + 1;
+    objects[pageId] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 ${fontId} 0 R >> >> /Contents ${streamId} 0 R >>`;
+    objects[streamId] = `<< /Length ${encoder.encode(stream).length} >>\nstream\n${stream}\nendstream`;
+  });
+  objects[fontId] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>";
+  let pdf = "%PDF-1.4\n";
+  const offsets = [0];
+  for (let id = 1; id < objects.length; id++) {
+    offsets[id] = encoder.encode(pdf).length;
+    pdf += id + " 0 obj\n" + objects[id] + "\nendobj\n";
+  }
+  const xref = encoder.encode(pdf).length;
+  pdf += `xref\n0 ${objects.length}\n0000000000 65535 f \n`;
+  for (let id = 1; id < objects.length; id++) pdf += String(offsets[id]).padStart(10, "0") + " 00000 n \n";
+  pdf += `trailer\n<< /Size ${objects.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return new Blob([pdf], { type: "application/pdf" });
+}
+
+export function buildPdf(report, words) {
+  return reportPdf(report, words);
+}
+
+export function downloadPdf(report, words) {
+  save(buildPdf(report, words), reportFilename(report, words, "pdf"));
+}

@@ -176,7 +176,11 @@
               <tbody id="report-rows"></tbody>
             </table>
           </div>
-          <button id="report-download" type="button" hidden>Descargar CSV para Excel</button>
+          <div id="report-download-actions" class="report-actions" role="group" aria-labelledby="report-title">
+            <button id="report-download-csv" type="button" hidden>Descargar CSV</button>
+            <button id="report-download-xlsx" type="button" hidden>Descargar Excel (.xlsx)</button>
+            <button id="report-download-pdf" type="button" hidden>Descargar PDF</button>
+          </div>
         </details>
         <details id="notice-panel" hidden>
           <summary id="notice-title">Avisos del diario</summary>

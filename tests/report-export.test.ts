@@ -1,0 +1,79 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+const { buildPdf, buildXlsx, reportFilename } = await import("../public/report-export.js" as string) as {
+  buildPdf: (report: ReturnType<typeof sample>, words: Record<string, string>) => Blob;
+  buildXlsx: (report: ReturnType<typeof sample>, words: Record<string, string>) => Blob;
+  reportFilename: (report: ReturnType<typeof sample>, words: Record<string, string>, extension: string) => string;
+};
+
+const words = {
+  reportFile: "informe-finanzas", reportTitle: "Informe de finanzas", reportPeriod: "Período", reportCurrency: "Moneda", reportBook: "Proyecto",
+  reportTotalIncome: "Ingresos totales", reportTotalExpense: "Egresos totales", reportTotalNet: "Neto del período",
+  reportCategory: "Rubro", reportIncome: "Ingresos", reportExpense: "Egresos", reportNet: "Neto", reportCount: "Movimientos",
+  reportKindIncome: "Ingreso", reportKindExpense: "Egreso",
+};
+
+function sample(categories = [{ name: "Café & útiles <niñez>", kind: "expense", incomeMinor: "0",
+  expenseMinor: "23450", netMinor: "-23450", entryCount: 4 }]) {
+  return { bookName: "Hogar de pruebas", from: "2026-01-01", to: "2026-01-31", currency: "USD", incomeMinor: "123456",
+    expenseMinor: "23450", netMinor: "100006", categories };
+}
+
+function readStoredZip(blob: Blob) {
+  return blob.arrayBuffer().then(buffer => {
+    const bytes = Buffer.from(buffer);
+    const files = new Map<string, string>();
+    let offset = 0;
+    while (bytes.readUInt32LE(offset) === 0x04034B50) {
+      const size = bytes.readUInt32LE(offset + 18);
+      const nameSize = bytes.readUInt16LE(offset + 26);
+      const extraSize = bytes.readUInt16LE(offset + 28);
+      const dataOffset = offset + 30 + nameSize + extraSize;
+      const name = bytes.toString("utf8", offset + 30, offset + 30 + nameSize);
+      files.set(name, bytes.toString("utf8", dataOffset, dataOffset + size));
+      offset = dataOffset + size;
+    }
+    return files;
+  });
+}
+
+test("XLSX report is a valid package with exact monetary cells and escaped text", async () => {
+  const blob = buildXlsx(sample(), words);
+  assert.equal(blob.type, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+  const files = await readStoredZip(blob);
+  assert.deepEqual([...files.keys()], ["[Content_Types].xml", "_rels/.rels", "xl/workbook.xml",
+    "xl/_rels/workbook.xml.rels", "xl/worksheets/sheet1.xml", "xl/styles.xml"]);
+  const sheet = files.get("xl/worksheets/sheet1.xml")!;
+  assert.match(sheet, /Café &amp; útiles &lt;niñez&gt;/);
+  assert.match(sheet, /<c r="B2" s="0" t="inlineStr"><is><t xml:space="preserve">Hogar de pruebas<\/t>/);
+  assert.match(sheet, /<c r="B5" s="2"><v>1234\.56<\/v><\/c>/);
+  assert.match(sheet, /<c r="D10" s="2"><v>234\.50<\/v><\/c>/);
+  assert.match(sheet, /<c r="A9" s="1"/);
+  assert.doesNotMatch(sheet, /<f>/);
+});
+
+test("download filenames include a safe project slug", () => {
+  assert.equal(reportFilename(sample(), words, "xlsx"), "informe-finanzas-hogar-de-pruebas-2026-01-01-2026-01-31.xlsx");
+  assert.equal(reportFilename({ ...sample(), bookName: "../ Frío & Té /" }, words, "pdf"),
+    "informe-finanzas-frio-te-2026-01-01-2026-01-31.pdf");
+});
+
+test("PDF report contains valid offsets, Spanish text and paginates long reports", async () => {
+  const categories = [sample().categories[0], ...Array.from({ length: 59 }, (_, index) => ({ name: "Categoría " + index,
+    kind: "expense", incomeMinor: "0", expenseMinor: "100", netMinor: "-100", entryCount: 1 }))];
+  const bytes = Buffer.from(await buildPdf(sample(categories), words).arrayBuffer());
+  const pdf = bytes.toString("ascii");
+  assert.ok(pdf.startsWith("%PDF-1.4\n"));
+  assert.match(pdf, /\/Encoding \/WinAnsiEncoding/);
+  assert.match(pdf, /<436166e9202620fa74696c6573203c6e69f1657a3e>/i);
+  assert.ok(Number(/\/Count (\d+)/.exec(pdf)?.[1]) > 1);
+  const xref = Number(/startxref\n(\d+)\n%%EOF/.exec(pdf)?.[1]);
+  assert.equal(bytes.toString("ascii", xref, xref + 4), "xref");
+  const table = pdf.slice(xref).split("\n");
+  const count = Number(table[1].split(" ")[1]);
+  for (let id = 1; id < count; id++) {
+    const position = Number(table[id + 2].slice(0, 10));
+    assert.ok(bytes.toString("ascii", position, position + String(id).length + 6).startsWith(id + " 0 obj"));
+  }
+});

@@ -27,6 +27,8 @@ input, select, button, fieldset { box-sizing: border-box; min-inline-size: 0; ma
 #report-table th, #report-table td { padding: .55rem .75rem; border-bottom: 1px solid #64827d; text-align: start; }
 #report-table th[scope="row"] { white-space: normal; overflow-wrap: anywhere; }
 #report-table td:not(:first-child) { white-space: nowrap; }
+.report-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .75rem; }
+#report-download-xlsx, #report-download-pdf { background: #f4c05b; border-color: #c28a23; color: #102523; }
 #catalog-list .catalog-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding-block: .6rem; border-bottom: 1px solid #64827d; }
 #catalog-list .catalog-row label { display: flex; flex: 1 1 100%; align-items: center; gap: .5rem; }
 #catalog-list .catalog-row input { flex: 1 1 12rem; }

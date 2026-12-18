@@ -1,18 +1,21 @@
+import { downloadPdf, downloadXlsx, reportFilename } from "./report-export.js";
+
 const copy = {
   es: {
     "book-label": "Espacio", "journal-title": "Diario de los últimos 30 días",
     "income-label": "Ingresos del período", "expense-label": "Egresos del período",
     "report-title": "Informe por rubro", "report-from-label": "Desde", "report-to-label": "Hasta",
     "report-category-heading": "Rubro", "report-income-heading": "Ingresos", "report-expense-heading": "Egresos",
-    "report-net-heading": "Neto", "report-count-heading": "Movimientos", "report-download": "Descargar CSV para Excel",
+    "report-net-heading": "Neto", "report-count-heading": "Movimientos",
     "report-run": "Generar informe", reportNote: "Incluye ingresos y gastos netos de reversos; no incluye transferencias internas.",
     reportIncome: "Ingresos", reportExpense: "Egresos", reportNet: "Neto", reportCount: "Movimientos",
-    reportCategory: "Rubro", reportPeriod: "Período", reportCurrency: "Moneda", reportType: "Tipo de rubro",
+    reportCategory: "Rubro", reportPeriod: "Período", reportCurrency: "Moneda", reportBook: "Proyecto", reportType: "Tipo de rubro",
     reportTotalIncome: "Ingresos totales", reportTotalExpense: "Egresos totales", reportTotalNet: "Neto del período",
     reportEmpty: "No hay movimientos en este período.", reportReady: "Informe actualizado.",
     reportInvalid: "Revisa el intervalo; debe ser de hasta 366 días.", reportError: "No se pudo generar el informe.",
     reportLimit: "Hay más de 1.000 rubros con actividad. Divide el intervalo o archiva rubros sin uso.",
-    reportDownload: "Descargar CSV para Excel", reportFile: "informe-finanzas",
+    "report-download-csv": "Descargar CSV", "report-download-xlsx": "Descargar Excel (.xlsx)", "report-download-pdf": "Descargar PDF",
+    reportTitle: "Informe de finanzas", reportFile: "informe-finanzas",
     reportKindIncome: "Ingreso", reportKindExpense: "Egreso",
     "kind-label": "Movimiento", "cash-label": "Cuenta", "category-label": "Rubro",
     "amount-label": "Importe", "date-label": "Fecha efectiva", "reason-label": "Motivo del registro tardío",
@@ -55,15 +58,16 @@ const copy = {
     "income-label": "Income for the period", "expense-label": "Expenses for the period",
     "report-title": "Report by category", "report-from-label": "From", "report-to-label": "Through",
     "report-category-heading": "Category", "report-income-heading": "Income", "report-expense-heading": "Expenses",
-    "report-net-heading": "Net", "report-count-heading": "Transactions", "report-download": "Download Excel compatible CSV",
+    "report-net-heading": "Net", "report-count-heading": "Transactions",
     "report-run": "Generate report", reportNote: "Includes income and expenses net of reversals; internal transfers are excluded.",
     reportIncome: "Income", reportExpense: "Expenses", reportNet: "Net", reportCount: "Transactions",
-    reportCategory: "Category", reportPeriod: "Period", reportCurrency: "Currency", reportType: "Category type",
+    reportCategory: "Category", reportPeriod: "Period", reportCurrency: "Currency", reportBook: "Project", reportType: "Category type",
     reportTotalIncome: "Total income", reportTotalExpense: "Total expenses", reportTotalNet: "Period net",
     reportEmpty: "There are no transactions in this period.", reportReady: "Report updated.",
     reportInvalid: "Review the date range; it must be no longer than 366 days.", reportError: "Could not generate the report.",
     reportLimit: "More than 1,000 categories have activity. Narrow the date range or archive unused categories.",
-    reportDownload: "Download Excel compatible CSV", reportFile: "finance-report",
+    "report-download-csv": "Download CSV", "report-download-xlsx": "Download Excel (.xlsx)", "report-download-pdf": "Download PDF",
+    reportTitle: "Finance report", reportFile: "finance-report",
     reportKindIncome: "Income", reportKindExpense: "Expense",
     "kind-label": "Transaction", "cash-label": "Account", "category-label": "Category",
     "amount-label": "Amount", "date-label": "Effective date", "reason-label": "Reason for late entry",
@@ -156,7 +160,9 @@ export function createJournal(locale) {
   const form = document.querySelector("#entry");
   const reportPanel = document.querySelector("#report-panel");
   const reportForm = document.querySelector("#report-form");
-  const reportDownload = document.querySelector("#report-download");
+  const reportDownloadCsv = document.querySelector("#report-download-csv");
+  const reportDownloadXlsx = document.querySelector("#report-download-xlsx");
+  const reportDownloadPdf = document.querySelector("#report-download-pdf");
   const fields = form.elements;
   const more = document.querySelector("#more-entries");
   const closurePanel = document.querySelector("#closure-panel");
@@ -353,7 +359,7 @@ export function createJournal(locale) {
       }));
       return row;
     }));
-    reportDownload.hidden = !report;
+    for (const button of [reportDownloadCsv, reportDownloadXlsx, reportDownloadPdf]) button.hidden = !report;
     document.querySelector("#entries").replaceChildren(...entries.map(entry => {
       const element = document.createElement("li");
       const line = document.createElement("span");
@@ -652,7 +658,7 @@ export function createJournal(locale) {
       return;
     }
     reportMessage = undefined;
-    reportDownload.disabled = true;
+    for (const button of [reportDownloadCsv, reportDownloadXlsx, reportDownloadPdf]) button.disabled = true;
     try {
       const response = await fetch(route("report", { from, to }));
       const result = await response.json();
@@ -664,7 +670,7 @@ export function createJournal(locale) {
     } catch {
       if (opened === book) reportMessage = "reportError";
     } finally {
-      reportDownload.disabled = false;
+      for (const button of [reportDownloadCsv, reportDownloadXlsx, reportDownloadPdf]) button.disabled = false;
       render();
     }
   });
@@ -674,7 +680,7 @@ export function createJournal(locale) {
     render();
   });
 
-  reportDownload.addEventListener("click", () => {
+  reportDownloadCsv.addEventListener("click", () => {
     if (!report) return;
     const words = copy[locale()];
     const textCell = value => {
@@ -693,6 +699,7 @@ export function createJournal(locale) {
     };
     const lines = [
       [textCell(words["report-title"]), ""].join(delimiter),
+      [textCell(words.reportBook), textCell(book.name)].join(delimiter),
       [textCell(words.reportPeriod), textCell(report.from + " — " + report.to)].join(delimiter),
       [textCell(words.reportCurrency), textCell(report.currency)].join(delimiter),
       [textCell(words.reportTotalIncome), numberCell(report.incomeMinor)].join(delimiter),
@@ -709,9 +716,17 @@ export function createJournal(locale) {
     const link = document.createElement("a");
     const url = URL.createObjectURL(blob);
     link.href = url;
-    link.download = words.reportFile + "-" + report.from + "-" + report.to + ".csv";
+    link.download = reportFilename({ ...report, bookName: book.name }, words, "csv");
     link.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  });
+
+  reportDownloadXlsx.addEventListener("click", () => {
+    if (report && book) downloadXlsx({ ...report, bookName: book.name }, copy[locale()]);
+  });
+
+  reportDownloadPdf.addEventListener("click", () => {
+    if (report && book) downloadPdf({ ...report, bookName: book.name }, copy[locale()]);
   });
 
   form.addEventListener("submit", async event => {
