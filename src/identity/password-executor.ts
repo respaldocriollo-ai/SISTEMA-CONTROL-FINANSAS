@@ -1,4 +1,6 @@
-import { pbkdf2Sync } from "node:crypto";
+import { pbkdf2 } from "@noble/hashes/pbkdf2.js";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { readJsonObject } from "../http.ts";
 
 const saltPattern = /^[a-f0-9]{64}$/;
@@ -18,8 +20,8 @@ export class PasswordExecutor {
         typeof salt !== "string" || !saltPattern.test(salt)) {
       return new Response(null, { status: 400 });
     }
-    const derived = pbkdf2Sync(password, Buffer.from(salt, "hex"), 600_000, 32, "sha256");
-    return Response.json({ verifier: salt + ":" + derived.toString("hex") });
+    const derived = pbkdf2(sha256, password, hexToBytes(salt), { c: 600_000, dkLen: 32 });
+    return Response.json({ verifier: salt + ":" + bytesToHex(derived) });
   }
 }
 
