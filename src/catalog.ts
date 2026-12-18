@@ -21,10 +21,18 @@ export async function catalogRoute(request: Request, db: Database, headers: Head
   const input = await readJsonObject(request);
   const name = typeof input.name === "string" ? input.name.trim() : null;
   const hasArchive = typeof input.archived === "boolean";
+  const hasLegalEntity = Object.hasOwn(input, "legalEntityId");
+  const legalEntityId = input.legalEntityId === null || input.legalEntityId === "" ? null :
+    typeof input.legalEntityId === "string" ? input.legalEntityId : undefined;
+  const reason = typeof input.reason === "string" ? input.reason.trim() : "";
   const archive = input.archived === true ? Date.now() : null;
   if ((name !== null && (name.length === 0 || name.length > 120)) ||
       (input.name !== undefined && name === null) ||
-      (input.archived !== undefined && !hasArchive)) return error("INVALID_INPUT", 400);
+      (input.archived !== undefined && !hasArchive) ||
+      (hasLegalEntity && (legalEntityId === undefined || (legalEntityId !== null && !ids.test(legalEntityId))))) {
+    return error("INVALID_INPUT", 400);
+  }
+  const targetLegalEntityId: string | null = legalEntityId ?? null;
 
   if (accounts && !accountId) {
     const { kind } = input;
@@ -39,7 +47,7 @@ export async function catalogRoute(request: Request, db: Database, headers: Head
     return account ? json({ account }, 201) : error("NOT_FOUND", 404);
   }
 
-  if (name === null && !hasArchive) return error("INVALID_INPUT", 400);
+  if (name === null && !hasArchive && !hasLegalEntity) return error("INVALID_INPUT", 400);
 
   if (accountId) {
     const account = await db.prepare(`UPDATE ledger_accounts SET name = COALESCE(?, name),
@@ -54,12 +62,53 @@ export async function catalogRoute(request: Request, db: Database, headers: Head
     return account ? json({ account }) : error("NOT_FOUND", 404);
   }
 
+  const current = await db.prepare(`SELECT books.legal_entity_id AS legalEntityId,
+      EXISTS (SELECT 1 FROM journal_entries entry WHERE entry.family_id = books.family_id AND entry.book_id = books.id)
+      OR EXISTS (SELECT 1 FROM journal_transfers transfer WHERE transfer.family_id = books.family_id AND transfer.book_id = books.id)
+      OR EXISTS (SELECT 1 FROM cash_closures closure WHERE closure.family_id = books.family_id AND closure.book_id = books.id)
+      OR EXISTS (SELECT 1 FROM cashier_shift_closures closure WHERE closure.family_id = books.family_id AND closure.book_id = books.id)
+      OR EXISTS (SELECT 1 FROM account_reconciliations reconciliation WHERE reconciliation.family_id = books.family_id AND reconciliation.book_id = books.id) AS hasActivity
+    FROM books JOIN family_memberships actor ON actor.family_id = books.family_id
+    WHERE books.family_id = ? AND books.id = ? AND books.kind = 'project' AND books.archived_at IS NULL
+      AND actor.user_id = ? AND actor.revoked_at IS NULL AND actor.role IN ('owner','administrator')`)
+    .bind(family, bookId, actor.id).first<{ legalEntityId: string | null; hasActivity: number }>();
+  if (!current) return error("NOT_FOUND", 404);
+  const changesEntity = hasLegalEntity && current.legalEntityId !== targetLegalEntityId;
+  if (changesEntity && reason.length < 3) return error("CHANGE_REASON_REQUIRED", 400);
+  if (changesEntity && current.hasActivity) return error("PROJECT_ENTITY_HISTORY_LOCKED", 409);
+  if (hasLegalEntity && targetLegalEntityId !== null) {
+    const entity = await db.prepare("SELECT 1 FROM legal_entities WHERE family_id = ? AND id = ?")
+      .bind(family, targetLegalEntityId).first();
+    if (!entity) return error("NOT_FOUND", 404);
+  }
+
   const book = await db.prepare(`UPDATE books SET name = COALESCE(?, name),
-    archived_at = CASE WHEN ? THEN ? ELSE archived_at END
+    archived_at = CASE WHEN ? THEN ? ELSE archived_at END,
+    legal_entity_id = CASE WHEN ? THEN ? ELSE legal_entity_id END,
+    legal_entity_changed_at = CASE WHEN ? THEN ? ELSE legal_entity_changed_at END,
+    legal_entity_changed_by = CASE WHEN ? THEN ? ELSE legal_entity_changed_by END,
+    legal_entity_change_reason = CASE WHEN ? THEN ? ELSE legal_entity_change_reason END
     WHERE family_id = ? AND id = ? AND kind = 'project'
-    AND EXISTS (SELECT 1 FROM family_memberships actor WHERE actor.family_id = books.family_id
-      AND actor.user_id = ? AND actor.revoked_at IS NULL AND actor.role IN ('owner','administrator'))
-    RETURNING id, name, archived_at AS archivedAt`)
-    .bind(name, Number(hasArchive), archive === null ? null : new Date(archive).toISOString(), family, bookId, actor.id).first();
-  return book ? json({ book }) : error("NOT_FOUND", 404);
+      AND EXISTS (SELECT 1 FROM family_memberships actor WHERE actor.family_id = books.family_id
+        AND actor.user_id = ? AND actor.revoked_at IS NULL AND actor.role IN ('owner','administrator'))
+      AND (? = 0 OR ? IS NULL OR EXISTS (SELECT 1 FROM legal_entities entity
+        WHERE entity.family_id = books.family_id AND entity.id = ? AND entity.archived_at IS NULL))
+      AND (? = 0 OR (books.legal_entity_id IS ? AND NOT EXISTS (
+        SELECT 1 FROM journal_entries entry WHERE entry.family_id = books.family_id AND entry.book_id = books.id
+        UNION ALL
+        SELECT 1 FROM journal_transfers transfer WHERE transfer.family_id = books.family_id AND transfer.book_id = books.id
+        UNION ALL
+        SELECT 1 FROM cash_closures closure WHERE closure.family_id = books.family_id AND closure.book_id = books.id
+        UNION ALL
+        SELECT 1 FROM cashier_shift_closures closure WHERE closure.family_id = books.family_id AND closure.book_id = books.id
+        UNION ALL
+        SELECT 1 FROM account_reconciliations reconciliation WHERE reconciliation.family_id = books.family_id AND reconciliation.book_id = books.id)))
+    RETURNING id, name, legal_entity_id AS legalEntityId, archived_at AS archivedAt`)
+    .bind(name, Number(hasArchive), archive === null ? null : new Date(archive).toISOString(),
+      Number(hasLegalEntity), targetLegalEntityId,
+      Number(changesEntity), Date.now(), Number(changesEntity), actor.id, Number(changesEntity), reason,
+      family, bookId, actor.id,
+      Number(hasLegalEntity), targetLegalEntityId, targetLegalEntityId,
+      Number(changesEntity), current.legalEntityId).first();
+  return book ? json({ book }) : changesEntity ? error("PROJECT_ENTITY_HISTORY_LOCKED", 409) : error("NOT_FOUND", 404);
 }

@@ -1,6 +1,6 @@
 # Plano de implementación para revisión
 
-El plano complementa producto, arquitectura, mapa y validación Cloudflare. Las propuestas quedan abiertas a revisión. La implementación comienza cuando el propietario indique que se puede programar.
+El plano complementa producto, arquitectura, mapa y validación Cloudflare. Las propuestas quedan abiertas a revisión. La implementación piloto está en marcha; cada contrato y cambio de alcance queda registrado en el tablero.
 
 ## Alcance por entrega
 

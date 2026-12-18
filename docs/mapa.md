@@ -8,6 +8,8 @@ Permisos se comprueban en el servidor. El mapa distingue rutas ya implementadas 
 | Invitar / Aceptar | POST /invitations, /invitations/accept | rol, familia, caducidad cinco días hábiles; enlace de entrada estable tras alta |
 | Seguridad / Restablecer / Revocar | POST /auth/recovery, DELETE /auth/devices/:id | TOTP como única prueba, uso único, revocación y auditoría |
 | Selector / Crear / Renombrar / Archivar proyecto | GET /books, POST /books, PATCH /books/:id | nombre editable, ID estable, familia, moneda, estado y miembros |
+| Titulares / Crear / Editar / Archivar / Reactivar | GET/POST/PATCH /families/:familyId/legal-entities; selector al crear o editar proyecto | código de país de dos letras e identificación por familia; todavía no contrasta códigos con ISO ni identifica RUC con SRI; historial inmutable, solo responsables; no asignar titulares archivados |
+| Proyecto / Historial de titular | PATCH /books/:bookId?familyId=…; GET /books/:bookId/legal-entity-events?familyId=… | asociación de la misma familia, motivo y actor; no reasignar tras actividad contable |
 | Rubros / Crear / Editar / Archivar / Reactivar | GET/POST /books/:id/categories, PATCH /books/:id/categories/:categoryId | nombre, tipo, orden y estado; preservar referencias históricas |
 | Rubros / Aplicar sugerencias | POST /books/:id/categories/apply-template | selección opcional; repetir sin duplicar ni sobrescribir |
 | Menú / Expandir / Replegar | estado local de navegación | ruta activa, grupos abiertos, teclado, foco y movimiento reducido |

@@ -3,6 +3,22 @@ const translations = {
     "manage-title": "Administrar espacio", "project-name-label": "Nuevo proyecto en la familia activa",
     "project-currency-label": "Moneda (ISO)", "project-create-button": "Crear proyecto",
     "project-rename-label": "Nombre del proyecto activo", "project-rename-button": "Guardar nombre",
+    "project-create-entity-label": "Titular jurídico (opcional)", "project-entity-label": "Titular jurídico",
+    "project-entity-reason-label": "Motivo si cambia el titular",
+    "project-entity-history-title": "Historial del titular del proyecto", "project-entity-history-more": "Ver movimientos anteriores",
+    projectHistoryLoading: "Cargando historial…", projectHistoryEmpty: "Este proyecto todavía no tiene cambios de titular.", projectHistoryError: "No se pudo cargar el historial.",
+    entityAssigned: "Titular asignado", entityChanged: "Titular cambiado", entityRemoved: "Titular desvinculado",
+    "legal-entity-title": "Titulares jurídicos", legalEntityHelp: "Registra país e identificación tributaria. El código de país y el RUC aún no se verifican con catálogos oficiales. Los cambios quedan en el historial; después de movimientos, país e identificación quedan protegidos.",
+    "legal-name-label": "Nombre del titular", "legal-country-label": "País (código de 2 letras)",
+    "legal-tax-id-label": "RUC o identificación tributaria (opcional)", "legal-create-button": "Añadir titular",
+    legalNoEntity: "Sin titular asociado", legalLoading: "Cargando titulares…", legalEmpty: "Todavía no hay titulares registrados.",
+    legalName: "Nombre del titular", legalCountry: "País", legalTaxId: "RUC / identificación", legalReason: "Motivo del cambio",
+    legalHistory: "Historial", legalHistoryLoading: "Cargando historial…", legalHistoryEmpty: "Sin cambios registrados.", legalCreated: "Creado", legalUpdated: "Modificado", legalBaseline: "Registro anterior", legalArchivedChange: "Archivado", legalRestoredChange: "Reactivado", legalArchive: "Archivar", legalRestore: "Reactivar", legalArchived: "Archivado",
+    legalUnknownActor: "Usuario no disponible", legalConflict: "Ya existe un titular con ese país e identificación.",
+    legalHistoryLocked: "El país o la identificación no se pueden cambiar después de registrar movimientos; crea otro titular.",
+    projectHistoryLocked: "No se puede cambiar el titular de un proyecto con movimientos; crea otro proyecto para ese titular.",
+    changeReasonRequired: "Escribe un motivo de al menos 3 caracteres para cambiar el titular.",
+    legalError: "No se pudieron cargar o guardar los titulares.",
     "account-name-label": "Nombre de cuenta o rubro", "account-kind-label": "Tipo",
     "account-create-button": "Crear cuenta o rubro", "devices-title": "Dispositivos de confianza",
     "catalog-title": "Editar cuentas y rubros", catalogHelp: "Renombrar conserva el historial. Archivar impide nuevos registros; puedes reactivar el rubro después.",
@@ -18,6 +34,22 @@ const translations = {
     "manage-title": "Manage workspace", "project-name-label": "New project in the active family",
     "project-currency-label": "Currency (ISO)", "project-create-button": "Create project",
     "project-rename-label": "Active project name", "project-rename-button": "Save name",
+    "project-create-entity-label": "Legal entity (optional)", "project-entity-label": "Legal entity",
+    "project-entity-reason-label": "Reason if the legal entity changes",
+    "project-entity-history-title": "Project legal entity history", "project-entity-history-more": "Show earlier changes",
+    projectHistoryLoading: "Loading history…", projectHistoryEmpty: "This project has no legal entity changes yet.", projectHistoryError: "Could not load history.",
+    entityAssigned: "Legal entity assigned", entityChanged: "Legal entity changed", entityRemoved: "Legal entity removed",
+    "legal-entity-title": "Legal entities", legalEntityHelp: "Record the country and tax identifier. The country code and tax ID are not checked against official registries yet. Changes are kept in history; after transactions, country and identifier are protected.",
+    "legal-name-label": "Entity name", "legal-country-label": "Country (2-letter code)",
+    "legal-tax-id-label": "Tax identifier (optional)", "legal-create-button": "Add legal entity",
+    legalNoEntity: "No legal entity", legalLoading: "Loading legal entities…", legalEmpty: "No legal entities have been added.",
+    legalName: "Entity name", legalCountry: "Country", legalTaxId: "Tax identifier", legalReason: "Reason for change",
+    legalHistory: "History", legalHistoryLoading: "Loading history…", legalHistoryEmpty: "No changes recorded.", legalCreated: "Created", legalUpdated: "Updated", legalBaseline: "Preexisting record", legalArchivedChange: "Archived", legalRestoredChange: "Restored", legalArchive: "Archive", legalRestore: "Restore", legalArchived: "Archived",
+    legalUnknownActor: "User unavailable", legalConflict: "A legal entity with that country and identifier already exists.",
+    legalHistoryLocked: "Country or identifier cannot change after transactions; create another legal entity.",
+    projectHistoryLocked: "A project with transactions cannot change legal entity; create another project for that entity.",
+    changeReasonRequired: "Enter a reason of at least 3 characters to change the legal entity.",
+    legalError: "Could not load or save legal entities.",
     "account-name-label": "Account or category name", "account-kind-label": "Type",
     "account-create-button": "Create account or category", "devices-title": "Trusted devices",
     "catalog-title": "Edit accounts and categories", catalogHelp: "Renaming preserves history. Archiving prevents new entries; you can restore it later.",
@@ -36,6 +68,15 @@ export function createManagement({ locale, refresh }) {
   const create = document.querySelector("#project-create");
   const rename = document.querySelector("#project-rename");
   const account = document.querySelector("#account-create");
+  const legalCreate = document.querySelector("#legal-entity-create");
+  const legalList = document.querySelector("#legal-entity-list");
+  const legalStatus = document.querySelector("#legal-entity-status");
+  const createEntitySelect = document.querySelector("#project-create-entity");
+  const projectEntitySelect = document.querySelector("#project-entity");
+  const projectEntityHistory = document.querySelector("#project-entity-history");
+  const projectEntityHistoryList = document.querySelector("#project-entity-history-list");
+  const projectEntityHistoryStatus = document.querySelector("#project-entity-history-status");
+  const projectEntityHistoryMore = document.querySelector("#project-entity-history-more");
   const catalogPanel = document.querySelector("#catalog-panel");
   const catalogList = document.querySelector("#catalog-list");
   const catalogStatus = document.querySelector("#catalog-status");
@@ -54,13 +95,24 @@ export function createManagement({ locale, refresh }) {
   let catalog = [];
   let catalogPending = false;
   let catalogMessage;
+  let legalEntities = [];
+  let legalPending = false;
+  let legalMessage;
+  let projectEntityEvents = [];
+  let projectEntityCursor;
+  let projectEntityLoading = false;
+  let projectEntityError = false;
+  let projectEntityLoaded = false;
 
   async function api(path, method, data) {
     const response = await fetch("/api/v1/" + path, {
       method,
       ...(data ? { headers: { "content-type": "application/json" }, body: JSON.stringify(data) } : {}),
     });
-    if (!response.ok) throw new Error();
+    if (!response.ok) {
+      const result = await response.json().catch(() => ({}));
+      throw new Error(result.code ?? "failed");
+    }
     return response.json();
   }
 
@@ -71,6 +123,7 @@ export function createManagement({ locale, refresh }) {
       if (element) element.textContent = text;
     }
     document.querySelector("#catalog-help").textContent = words.catalogHelp;
+    document.querySelector("#legal-entity-help").textContent = words.legalEntityHelp;
     for (const option of account.elements.kind.options) option.textContent = words[option.value];
     document.querySelector("#manage-status").textContent = message ? words[message] : "";
     catalogStatus.textContent = catalogPending ? words.catalogLoading : catalogMessage ? words[catalogMessage] : catalog.length ? "" : words.catalogEmpty;
@@ -126,6 +179,129 @@ export function createManagement({ locale, refresh }) {
       item.append(label, save, archive);
       return item;
     }));
+    legalStatus.textContent = legalPending ? words.legalLoading : legalMessage ? words[legalMessage] ?? words.legalError :
+      legalEntities.length ? "" : words.legalEmpty;
+    renderEntitySelect(createEntitySelect, null, words);
+    renderEntitySelect(projectEntitySelect, selected?.legalEntityId ?? null, words);
+    projectEntityHistoryStatus.textContent = projectEntityLoading ? words.projectHistoryLoading :
+      projectEntityError ? words.projectHistoryError : projectEntityEvents.length ? "" : words.projectHistoryEmpty;
+    projectEntityHistoryMore.hidden = !projectEntityCursor || projectEntityLoading;
+    projectEntityHistoryList.replaceChildren(...projectEntityEvents.map(event => {
+      const item = document.createElement("li");
+      const date = new Intl.DateTimeFormat(locale(), { dateStyle: "medium", timeStyle: "short" }).format(event.occurredAt);
+      const action = words[event.action === "assigned" ? "entityAssigned" : event.action === "removed" ? "entityRemoved" : "entityChanged"];
+      const from = event.oldName ?? words.legalNoEntity;
+      const to = event.newName ?? words.legalNoEntity;
+      item.textContent = [date, action, event.actorUsername ?? words.legalUnknownActor, from + " → " + to, event.reason].join(" · ");
+      return item;
+    }));
+    legalList.replaceChildren(...legalEntities.map(entity => {
+      const item = document.createElement("li");
+      item.className = "legal-entity-row";
+      const fields = document.createElement("div");
+      fields.className = "legal-entity-fields";
+      const makeField = (labelText, value, name, maxLength) => {
+        const label = document.createElement("label");
+        label.textContent = labelText;
+        const input = document.createElement("input");
+        input.name = name;
+        input.value = value ?? "";
+        input.maxLength = maxLength;
+        input.required = name !== "taxIdentifier";
+        if (name === "country") { input.pattern = "[A-Za-z]{2}"; input.maxLength = 2; }
+        label.append(input);
+        fields.append(label);
+        return input;
+      };
+      const name = makeField(words.legalName, entity.name, "name", 120);
+      const country = makeField(words.legalCountry, entity.country, "country", 2);
+      const taxIdentifier = makeField(words.legalTaxId, entity.taxIdentifier, "taxIdentifier", 64);
+      const reasonLabel = document.createElement("label");
+      reasonLabel.textContent = words.legalReason;
+      const reason = document.createElement("textarea");
+      reason.maxLength = 500;
+      reasonLabel.append(reason);
+      const save = document.createElement("button");
+      save.type = "button";
+      save.textContent = words.catalogSave;
+      save.addEventListener("click", async () => {
+        if (!selected || !name.reportValidity() || !country.reportValidity()) return;
+        if (reason.value.trim().length < 3) { legalMessage = "changeReasonRequired"; render(); return; }
+        const book = selected;
+        save.disabled = true;
+        legalMessage = undefined;
+        try {
+          await api("families/" + encodeURIComponent(book.familyId) + "/legal-entities/" + encodeURIComponent(entity.id), "PATCH", {
+            name: name.value, country: country.value.toUpperCase(), taxIdentifier: taxIdentifier.value || null, reason: reason.value,
+          });
+          if (book !== selected) return;
+          await loadLegalEntities(book);
+          message = "saved";
+        } catch (error) {
+          if (book === selected) legalMessage = ({
+            LEGAL_ENTITY_CONFLICT: "legalConflict", LEGAL_ENTITY_HISTORY_LOCKED: "legalHistoryLocked",
+            CHANGE_REASON_REQUIRED: "changeReasonRequired",
+          })[error.message] ?? "legalError";
+        } finally {
+          save.disabled = false;
+          render();
+        }
+      });
+      const archive = document.createElement("button");
+      archive.type = "button";
+      archive.textContent = entity.archivedAt ? words.legalRestore : words.legalArchive;
+      archive.addEventListener("click", async () => {
+        if (!selected) return;
+        if (reason.value.trim().length < 3) { legalMessage = "changeReasonRequired"; render(); return; }
+        const book = selected;
+        archive.disabled = true;
+        try {
+          await api("families/" + encodeURIComponent(book.familyId) + "/legal-entities/" + encodeURIComponent(entity.id), "PATCH", {
+            name: name.value, country: country.value.toUpperCase(), taxIdentifier: taxIdentifier.value || null,
+            archived: !entity.archivedAt, reason: reason.value,
+          });
+          if (book !== selected) return;
+          await loadLegalEntities(book);
+          message = "saved";
+        } catch (error) {
+          if (book === selected) legalMessage = ({
+            LEGAL_ENTITY_CONFLICT: "legalConflict", LEGAL_ENTITY_HISTORY_LOCKED: "legalHistoryLocked",
+            CHANGE_REASON_REQUIRED: "changeReasonRequired",
+          })[error.message] ?? "legalError";
+        } finally {
+          archive.disabled = false;
+          render();
+        }
+      });
+      const history = document.createElement("details");
+      const summary = document.createElement("summary");
+      summary.textContent = words.legalHistory;
+      const historyList = document.createElement("ul");
+      const familyId = selected.familyId;
+      history.append(summary, historyList);
+      history.addEventListener("toggle", async () => {
+        if (!history.open || historyList.dataset.loaded === "true") return;
+        historyList.replaceChildren(Object.assign(document.createElement("li"), { textContent: words.legalHistoryLoading }));
+        try {
+          const result = await api("families/" + encodeURIComponent(familyId) + "/legal-entities/" + encodeURIComponent(entity.id) + "/events", "GET");
+          if (selected?.familyId !== familyId) return;
+          historyList.replaceChildren(...(result.events.length ? result.events.map(event => {
+            const row = document.createElement("li");
+            const date = new Intl.DateTimeFormat(locale(), { dateStyle: "medium", timeStyle: "short" }).format(event.occurredAt);
+            row.textContent = [date, words[event.action === "created" ? "legalCreated" : event.action === "baseline" ? "legalBaseline" :
+              event.action === "archived" ? "legalArchivedChange" : event.action === "restored" ? "legalRestoredChange" : "legalUpdated"],
+              event.actorUsername ?? words.legalUnknownActor, event.reason, event.name, event.country, event.taxIdentifier ?? "—"].join(" · ");
+            return row;
+          }) : [Object.assign(document.createElement("li"), { textContent: words.legalHistoryEmpty })]));
+          historyList.dataset.loaded = "true";
+        } catch {
+          historyList.replaceChildren(Object.assign(document.createElement("li"), { textContent: words.legalError }));
+        }
+      });
+      if (entity.archivedAt) item.classList.add("is-archived");
+      item.append(fields, reasonLabel, save, archive, history);
+      return item;
+    }));
     document.querySelector("#devices-status").textContent = deviceMessage
       ? words[deviceMessage] : activeDevices?.length === 0 ? words.deviceEmpty : "";
     const date = new Intl.DateTimeFormat(locale(), { dateStyle: "medium" });
@@ -155,6 +331,13 @@ export function createManagement({ locale, refresh }) {
     selected = book;
     panel.hidden = !book || !["owner", "administrator"].includes(book.role);
     rename.hidden = book?.kind !== "project";
+    projectEntityHistory.hidden = book?.kind !== "project" || !["owner", "administrator"].includes(book?.role);
+    projectEntityHistory.open = false;
+    projectEntityEvents = [];
+    projectEntityCursor = undefined;
+    projectEntityLoading = false;
+    projectEntityError = false;
+    projectEntityLoaded = false;
     create.elements.currency.value = book?.currency ?? "USD";
     rename.elements.name.value = book?.name ?? "";
     account.reset();
@@ -162,7 +345,12 @@ export function createManagement({ locale, refresh }) {
     catalog = [];
     catalogPending = false;
     catalogMessage = undefined;
+    legalEntities = [];
+    legalPending = false;
+    legalMessage = undefined;
     catalogPanel.open = false;
+    createEntitySelect.dataset.userSelected = "false";
+    projectEntitySelect.dataset.userSelected = "false";
     activeDevices = undefined;
     deviceMessage = undefined;
     devices.open = false;
@@ -173,11 +361,78 @@ export function createManagement({ locale, refresh }) {
     recoveryRow.hidden = true;
     recoveryLink.value = "";
     render();
-    if (book && ["owner", "administrator"].includes(book.role)) void loadCatalog(book);
+    if (book && ["owner", "administrator"].includes(book.role)) {
+      void loadCatalog(book);
+      void loadLegalEntities(book);
+    }
   }
 
   const scope = book => "?familyId=" + encodeURIComponent(book.familyId);
   const path = book => "books/" + encodeURIComponent(book.id);
+
+  function renderEntitySelect(select, chosen, words) {
+    if (!select) return;
+    const previous = select.dataset.userSelected === "true" ? select.value : chosen ?? "";
+    const visibleEntities = legalEntities.filter(entity => !entity.archivedAt || entity.id === chosen);
+    const options = [new Option(words.legalNoEntity, ""), ...visibleEntities.map(entity => {
+      const option = new Option(entity.name + " · " + entity.country +
+        (entity.taxIdentifier ? " · " + entity.taxIdentifier : "") + (entity.archivedAt ? " · " + words.legalArchived : ""), entity.id);
+      option.disabled = Boolean(entity.archivedAt);
+      return option;
+    })];
+    select.replaceChildren(...options);
+    select.value = visibleEntities.some(entity => entity.id === previous) ? previous : "";
+  }
+
+  async function loadLegalEntities(book) {
+    legalPending = true;
+    legalMessage = undefined;
+    render();
+    try {
+      const items = [];
+      let after = "";
+      for (let page = 0; page < 10; page++) {
+        const query = new URLSearchParams({ ...(after ? { after } : {}) });
+        const result = await api("families/" + encodeURIComponent(book.familyId) + "/legal-entities?" + query, "GET");
+        items.push(...result.legalEntities);
+        after = result.nextCursor ?? "";
+        if (!after) break;
+        if (page === 9) throw new Error("legalLimit");
+      }
+      if (book === selected) legalEntities = items;
+    } catch {
+      if (book === selected) legalMessage = "legalError";
+    } finally {
+      if (book === selected) { legalPending = false; render(); }
+    }
+  }
+
+  async function loadProjectEntityHistory(book, after = "") {
+    projectEntityLoading = true;
+    projectEntityError = false;
+    render();
+    try {
+      const query = new URLSearchParams({ familyId: book.familyId, ...(after ? { after } : {}) });
+      const result = await api(path(book) + "/legal-entity-events?" + query, "GET");
+      if (book !== selected) return;
+      projectEntityEvents = after ? [...projectEntityEvents, ...result.events] : result.events;
+      projectEntityCursor = result.nextCursor ?? undefined;
+      projectEntityLoaded = true;
+    } catch {
+      if (book === selected) projectEntityError = true;
+    } finally {
+      if (book === selected) { projectEntityLoading = false; render(); }
+    }
+  }
+
+  createEntitySelect.addEventListener("change", () => { createEntitySelect.dataset.userSelected = "true"; });
+  projectEntitySelect.addEventListener("change", () => { projectEntitySelect.dataset.userSelected = "true"; });
+  projectEntityHistory.addEventListener("toggle", () => {
+    if (projectEntityHistory.open && selected && !projectEntityLoaded) void loadProjectEntityHistory(selected);
+  });
+  projectEntityHistoryMore.addEventListener("click", () => {
+    if (selected && projectEntityCursor) void loadProjectEntityHistory(selected, projectEntityCursor);
+  });
 
   async function loadCatalog(book) {
     catalogPending = true;
@@ -210,11 +465,24 @@ export function createManagement({ locale, refresh }) {
   const actions = new Map([
     [create, async (book, values) => {
       const { book: created } = await api("books", "POST", { familyId: book.familyId,
-        name: values.get("name"), currency: values.get("currency"), timeZone: book.timeZone });
+        name: values.get("name"), currency: values.get("currency"), timeZone: book.timeZone,
+        legalEntityId: values.get("legalEntityId") || null });
       return created;
     }],
     [rename, async (book, values) => {
-      await api(path(book) + scope(book), "PATCH", { name: values.get("name") });
+      const update = { name: values.get("name") };
+      const legalEntityId = values.get("legalEntityId") || null;
+      if (legalEntityId !== (book.legalEntityId ?? null)) {
+        update.legalEntityId = legalEntityId;
+        update.reason = values.get("reason");
+      }
+      await api(path(book) + scope(book), "PATCH", update);
+      return book;
+    }],
+    [legalCreate, async (book, values) => {
+      await api("families/" + encodeURIComponent(book.familyId) + "/legal-entities", "POST", {
+        name: values.get("name"), country: values.get("country"), taxIdentifier: values.get("taxIdentifier") || null,
+      });
       return book;
     }],
     [account, async (book, values) => {
@@ -238,8 +506,9 @@ export function createManagement({ locale, refresh }) {
         form.reset();
         await refresh(next);
         message = "saved";
-      } catch {
-        message = "failed";
+      } catch (error) {
+        message = ({ CHANGE_REASON_REQUIRED: "changeReasonRequired", PROJECT_ENTITY_HISTORY_LOCKED: "projectHistoryLocked",
+          LEGAL_ENTITY_HISTORY_LOCKED: "legalHistoryLocked", LEGAL_ENTITY_CONFLICT: "legalConflict" })[error.message] ?? "failed";
       } finally {
         button.disabled = false;
         render();

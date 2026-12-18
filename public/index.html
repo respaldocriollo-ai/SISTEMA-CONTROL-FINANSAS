@@ -97,12 +97,33 @@
         <form id="project-create">
           <label><span id="project-name-label">Nuevo proyecto en la familia activa</span><input name="name" required maxlength="120"></label>
           <label><span id="project-currency-label">Moneda (ISO)</span><input name="currency" pattern="[A-Z]{3}" required maxlength="3"></label>
+          <label><span id="project-create-entity-label">Titular jurídico (opcional)</span><select name="legalEntityId" id="project-create-entity"></select></label>
           <button id="project-create-button" type="submit">Crear proyecto</button>
         </form>
         <form id="project-rename" hidden>
           <label><span id="project-rename-label">Nombre del proyecto activo</span><input name="name" required maxlength="120"></label>
+          <label><span id="project-entity-label">Titular jurídico</span><select name="legalEntityId" id="project-entity"></select></label>
+          <label><span id="project-entity-reason-label">Motivo si cambia el titular</span><textarea name="reason" maxlength="500"></textarea></label>
           <button id="project-rename-button" type="submit">Guardar nombre</button>
         </form>
+        <details id="project-entity-history" hidden>
+          <summary id="project-entity-history-title">Historial del titular del proyecto</summary>
+          <p id="project-entity-history-status" role="status" aria-live="polite"></p>
+          <ul id="project-entity-history-list"></ul>
+          <button id="project-entity-history-more" type="button" hidden>Ver movimientos anteriores</button>
+        </details>
+        <details id="legal-entity-panel">
+          <summary id="legal-entity-title">Titulares jurídicos</summary>
+          <p id="legal-entity-help">Registra país y RUC/identificación del titular. El código de país y el RUC aún no se verifican con catálogos oficiales. Los cambios quedan en el historial; después de movimientos, país e identificación quedan protegidos.</p>
+          <form id="legal-entity-create">
+            <label><span id="legal-name-label">Nombre del titular</span><input name="name" required maxlength="120"></label>
+            <label><span id="legal-country-label">País (código de 2 letras)</span><input name="country" value="EC" pattern="[A-Za-z]{2}" required maxlength="2"></label>
+            <label><span id="legal-tax-id-label">RUC o identificación tributaria (opcional)</span><input name="taxIdentifier" maxlength="64"></label>
+            <button id="legal-create-button" type="submit">Añadir titular</button>
+          </form>
+          <p id="legal-entity-status" role="status" aria-live="polite"></p>
+          <ul id="legal-entity-list"></ul>
+        </details>
         <form id="account-create">
           <label><span id="account-name-label">Nombre de cuenta o rubro</span><input name="name" required maxlength="120"></label>
           <label><span id="account-kind-label">Tipo</span><select name="kind">

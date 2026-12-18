@@ -31,3 +31,7 @@ input, select, button, fieldset { box-sizing: border-box; min-inline-size: 0; ma
 #catalog-list .catalog-row label { display: flex; flex: 1 1 100%; align-items: center; gap: .5rem; }
 #catalog-list .catalog-row input { flex: 1 1 12rem; }
 #catalog-list .catalog-row.is-archived { border-style: dashed; }
+#legal-entity-list .legal-entity-row { display: grid; gap: .6rem; padding: .8rem; border-bottom: 1px solid #64827d; }
+#legal-entity-list .legal-entity-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .6rem; }
+#legal-entity-list textarea { min-height: 3.5rem; }
+#legal-entity-list details { border: 1px solid #64827d; border-radius: .4rem; padding: .5rem; }

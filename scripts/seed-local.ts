@@ -40,7 +40,10 @@ INSERT OR IGNORE INTO totp_credentials VALUES ('synthetic-cashier', ${q(await en
 INSERT OR IGNORE INTO recovery_codes (code_hash, user_id, consumed_at) VALUES (${q(recoveryHash)}, ${q(userId)}, NULL);
 INSERT OR IGNORE INTO families VALUES ('synthetic-family', 'Familia de pruebas'), ('synthetic-other', 'Otra familia');
 INSERT OR IGNORE INTO family_memberships VALUES ('synthetic-family', ${q(userId)}, 'owner', NULL), ('synthetic-family','synthetic-peer','owner',NULL);
-INSERT OR IGNORE INTO books VALUES ('synthetic-family','synthetic-home',NULL,'household','Hogar de pruebas','USD','America/Guayaquil',NULL), ('synthetic-other','synthetic-other-home',NULL,'household','Otro hogar','USD','America/Guayaquil',NULL), ('synthetic-family','synthetic-shop',NULL,'project','Negocio de pruebas','USD','America/Guayaquil',NULL);
+INSERT OR IGNORE INTO books (family_id, id, legal_entity_id, kind, name, currency, time_zone, archived_at)
+VALUES ('synthetic-family','synthetic-home',NULL,'household','Hogar de pruebas','USD','America/Guayaquil',NULL),
+  ('synthetic-other','synthetic-other-home',NULL,'household','Otro hogar','USD','America/Guayaquil',NULL),
+  ('synthetic-family','synthetic-shop',NULL,'project','Negocio de pruebas','USD','America/Guayaquil',NULL);
 INSERT OR IGNORE INTO ledger_accounts VALUES
   ('synthetic-family','synthetic-home','test-cash','Efectivo','cash',NULL),
   ('synthetic-family','synthetic-home','test-income','Ingresos','income',NULL),

@@ -45,7 +45,24 @@ assert.equal(list.status, 200);
 const { books } = await list.json();
 assert.ok(books.some((book: { id: string }) => book.id === "synthetic-home"));
 assert.ok(books.every((book: { familyId: string }) => book.familyId === "synthetic-family"));
-const draft = { name: "Proyecto de prueba", currency: "USD", timeZone: "America/Guayaquil" };
+const entitiesUrl = origin + "/api/v1/families/synthetic-family/legal-entities";
+const testSuffix = crypto.randomUUID().replaceAll("-", "").slice(0, 16);
+const firstTaxIdentifier = "179" + testSuffix;
+const correctedTaxIdentifier = "180" + testSuffix;
+const createEntity = (data: unknown) => fetch(entitiesUrl, { method: "POST",
+  headers: { cookie: session, origin, "content-type": "application/json" }, body: JSON.stringify(data),
+});
+const entityResponse = await createEntity({ name: "Titular piloto " + testSuffix, country: "EC", taxIdentifier: firstTaxIdentifier });
+assert.equal(entityResponse.status, 201, JSON.stringify(await entityResponse.clone().json()));
+const { legalEntity } = await entityResponse.json();
+assert.equal((await createEntity({ name: "Duplicado", country: "EC", taxIdentifier: firstTaxIdentifier })).status, 409);
+assert.equal((await createEntity({ name: "Inválido", country: "Ecuador", taxIdentifier: "1" })).status, 400);
+assert.equal((await fetch(origin + "/api/v1/families/synthetic-other/legal-entities", { headers: { cookie: session } })).status, 404);
+const entityHistoryUrl = entitiesUrl + "/" + legalEntity.id + "/events";
+const initialEntityHistory = await fetch(entityHistoryUrl, { headers: { cookie: session } });
+assert.equal(initialEntityHistory.status, 200);
+assert.equal((await initialEntityHistory.json()).events[0].action, "created");
+const draft = { name: "Proyecto de prueba", currency: "USD", timeZone: "America/Guayaquil", legalEntityId: legalEntity.id };
 const createBook = (familyId: string) => fetch(booksUrl, { method: "POST",
   headers: { cookie: session, origin, "content-type": "application/json" },
   body: JSON.stringify({ ...draft, familyId }),
@@ -54,13 +71,28 @@ assert.equal((await createBook("synthetic-other")).status, 404);
 const createdBook = await createBook("synthetic-family");
 assert.equal(createdBook.status, 201);
 const { book: project } = await createdBook.json();
+assert.equal(project.legalEntityId, legalEntity.id);
+const listedProject = await fetch(booksUrl, { headers: { cookie: session } });
+assert.equal((await listedProject.json()).books.find((book: { id: string }) => book.id === project.id).legalEntityId, legalEntity.id);
 const projectPath = booksUrl + "/" + project.id;
 const projectScope = "?familyId=synthetic-family";
+const assignmentHistory = await fetch(projectPath + "/legal-entity-events?familyId=synthetic-family", { headers: { cookie: session } });
+assert.equal(assignmentHistory.status, 200);
+assert.equal((await assignmentHistory.json()).events[0].newLegalEntityId, legalEntity.id);
+assert.equal((await fetch(projectPath + "/legal-entity-events?familyId=synthetic-family")).status, 401);
 const catalog = async (path: string, method: string, data: unknown) => fetch(projectPath + path + projectScope, {
   method, headers: { cookie: session, origin, "content-type": "application/json" }, body: JSON.stringify(data),
 });
 const renamed = await catalog("", "PATCH", { name: "Panadería de pruebas" });
 assert.equal((await renamed.json()).book.name, "Panadería de pruebas");
+const entityChanged = await fetch(entitiesUrl + "/" + legalEntity.id, { method: "PATCH",
+  headers: { cookie: session, origin, "content-type": "application/json" },
+  body: JSON.stringify({ name: "Titular actualizado " + testSuffix, country: "EC", taxIdentifier: correctedTaxIdentifier, reason: "Corrección de dato inicial" }),
+});
+assert.equal(entityChanged.status, 200, JSON.stringify(await entityChanged.clone().json()));
+assert.equal((await fetch(entityHistoryUrl, { headers: { cookie: session } })).status, 200);
+const historyAfterUpdate = await (await fetch(entityHistoryUrl, { headers: { cookie: session } })).json();
+assert.ok(historyAfterUpdate.events.some((event: { action: string; reason: string }) => event.action === "updated" && event.reason === "Corrección de dato inicial"));
 const addedCategory = await catalog("/accounts", "POST", { name: "Harina", kind: "expense" });
 assert.equal(addedCategory.status, 201);
 const { account: category } = await addedCategory.json();
@@ -74,6 +106,26 @@ assert.equal((await fullCatalog.json()).accounts.some((item: { id: string; archi
 const reopened = await catalog("/accounts/" + category.id, "PATCH", { archived: false, name: "Ingredientes" });
 assert.equal((await reopened.json()).account.name, "Ingredientes");
 const yesterday = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
+const lockedProjectResponse = await createBook("synthetic-family");
+assert.equal(lockedProjectResponse.status, 201);
+const lockedProject = (await lockedProjectResponse.json()).book;
+const lockedProjectPath = booksUrl + "/" + lockedProject.id;
+const lockedProjectScope = "?familyId=synthetic-family";
+const lockedCatalog = (path: string, method: string, data: unknown) => fetch(lockedProjectPath + path + lockedProjectScope, {
+  method, headers: { cookie: session, origin, "content-type": "application/json" }, body: JSON.stringify(data),
+});
+const projectCashResponse = await lockedCatalog("/accounts", "POST", { name: "Caja titular " + testSuffix, kind: "cash" });
+const projectExpenseResponse = await lockedCatalog("/accounts", "POST", { name: "Gasto titular " + testSuffix, kind: "expense" });
+assert.deepEqual([projectCashResponse.status, projectExpenseResponse.status], [201, 201]);
+const projectCash = (await projectCashResponse.json()).account;
+const projectExpense = (await projectExpenseResponse.json()).account;
+const projectActivity = await fetch(lockedProjectPath + "/entries" + lockedProjectScope, { method: "POST",
+  headers: { cookie: session, origin, "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
+  body: JSON.stringify({ kind: "expense", effectiveDate: yesterday, amountMinor: "100", currency: "USD",
+    cashAccountId: projectCash.id, categoryAccountId: projectExpense.id, note: "Movimiento para fijar titular",
+    lateReason: "Registro tardío de la prueba" }),
+});
+assert.equal(projectActivity.status, 201, JSON.stringify(await projectActivity.clone().json()));
 const base = booksUrl + "/synthetic-home/";
 const scope = "?familyId=synthetic-family";
 const range = scope + "&from=" + yesterday + "&to=" + yesterday;
@@ -103,6 +155,32 @@ const notices = await fetch(base + "notifications" + scope, { headers: { cookie:
 assert.equal(notices.status, 200);
 assert.equal((await notices.json()).notifications.filter((notice: { entryId: string }) => notice.entryId === recorded.id).length, 1);
 assert.equal((await createEntry({ ...lateEntry, amountMinor: "2600" })).status, 409);
+const lockedEntityChange = await fetch(entitiesUrl + "/" + legalEntity.id, { method: "PATCH",
+  headers: { cookie: session, origin, "content-type": "application/json" },
+  body: JSON.stringify({ name: "Titular actualizado " + testSuffix, country: "EC", taxIdentifier: "181" + testSuffix, reason: "Intento tardío de RUC" }),
+});
+assert.equal(lockedEntityChange.status, 409);
+const secondEntityResponse = await createEntity({ name: "Segundo titular " + testSuffix, country: "PE", taxIdentifier: "201" + testSuffix });
+assert.equal(secondEntityResponse.status, 201);
+const secondEntity = (await secondEntityResponse.json()).legalEntity;
+const updateSecondEntity = (archived: boolean) => fetch(entitiesUrl + "/" + secondEntity.id, { method: "PATCH",
+  headers: { cookie: session, origin, "content-type": "application/json" },
+  body: JSON.stringify({ name: secondEntity.name, country: secondEntity.country, taxIdentifier: secondEntity.taxIdentifier,
+    archived, reason: archived ? "Titular fuera de uso" : "Titular vuelve a estar activo" }),
+});
+const archivedEntity = await updateSecondEntity(true);
+assert.equal(archivedEntity.status, 200, JSON.stringify(await archivedEntity.clone().json()));
+assert.ok((await archivedEntity.json()).legalEntity.archivedAt);
+const archivedProject = await fetch(booksUrl, { method: "POST", headers: { cookie: session, origin, "content-type": "application/json" },
+  body: JSON.stringify({ ...draft, familyId: "synthetic-family", legalEntityId: secondEntity.id, name: "No asignar titular archivado" }),
+});
+assert.equal(archivedProject.status, 404, JSON.stringify(await archivedProject.clone().json()));
+const restoredEntity = await updateSecondEntity(false);
+assert.equal(restoredEntity.status, 200);
+const secondEntityHistory = await (await fetch(entitiesUrl + "/" + secondEntity.id + "/events", { headers: { cookie: session } })).json();
+assert.ok(secondEntityHistory.events.some((event: { action: string }) => event.action === "archived"));
+assert.ok(secondEntityHistory.events.some((event: { action: string }) => event.action === "restored"));
+assert.equal((await lockedCatalog("", "PATCH", { legalEntityId: secondEntity.id, reason: "Prueba de cambio con historial" })).status, 409);
 const after = await summary();
 assert.equal(BigInt(after.expenseMinor) - BigInt(before.expenseMinor), 2599n);
 const cashAccountResponse = await catalog("/accounts", "POST", { name: "Caja", kind: "cash" });
@@ -191,6 +269,10 @@ assert.equal((await post("recovery/confirm", { recovery: recovery.recovery, code
 assert.equal((await post("recovery", { username, backupCode: backupCodes[1], newPassword: randomToken() })).status, 401);
 const recoveredCookie = recovered.headers.getSetCookie()[0].split(";")[0];
 assert.equal((await fetch(origin + "/api/v1/auth/me", { headers: { cookie: recoveredCookie } })).status, 200);
+assert.equal((await fetch(entitiesUrl, { headers: { cookie: recoveredCookie } })).status, 404);
+assert.equal((await fetch(entityHistoryUrl, { headers: { cookie: recoveredCookie } })).status, 404);
+const readerBooks = await (await fetch(booksUrl, { headers: { cookie: recoveredCookie } })).json();
+assert.ok(readerBooks.books.every((book: { legalEntityId: string | null }) => book.legalEntityId === null));
 const readerReport = await fetch(origin + "/api/v1/books/synthetic-home/report" + scope + "&from=" + yesterday + "&to=" + yesterday,
   { headers: { cookie: recoveredCookie } });
 assert.equal(readerReport.status, 200);
@@ -419,4 +501,4 @@ assert.ok(currentDevice);
 assert.equal((await fetch(deviceUrl + "/" + currentDevice.id, { method: "DELETE", headers: { cookie: renewedSession, origin } })).status, 200);
 assert.equal((await post("login", { username: "piloto", password }, device)).status, 403);
 assert.equal((await fetch(origin + "/api/v1/auth/me", { headers: { cookie: renewedSession } })).status, 401);
-console.log("Prueba local verificada: autenticación, MFA, aislamiento por familia/proyecto, caja, pagos mixtos, cierres, reversos inmutables, transferencias deduplicadas, conciliación, detección de movimientos posteriores e informe por rubro.");
+console.log("Prueba local verificada: autenticación, MFA, aislamiento por familia/proyecto, titulares/RUC auditados, bloqueos históricos, archivo/reactivación, caja, pagos mixtos, cierres, reversos, transferencias, conciliación e informes.");

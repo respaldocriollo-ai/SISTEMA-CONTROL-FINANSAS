@@ -15,17 +15,19 @@ export async function booksRoute(request: Request, db: Database, headers: Header
     const after = url.searchParams.get("after") ?? "";
     if (after.length > 256) return error("INVALID_INPUT", 400);
     const { results } = await db.prepare(`WITH accessible AS (
-      SELECT books.family_id, books.id, books.name, books.kind, members.role, books.currency, books.time_zone
+      SELECT books.family_id, books.id, books.name, books.kind, members.role, books.currency, books.time_zone,
+        CASE WHEN members.role IN ('owner','administrator') THEN books.legal_entity_id ELSE NULL END AS legal_entity_id
       FROM family_memberships AS members JOIN books ON members.family_id = books.family_id
       WHERE members.user_id = ? AND members.revoked_at IS NULL AND books.archived_at IS NULL
       UNION ALL
-      SELECT books.family_id, books.id, books.name, books.kind, 'cashier', books.currency, books.time_zone
+      SELECT books.family_id, books.id, books.name, books.kind, 'cashier', books.currency, books.time_zone, NULL AS legal_entity_id
       FROM cashier_grants AS grant JOIN books ON grant.family_id = books.family_id AND grant.book_id = books.id
       WHERE grant.user_id = ? AND grant.revoked_at IS NULL AND books.archived_at IS NULL
         AND NOT EXISTS (SELECT 1 FROM family_memberships members WHERE members.family_id = books.family_id
           AND members.user_id = grant.user_id AND members.revoked_at IS NULL)
     )
-    SELECT family_id AS familyId, id, name, kind, role, currency, time_zone AS timeZone, family_id || ':' || id AS cursor
+    SELECT family_id AS familyId, id, name, kind, role, currency, time_zone AS timeZone,
+      legal_entity_id AS legalEntityId, family_id || ':' || id AS cursor
       FROM accessible WHERE family_id || ':' || id > ? ORDER BY family_id || ':' || id LIMIT 51`).bind(user.id, user.id, after)
       .all<{ cursor: string; id: string; name: string }>();
     const page = results.slice(0, 50);
@@ -39,9 +41,12 @@ export async function booksRoute(request: Request, db: Database, headers: Header
   if (request.headers.get("origin") !== url.origin) return error("ORIGIN_REQUIRED", 403);
   const input = await readJsonObject(request);
   const name = typeof input.name === "string" ? input.name.trim() : "";
+  const legalEntityId = input.legalEntityId === null || input.legalEntityId === undefined || input.legalEntityId === "" ? null :
+    typeof input.legalEntityId === "string" ? input.legalEntityId : undefined;
   if (!name || name.length > 120 || typeof input.familyId !== "string" || input.familyId.length > 128 ||
       typeof input.currency !== "string" || !/^[A-Z]{3}$/.test(input.currency) ||
-      typeof input.timeZone !== "string" || input.timeZone.length > 80) return error("INVALID_INPUT", 400);
+      typeof input.timeZone !== "string" || input.timeZone.length > 80 ||
+      legalEntityId === undefined || (legalEntityId !== null && !/^[A-Za-z0-9_-]{1,128}$/.test(legalEntityId))) return error("INVALID_INPUT", 400);
 
   try {
     new Intl.DateTimeFormat("en", { timeZone: input.timeZone });
@@ -50,11 +55,18 @@ export async function booksRoute(request: Request, db: Database, headers: Header
   }
 
   const id = crypto.randomUUID();
-  const added = await db.prepare(`INSERT INTO books (family_id, id, kind, name, currency, time_zone)
-    SELECT family_id, ?, 'project', ?, ?, ? FROM family_memberships
-    WHERE family_id = ? AND user_id = ? AND revoked_at IS NULL AND role IN ('owner', 'administrator')`)
-    .bind(id, name, input.currency, input.timeZone, input.familyId, user.id).run();
-  if (added.meta.changes !== 1) return error("NOT_FOUND", 404);
-  return json({ book: { id, familyId: input.familyId, name, kind: "project", currency: input.currency,
-    timeZone: input.timeZone } }, 201);
+  const created = await db.prepare(`INSERT INTO books
+      (family_id, id, legal_entity_id, kind, name, currency, time_zone, created_by, legal_entity_changed_at, legal_entity_change_reason)
+    SELECT member.family_id, ?, ?, 'project', ?, ?, ?, member.user_id, ?,
+      CASE WHEN ? IS NULL THEN NULL ELSE 'Proyecto creado con titular asignado.' END
+    FROM family_memberships member LEFT JOIN legal_entities entity
+      ON entity.family_id = member.family_id AND entity.id = ? AND entity.archived_at IS NULL
+    WHERE member.family_id = ? AND member.user_id = ? AND member.revoked_at IS NULL
+      AND member.role IN ('owner', 'administrator') AND (? IS NULL OR entity.id IS NOT NULL)
+    RETURNING family_id AS familyId, id, legal_entity_id AS legalEntityId, name, kind, currency, time_zone AS timeZone`)
+    .bind(id, legalEntityId, name, input.currency, input.timeZone, Date.now(), legalEntityId,
+      legalEntityId, input.familyId, user.id, legalEntityId)
+    .first<{ familyId: string; id: string; legalEntityId: string | null; name: string; kind: string; currency: string; timeZone: string }>();
+  if (!created) return error("NOT_FOUND", 404);
+  return json({ book: created }, 201);
 }

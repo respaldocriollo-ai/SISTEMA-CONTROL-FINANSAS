@@ -18,6 +18,8 @@ flowchart TD
 
 La familia administra su hogar y uno o más titulares legales. Cada titular puede tener varios proyectos o establecimientos. El proyecto tiene nombre y rubros editables. Un empleado recibe acceso de caja a proyectos, cuentas y rubros específicos. Los libros de distintos RUC se mantienen separados; la familia puede ver un consolidado de gestión si tiene permiso sobre todos los libros incluidos. La moneda del movimiento, la de la cuenta y la del reporte son explícitas. Español e inglés son los idiomas de lanzamiento; los mensajes y formatos admiten ampliación.
 
+Los titulares no son negocios predefinidos: cada familia los crea con nombre, país e identificación propia. Owner y administrator pueden editar, archivar o reactivar; cada cambio queda en auditoría. No se puede asignar un titular archivado a un proyecto nuevo. Cuando hay movimientos, cierres o conciliaciones, se protegen la identidad fiscal y la asociación del proyecto para conservar la clasificación histórica.
+
 ## Módulos y conexiones
 
 | Módulo | Funciones y destino de los datos |
