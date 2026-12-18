@@ -1,3 +1,4 @@
+import { consolidationRoute } from "./consolidation.ts";
 import { cashClosuresRoute } from "./cash-closures.ts";
 import { cashActivityRoute } from "./cash-activity.ts";
 import type { PasswordExecutorBinding } from "./identity/password-executor.ts";
@@ -75,6 +76,8 @@ export default {
         if (catalog) return catalog;
         const historicalImports = await historicalImportsRoute(request, env.DB, new Headers(headers));
         if (historicalImports) return historicalImports;
+        const consolidated = await consolidationRoute(request, env.DB, new Headers(headers));
+        if (consolidated) return consolidated;
         const journal = await journalRoute(request, env.DB, new Headers(headers));
         if (journal) return journal;
         const ledgerOperations = await ledgerOperationsRoute(request, env.DB, new Headers(headers));

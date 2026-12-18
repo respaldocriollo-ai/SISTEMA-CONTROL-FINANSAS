@@ -248,7 +248,7 @@ function parseSignedAmount(text, currency) {
   return negative && value !== "0" ? "-" + value : value;
 }
 
-function formatAmount(minor, locale, currency) {
+export function formatAmount(minor, locale, currency) {
   const scale = 10n ** BigInt(minorDigits(currency));
   const value = BigInt(minor);
   const remainder = value < 0n ? -(value % scale) : value % scale;

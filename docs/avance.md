@@ -175,3 +175,9 @@ Registrar ID, detección (fecha, versión, módulo, ruta y requestId), pasos, es
 - Una caja tiene un cierre inmutable por día. Una captura posterior activa un aviso al consultar el comprobante. El cajero puede operar solo en cuentas asignadas. Se mantienen los cierres anteriores por proyecto o turno.
 - Verificación: 23 pruebas, TypeScript y recorrido SQLite con dos cajas, traslado entre ellas, reintento, conflicto, consulta y revocación. Se restauró y verificó el respaldo del piloto con 0022 y se compararon los cierres anteriores.
 - Piloto actualizado con `031d43094217ff805a3adc5964757d5d6f6b38bb` (referencia corta `031d430`) y versión Cloudflare `93afed70-48a4-4f41-b853-c384755943bc`. Se aplicó 0022 después de comprobar el respaldo. El chequeo público confirmó versión, controles de caja y rechazo anónimo. La prueba autenticada se hizo en SQLite local.
+
+## Consolidación familiar
+
+- Hitos 08, 10 y 13. El resumen por fechas agrupa los espacios activos de una familia por moneda y conserva los importes en sus unidades originales. Usa la fecha efectiva, descuenta los reversos y excluye traslados internos. El acceso requiere membresía familiar vigente.
+- La estimación a una moneda de destino requiere tasa manual por moneda, fecha y fuente. Aplica una tasa a los totales por moneda, con redondeo en la unidad menor de destino. La interfaz muestra las tasas usadas. No se crean asientos ni se conservan cotizaciones. Quedan pendientes cotizaciones históricas persistidas y exportaciones del consolidado.
+- Verificación local con USD y EUR, reverso, espacio archivado, cajero, familia ajena, tasa faltante, tasa inválida y total convertido.

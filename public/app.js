@@ -1,3 +1,4 @@
+import { createConsolidation } from "./consolidation.js";
 import { createManagement } from "./management.js";
 import { createActivation } from "./activation.js";
 import { createJournal } from "./journal.js";
@@ -105,6 +106,7 @@ const inviteLink = document.querySelector("#invite-link");
 const inviteLinkRow = document.querySelector("#invite-link-row");
 const inviteScope = document.querySelector("#invite-account-scope");
 const inviteAccounts = document.querySelector("#invite-accounts");
+const consolidation = createConsolidation(() => locale.value);
 const journal = createJournal(() => locale.value);
 const management = createManagement({
   locale: () => locale.value,
@@ -112,6 +114,7 @@ const management = createManagement({
 });
 function selectBook(book) {
   selectedBook = book;
+  consolidation.open(book);
   inviteError = false;
   invitePanel.hidden = book?.role !== "owner";
   inviteLinkRow.hidden = true;
@@ -145,6 +148,7 @@ const labels = {
 };
 
 function render() {
+  consolidation.render();
   const copy = messages[locale.value];
   document.documentElement.lang = locale.value;
   document.querySelector("#locale-label").textContent = copy.label;
