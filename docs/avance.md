@@ -50,3 +50,5 @@ Registrar ID, detección (fecha, versión, módulo, ruta y requestId), pasos, es
 - D09. Reservado el contrato de importación automática de facturación externa, con conectores por titular y conciliación antes de contabilizar. Ver [diseño de integración](integracion-facturacion.md).
 
 - D10. Vigente: recuperación con autenticador o respaldos de un uso, sin correo; reemplaza la decisión anterior de solo TOTP. Español/inglés, Telegram con gasto rápido y resúmenes, y caja con fecha efectiva anterior, motivo y auditoría. Se conserva la línea base de 20 hitos y se explicitan las subentregas ampliadas.
+
+- D11. Correo opcional para invitaciones y avisos, apagado por defecto; activar por ambiente tras verificar remitente y entrega. Ver [arquitectura](arquitectura.md).

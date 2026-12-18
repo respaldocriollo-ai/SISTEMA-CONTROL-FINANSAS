@@ -31,3 +31,9 @@ Medir CPU y filas con datos sintéticos representativos desde el primer corte ve
 Diagnóstico inicial: ID de solicitud en errores y logs, ruta, versión, código, resultado, duración y métricas de consumo disponibles. Catálogo de códigos por módulo; health check sin datos privados; nunca registrar contraseñas, TOTP, nombres, notas ni payloads de Telegram. Auditoría financiera separada del diagnóstico técnico. Migraciones compatibles y aditivas, copia previa, ensayo de restauración y reversión de código; una reversión de binario no revierte automáticamente datos. Mantener una sola cuenta sintética estable en pruebas, provisionada de forma idempotente, con credenciales en secretos y rotación programada. Nunca sembrarla en producción.
 
 Ver [validación temprana y publicación en Cloudflare](cloudflare.md).
+
+## Correo opcional
+
+Implementar un adaptador de envío con plantillas en español e inglés y un interruptor por ambiente, apagado de fábrica. Con el correo apagado, compartir invitaciones manualmente y no requerir credenciales de proveedor. Primer alcance: invitaciones y avisos. Mantener independientes el ingreso con contraseña/TOTP, la recuperación con códigos de respaldo y la confianza del dispositivo.
+
+Para habilitar, configurar proveedor, remitente verificado, credenciales en secretos y URL HTTPS canónica. workers.dev puede alojar la aplicación pero no suministra remitente. Probar entrega, vencimiento, uso único de enlaces y vuelta al modo manual antes de activar en producción. No registrar secretos ni enlaces completos.
