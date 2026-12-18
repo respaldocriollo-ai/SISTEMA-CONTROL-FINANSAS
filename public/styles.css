@@ -21,6 +21,8 @@ ol li { padding-block: .35rem; overflow-wrap: anywhere; }
 input, select, button, fieldset { box-sizing: border-box; min-inline-size: 0; max-inline-size: 100%; }
 #workspace > label { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 #books { flex: 1 1 15rem; }
+#install-panel { margin-block: .75rem; }
+#install-help { max-width: 52rem; }
 #second-payment label + label { margin-block-start: .5rem; }
 .table-scroll { max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; }
 #report-table { border-collapse: collapse; width: 100%; min-width: 38rem; }

@@ -25,7 +25,7 @@ Permisos se comprueban en el servidor. El mapa distingue rutas ya implementadas 
 | Monitor / Ver cálculo | GET /reports/risks | regla, periodo, umbral, evidencia y suficiencia |
 | Perfil / Vincular Telegram | POST /integrations/telegram/link, /integrations/telegram/webhook | vínculo, borrador, confirmación y deduplicación |
 | Administración / Miembros / Permisos | PATCH /memberships/:id | actor, rol, estado, alcance y auditoría |
-| Ayuda / Instalar | manifest y ayuda contextual | guía de proyecto, registro, reporte, alertas y glosario; enlace estable |
+| Ayuda / Instalar | manifest, botón `beforeinstallprompt` cuando el navegador lo ofrece y pasos para Safari/iOS, Android y Chrome/Edge | guía de proyecto, registro, reporte, alertas y glosario; instalación real por plataforma aún por verificar; sin caché financiera offline |
 | Configuración / País, idioma y monedas | PATCH /profile/preferences, GET /catalog/currencies | país, idioma, zona horaria y moneda como campos independientes |
 | Proyecto / Dar o revocar acceso de caja | PUT/DELETE /books/:id/cashiers/:userId | concesión de proyecto, cuentas y rubros autorizados; sin acceso familiar |
 

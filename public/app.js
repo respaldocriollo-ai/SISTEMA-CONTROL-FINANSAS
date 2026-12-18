@@ -24,6 +24,10 @@ const messages = {
     login: "Entrar",
     logout: "Cerrar sesión",
     workspaceTitle: "Tus espacios",
+    installTitle: "Instalar acceso rápido",
+    installHelp: "Instala este acceso en tu dispositivo. Los datos financieros requieren conexión y no se guardan sin conexión.",
+    installButton: "Instalar aplicación",
+    installAccepted: "Aplicación instalada.", installDismissed: "Instalación cancelada.", installDone: "Esta aplicación ya está instalada.",
     totpRequired: "Ingresa el código del autenticador.",
     invalidCredentials: "No se pudo verificar el acceso.",
     rateLimit: "Demasiados intentos. Espera antes de volver a probar.",
@@ -54,6 +58,10 @@ const messages = {
     login: "Sign in",
     logout: "Sign out",
     workspaceTitle: "Your spaces",
+    installTitle: "Install quick access",
+    installHelp: "Install this shortcut on your device. Financial data requires a connection and is not stored offline.",
+    installButton: "Install app",
+    installAccepted: "App installed.", installDismissed: "Installation cancelled.", installDone: "This app is already installed.",
     totpRequired: "Enter the code from your authenticator.",
     invalidCredentials: "Could not verify access.",
     rateLimit: "Too many attempts. Wait before trying again.",
@@ -81,6 +89,10 @@ const activation = createActivation({
   },
 });
 const workspace = document.querySelector("#workspace");
+const installButton = document.querySelector("#install-button");
+const installStatus = document.querySelector("#install-status");
+let pendingInstallPrompt;
+let installMessage;
 const login = document.querySelector("#login");
 const logout = document.querySelector("#logout-button");
 const books = document.querySelector("#books");
@@ -143,6 +155,10 @@ function render() {
   status.textContent = copy[state];
   for (const [id, key] of Object.entries(labels)) document.getElementById(id).textContent = copy[key];
   document.querySelector("#access-status").textContent = accessMessage ? copy[accessMessage] : "";
+  document.querySelector("#install-title").textContent = copy.installTitle;
+  document.querySelector("#install-help").textContent = installHelp(locale.value);
+  installButton.textContent = copy.installButton;
+  installStatus.textContent = installMessage ? copy[installMessage] : "";
   journal.render();
   activation.render();
   management.render();
@@ -151,6 +167,51 @@ function render() {
   inviteForm.elements.role.options[2].textContent = copy.inviteCashier;
   document.querySelector("#invite-status").textContent = inviteError ? copy.inviteError : "";
 }
+
+function installHelp(language) {
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if (ios) return language === "es"
+    ? "En Safari, toca Compartir y elige Añadir a pantalla de inicio."
+    : "In Safari, tap Share, then choose Add to Home Screen.";
+  if (/android/i.test(navigator.userAgent)) return language === "es"
+    ? "Abre el menú del navegador y elige Instalar aplicación o Añadir a pantalla de inicio."
+    : "Open the browser menu and choose Install app or Add to Home screen.";
+  return language === "es"
+    ? "En Chrome o Edge, usa el icono Instalar de la barra de direcciones o el menú del navegador."
+    : "In Chrome or Edge, use the Install icon in the address bar or the browser menu.";
+}
+
+window.addEventListener("beforeinstallprompt", event => {
+  event.preventDefault();
+  pendingInstallPrompt = event;
+  installButton.hidden = false;
+});
+
+window.addEventListener("appinstalled", () => {
+  pendingInstallPrompt = undefined;
+  installButton.hidden = true;
+  installMessage = "installDone";
+  render();
+});
+
+installButton.addEventListener("click", async () => {
+  if (!pendingInstallPrompt) return;
+  installButton.disabled = true;
+  const prompt = pendingInstallPrompt;
+  pendingInstallPrompt = undefined;
+  try {
+    await prompt.prompt();
+    const choice = await prompt.userChoice;
+    installMessage = choice.outcome === "accepted" ? "installAccepted" : "installDismissed";
+  } catch {
+    installMessage = "installDismissed";
+  } finally {
+    installButton.hidden = true;
+    installButton.disabled = false;
+    render();
+  }
+});
 
 async function checkConnection() {
   state = "pending";

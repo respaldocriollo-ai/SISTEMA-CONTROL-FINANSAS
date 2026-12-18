@@ -19,13 +19,13 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 | 13 | Reportes por fecha, PDF, XLSX e importación histórica reconciliados con formato local y moneda de reporte | En curso |
 | 14 | Monitor con alertas explicables e historial insuficiente | Pendiente |
 | 15 | Telegram e integración de facturación con permisos y reintentos probados | Pendiente |
-| 16 | Icono original, manifest e instalación por plataforma | Pendiente |
+| 16 | Icono original, manifest, instalación y ayuda por plataforma | En curso |
 | 17 | Temas, navegación plegable y verificación en móvil, tablet horizontal y PC | Pendiente |
 | 18 | Ayuda contextual y recorridos guiados probados | Pendiente |
 | 19 | Piloto sintético, validación fiscal Ecuador, cuota Free, migración y rollback | Pendiente |
 | 20 | Publicación autorizada en Worker/dominio propios y verificación | Pendiente |
 
-**Corte registrado:** 3/20 hitos aceptados (15 %); 8 en curso y 9 pendientes. El conteo mide hitos cerrados, no horas ni esfuerzo restante. Hitos aceptados: 01 (documentación), 03 (base local) y 06 (identidad en piloto sintético); las condiciones de publicación final siguen en 19–20.
+**Corte registrado:** 3/20 hitos aceptados (15 %); 9 en curso y 8 pendientes. El conteo mide hitos cerrados, no horas ni esfuerzo restante. Hitos aceptados: 01 (documentación), 03 (base local) y 06 (identidad en piloto sintético); las condiciones de publicación final siguen en 19–20.
 
 ## Cola de incidencias
 
@@ -150,3 +150,4 @@ Registrar ID, detección (fecha, versión, módulo, ruta y requestId), pasos, es
 - **Trazabilidad técnica (desplegada):** los errores 5xx y las dependencias degradadas generan eventos estructurados con código, requestId, versión, método, módulo API y duración. Las rutas se agrupan por módulo y excluyen IDs, query strings y contenido de solicitudes. Commit `54c1122af123ceb17a1def7c61f0c9ebe7625fdc`; Worker `sistema-control-finansas-piloto`, versión `2678fa6b-f2ce-4b0e-bc98-c607b4e96644`. Sin migración. TypeScript, 18 pruebas unitarias y build dry-run correctos; smoke público confirmó SHA, health y denegación anónima. La recuperación de logs usa Observability de Cloudflare y retención/alertas siguen por configurar.
 - **Monedas ISO (local):** un catálogo versionado de 179 códigos, con exponente, nombre y países, controla los nuevos proyectos, importes y exportaciones. La interfaz usa lista ES/EN. Se verifican USD/RUB/MXN/PEN y exponentes de JPY, BHD y CLF. `XXX` queda excluido. El snapshot base proviene de ISO 4217 publicado 2024-06-25 y añade XCG; se debe actualizar contra fuente oficial antes de promover producto. Sin migración. 20 pruebas unitarias, TypeScript y build dry-run pasaron; Chromium a 390 px comprobó el selector en ambos idiomas, rechazó `ZZZ` en la API y creó un proyecto PEN en D1 local. La conversión y consolidación entre monedas todavía no están implementadas.
 - **Despliegue del catálogo ISO (2026-12-18):** commit `c45009611524ea96a2cf9018f8b19714d66271ab`; Worker `sistema-control-finansas-piloto`, versión `aee978fe-8381-443d-a913-7aa105ee0fca`. Sin migración y sin escrituras en D1 remota. El dry-run confirmó los bindings del Worker dedicado y el smoke público verificó SHA, asset del catálogo, salud D1 y denegación anónima. El recorrido autenticado con creación de un proyecto PEN ocurrió únicamente en D1 local; no se midió CPU.
+- **Instalación de la PWA (local):** en el espacio autenticado hay instrucciones según dispositivo y un botón que usa `beforeinstallprompt` cuando el navegador lo ofrece; registra aceptar/cancelar y detecta `appinstalled`. Safari/iOS y Android reciben pasos manuales. No se añade caché sin conexión: los datos financieros siguen requiriendo red. Chromium a 390 px ejercitó el evento, estado y traducciones ES/EN. El diálogo de instalación nativo y la creación del acceso real dependen del navegador/dispositivo y quedan por verificar antes de aceptar el hito 16.
