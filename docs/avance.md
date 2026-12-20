@@ -69,6 +69,7 @@ Los apuntes anteriores a D13 son evidencia histórica. D13 sustituye las propues
 - **Contrato por cerrar:** el alta vigente todavía fija moneda por proyecto, pero el propietario pidió una moneda para cada ámbito financiero y queda por precisar si ese ámbito es usuario, familia o proyecto. La selección actual se mantiene provisional y no debe tratarse como decisión final.
 - **Verificación local:** las pruebas de API, aislamiento entre familias, exportaciones y plan SQLite pasan; la consolidación usa el índice por libro/fecha ya existente. Suite completa: 25/25; `npm run check`, `node --check scripts/smoke-cash-cut.mjs`, `git diff --check` y build dry-run de Wrangler pasan. No se ejecutó smoke autenticado remoto ni se desplegó este corte. El hito formal sigue en 3/20 aceptados (15 %); este trabajo no cierra un hito.
 - **Git:** commit `d6931b0` enviado a `origin/arquitectura-piloto`. El Worker sigue en su versión anterior hasta resolver el ámbito de moneda y efectuar el despliegue autorizado.
+- **Cloudflare, solo lectura:** `wrangler whoami` coincide con la cuenta prevista, `d1 migrations list DB --remote` confirma cero pendientes y el smoke público de SHA `cbeb6088487caafbca59eed2df96cfbad507cbba` pasa. Es la versión ya desplegada, no el commit nuevo. No se hicieron escrituras remotas ni smoke autenticado. El tablero quedó actualizado en `545c4d7`.
 
 ### Sesión 01 · límite de 20 minutos
 
