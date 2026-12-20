@@ -68,6 +68,7 @@ Los apuntes anteriores a D13 son evidencia histórica. D13 sustituye las propues
 - **D13 aplicado al piloto local:** el consolidado agrupa ingresos, egresos y neto por moneda y jamás publica una suma cruzada. CSV, XLSX y PDF contienen las mismas filas separadas. El formulario y las rutas de cotización se retiraron; POST de conversión y rutas antiguas de snapshots devuelven 410. Snapshots históricos e inmutables siguen en D1 y no se borran. Sin migración de esquema.
 - **Contrato por cerrar:** el alta vigente todavía fija moneda por proyecto, pero el propietario pidió una moneda para cada ámbito financiero y queda por precisar si ese ámbito es usuario, familia o proyecto. La selección actual se mantiene provisional y no debe tratarse como decisión final.
 - **Verificación local:** las pruebas de API, aislamiento entre familias, exportaciones y plan SQLite pasan; la consolidación usa el índice por libro/fecha ya existente. Suite completa: 25/25; `npm run check`, `node --check scripts/smoke-cash-cut.mjs`, `git diff --check` y build dry-run de Wrangler pasan. No se ejecutó smoke autenticado remoto ni se desplegó este corte. El hito formal sigue en 3/20 aceptados (15 %); este trabajo no cierra un hito.
+- **Git:** commit `d6931b0` enviado a `origin/arquitectura-piloto`. El Worker sigue en su versión anterior hasta resolver el ámbito de moneda y efectuar el despliegue autorizado.
 
 ### Sesión 01 · límite de 20 minutos
 
