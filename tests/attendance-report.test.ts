@@ -51,6 +51,7 @@ test("paid professional attentions keep mixed methods linked, scoped and reversi
     }
     const db = adapter(sql);
     const today = new Date().toISOString().slice(0, 10);
+    const yesterday = new Date(Date.parse(today) - 86_400_000).toISOString().slice(0, 10);
     const origin = "https://app.test";
     const journal = (body: unknown, token = ownerToken, key = "attention-one") => journalRoute(
       new Request(`${origin}/api/v1/books/book/entries?familyId=family`, {
@@ -58,8 +59,9 @@ test("paid professional attentions keep mixed methods linked, scoped and reversi
         body: JSON.stringify(body),
       }), db, new Headers());
     const base = {
-      kind: "income", effectiveDate: today, currency: "USD", amountMinor: "10000",
-      cashAccountId: "doctor-a", categoryAccountId: "fees", note: "", lateReason: "",
+      kind: "income", effectiveDate: yesterday, currency: "USD", amountMinor: "10000",
+      cashAccountId: "doctor-a", categoryAccountId: "fees", note: "PRIVATE_ATTENDANCE_NOTE",
+      lateReason: "PRIVATE_LATE_REASON",
       attendanceRecord: true,
     };
     const payments = [
@@ -88,14 +90,18 @@ test("paid professional attentions keep mixed methods linked, scoped and reversi
     ] }, cashierToken, "attention-hidden-account");
     assert.equal(hiddenAccount?.status, 422);
 
-    const query = new URLSearchParams({ familyId: "family", accountId: "doctor-a", from: today, to: today });
+    const query = new URLSearchParams({ familyId: "family", accountId: "doctor-a", from: yesterday, to: today });
     const reportRequest = () => cashCutReportRoute(new Request(`${origin}/api/v1/books/book/cash-cut-report?${query}`, {
       headers: { cookie: `__Host-finansas_session=${cashierToken}` },
     }), db, new Headers());
     const report = await reportRequest();
     assert.equal(report?.status, 200);
     let data = await report!.json();
-    assert.equal(data.days[0].date, today, "attendance creates a report day without a manual count or close");
+    assert.equal(data.days[0].date, yesterday, "attendance creates a report day without a manual count or close");
+    assert.ok(!JSON.stringify(data).includes("PRIVATE_ATTENDANCE_NOTE"));
+    assert.ok(!JSON.stringify(data).includes("PRIVATE_LATE_REASON"));
+    assert.equal("note" in data.attendances[0], false);
+    assert.equal("lateReason" in data.attendances[0], false);
     assert.deepEqual(data.attendances.map((item: { amountMinor: string; signedMinor: string; payments: unknown[] }) =>
       [item.amountMinor, item.signedMinor, item.payments]), [["10000", "10000", [
         { method: "cash", amountMinor: "6000", signedMinor: "6000" },
@@ -118,7 +124,7 @@ test("paid professional attentions keep mixed methods linked, scoped and reversi
     assert.equal(adjustment.originalId, entry.id);
     assert.equal(adjustment.signedMinor, "-10000", "reversal is reported on its own effective date");
     assert.deepEqual(adjustment.payments.map((line: { signedMinor: string }) => line.signedMinor), ["-6000", "-4000"]);
-    assert.equal(data.days[0].date, today);
+    assert.equal(data.days[0].date, yesterday);
 
     const bulk = sql.prepare(`INSERT INTO journal_entries
       (family_id, book_id, id, actor_id, effective_date, created_at, currency, amount_minor, kind,

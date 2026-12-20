@@ -39,7 +39,6 @@ interface AttendanceRow {
   amountMinor: string;
   currency: string;
   recordedAt: number;
-  lateReason: string | null;
   isReversed: number;
   isReversal: number;
   originalId: string;
@@ -130,7 +129,7 @@ export async function cashCutReportRoute(request: Request, db: Database, headers
   });
   const { results: attendanceRows } = await db.prepare(`SELECT entry.id, entry.effective_date AS date,
       CAST(entry.amount_minor AS TEXT) AS amountMinor, entry.currency, entry.created_at AS recordedAt,
-      entry.late_reason AS lateReason, entry.id AS originalId, 0 AS isReversal,
+      entry.id AS originalId, 0 AS isReversal,
       EXISTS (SELECT 1 FROM journal_entries reversal WHERE reversal.family_id = entry.family_id
         AND reversal.book_id = entry.book_id AND reversal.reversal_of_entry_id = entry.id) AS isReversed,
       entry.payment_lines AS paymentsJson
@@ -140,7 +139,7 @@ export async function cashCutReportRoute(request: Request, db: Database, headers
       AND entry.effective_date BETWEEN ? AND ?
     UNION ALL
     SELECT reversal.id, reversal.effective_date AS date, CAST(reversal.amount_minor AS TEXT), reversal.currency,
-      reversal.created_at, reversal.late_reason, original.id AS originalId, 1 AS isReversal, 1 AS isReversed,
+      reversal.created_at, original.id AS originalId, 1 AS isReversal, 1 AS isReversed,
       reversal.payment_lines
     FROM journal_entries reversal JOIN journal_entries original
       ON original.family_id = reversal.family_id AND original.book_id = reversal.book_id

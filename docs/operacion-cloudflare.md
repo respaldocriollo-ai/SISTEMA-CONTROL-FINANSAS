@@ -81,6 +81,36 @@ NODE_USE_ENV_PROXY=1 node scripts/smoke-pilot.mjs \
 
 Si la salud devuelve un SHA anterior inmediatamente tras el deploy, volver a comprobar tras la propagación; no dar por publicado el cambio hasta que coincida. Guardar el resultado en [el tablero](avance.md). Además, probar por separado el flujo autenticado y las métricas de CPU en el piloto antes de promover a producción. En las primeras versiones el error `PASSWORD_RUNTIME_UNSUPPORTED` corresponde al verificador de contraseña en el runtime remoto; no indica que la sesión de Wrangler haya expirado. Se comprobó previamente el aislamiento y la deduplicación con una sesión sintética cerrada al terminar. El ingreso normal y la recuperación ya pasaron en el piloto con el ejecutor PBKDF2 privado. La medición de CPU y capacidad sigue pendiente.
 
+## Smoke autenticado del corte por caja
+
+`scripts/smoke-cash-cut.mjs` solo hace GET y está fijado al origen del Worker piloto. Requiere una sesión temporal de una cajera sintética limitada a una caja sintética. No crea ni modifica datos. Si se proporciona `FINANSAS_TEST_DENIED_ACCOUNT`, comprueba que esa otra caja responda 404. La salida incluye únicamente estado, latencia de extremo a extremo, tamaño de respuesta y cantidad de filas; no imprime nombres, importes, métodos, notas ni identificadores de movimientos.
+
+Preparar la identidad y las cajas sintéticas por el flujo normal del piloto, registrar antes `FINANSAS_TEST_FAMILY`, `FINANSAS_TEST_BOOK` y `FINANSAS_TEST_ACCOUNT`, y ejecutar desde Codex Cloud con el Worker ya desplegado:
+
+```sh
+read -r -s -p "Sesión temporal de cajera sintética: " FINANSAS_TEST_SESSION
+printf '\n'
+export FINANSAS_TEST_SESSION
+export FINANSAS_TEST_FAMILY='familia-sintetica'
+export FINANSAS_TEST_BOOK='proyecto-sintetico'
+export FINANSAS_TEST_ACCOUNT='caja-sintetica'
+export FINANSAS_TEST_DENIED_ACCOUNT='otra-caja-sintetica'
+export FINANSAS_TEST_TO='2026-12-20'
+node scripts/smoke-cash-cut.mjs
+unset FINANSAS_TEST_SESSION
+```
+
+La sesión no se pasa por argumentos ni se escribe en el repositorio. Se pueden omitir `FINANSAS_TEST_DENIED_ACCOUNT` y `FINANSAS_TEST_TO`; por defecto toma la fecha UTC actual. El script consulta 1, 31, 93 y 366 días sin guardar archivos. Un HTTP 422 en rangos grandes puede indicar que el límite de 5.000 filas se alcanzó; reducir/renovar el conjunto sintético y anotar el resultado, no repetir contra una caja real.
+
+La latencia que imprime el smoke incluye red, no equivale a CPU del Worker. Para revisar CPU, consultas y filas D1, anotar `start` y `end` UTC del bloque aislado y consultar la telemetría:
+
+```sh
+XDG_CONFIG_HOME=/workspace/scratch/finansas-wrangler python scripts/pilot-capacity.py \
+  --from 2026-12-20T20:00:00Z --to 2026-12-20T20:01:00Z
+```
+
+La telemetría puede aparecer con retraso y sus agregados no identifican ruta. En esa ventana no debe haber otro tráfico de prueba; comparar consultas y filas D1 con el número de solicitudes registradas por el script. **No ejecutar `scripts/smoke-auth.ts` contra Cloudflare remoto:** ese recorrido solo sirve para el Worker y D1 locales y realiza numerosas escrituras sintéticas.
+
 ## Leer métricas del piloto
 
 Con la sesión de Wrangler activa, desde la raíz del repositorio ejecuta:
