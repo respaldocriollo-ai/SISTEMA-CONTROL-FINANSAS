@@ -45,6 +45,28 @@ interface AttendanceRow {
   paymentsJson: string;
 }
 
+export const attendanceReportSql = `SELECT entry.id, entry.effective_date AS date,
+    CAST(entry.amount_minor AS TEXT) AS amountMinor, entry.currency, entry.created_at AS recordedAt,
+    entry.id AS originalId, 0 AS isReversal,
+    EXISTS (SELECT 1 FROM journal_entries reversal WHERE reversal.family_id = entry.family_id
+      AND reversal.book_id = entry.book_id AND reversal.reversal_of_entry_id = entry.id) AS isReversed,
+    entry.payment_lines AS paymentsJson
+  FROM journal_entries entry
+  WHERE entry.family_id = ? AND entry.book_id = ? AND entry.cash_account_id = ?
+    AND entry.attendance_record = 1 AND entry.reversal_of_entry_id IS NULL
+    AND entry.effective_date BETWEEN ? AND ?
+  UNION ALL
+  SELECT reversal.id, reversal.effective_date AS date, CAST(reversal.amount_minor AS TEXT), reversal.currency,
+    reversal.created_at, original.id AS originalId, 1 AS isReversal, 1 AS isReversed,
+    reversal.payment_lines
+  FROM journal_entries reversal JOIN journal_entries original
+    ON original.family_id = reversal.family_id AND original.book_id = reversal.book_id
+      AND original.id = reversal.reversal_of_entry_id
+  WHERE reversal.family_id = ? AND reversal.book_id = ? AND original.cash_account_id = ?
+    AND original.attendance_record = 1 AND reversal.reversal_of_entry_id IS NOT NULL
+    AND reversal.effective_date BETWEEN ? AND ?
+  ORDER BY date, recordedAt, id LIMIT 5001`;
+
 export async function cashCutReportRoute(request: Request, db: Database, headers: Headers) {
   const url = new URL(request.url);
   const match = /^\/api\/v1\/books\/([a-zA-Z0-9_-]{1,128})\/cash-cut-report$/.exec(url.pathname);
@@ -127,27 +149,7 @@ export async function cashCutReportRoute(request: Request, db: Database, headers
       difference: expected === null ? null : String(BigInt(row.counted!) - expected),
     };
   });
-  const { results: attendanceRows } = await db.prepare(`SELECT entry.id, entry.effective_date AS date,
-      CAST(entry.amount_minor AS TEXT) AS amountMinor, entry.currency, entry.created_at AS recordedAt,
-      entry.id AS originalId, 0 AS isReversal,
-      EXISTS (SELECT 1 FROM journal_entries reversal WHERE reversal.family_id = entry.family_id
-        AND reversal.book_id = entry.book_id AND reversal.reversal_of_entry_id = entry.id) AS isReversed,
-      entry.payment_lines AS paymentsJson
-    FROM journal_entries entry
-    WHERE entry.family_id = ? AND entry.book_id = ? AND entry.cash_account_id = ?
-      AND entry.attendance_record = 1 AND entry.reversal_of_entry_id IS NULL
-      AND entry.effective_date BETWEEN ? AND ?
-    UNION ALL
-    SELECT reversal.id, reversal.effective_date AS date, CAST(reversal.amount_minor AS TEXT), reversal.currency,
-      reversal.created_at, original.id AS originalId, 1 AS isReversal, 1 AS isReversed,
-      reversal.payment_lines
-    FROM journal_entries reversal JOIN journal_entries original
-      ON original.family_id = reversal.family_id AND original.book_id = reversal.book_id
-        AND original.id = reversal.reversal_of_entry_id
-    WHERE reversal.family_id = ? AND reversal.book_id = ? AND original.cash_account_id = ?
-      AND original.attendance_record = 1 AND reversal.reversal_of_entry_id IS NOT NULL
-      AND reversal.effective_date BETWEEN ? AND ?
-    ORDER BY date, recordedAt, id LIMIT 5001`)
+  const { results: attendanceRows } = await db.prepare(attendanceReportSql)
     .bind(familyId, match[1], accountId, from, to, familyId, match[1], accountId, from, to).all<AttendanceRow>();
   if (attendanceRows.length > 5000) return error("ATTENDANCE_REPORT_LIMIT", 422);
   const attendances = attendanceRows.map(({ paymentsJson, isReversed, isReversal, amountMinor, ...entry }) => {

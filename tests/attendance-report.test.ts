@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { cashCutReportRoute } from "../src/cash-cut-report.ts";
+import { attendanceReportSql, cashCutReportRoute } from "../src/cash-cut-report.ts";
 import type { Database, Statement } from "../src/database.ts";
 import { journalRoute } from "../src/journal-routes.ts";
 import { tokenHash } from "../src/identity/crypto.ts";
@@ -43,6 +43,12 @@ test("paid professional attentions keep mixed methods linked, scoped and reversi
       INSERT INTO cashier_grants VALUES ('grant','family','book','cashier','owner',1,NULL);
       INSERT INTO cashier_accounts VALUES ('grant','family','book','doctor-a'),('grant','family','book','fees');
     `);
+    const plan = sql.prepare(`EXPLAIN QUERY PLAN ${attendanceReportSql}`).all(
+      "family", "book", "doctor-a", "2026-01-01", "2026-12-31",
+      "family", "book", "doctor-a", "2026-01-01", "2026-12-31");
+    const planText = plan.map(row => String(row["detail"] ?? "")).join("\n");
+    assert.match(planText, /journal_attendance_by_account_date/);
+    assert.match(planText, /journal_one_reversal_per_entry/);
     const ownerToken = "a".repeat(64);
     const cashierToken = "b".repeat(64);
     for (const [token, user] of [[ownerToken, "owner"], [cashierToken, "cashier"]]) {
