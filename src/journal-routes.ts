@@ -29,6 +29,7 @@ interface Entry {
   reversedByEntryId?: string | null;
   importBatchId?: string | null;
   importRowNumber?: number | null;
+  attendanceRecord?: number;
   requestHash?: string;
 }
 
@@ -36,6 +37,7 @@ const entryFields = `journal_entries.id, journal_entries.kind, effective_date AS
   journal_entries.currency, CAST(amount_minor AS TEXT) AS amountMinor, note, late_reason AS lateReason,
   cash_account_id AS cashAccountId, category_account_id AS categoryAccountId, journal_entries.created_at AS createdAt,
   payment_lines AS paymentsJson, reversal_of_entry_id AS reversalOfEntryId, reversal_reason AS reversalReason,
+  attendance_record AS attendanceRecord,
   (SELECT reversal.id FROM journal_entries reversal WHERE reversal.family_id = journal_entries.family_id
     AND reversal.book_id = journal_entries.book_id AND reversal.reversal_of_entry_id = journal_entries.id LIMIT 1) AS reversedByEntryId`;
 const idPattern = /^[a-zA-Z0-9_-]{1,128}$/;
@@ -119,10 +121,10 @@ export async function journalRoute(request: Request, db: Database, headers: Head
     const inserted = await db.prepare(`INSERT INTO journal_entries
       (family_id, book_id, id, actor_id, effective_date, created_at, currency, amount_minor, kind,
        cash_account_id, category_account_id, note, late_reason, idempotency_key, request_hash,
-       payment_lines, cashier_grant_id, reversal_of_entry_id, reversal_reason)
+       payment_lines, cashier_grant_id, reversal_of_entry_id, reversal_reason, attendance_record)
       SELECT original.family_id, original.book_id, ?, ?, ?, ?, original.currency, original.amount_minor,
         CASE original.kind WHEN 'income' THEN 'expense' ELSE 'income' END,
-        original.cash_account_id, original.category_account_id, ?, ?, ?, ?, original.payment_lines, NULL, original.id, ?
+        original.cash_account_id, original.category_account_id, ?, ?, ?, ?, original.payment_lines, NULL, original.id, ?, 0
       FROM journal_entries original
       JOIN books ON books.family_id = original.family_id AND books.id = original.book_id AND books.archived_at IS NULL
       JOIN family_memberships member ON member.family_id = books.family_id AND member.user_id = ?
@@ -228,6 +230,7 @@ export async function journalRoute(request: Request, db: Database, headers: Head
           entry.note, entry.late_reason AS lateReason, entry.created_at AS createdAt,
           entry.reversal_of_entry_id AS reversalOfEntryId, entry.reversal_reason AS reversalReason,
           entry.import_batch_id AS importBatchId, entry.import_row_number AS importRowNumber,
+          CASE WHEN original.id IS NULL THEN entry.attendance_record ELSE original.attendance_record END AS attendanceRecord,
           (SELECT reversal.id FROM journal_entries reversal WHERE reversal.family_id = entry.family_id
             AND reversal.book_id = entry.book_id AND reversal.reversal_of_entry_id = entry.id LIMIT 1) AS reversedByEntryId,
           category.name AS categoryName, entry.payment_lines AS paymentsJson
@@ -284,9 +287,11 @@ export async function journalRoute(request: Request, db: Database, headers: Head
   if (!idPattern.test(key)) return error("IDEMPOTENCY_KEY_REQUIRED", 400);
   const body = await readJsonObject(request, 8192);
   const { kind, effectiveDate, currency, amountMinor, cashAccountId, categoryAccountId } = body;
+  const attendanceRecord = body.attendanceRecord === true;
   const note = typeof body.note === "string" ? body.note.trim() : "";
   const reason = typeof body.lateReason === "string" ? body.lateReason.trim() : "";
-  if ((kind !== "income" && kind !== "expense") || currency !== book.currency ||
+  if (body.attendanceRecord !== undefined && typeof body.attendanceRecord !== "boolean" ||
+      (kind !== "income" && kind !== "expense") || currency !== book.currency ||
       typeof effectiveDate !== "string" || !validDate(effectiveDate) ||
       typeof amountMinor !== "string" || !/^[1-9]\d{0,12}$/.test(amountMinor) || BigInt(amountMinor) > 1_000_000_000_000n ||
       typeof cashAccountId !== "string" || !idPattern.test(cashAccountId) ||
@@ -294,9 +299,15 @@ export async function journalRoute(request: Request, db: Database, headers: Head
       note.length > 500 || reason.length > 500) return error("INVALID_INPUT", 400);
   const split = paymentLines(body.payments, cashAccountId, amountMinor);
   if (!split) return error("INVALID_PAYMENT_SPLIT", 422);
+  if (attendanceRecord && (kind !== "income" || body.payments === undefined ||
+      split.some(line => line.accountId !== cashAccountId || line.method === "unspecified" || line.method === "card"))) {
+    return error("INVALID_ATTENDANCE_PAYMENT_SPLIT", 422);
+  }
   const encodedPayments = body.payments === undefined ? null : JSON.stringify(split);
   const fields = [kind, effectiveDate, currency, amountMinor, cashAccountId, categoryAccountId, note, reason];
-  const hash = await tokenHash(JSON.stringify(encodedPayments ? [...fields, split] : fields));
+  const hash = await tokenHash(JSON.stringify(encodedPayments
+    ? [...fields, split, ...(attendanceRecord ? [true] : [])]
+    : attendanceRecord ? [...fields, true] : fields));
 
   const existing = async () => db.prepare(`SELECT ${entryFields}, request_hash AS requestHash FROM journal_entries
     WHERE family_id = ? AND book_id = ? AND actor_id = ? AND idempotency_key = ?`)
@@ -320,8 +331,9 @@ export async function journalRoute(request: Request, db: Database, headers: Head
   const createdAt = now.getTime();
   const entry = await db.prepare(`INSERT INTO journal_entries
     (family_id, book_id, id, actor_id, effective_date, created_at, currency, amount_minor, kind,
-      cash_account_id, category_account_id, note, late_reason, idempotency_key, request_hash, payment_lines, cashier_grant_id)
-    SELECT books.family_id, books.id, ?, ?, ?, ?, books.currency, ?, ?, cash.id, category.id, ?, ?, ?, ?, ?, ?
+      cash_account_id, category_account_id, note, late_reason, idempotency_key, request_hash,
+      payment_lines, cashier_grant_id, attendance_record)
+    SELECT books.family_id, books.id, ?, ?, ?, ?, books.currency, ?, ?, cash.id, category.id, ?, ?, ?, ?, ?, ?, ?
     FROM books
     JOIN ledger_accounts cash ON cash.family_id = books.family_id AND cash.book_id = books.id
     JOIN ledger_accounts category ON category.family_id = books.family_id AND category.book_id = books.id
@@ -343,13 +355,14 @@ export async function journalRoute(request: Request, db: Database, headers: Head
             WHERE scope.grant_id = ? AND scope.account_id = account.id))))
     ON CONFLICT(family_id, book_id, actor_id, idempotency_key) DO NOTHING
     RETURNING id`)
-    .bind(id, user.id, effectiveDate, createdAt, Number(amountMinor), kind, note, effectiveDate < today ? reason : null, key, hash, encodedPayments, book.role === "cashier" ? book.grantId : null,
+    .bind(id, user.id, effectiveDate, createdAt, Number(amountMinor), kind, note, effectiveDate < today ? reason : null, key, hash, encodedPayments, book.role === "cashier" ? book.grantId : null, Number(attendanceRecord),
       familyId, bookId, currency, user.id, user.id, book.grantId, cashAccountId, categoryAccountId, kind, JSON.stringify(split),
       book.role === "cashier" ? book.grantId : null, book.role === "cashier" ? book.grantId : null).first<{ id: string }>();
 
   if (entry) return json({ entry: receipt({ id, effectiveDate, createdAt, currency, amountMinor, kind,
     cashAccountId, categoryAccountId, note, lateReason: effectiveDate < today ? reason : null,
-    paymentsJson: encodedPayments, reversalOfEntryId: null, reversalReason: null, reversedByEntryId: null }) }, 201);
+    paymentsJson: encodedPayments, attendanceRecord: Number(attendanceRecord),
+    reversalOfEntryId: null, reversalReason: null, reversedByEntryId: null }) }, 201);
   const concurrent = await existing();
   return concurrent ? replay(concurrent) : error("INVALID_ACCOUNTS_OR_SCOPE", 422);
 }

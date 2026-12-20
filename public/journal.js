@@ -28,6 +28,7 @@ const copy = {
     reportIncome: "Ingresos", reportExpense: "Egresos", reportNet: "Neto", reportCount: "Movimientos",
     reportCategory: "Rubro", reportPeriod: "Período", reportCurrency: "Moneda", reportBook: "Proyecto", reportType: "Tipo de rubro",
     reportDetail: "Detalle de movimientos", reportDate: "Fecha efectiva", reportMovementType: "Tipo", reportAmount: "Importe", reportPayment: "Método de pago",
+    reportAttendance: "Atención profesional",
     reportNotes: "Notas y cambios", reportRecorded: "Registrado (UTC)", reportUnspecified: "Sin clasificar", reportReversal: "Reverso de",
     reportImported: "Importación CSV · lote",
     reportImportRow: "fila",
@@ -66,6 +67,9 @@ const copy = {
     "amount-label": "Importe", "date-label": "Fecha efectiva", "reason-label": "Motivo del registro tardío",
     "method-label": "Método de pago", "mixed-label": "Añadir un segundo pago", "second-payment-label": "Segundo pago",
     "second-account-label": "Cuenta", "second-method-label": "Método", "second-amount-label": "Importe del segundo pago",
+    "attendance-record-label": "Marcar este ingreso como atención profesional",
+    attendanceRecordHelp: "Una entrada por atención. Usa efectivo, transferencia, depósito, tarjeta de crédito o débito, u otro. Todos los pagos van a esta caja. No anotes nombres ni datos clínicos.",
+    attendanceInvalid: "Para detallar una atención, registra un ingreso con métodos explícitos en la caja seleccionada.",
     cash: "Efectivo", card: "Tarjeta sin especificar", deposit: "Depósito bancario", credit_card: "Tarjeta de crédito", debit_card: "Tarjeta de débito", transfer: "Transferencia", other: "Otro",
     closureReport: "Generar reporte de este corte",
     "closure-title": "Cierre de caja", "closure-account-label": "Caja", "closure-view": "Consultar cierre guardado",
@@ -124,6 +128,7 @@ const copy = {
     reportIncome: "Income", reportExpense: "Expenses", reportNet: "Net", reportCount: "Transactions",
     reportCategory: "Category", reportPeriod: "Period", reportCurrency: "Currency", reportBook: "Project", reportType: "Category type",
     reportDetail: "Transaction details", reportDate: "Effective date", reportMovementType: "Type", reportAmount: "Amount", reportPayment: "Payment method",
+    reportAttendance: "Professional visit",
     reportNotes: "Notes and changes", reportRecorded: "Recorded (UTC)", reportUnspecified: "Unclassified", reportReversal: "Reversal of",
     reportImported: "CSV import · batch",
     reportImportRow: "row",
@@ -162,6 +167,9 @@ const copy = {
     "amount-label": "Amount", "date-label": "Effective date", "reason-label": "Reason for late entry",
     "method-label": "Payment method", "mixed-label": "Add a second payment", "second-payment-label": "Second payment",
     "second-account-label": "Account", "second-method-label": "Method", "second-amount-label": "Second payment amount",
+    "attendance-record-label": "Mark this income as a professional visit",
+    attendanceRecordHelp: "Enter one income per visit. Use cash, transfer, bank deposit, credit or debit card, or other. All payments go to this cash account. Do not enter patient names or clinical details.",
+    attendanceInvalid: "To itemize a visit, record income with explicit payment methods to the selected cash account.",
     cash: "Cash", card: "Unspecified card", deposit: "Bank deposit", credit_card: "Credit card", debit_card: "Debit card", transfer: "Transfer", other: "Other",
     closureReport: "Generate report for this close",
     "closure-title": "Cash close", "closure-account-label": "Cash account", "closure-view": "View saved close",
@@ -466,6 +474,12 @@ export function createJournal(locale) {
     if (allCash) allCash.textContent = words[book?.role === "cashier" ? "closureShift" : "closureGeneral"];
     closurePanel.hidden = !book || !["owner", "administrator", "cashier"].includes(book.role);
     document.querySelector("#second-payment").hidden = !fields.mixed.checked;
+    const attendanceRecord = fields.kind.value === "income";
+    document.querySelector("#attendance-record-row").hidden = !attendanceRecord;
+    document.querySelector("#attendance-record-help").hidden = !attendanceRecord;
+    document.querySelector("#attendance-record-help").textContent = words.attendanceRecordHelp;
+    fields.secondAccount.disabled = Boolean(fields.attendanceRecord.checked);
+    if (fields.attendanceRecord.checked) fields.secondAccount.value = fields.cash.value;
     for (const select of [fields.method, fields.secondMethod]) {
       for (const option of select.options) option.textContent = words[option.value];
     }
@@ -555,7 +569,8 @@ export function createJournal(locale) {
     document.querySelector("#report-transaction-rows").replaceChildren(...(report?.transactions ?? []).map(transaction => {
       const row = document.createElement("tr");
       if (transaction.isReversal) row.className = "is-reversal";
-      const type = transaction.isReversal ? words.reportReversal + " " + words[transaction.kind] : words[transaction.kind];
+      const type = (transaction.isReversal ? words.reportReversal + " " + words[transaction.kind] : words[transaction.kind]) +
+        (transaction.attendanceRecord ? " · " + words.reportAttendance : "");
       const values = [transaction.effectiveDate, type + (transaction.isReversed ? " · " + words.reversed : ""),
         transaction.categoryName, display(transaction.signedMinor), transaction.payments.map(payment =>
           (words[payment.method] ?? words.reportUnspecified) + ": " + display(payment.signedMinor ?? payment.amountMinor)).join(" · "),
@@ -575,6 +590,7 @@ export function createJournal(locale) {
       const element = document.createElement("li");
       const line = document.createElement("span");
       line.textContent = [entry.effectiveDate, entry.reversalOfEntryId ? words.reversal : words[entry.kind],
+        entry.attendanceRecord ? words.reportAttendance : "",
         display(entry.amountMinor), entry.note, entry.reversalReason, entry.lateReason].filter(Boolean).join(" · ");
       element.append(line);
       if (entry.reversedByEntryId) {
@@ -721,8 +737,17 @@ export function createJournal(locale) {
     render();
   }
 
-  fields.kind.addEventListener("change", fillCategories);
+  fields.kind.addEventListener("change", () => {
+    if (fields.kind.value !== "income") fields.attendanceRecord.checked = false;
+    fillCategories();
+    render();
+  });
   fields.mixed.addEventListener("change", render);
+  fields.attendanceRecord.addEventListener("change", render);
+  fields.cash.addEventListener("change", () => {
+    if (fields.attendanceRecord.checked) fields.secondAccount.value = fields.cash.value;
+    render();
+  });
   transferForm.addEventListener("submit", async event => {
     event.preventDefault();
     if (!book) return;
@@ -976,7 +1001,8 @@ export function createJournal(locale) {
       [words.reportDate, words.reportMovementType, words.reportCategory, words.reportAmount, words.reportPayment,
         words.reportNotes, words.reportRecorded].map(textCell).join(delimiter),
       ...(report.transactions ?? []).map(transaction => {
-        const type = transaction.isReversal ? words.reportReversal + " " + words[transaction.kind] : words[transaction.kind];
+        const type = (transaction.isReversal ? words.reportReversal + " " + words[transaction.kind] : words[transaction.kind]) +
+          (transaction.attendanceRecord ? " · " + words.reportAttendance : "");
         const payments = transaction.payments.map(payment => (words[payment.method] ?? words.reportUnspecified) + ": " +
           numberCell(payment.signedMinor ?? payment.amountMinor) + " " + report.currency).join("; ");
         const notes = [transaction.note, transaction.lateReason && words.lateRecord + ": " + transaction.lateReason,
@@ -1016,7 +1042,8 @@ export function createJournal(locale) {
     }
     const second = fields.mixed.checked ? parseAmount(fields.secondAmount.value, book.currency) : null;
     if (fields.mixed.checked && (!second || BigInt(second) >= BigInt(amountMinor) ||
-        (fields.cash.value === fields.secondAccount.value && fields.method.value === fields.secondMethod.value))) {
+        (fields.cash.value === fields.secondAccount.value && fields.method.value === fields.secondMethod.value)) ||
+        (fields.attendanceRecord.checked && fields.mixed.checked && fields.secondAccount.value !== fields.cash.value)) {
       message = "invalid";
       render();
       return;
@@ -1028,6 +1055,7 @@ export function createJournal(locale) {
       kind: fields.kind.value, effectiveDate: fields.date.value, currency: book.currency, amountMinor,
       cashAccountId: fields.cash.value, categoryAccountId: fields.category.value,
       note: fields.note.value, lateReason: fields.reason.value, payments,
+      attendanceRecord: fields.attendanceRecord.checked,
     });
     if (pending?.payload !== payload) pending = { payload, key: crypto.randomUUID() };
     submitting = true;
@@ -1044,13 +1072,14 @@ export function createJournal(locale) {
         fields.reason.value = "";
         fields.secondAmount.value = "";
         fields.mixed.checked = false;
+        fields.attendanceRecord.checked = false;
         report = undefined;
         reportMessage = undefined;
         message = "ready";
         await refresh(opened);
       } else {
         const { code } = await response.json();
-        message = code === "LATE_REASON_REQUIRED" ? "late" : "error";
+        message = code === "LATE_REASON_REQUIRED" ? "late" : code === "INVALID_ATTENDANCE_PAYMENT_SPLIT" ? "attendanceInvalid" : "error";
       }
     } catch {
       if (opened === book) message = "error";

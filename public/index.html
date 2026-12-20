@@ -293,6 +293,8 @@
         <form id="entry">
           <label><span id="kind-label">Movimiento</span><select name="kind"><option value="expense">Egreso</option><option value="income">Ingreso</option></select></label>
           <label><span id="cash-label">Cuenta</span><select name="cash" required></select></label>
+          <label class="checkbox" id="attendance-record-row" hidden><input name="attendanceRecord" type="checkbox"><span id="attendance-record-label">Marcar este ingreso como atención profesional</span></label>
+          <p id="attendance-record-help" hidden>Una entrada por atención. No anotes nombres ni datos clínicos. Los pagos deben quedar en la caja seleccionada.</p>
           <label><span id="method-label">Método de pago</span><select name="method">
             <option value="cash">Efectivo</option><option value="transfer">Transferencia</option><option value="deposit">Depósito bancario</option><option value="credit_card">Tarjeta de crédito</option><option value="debit_card">Tarjeta de débito</option><option value="other">Otro</option>
           </select></label>
@@ -407,11 +409,16 @@
           <div id="cash-cut-table" class="table-scroll" hidden>
             <table>
               <thead><tr><th scope="col" id="cash-cut-check-heading" data-cut="selectDay" hidden>Incluir</th><th scope="col" data-cut="date">Fecha</th><th scope="col" data-cut="attentions">Atenciones</th>
+                <th scope="col" data-cut="itemizedCount">Atenciones con pago detallado</th>
                 <th scope="col" data-cut="closure">Cierre</th><th scope="col" data-cut="counted">Contado</th>
                 <th scope="col" data-cut="difference">Diferencia</th></tr></thead>
               <tbody id="cash-cut-days"></tbody>
             </table>
           </div>
+          <details id="cash-cut-attendance-panel" hidden>
+            <summary data-cut="attendanceDetails">Detalle de atenciones pagadas</summary>
+            <ol id="cash-cut-attendances"></ol>
+          </details>
         </details>
         <ol id="entries"></ol>
         <button id="more-entries" type="button" hidden>Ver más movimientos</button>

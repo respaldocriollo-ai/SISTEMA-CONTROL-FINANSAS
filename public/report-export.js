@@ -85,8 +85,9 @@ function zip(files) {
 }
 
 function transactionType(transaction, words) {
-  return transaction.isReversal ? words.reportReversal + " " + (words[transaction.kind] ?? transaction.kind) :
+  const type = transaction.isReversal ? words.reportReversal + " " + (words[transaction.kind] ?? transaction.kind) :
     words[transaction.kind] ?? transaction.kind;
+  return transaction.attendanceRecord ? type + " · " + words.reportAttendance : type;
 }
 
 function transactionPayments(transaction, report, words) {
@@ -350,13 +351,19 @@ function tableRows(table, header = false) {
   }).join("");
 }
 
-export function buildTableXlsx(table, { columns = 5, widths = [], name, freeze = false, summary } = {}) {
+export function buildTableXlsx(table, { columns = 5, widths = [], name, freeze = false, summary, details } = {}) {
   const columnXml = widths.length
     ? Array.from({ length: columns }, (_, index) =>
       `<col min="${index + 1}" max="${index + 1}" width="${widths[index] ?? 20}" customWidth="1"/>`).join("")
     : `<col min="1" max="${columns}" width="24" customWidth="1"/>`;
   const extra = summary ? [{ name: summary.name, rows: tableRows(summary.rows),
     columns: '<col min="1" max="1" width="42" customWidth="1"/><col min="2" max="4" width="28" customWidth="1"/>' }] : [];
+  if (details) {
+    const detailColumnXml = Array.from({ length: details.rows[0]?.length ?? 1 }, (_, index) =>
+      `<col min="${index + 1}" max="${index + 1}" width="${details.widths[index] ?? 20}" customWidth="1"/>`).join("");
+    extra.push({ name: details.name, rows: tableRows(details.rows, true), columns: detailColumnXml, freeze: true,
+      filter: `A1:${columnName(details.rows[0]?.length ?? 1)}${details.rows.length}` });
+  }
   return spreadsheetFile(tableRows(table, freeze), columnXml, undefined, extra, {
     ...(name ? { name } : {}), freeze,
     filter: freeze ? "A1:" + columnName(columns) + table.length : undefined,

@@ -24,6 +24,13 @@ const strings = {
     sheetDaily: "Detalle diario", sheetSummary: "Resumen", future: "Fecha futura", revision: "Revisión del conteo", attentionAfter: "Conteo registrado después del cierre",
     timeZone: "Zona horaria", flowTotals: "Flujos netos de cierres guardados",
     reference: "Referencia de cierre", closedAt: "Cierre guardado (UTC)",
+    itemizedCount: "Atenciones con pago detallado", attendanceDetails: "Detalle de atenciones pagadas",
+    visitRef: "Referencia de operación", visitAmount: "Importe neto", visitState: "Estado", reversed: "Reversado",
+    visitActive: "Vigente", visitReversal: "Reverso de atención", originalRef: "Atención original",
+    visitKind: "Tipo", visitRecorded: "Registrado (UTC)", methodsLabel: "Pagos", sheetAttendances: "Atenciones",
+    paymentCash: "Efectivo", paymentTransfer: "Transferencia", paymentDeposit: "Depósito bancario",
+    paymentCreditCard: "Tarjeta de crédito", paymentDebitCard: "Tarjeta de débito", paymentOther: "Otro",
+    attendanceLimit: "Este tramo supera 5.000 atenciones con detalle. Reduce el rango de fechas.",
   },
   en: {
     explanation: "Amounts come from the saved close. Visit counts show their latest revision.",
@@ -48,6 +55,13 @@ const strings = {
     sheetDaily: "Daily detail", sheetSummary: "Summary", future: "Future date", revision: "Visit count revision", attentionAfter: "Visit count recorded after close",
     timeZone: "Time zone", flowTotals: "Net flows from saved closes",
     reference: "Close reference", closedAt: "Close saved (UTC)",
+    itemizedCount: "Visits with itemized payments", attendanceDetails: "Paid visit details",
+    visitRef: "Transaction reference", visitAmount: "Net amount", visitState: "State", reversed: "Reversed",
+    visitActive: "Active", visitReversal: "Visit reversal", originalRef: "Original visit",
+    visitKind: "Type", visitRecorded: "Recorded (UTC)", methodsLabel: "Payments", sheetAttendances: "Visits",
+    paymentCash: "Cash", paymentTransfer: "Transfer", paymentDeposit: "Bank deposit",
+    paymentCreditCard: "Credit card", paymentDebitCard: "Debit card", paymentOther: "Other",
+    attendanceLimit: "This date range exceeds 5,000 itemized visits for one request. Narrow the date range.",
   },
 };
 
@@ -60,14 +74,22 @@ const monthEnd = month => {
 };
 const flows = ["cash", "internal", "transfer", "deposit", "creditCard", "debitCard", "legacyCard", "other"];
 const amounts = ["opening", "cash", "internal", "expected", "counted", "difference", ...flows.slice(2)];
+const paymentLabels = {cash: "paymentCash", transfer: "paymentTransfer", deposit: "paymentDeposit",
+  credit_card: "paymentCreditCard", debit_card: "paymentDebitCard", other: "paymentOther"};
+const paymentName = (method, words) => words[paymentLabels[method]] ?? method;
 
 
 function withCalendar(report) {
   const byDate = new Map(report.days.map(item => [item.date, item]));
+  const itemizedByDate = new Map();
+  for (const item of report.attendances ?? []) {
+    if (!item.isReversal) itemizedByDate.set(item.date, (itemizedByDate.get(item.date) ?? 0) + 1);
+  }
   const days = [];
   for (let time = Date.parse(report.from); time <= Date.parse(report.to); time += dayMs) {
     const date = iso(time);
-    days.push(byDate.get(date) ?? {date, attentions: null, future: date > report.today});
+    days.push({ ...(byDate.get(date) ?? {date, attentions: null, future: date > report.today}),
+      itemizedAttentions: itemizedByDate.get(date) ?? 0 });
   }
   return days;
 }
@@ -86,6 +108,7 @@ function amount(value, currency) {
 function coverage(days, words, periodDays = days.length) {
   return [
     [words.attentionTotal, String(days.reduce((total, day) => total + (day.attentions ?? 0), 0))],
+    [words.itemizedCount, String(days.reduce((total, day) => total + (day.itemizedAttentions ?? 0), 0))],
     [words.registeredDays, String(days.filter(day => day.attentions !== null).length)],
     [words.closedDays, String(days.filter(day => day.closureId).length)],
     [words.documentedDays, String(periodDays)],
@@ -119,23 +142,42 @@ export function buildCashCutFile(report, language, format, selectedDates) {
   const words = strings[language];
   const calendar = withCalendar(report);
   const days = calendar.filter(row => !selectedDates || selectedDates.has(row.date));
-  const pdfDays = selectedDates ? days : days.filter(row => row.closureId || row.attentions !== null);
+  const attendances = (report.attendances ?? []).filter(item => !selectedDates || selectedDates.has(item.date));
+  const attendanceDates = new Set(attendances.map(item => item.date));
+  const pdfDays = selectedDates ? days : days.filter(row =>
+    row.closureId || row.attentions !== null || row.itemizedAttentions || attendanceDates.has(row.date));
   const numeric = value => /^-?\d+(?:\.\d+)?$/.test(value) ? {decimal: value} : value;
   const rows = metadata(report, days, words, calendar.length);
   if (selectedDates) rows.splice(3, 0, [words.selectedRange, String(days.length)]);
   if (format === "xlsx") {
-    for (const row of rows.slice(-4)) row[1] = numeric(row[1]);
-    const header = ["date", "attentions", "revision", "closure", "reference", "closedAt", "currency", ...amounts]
+    for (const row of rows.slice(-5)) row[1] = numeric(row[1]);
+    const header = ["date", "attentions", "itemizedCount", "revision", "closure", "reference", "closedAt", "currency", ...amounts]
       .map(key => words[key]);
     const daily = days.map(row => [
       row.date, row.attentions === null ? words.missingAttention : numeric(String(row.attentions)),
-      row.attentionRevision ? numeric(String(row.attentionRevision)) : "", auditStatus(row, words),
+      numeric(String(row.itemizedAttentions)), row.attentionRevision ? numeric(String(row.attentionRevision)) : "", auditStatus(row, words),
       row.closureId ?? "", row.closedAt ? new Date(row.closedAt).toISOString() : "",
       row.currency ?? "", ...amounts.map(key => numeric(amount(row[key], row.currency))),
     ]);
+    const visitHeader = [words.date, words.visitKind, words.visitRef, words.originalRef, words.visitAmount,
+      words.paymentCash, words.paymentTransfer, words.paymentDeposit, words.paymentCreditCard, words.paymentDebitCard,
+      words.paymentOther, words.visitState, words.visitRecorded];
+    const paymentTotal = (visit, method) => {
+      const total = (visit.payments ?? []).filter(payment => payment.method === method)
+        .reduce((sum, payment) => sum + BigInt(payment.signedMinor ?? payment.amountMinor), 0n);
+      return numeric(amount(total.toString(), visit.currency));
+    };
+    const visitRows = attendances.map(visit => [visit.date, visit.isReversal ? words.visitReversal : words.attentions,
+      visit.id, visit.isReversal ? visit.originalId : "", numeric(amount(visit.signedMinor, visit.currency)),
+      paymentTotal(visit, "cash"), paymentTotal(visit, "transfer"), paymentTotal(visit, "deposit"),
+      paymentTotal(visit, "credit_card"), paymentTotal(visit, "debit_card"), paymentTotal(visit, "other"),
+      visit.isReversal ? words.reversed : visit.isReversed ? words.reversed : words.visitActive,
+      new Date(visit.recordedAt).toISOString()]);
     return buildTableXlsx([header, ...daily], {
-      columns: header.length, widths: [14, 14, 16, 38, 40, 28, 12], name: words.sheetDaily, freeze: true,
+      columns: header.length, widths: [14, 14, 14, 16, 38, 40, 28, 12, ...Array(amounts.length).fill(18)], name: words.sheetDaily, freeze: true,
       summary: { name: words.sheetSummary, rows: [[words.title], ...rows, ...netFlows(days, words, numeric)] },
+      details: { name: words.sheetAttendances, rows: [visitHeader, ...visitRows],
+        widths: [14, 22, 40, 40, 18, 18, 18, 18, 18, 18, 18, 16, 28] },
     });
   }
 
@@ -143,7 +185,8 @@ export function buildCashCutFile(report, language, format, selectedDates) {
   if (!pdfDays.length) rows.push([words.empty]);
   const singleDay = days.length === 1;
   const groups = pdfDays.map(row => {
-    const line = [row.date, words.attentions + ": " + (row.attentions ?? words.missingAttention), auditStatus(row, words)];
+    const line = [row.date, words.attentions + ": " + (row.attentions ?? words.missingAttention),
+      words.itemizedCount + ": " + row.itemizedAttentions, auditStatus(row, words)];
     const display = key => words[key] + ": " + amount(row[key], row.currency) + " " + row.currency;
     if (!singleDay) return row.closureId ? [line, ["expected", "counted", "difference"].map(display)] : [line];
     const group = [[], line];
@@ -155,6 +198,21 @@ export function buildCashCutFile(report, language, format, selectedDates) {
     }
     return group;
   });
+  if (attendances.length) {
+    groups.push([[words.attendanceDetails + " (" + attendances.length + ")"]]);
+    for (const visit of attendances) {
+      const payments = (visit.payments ?? []).map(payment => paymentName(payment.method, words) + ": " +
+        amount(payment.signedMinor ?? payment.amountMinor, visit.currency) + " " + visit.currency).join("; ");
+      groups.push([
+        [visit.date, visit.isReversal ? words.visitReversal : words.attentions,
+          words.visitRef + ": " + visit.id, visit.isReversal ? words.originalRef + ": " + visit.originalId : ""],
+        [words.visitAmount + ": " + amount(visit.signedMinor, visit.currency) + " " + visit.currency],
+        [words.methodsLabel, payments],
+        [words.visitState + ": " + (visit.isReversal || visit.isReversed ? words.reversed : words.visitActive),
+          words.visitRecorded + ": " + new Date(visit.recordedAt).toISOString()],
+      ]);
+    }
+  }
   return buildTablePdf(words.title, rows, { repeat: metadata(report, days, words).slice(0, 3), groups });
 }
 
@@ -172,6 +230,8 @@ export function createCashCut(locale) {
   const checkHeading = document.querySelector("#cash-cut-check-heading");
   const table = document.querySelector("#cash-cut-table");
   const body = document.querySelector("#cash-cut-days");
+  const attendancePanel = document.querySelector("#cash-cut-attendance-panel");
+  const attendanceList = document.querySelector("#cash-cut-attendances");
   let opened;
   let today;
   let report;
@@ -203,6 +263,16 @@ export function createCashCut(locale) {
     checkHeading.hidden = !manual;
     table.hidden = !manual && !report?.days.length;
     const days = report ? withCalendar(report) : [];
+    const visibleAttendances = (report?.attendances ?? []).filter(item => !manual || selected.has(item.date));
+    attendancePanel.hidden = !visibleAttendances.length;
+    attendanceList.replaceChildren(...visibleAttendances.map(item => {
+      const row = document.createElement("li");
+      const payments = item.payments.map(payment => paymentName(payment.method, words) + ": " + amount(payment.signedMinor, item.currency) + " " + item.currency);
+      row.textContent = [item.date, item.isReversal ? words.visitReversal + " · " + words.originalRef + ": " + item.originalId : words.attentions,
+        item.id, amount(item.signedMinor, item.currency) + " " + item.currency,
+        payments.join(" · "), item.isReversal || item.isReversed ? words.reversed : words.visitActive].join(" · ");
+      return row;
+    }));
     totals.textContent = report ? [report.account, ...coverage(days, words).map(([label, value]) => label + ": " + value)].join(" · ") : "";
     body.replaceChildren(...(manual ? days : report?.days ?? []).map(row => {
       const tr = document.createElement("tr");
@@ -223,7 +293,8 @@ export function createCashCut(locale) {
         select.append(label);
         tr.append(select);
       }
-      for (const value of [row.date, row.attentions ?? words.missingAttention, auditStatus(row, words),
+      for (const value of [row.date, row.attentions ?? words.missingAttention, row.itemizedAttentions,
+        auditStatus(row, words),
         amount(row.counted, row.currency), amount(row.difference, row.currency)]) {
         const cell = document.createElement("td");
         cell.textContent = value;
@@ -293,7 +364,12 @@ export function createCashCut(locale) {
     async function readRange(range) {
       const query = new URLSearchParams({ ...scope, ...range });
       const response = await fetch(path + query, { signal: controller.signal });
-      if (!response.ok) throw new Error();
+      if (!response.ok) {
+        const detail = await response.json().catch(() => ({}));
+        const failure = new Error(detail.code ?? "REPORT_FAILED");
+        failure.code = detail.code;
+        throw failure;
+      }
       return response.json();
     }
     try {
@@ -302,11 +378,12 @@ export function createCashCut(locale) {
         parts.push(...await Promise.all(ranges.slice(index, index + 2).map(readRange)));
       }
       if (request !== epoch) return;
-      report = { ...parts[0], from, to, days: parts.flatMap(part => part.days) };
+      report = { ...parts[0], from, to, days: parts.flatMap(part => part.days),
+        attendances: parts.flatMap(part => part.attendances ?? []) };
       message = report.days.length ? undefined : "empty";
-    } catch {
+    } catch (error) {
       controller.abort();
-      if (request === epoch) message = "error";
+      if (request === epoch) message = error.code === "ATTENDANCE_REPORT_LIMIT" ? "attendanceLimit" : "error";
     } finally {
       if (request === epoch) {
         pendingRequest = undefined;
