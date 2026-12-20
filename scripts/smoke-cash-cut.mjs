@@ -105,6 +105,7 @@ async function main() {
   const { session, method: authMethod } = await login(origin.origin);
 
   const results = [];
+  let validationFailed = false;
   let scopeCheck;
   let reportRequestCount = 0;
   let scopeCheckRequests = 0;
@@ -120,6 +121,7 @@ async function main() {
         origin: origin.origin, session, familyId, bookId, accountId, from, to,
       });
       if (!response.ok || !data || !Array.isArray(data.days) || !Array.isArray(data.attendances)) {
+        validationFailed = true;
         results.push({ days, status: response.status, elapsedMs, requestStartedAtUtc,
           requestFinishedAtUtc, code: data?.code ?? "INVALID_RESPONSE" });
         continue;
@@ -157,7 +159,7 @@ async function main() {
     reportStartedAtUtc, reportFinishedAtUtc, scopeCheckRequests,
     ...(scopeCheck === undefined ? {} : { deniedAccountHidden: scopeCheck }),
     sessionRevoked, results }, null, 2));
-  if (results.some(result => result.status !== 200) || scopeCheck === false || !sessionRevoked) process.exitCode = 1;
+  if (validationFailed || scopeCheck === false || !sessionRevoked) process.exitCode = 1;
 }
 
 main().catch(error => fail(error instanceof Error ? error.message : "Cash-cut smoke failed"));

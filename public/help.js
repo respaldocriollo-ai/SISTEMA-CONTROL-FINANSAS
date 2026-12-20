@@ -8,6 +8,7 @@ const topics = {
     activity: ["Registrar atenciones", [
       "Elige la caja del profesional y la fecha. Escribe el total del día y, si hace falta, una descripción general sin datos de pacientes.",
       "Si corriges el total, indica el motivo. La revisión anterior queda en el historial.",
+      "Para que aparezca el pago de cada atención, registra un ingreso por atención y marca la opción de atención pagada. El conteo diario por sí solo registra la cantidad.",
     ]],
     close: ["Cuadrar el efectivo del día", [
       "En Cierre de caja, elige una caja individual, anota el efectivo inicial y el efectivo contado.",
@@ -35,6 +36,7 @@ const topics = {
     activity: ["Record visits", [
       "Choose the professional's cash account and the date. Enter the daily total and an optional general description without patient information.",
       "Provide a reason for corrections. The previous revision remains in the history.",
+      "To show payment details for each visit, record one income entry per visit and mark it as a paid visit. The daily count only records the number of visits.",
     ]],
     close: ["Count the day's cash", [
       "In Cash close, choose an individual account and enter the opening and counted cash.",
