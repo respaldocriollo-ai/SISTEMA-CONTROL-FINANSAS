@@ -3,7 +3,7 @@ import { currencyCatalog, localizedCurrencyName } from "./currency-catalog.js";
 const translations = {
   es: {
     "manage-title": "Administrar espacio", "project-name-label": "Nuevo proyecto en la familia activa",
-    "project-currency-label": "Moneda del proyecto (ISO 4217)", projectCurrencyHelp: "Esta moneda define los importes de este proyecto. La conversión entre proyectos se añadirá como una operación explícita.",
+    "project-currency-label": "Moneda del proyecto (ISO 4217)", projectCurrencyHelp: "Todos los importes de este proyecto se guardan y reportan en esta moneda. El resumen familiar separa los proyectos de otras monedas.",
     unsupportedCurrency: "moneda heredada; selecciona una moneda ISO válida para crear proyectos nuevos",
     "project-create-button": "Crear proyecto",
     "project-rename-label": "Nombre del proyecto activo", "project-rename-button": "Guardar nombre",
@@ -42,7 +42,7 @@ const translations = {
   },
   en: {
     "manage-title": "Manage workspace", "project-name-label": "New project in the active family",
-    "project-currency-label": "Project currency (ISO 4217)", projectCurrencyHelp: "This currency defines amounts in this project. Conversion between projects will be added as an explicit operation.",
+    "project-currency-label": "Project currency (ISO 4217)", projectCurrencyHelp: "All amounts in this project are recorded and reported in this currency. The family summary keeps projects in other currencies separate.",
     unsupportedCurrency: "legacy currency; select a valid ISO currency for new projects",
     "project-create-button": "Create project",
     "project-rename-label": "Active project name", "project-rename-button": "Save name",

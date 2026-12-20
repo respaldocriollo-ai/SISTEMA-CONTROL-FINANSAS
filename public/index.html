@@ -99,24 +99,10 @@
         </form>
         <p data-copy="scope"></p>
         <div class="table-scroll"><table>
-          <thead><tr><th data-copy="currency">Moneda</th><th data-copy="income">Ingresos</th>
-            <th data-copy="expense">Egresos</th><th data-copy="net">Neto</th></tr></thead>
+          <thead><tr><th data-copy="currency">Moneda</th><th data-copy="spaces">Proyectos</th>
+            <th data-copy="income">Ingresos</th><th data-copy="expense">Egresos</th><th data-copy="net">Neto</th></tr></thead>
           <tbody id="consolidation-totals"></tbody>
         </table></div>
-        <form id="consolidation-convert" hidden>
-          <p data-copy="estimateHelp"></p>
-          <label><span data-copy="target">Moneda de destino</span><select name="currency" required></select></label>
-          <label><span data-copy="quoteDate">Fecha de cotización</span><input name="quoteDate" type="date" required></label>
-          <label><span data-copy="source">Fuente de las tasas</span><input name="source" maxlength="160" required></label>
-          <div id="consolidation-rates"></div>
-          <button data-copy="convert">Calcular estimación</button>
-        </form>
-        <p id="consolidation-estimate"></p>
-        <button id="consolidation-save" type="button" data-copy="save" hidden>Guardar estimación</button>
-        <details id="consolidation-history">
-          <summary data-copy="history">Estimaciones guardadas</summary>
-          <ul id="consolidation-history-list"></ul>
-        </details>
         <div id="consolidation-downloads" hidden>
           <button type="button" data-format="csv" data-copy="download">Descargar CSV</button>
           <button type="button" data-format="xlsx" data-copy="downloadXlsx">Descargar Excel</button>
@@ -146,7 +132,7 @@
         <form id="project-create">
           <label><span id="project-name-label">Nuevo proyecto en la familia activa</span><input name="name" required maxlength="120"></label>
           <label><span id="project-currency-label">Moneda de este proyecto (ISO 4217)</span><select name="currency" required></select></label>
-          <p id="project-currency-help">Esta moneda define los importes de este proyecto. La conversión entre proyectos se incorporará aparte.</p>
+          <p id="project-currency-help">Los importes de cada proyecto se registran en su moneda. Los resúmenes mantienen cada moneda por separado.</p>
           <label><span id="project-create-entity-label">Titular jurídico (opcional)</span><select name="legalEntityId" id="project-create-entity"></select></label>
           <button id="project-create-button" type="submit">Crear proyecto</button>
         </form>

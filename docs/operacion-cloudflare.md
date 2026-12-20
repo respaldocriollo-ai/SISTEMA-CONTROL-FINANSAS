@@ -83,33 +83,35 @@ Si la salud devuelve un SHA anterior inmediatamente tras el deploy, volver a com
 
 ## Smoke autenticado del corte por caja
 
-`scripts/smoke-cash-cut.mjs` solo hace GET y está fijado al origen del Worker piloto. Requiere una sesión temporal de una cajera sintética limitada a una caja sintética. No crea ni modifica datos. Si se proporciona `FINANSAS_TEST_DENIED_ACCOUNT`, comprueba que esa otra caja responda 404. La salida incluye únicamente estado, latencia de extremo a extremo, tamaño de respuesta y cantidad de filas; no imprime nombres, importes, métodos, notas ni identificadores de movimientos.
+`scripts/smoke-cash-cut.mjs` envía las consultas al origen fijo del Worker piloto; rechaza redirecciones. No crea ni modifica movimientos financieros. Acepta una sesión de cajera sintética o hace ingreso con usuario, contraseña y código TOTP temporales. El login temporal y el logout sí actualizan el estado de autenticación y consumen el paso TOTP usado; en ambos casos la sesión queda revocada al terminar. Si se proporciona `FINANSAS_TEST_DENIED_ACCOUNT`, comprueba que esa otra caja responda 404. La salida incluye estado, latencia, rango temporal, tamaño de respuesta, número de filas y si se revocó la sesión; no imprime nombres, importes, métodos, notas ni identificadores de movimientos. Comprueba que los pagos detallados concuerden y que el reporte omita textos libres.
 
-Preparar la identidad y las cajas sintéticas por el flujo normal del piloto, registrar antes `FINANSAS_TEST_FAMILY`, `FINANSAS_TEST_BOOK` y `FINANSAS_TEST_ACCOUNT`, y ejecutar desde Codex Cloud con el Worker ya desplegado:
+Preparar la identidad, el proyecto y las cajas sintéticas mediante el flujo del piloto. Usar una cajera limitada a `FINANSAS_TEST_ACCOUNT`; para el control de alcance, `FINANSAS_TEST_DENIED_ACCOUNT` debe ser una segunda caja sin conceder. No usar una cuenta real ni ejecutar el smoke local contra Cloudflare. En Codex Cloud, registrar los IDs sintéticos y escribir las credenciales sin mostrarlas:
 
 ```sh
-read -r -s -p "Sesión temporal de cajera sintética: " FINANSAS_TEST_SESSION
+read -r -p "Usuario sintético: " FINANSAS_TEST_USERNAME
+read -r -s -p "Contraseña sintética: " FINANSAS_TEST_PASSWORD
 printf '\n'
-export FINANSAS_TEST_SESSION
+read -r -s -p "Código TOTP actual: " FINANSAS_TEST_TOTP
+printf '\n'
 export FINANSAS_TEST_FAMILY='familia-sintetica'
 export FINANSAS_TEST_BOOK='proyecto-sintetico'
 export FINANSAS_TEST_ACCOUNT='caja-sintetica'
 export FINANSAS_TEST_DENIED_ACCOUNT='otra-caja-sintetica'
-export FINANSAS_TEST_TO='2026-12-20'
+export FINANSAS_TEST_DAYS='93'
 node scripts/smoke-cash-cut.mjs
-unset FINANSAS_TEST_SESSION
+unset FINANSAS_TEST_USERNAME FINANSAS_TEST_PASSWORD FINANSAS_TEST_TOTP
 ```
 
-La sesión no se pasa por argumentos ni se escribe en el repositorio. Se pueden omitir `FINANSAS_TEST_DENIED_ACCOUNT` y `FINANSAS_TEST_TO`; por defecto toma la fecha UTC actual. El script consulta 1, 31, 93 y 366 días sin guardar archivos. Un HTTP 422 en rangos grandes puede indicar que el límite de 5.000 filas se alcanzó; reducir/renovar el conjunto sintético y anotar el resultado, no repetir contra una caja real.
+`FINANSAS_TEST_SESSION` puede usarse en vez de usuario/contraseña/TOTP cuando ya se dispone de una sesión sintética. `FINANSAS_TEST_DAYS` acepta `1`, `31`, `93` o `366`, o una lista como `1,31,93,366`; por defecto consulta los cuatro rangos en una ejecución. `FINANSAS_TEST_TO` por defecto es el día UTC anterior para evitar una fecha futura en cualquier zona horaria. Para resultados de telemetría separados, ejecutar una sola longitud por vez; el script anota el inicio y fin UTC de cada consulta, el conjunto de rangos y cuántas solicitudes hizo. La sesión se invalida al finalizar cada ejecución.
 
-La latencia que imprime el smoke incluye red, no equivale a CPU del Worker. Para revisar CPU, consultas y filas D1, anotar `start` y `end` UTC del bloque aislado y consultar la telemetría:
+La latencia que imprime el smoke incluye red, no equivale a CPU del Worker. Para revisar CPU, consultas y filas D1, usar `reportStartedAtUtc` y `reportFinishedAtUtc` del resultado —la ventana excluye ingreso, control opcional de otra caja y cierre de sesión— y consultar la telemetría:
 
 ```sh
 XDG_CONFIG_HOME=/workspace/scratch/finansas-wrangler python scripts/pilot-capacity.py \
-  --from 2026-12-20T20:00:00Z --to 2026-12-20T20:01:00Z
+  --from '<reportStartedAtUtc>' --to '<reportFinishedAtUtc>'
 ```
 
-La telemetría puede aparecer con retraso y sus agregados no identifican ruta. En esa ventana no debe haber otro tráfico de prueba; comparar consultas y filas D1 con el número de solicitudes registradas por el script. **No ejecutar `scripts/smoke-auth.ts` contra Cloudflare remoto:** ese recorrido solo sirve para el Worker y D1 locales y realiza numerosas escrituras sintéticas.
+La telemetría puede aparecer con retraso y sus agregados no identifican ruta. En esa ventana no debe haber otro tráfico de prueba; comparar consultas y filas D1 con `reportRequestCount`. Un HTTP 422 puede indicar que el límite de 5.000 filas se alcanzó; anotar ese resultado y no reducir el rango contra una caja real. **No ejecutar `scripts/smoke-auth.ts` contra Cloudflare remoto:** ese recorrido solo sirve para el Worker y D1 locales y realiza numerosas escrituras sintéticas.
 
 ## Leer métricas del piloto
 

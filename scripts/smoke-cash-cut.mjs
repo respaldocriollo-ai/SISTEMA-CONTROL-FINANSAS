@@ -19,21 +19,71 @@ function date(value) {
 async function requestReport({ origin, session, familyId, bookId, accountId, from, to }) {
   const query = new URLSearchParams({ familyId, accountId, from, to });
   const url = `${origin}/api/v1/books/${encodeURIComponent(bookId)}/cash-cut-report?${query}`;
+  const requestStartedAtUtc = new Date().toISOString();
   const started = performance.now();
   const response = await fetch(url, {
     headers: { accept: "application/json", cookie: `__Host-finansas_session=${session}` },
     cache: "no-store",
+    redirect: "error",
     signal: AbortSignal.timeout(20_000),
   });
   const body = await response.text();
   let data;
   try { data = JSON.parse(body); } catch { data = undefined; }
   const elapsedMs = Math.round((performance.now() - started) * 100) / 100;
-  return { response, body, data, elapsedMs };
+  return { response, body, data, elapsedMs, requestStartedAtUtc, requestFinishedAtUtc: new Date().toISOString() };
 }
 
-try {
-  const session = required("FINANSAS_TEST_SESSION", /^[A-Za-z0-9_-]{32,256}$/);
+async function login(origin) {
+  try {
+    const username = process.env.FINANSAS_TEST_USERNAME ?? "";
+    const password = process.env.FINANSAS_TEST_PASSWORD ?? "";
+    const code = process.env.FINANSAS_TEST_TOTP ?? "";
+    if (!username && !password && !code) {
+      return { session: required("FINANSAS_TEST_SESSION", /^[A-Za-z0-9_-]{32,256}$/), method: "session" };
+    }
+    if (!/^[a-zA-Z0-9_.-]{1,128}$/.test(username) || !password || !/^\d{6}$/.test(code)) {
+      throw new Error("Provide a synthetic username, password and six-digit TOTP, or FINANSAS_TEST_SESSION");
+    }
+    const response = await fetch(`${origin}/api/v1/auth/login`, {
+      method: "POST",
+      headers: { accept: "application/json", "content-type": "application/json", origin },
+      body: JSON.stringify({ username, password, code, trust: false, deviceName: "Cash-cut smoke" }),
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(20_000),
+    });
+    const result = await response.json().catch(() => ({}));
+    const cookie = response.headers.get("set-cookie") ?? "";
+    const session = /(?:^|,\s*)__Host-finansas_session=([^;,\s]+)/.exec(cookie)?.[1];
+    if (!response.ok || !session || !/^[A-Za-z0-9_-]{32,256}$/.test(session)) {
+      throw new Error(`Synthetic login failed (HTTP ${response.status}, ${result.code ?? "LOGIN_FAILED"})`);
+    }
+    return { session, method: "password-totp" };
+  } finally {
+    delete process.env.FINANSAS_TEST_USERNAME;
+    delete process.env.FINANSAS_TEST_PASSWORD;
+    delete process.env.FINANSAS_TEST_TOTP;
+    delete process.env.FINANSAS_TEST_SESSION;
+  }
+}
+
+async function revokeSession(origin, session) {
+  try {
+    const response = await fetch(`${origin}/api/v1/auth/logout`, {
+      method: "POST",
+      headers: { origin, cookie: `__Host-finansas_session=${session}` },
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(10_000),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+async function main() {
   const familyId = required("FINANSAS_TEST_FAMILY", /^[A-Za-z0-9_-]{1,128}$/);
   const bookId = required("FINANSAS_TEST_BOOK", /^[A-Za-z0-9_-]{1,128}$/);
   const accountId = required("FINANSAS_TEST_ACCOUNT", /^[A-Za-z0-9_-]{1,128}$/);
@@ -45,36 +95,69 @@ try {
   if (origin.origin !== pilotOrigin || origin.pathname !== "/" || origin.search || origin.hash || origin.username || origin.password) {
     throw new Error("The report session can only be sent to the dedicated Finansas pilot origin");
   }
-  const to = process.env.FINANSAS_TEST_TO ?? new Date().toISOString().slice(0, 10);
+  const to = process.env.FINANSAS_TEST_TO ?? new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
   if (!date(to)) throw new Error("FINANSAS_TEST_TO must be an ISO date");
+  const requestedDays = (process.env.FINANSAS_TEST_DAYS ?? "1,31,93,366").split(",").map(Number);
+  if (!requestedDays.length || requestedDays.some(days => ![1, 31, 93, 366].includes(days)) ||
+      new Set(requestedDays).size !== requestedDays.length) {
+    throw new Error("FINANSAS_TEST_DAYS must be a unique comma-separated list of 1,31,93,366");
+  }
+  const { session, method: authMethod } = await login(origin.origin);
 
   const results = [];
-  for (const days of [1, 31, 93, 366]) {
-    const from = new Date(Date.parse(to) - (days - 1) * 86_400_000).toISOString().slice(0, 10);
-    const { response, body, data, elapsedMs } = await requestReport({
-      origin: origin.origin, session, familyId, bookId, accountId, from, to,
-    });
-    if (!response.ok || !data || !Array.isArray(data.days) || !Array.isArray(data.attendances)) {
-      results.push({ days, status: response.status, elapsedMs, code: data?.code ?? "INVALID_RESPONSE" });
-      continue;
+  let scopeCheck;
+  let reportRequestCount = 0;
+  let scopeCheckRequests = 0;
+  let reportStartedAtUtc;
+  let reportFinishedAtUtc;
+  let sessionRevoked = false;
+  try {
+    reportStartedAtUtc = new Date().toISOString();
+    for (const days of requestedDays) {
+      const from = new Date(Date.parse(to) - (days - 1) * 86_400_000).toISOString().slice(0, 10);
+      reportRequestCount++;
+      const { response, body, data, elapsedMs, requestStartedAtUtc, requestFinishedAtUtc } = await requestReport({
+        origin: origin.origin, session, familyId, bookId, accountId, from, to,
+      });
+      if (!response.ok || !data || !Array.isArray(data.days) || !Array.isArray(data.attendances)) {
+        results.push({ days, status: response.status, elapsedMs, requestStartedAtUtc,
+          requestFinishedAtUtc, code: data?.code ?? "INVALID_RESPONSE" });
+        continue;
+      }
+      for (const item of data.attendances) {
+        if (!item || typeof item !== "object" || !Array.isArray(item.payments) ||
+            ["note", "notes", "lateReason", "reason", "detail", "clinicalNotes"].some(field => Object.hasOwn(item, field))) {
+          throw new Error("Privacy or attendance-detail contract failed");
+        }
+        const paidMinor = item.payments.reduce((total, payment) => {
+          if (typeof payment.signedMinor !== "string" || typeof payment.method !== "string" ||
+              ["unspecified", "card"].includes(payment.method)) throw new Error("Invalid payment detail shape");
+          return total + BigInt(payment.signedMinor);
+        }, 0n);
+        if (paidMinor !== BigInt(item.signedMinor)) throw new Error("Attendance payment split does not balance");
+      }
+      results.push({ days, status: response.status, elapsedMs, requestStartedAtUtc,
+        requestFinishedAtUtc, responseBytes: Buffer.byteLength(body),
+        dayRows: data.days.length, attendanceRows: data.attendances.length });
     }
-    if (data.attendances.some(item => Object.hasOwn(item, "note") || Object.hasOwn(item, "lateReason"))) {
-      throw new Error("Privacy contract failed: attendance response contains free-text fields");
+    reportFinishedAtUtc = new Date().toISOString();
+
+    if (deniedAccountId) {
+      scopeCheckRequests++;
+      const { response } = await requestReport({ origin: origin.origin, session, familyId, bookId,
+        accountId: deniedAccountId, from: to, to });
+      scopeCheck = response.status === 404;
+      if (!scopeCheck) results.push({ deniedAccountStatus: response.status });
     }
-    results.push({ days, status: response.status, elapsedMs, responseBytes: Buffer.byteLength(body),
-      dayRows: data.days.length, attendanceRows: data.attendances.length });
+  } finally {
+    sessionRevoked = await revokeSession(origin.origin, session);
   }
 
-  let scopeCheck;
-  if (deniedAccountId) {
-    const { response } = await requestReport({ origin: origin.origin, session, familyId, bookId,
-      accountId: deniedAccountId, from: to, to });
-    scopeCheck = response.status === 404;
-    if (!scopeCheck) results.push({ deniedAccountStatus: response.status });
-  }
-  console.log(JSON.stringify({ readOnly: true, requestedDays: [1, 31, 93, 366], results,
-    ...(scopeCheck === undefined ? {} : { deniedAccountHidden: scopeCheck }) }, null, 2));
-  if (results.some(result => result.status !== 200) || scopeCheck === false) process.exitCode = 1;
-} catch (error) {
-  fail(error instanceof Error ? error.message : "Cash-cut smoke failed");
+  console.log(JSON.stringify({ financialEntriesWritten: false, authMethod, requestedDays, reportRequestCount,
+    reportStartedAtUtc, reportFinishedAtUtc, scopeCheckRequests,
+    ...(scopeCheck === undefined ? {} : { deniedAccountHidden: scopeCheck }),
+    sessionRevoked, results }, null, 2));
+  if (results.some(result => result.status !== 200) || scopeCheck === false || !sessionRevoked) process.exitCode = 1;
 }
+
+main().catch(error => fail(error instanceof Error ? error.message : "Cash-cut smoke failed"));

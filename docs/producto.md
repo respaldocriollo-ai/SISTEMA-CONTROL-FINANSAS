@@ -2,7 +2,7 @@
 
 ## Acuerdo de producto inicial
 
-Objetivo: saber cuánto entra, cuánto sale, cuánto se debe y cuánto queda disponible para ahorrar o invertir. Cada familia puede crear, nombrar, renombrar y archivar sus proyectos. Machala y Quito son ejemplos para el piloto, al igual que una heladería, una panadería o un gimnasio. Cada proyecto tiene cuentas, categorías, resultados y permisos propios. Un usuario puede participar en varias familias; cada familia tiene su propio perímetro. La consolidación es una vista explícita de libros autorizados, conservando la separación original.
+Objetivo: saber cuánto entra, cuánto sale, cuánto se debe y cuánto queda disponible para ahorrar o invertir. Cada familia puede crear, nombrar, renombrar y archivar sus proyectos. Machala y Quito son ejemplos para el piloto, al igual que una heladería, una panadería o un gimnasio. Cada proyecto tiene cuentas, categorías, resultados y permisos propios. El ámbito de la moneda única (usuario, familia o proyecto) está pendiente de precisar; el contrato actual conserva un código nativo en cada proyecto. No se convierten ni suman importes de monedas distintas, y la consolidación muestra grupos separados por moneda.
 
 La administración general habilita cuentas e invita, pero no lee por defecto movimientos de otras familias. Cada familia administra sus miembros; el acceso a proyectos se asigna por separado. Propuesta inicial: propietario, administrador, registrador y lector. Cada alta queda atribuida a una persona o vínculo de Telegram. Las invitaciones duran cinco días hábiles y son de un uso. Una vez aceptadas se abre la URL estable de inicio, donde se ofrece instalar la aplicación o guardar el acceso directo.
 

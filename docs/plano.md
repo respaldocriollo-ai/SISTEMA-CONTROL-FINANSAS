@@ -5,7 +5,7 @@ El plano complementa producto, arquitectura, mapa y validación Cloudflare. Las 
 ## Alcance por entrega
 
 - **Prueba técnica:** instalación local, identidad TOTP, dos familias ficticias, proyecto y cuenta, registro con notas, reintento sin duplicados, resumen y prueba remota de aislamiento. Un usuario sintético estable de pruebas, con datos y credenciales separados.
-- **Piloto familiar:** alta por invitación, dispositivos confiables durante seis meses, proyectos con nombres libres, catálogo editable, empleados de caja, cuentas, ingresos, egresos, transferencias, reversos, diario y resumen por fechas. Diseño adaptable. Moneda original y conversión especificada desde el modelo inicial.
+- **Piloto familiar:** alta por invitación, dispositivos confiables durante seis meses, proyectos con nombres libres, catálogo editable, empleados de caja, cuentas, ingresos, egresos, transferencias, reversos, diario y resumen por fechas. Diseño adaptable. Moneda nativa sin conversión; el ámbito de selección está pendiente según D13.
 - **Producto previsto:** conciliación y cierres, préstamos, tarjetas, inversiones, presupuestos, calendario, consolidado, informes PDF/XLSX, monitor de riesgo, Telegram, PWA instalable con icono propio, ayuda guiada y publicación en Cloudflare.
 - **Producto ampliado:** inventario, cuentas por cobrar/pagar, importaciones, extensión fiscal de Ecuador y conectores de facturación. Quedan por definir el orden de entrega, requisitos fiscales aplicables, proveedor y adjuntos. Android en tienda es una ampliación futura. El control interno puede funcionar sin emitir documentos fiscales.
 
@@ -16,13 +16,13 @@ El plano complementa producto, arquitectura, mapa y validación Cloudflare. Las 
 | Identidad | Usuario, invitación, desafío, secreto TOTP cifrado, sesión y confianza revocable | Una invitación se consume una vez; el ingreso normal usa ruta estable; recuperación mediante TOTP o código de respaldo; una revocación invalida el acceso siguiente |
 | Autorización | Membresía de familia, permiso de libro y concesión de caja por cuenta/rubro | Denegar por defecto. Caja registra y recibe confirmación sin consultar saldos, historiales ajenos ni otros proyectos |
 | Catálogos | Libro, cuenta, moneda, categoría, proveedor | Identificador estable; renombrar preserva referencias; archivar impide nuevos usos y conserva el historial |
-| Diario | Movimiento, partidas, tasa, autor, notas, clave de reintento | Partidas, auditoría y deduplicación en la misma transacción; correcciones por reverso |
-| Reportes | Rango local por libro, filtros, moneda de presentación, saldos inicial/final y fecha de corte | Abrir el detalle desde un total; transferencias internas eliminadas solo si ambos libros están incluidos; señalar conversiones incompletas |
+| Diario | Movimiento, partidas, autor, notas, clave de reintento | Partidas, auditoría y deduplicación en la misma transacción; correcciones por reverso; moneda nativa validada |
+| Reportes | Rango local por proyecto, filtros y moneda nativa vigente; ámbito del selector pendiente de D13 | Abrir el detalle desde un total; resumen familiar agrupado por moneda; nunca convertir ni sumar importes de códigos diferentes |
 | Obligaciones y monitor | Vencimientos, capital, interés, reglas, umbrales, evidencia | Separar deuda, gasto y caja; explicar cada alerta y reconocer datos insuficientes |
 
 El Worker recibe, valida y autentica. El caso de uso comprueba rol, alcance y estado del periodo antes de ejecutar la regla. D1 impone referencias por libro y restricciones únicas para reintentos. Las mutaciones sensibles deben comprobar permisos dentro de la operación de escritura para evitar que una revocación concurrente deje pasar un registro. La UI y Telegram llaman a los mismos casos de uso.
 
-Ejemplos de aceptación: un gasto de USD 25 reduce caja y aumenta gasto por USD 25; un préstamo de USD 1.000 aumenta caja y pasivo sin crear ingreso; pagar capital de USD 100 más USD 10 de interés reduce caja por USD 110 y reconoce solo USD 10 de gasto. Si el libro A envía USD 50 al B, el consolidado de ambos conserva el total de efectivo y no crea ingreso ni gasto. Para dos monedas, conservar ambos importes reales y contabilizar comisiones y diferencias por separado.
+Ejemplos de aceptación: un gasto de USD 25 reduce caja y aumenta gasto por USD 25; un préstamo de USD 1.000 aumenta caja y pasivo sin crear ingreso; pagar capital de USD 100 más USD 10 de interés reduce caja por USD 110 y reconoce solo USD 10 de gasto. Si el libro A envía USD 50 al B, el resumen de ambos conserva el total de efectivo y no crea ingreso ni gasto. El contrato actual agrupa filas por moneda nativa y no publica un total combinado; el ejemplo de USD y JPY en una familia solo aplica si la decisión D13 fija la moneda por proyecto. Si se fija por familia, el sistema deberá impedir códigos distintos dentro de esa familia.
 
 ## Frontend y recorridos
 
@@ -45,7 +45,7 @@ Recursos versionados bajo /api/v1. Referencias opacas. Fechas efectivas YYYY-MM-
 |---|---|---|
 | POST /books/:id/entries | Idempotency-Key, tipo, cuenta, categoría, fecha, importe menor, moneda y nota opcional | 201 con recibo autorizado; reintento idéntico repite respuesta; misma clave con otro contenido devuelve 409. Clave acotada a actor, libro y operación |
 | POST /entries/:id/reverse | Idempotency-Key, motivo, fecha efectiva | Nuevo asiento enlazado; 409 si ya está revertido o el periodo está cerrado |
-| GET /reports/summary | libros, desde, hasta y moneda de reporte | Totales, cobertura de tipos de cambio y corte; si un libro solicitado no está autorizado, rechazar el conjunto sin devolver datos |
+| GET /reports/summary | familia, desde y hasta | Ingresos, egresos y neto agrupados por moneda nativa; no incluye tasa, estimación ni suma entre monedas; si la familia no está autorizada, no devuelve datos |
 | PUT/DELETE /books/:id/cashiers/:userId | cuentas y rubros en alta | Concesión o revocación auditada, sin membresía familiar |
 | POST /auth/recovery | desafío, TOTP o código de respaldo y contraseña nueva en la etapa final | Respuesta genérica cuando proceda, límite de intentos, consumo atómico y revocación de sesiones |
 | POST /integrations/telegram/webhook | secreto de webhook y evento Telegram | Identidad vinculada y confirmación, deduplicación por evento y autorización vigente |

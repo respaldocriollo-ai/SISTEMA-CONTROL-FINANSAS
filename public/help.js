@@ -23,7 +23,7 @@ const topics = {
     ]],
     consolidated: ["Consultar el resumen familiar", [
       "Selecciona el período para ver ingresos y egresos por moneda.",
-      "Para estimar en una moneda común, indica la fecha, fuente y tasas de cambio. Guarda la estimación si necesitas consultarla más adelante.",
+      "El resumen muestra cada moneda por separado y no convierte ni suma importes de monedas distintas.",
     ]],
   },
   en: {
@@ -50,7 +50,7 @@ const topics = {
     ]],
     consolidated: ["View the family summary", [
       "Select the period to see income and expenses by currency.",
-      "For an estimate in one currency, enter the date, source and exchange rates. Save the estimate to revisit it later.",
+      "The summary shows each currency separately and does not convert or add amounts from different currencies.",
     ]],
   },
 };
