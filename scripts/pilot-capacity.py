@@ -59,11 +59,13 @@ def main():
         parser.error("--from y --to se usan juntos.")
     if args.from_utc:
         try:
-            start = dt.datetime.fromisoformat(args.from_utc)
-            end = dt.datetime.fromisoformat(args.to_utc)
-            if (start.utcoffset() is None or end.utcoffset() is None or end > now
-                    or not dt.timedelta(0) < end - start <= dt.timedelta(days=1)):
+            parsed_start = dt.datetime.fromisoformat(args.from_utc)
+            parsed_end = dt.datetime.fromisoformat(args.to_utc)
+            if (parsed_start.utcoffset() is None or parsed_end.utcoffset() is None or parsed_end > now
+                    or not dt.timedelta(0) < parsed_end - parsed_start <= dt.timedelta(days=1)):
                 raise ValueError
+            start = parsed_start.astimezone(dt.timezone.utc)
+            end = parsed_end.astimezone(dt.timezone.utc)
         except ValueError:
             parser.error("El intervalo debe incluir zona horaria, quedar en el pasado y durar hasta un día.")
     else:
@@ -94,7 +96,7 @@ def main():
         raise SystemExit("Cloudflare no devolvió datos para la cuenta del piloto.")
     print(json.dumps({
         "startUtc": start.isoformat(), "endUtc": end.isoformat(), "cpuUnit": "microseconds",
-        "workerLimit": 20, **accounts[0],
+        "workerMetricRowLimit": 20, **accounts[0],
     }, indent=2))
     return 1 if metrics.get("errors") else 0
 

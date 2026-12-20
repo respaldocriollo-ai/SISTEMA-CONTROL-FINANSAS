@@ -71,6 +71,7 @@ Los apuntes anteriores a D13 son evidencia histórica. D13 sustituye las propues
 - **Git:** commit `d6931b0` enviado a `origin/arquitectura-piloto`. El Worker sigue en su versión anterior hasta resolver el ámbito de moneda y efectuar el despliegue autorizado.
 - **Cloudflare, solo lectura:** `wrangler whoami` coincide con la cuenta prevista, `d1 migrations list DB --remote` confirma cero pendientes y el smoke público de SHA `cbeb6088487caafbca59eed2df96cfbad507cbba` pasa. Es la versión ya desplegada, no el commit nuevo. No se hicieron escrituras remotas ni smoke autenticado. El tablero quedó actualizado en `545c4d7`.
 - **Capacidad, lectura agregada (24 h):** 30 invocaciones fetch, 0 errores, 16 consultas D1, 2.641 filas leídas y 6 escritas. La versión desplegada `efc8ffeb` (SHA `cbeb608`) tuvo 8 solicitudes y máximo de CPU 4,736 µs; la versión anterior `0c930a30` tuvo una ventana de 6 solicitudes con máximo 10,711 µs. Cloudflare no atribuyó la ruta y la muestra es pequeña; queda pendiente aislar el informe autenticado. El máximo superior a 10 ms se observó en la versión anterior al ajuste del índice, sin errores reportados, y no prueba por sí solo un fallo de cuota.
+- **Recolector de capacidad:** `scripts/pilot-capacity.py` normaliza intervalos con offset a UTC y etiqueta `workerMetricRowLimit` como límite de grupos devueltos, no como límite de CPU. Un intervalo de prueba en hora `-08:00` salió correctamente como `12:42–13:42Z`; no hubo métricas en esa ventana.
 
 ### Sesión 01 · límite de 20 minutos
 
