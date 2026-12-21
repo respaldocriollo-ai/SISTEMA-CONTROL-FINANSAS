@@ -175,6 +175,29 @@ const projectActivity = await fetch(lockedProjectPath + "/entries" + lockedProje
     lateReason: "Registro tardío de la prueba" }),
 });
 assert.equal(projectActivity.status, 201, JSON.stringify(await projectActivity.clone().json()));
+const familySummaryUrl = origin + "/api/v1/reports/summary" + projectScope +
+  "&from=" + yesterday + "&to=" + yesterday;
+const readFamilySummary = async () => {
+  const response = await fetch(familySummaryUrl, { headers: { cookie: session } });
+  assert.equal(response.status, 200);
+  return response.json();
+};
+const priorFamilySummary = await readFamilySummary();
+const penProjectResponse = await fetch(booksUrl, { method: "POST",
+  headers: { cookie: session, origin, "content-type": "application/json" },
+  body: JSON.stringify({ ...draft, name: "Proyecto en soles " + testSuffix, currency: "PEN", familyId: "synthetic-family" }),
+});
+assert.equal(penProjectResponse.status, 201);
+const penProject = (await penProjectResponse.json()).book;
+assert.equal(penProject.currency, "PEN");
+const familySummary = await readFamilySummary();
+const currencyRow = (report: { totals: { currency: string; bookCount: number }[] }, currency: string) =>
+  report.totals.find(row => row.currency === currency);
+assert.ok(currencyRow(priorFamilySummary, "USD"));
+assert.deepEqual(currencyRow(familySummary, "USD"), currencyRow(priorFamilySummary, "USD"));
+assert.equal(currencyRow(familySummary, "PEN")?.bookCount,
+  (currencyRow(priorFamilySummary, "PEN")?.bookCount ?? 0) + 1);
+assert.deepEqual(Object.keys(familySummary).sort(), ["from", "to", "totals"]);
 const base = booksUrl + "/synthetic-home/";
 const scope = "?familyId=synthetic-family";
 const range = scope + "&from=" + yesterday + "&to=" + yesterday;

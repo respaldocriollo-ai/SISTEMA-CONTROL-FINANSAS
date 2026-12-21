@@ -30,7 +30,18 @@ La creación de proyectos usa `shared/currency-catalog.json`, con código, expon
 
 ## Repetir la validación
 
-Con Node 24, instalar con `npm ci`, ejecutar `npm run db:local` y `npm run seed:local`. En otra terminal, arrancar `npm run dev -- --ip 127.0.0.1 --port 8787` y ejecutar luego `npm run smoke:auth`. El smoke modifica únicamente la base local y reinicia contadores/consumo TOTP de los usuarios sintéticos para poder repetir sus comprobaciones. También crea proyectos, asientos y un lector de prueba. El CI automatiza el mismo recorrido local. El D1 de emulación no debe confundirse con un ambiente remoto.
+Con Node 24, instalar con `npm ci`. Crear un directorio de D1 local nuevo para cada recorrido. La prueba crea cierres, movimientos y usuarios sintéticos, por lo que reusar el mismo estado puede provocar conflictos de fecha y caja.
+
+```sh
+export FINANSAS_LOCAL_STATE="$(mktemp -d)"
+export FINANSAS_SMOKE_PORT=18787
+npm run db:local -- --persist-to "$FINANSAS_LOCAL_STATE"
+npm run seed:local
+npm run dev -- --ip 127.0.0.1 --port "$FINANSAS_SMOKE_PORT" --persist-to "$FINANSAS_LOCAL_STATE"
+```
+
+Una vez que responda `GET /api/v1/health`, ejecutar `npm run smoke:auth` en otra terminal con los mismos valores de `FINANSAS_LOCAL_STATE` y `FINANSAS_SMOKE_PORT`. El recorrido de CI usa su propia base local.
+
 
 ### Dispositivo perdido
 

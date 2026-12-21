@@ -29,7 +29,8 @@ Permisos se comprueban en el servidor. El mapa distingue rutas ya implementadas 
 | Perfil / Vincular Telegram | POST /integrations/telegram/link, /integrations/telegram/webhook | vínculo, borrador, confirmación y deduplicación |
 | Administración / Miembros / Permisos | PATCH /memberships/:id | actor, rol, estado, alcance y auditoría |
 | Ayuda / Instalar | manifest, botón `beforeinstallprompt` cuando el navegador lo ofrece y pasos para Safari/iOS, Android y Chrome/Edge | guía de proyecto, registro, reporte, alertas y glosario; instalación nativa comprobada en Chromium Linux; otras plataformas pendientes; sin caché financiera offline |
-| Configuración / País, idioma y monedas | PATCH /profile/preferences, GET /catalog/currencies | país, idioma, zona horaria y moneda como campos independientes |
+| Perfil / País, idioma y zona horaria (propuesto) | PATCH /profile/preferences | Preferencias del usuario independientes de la moneda del proyecto |
+| Proyecto / Seleccionar moneda al crearlo | POST /books con catálogo ISO 4217 | El código elegido rige todos los registros del proyecto y queda fijo tras el alta |
 | Proyecto / Dar o revocar acceso de caja | PUT/DELETE /books/:id/cashiers/:userId | concesión de proyecto, cuentas y rubros autorizados; sin acceso familiar |
 
 Cada control se entrega con estado vacío, carga, éxito, error, permisos y prueba de recorrido. Mantener este mapa al cambiar contratos; agregar nombre exacto de campo, tipo, obligatoriedad, origen y consumidor al especificar cada endpoint. Respuesta de error común: code, message, requestId y errores de campos sin datos sensibles.
