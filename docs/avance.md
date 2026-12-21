@@ -8,12 +8,12 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 | 02 | Decisiones del piloto, límites verificados y contratos detallados | En curso |
 | 03 | Base PWA, Worker, migraciones y comprobaciones CI locales | Aceptado (base local) |
 | 04 | Diagnóstico, códigos de error, auditoría y presupuesto de CPU | En curso |
-| 05 | Pruebas aisladas, cuenta estable y ensayo de copia/restauración | En curso |
+| 05 | Pruebas aisladas, cuenta estable y ensayo de copia/restauración | Aceptado (piloto sintético y respaldo restaurado) |
 | 06 | Invitaciones, acceso, TOTP, confianza y recuperación probados | Aceptado (piloto sintético) |
 | 07 | Familias, proyectos con nombre editable y roles con pruebas de aislamiento de empleados entre proyectos y familias | En curso |
 | 08 | Registro de ingresos, gastos y transferencias con conciliación, rubros editables y una moneda por proyecto | En curso |
 | 09 | Diario, calendario, notas y proveedores desde la UI | En curso |
-| 10 | Dashboard y consolidación conciliados con datos de prueba | En curso |
+| 10 | Dashboard y consolidación conciliados con datos de prueba | Aceptado (USD y PEN verificados en el piloto) |
 | 11 | Préstamos, tarjetas, inventario y cuentas por cobrar/pagar conciliados | Pendiente |
 | 12 | Inversiones, presupuestos y metas con balances verificados | Pendiente |
 | 13 | Reportes por fecha, PDF, XLSX e importación histórica reconciliados con formato local y agrupación por moneda nativa | En curso |
@@ -25,9 +25,15 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 | 19 | Piloto sintético, validación fiscal Ecuador, cuota Free, migración y rollback | Pendiente |
 | 20 | Publicación autorizada en Worker/dominio propios y verificación | Pendiente |
 
-**Corte registrado:** 3/20 hitos aceptados (15 %); 10 en curso y 7 pendientes. El conteo mide hitos cerrados, no horas ni esfuerzo restante. Hitos aceptados: 01 (documentación), 03 (base local) y 06 (identidad en piloto sintético); las condiciones de publicación final siguen en 19–20.
+**Corte registrado:** 5 de 20 hitos aceptados (25 %), 8 en curso y 7 pendientes. Hitos aceptados: 01 (documentación), 03 (base local), 05 (cuenta sintética y restauración), 06 (identidad) y 10 (dashboard y consolidación). Las condiciones de publicación final siguen en 19–20.
 
 ## Corte del 21 de diciembre · piloto
+
+- Con la versión publicada, la consulta anual dividida en cuatro tramos devolvió 366 fechas y 366 atenciones únicas. Se verificó el XLSX abierto, incluidos los importes de efectivo y transferencia por atención. Se generó también el PDF A4 de 75 páginas. Los datos vinieron de Cloudflare y la exportación usó el módulo de la app en Node. Chromium remoto detuvo la navegación por el certificado de su entorno.
+- La ventana de los cuatro tramos en la versión actual mostró CPU máxima de 12,147 ms y cero errores. El recorrido funciona con la muestra sintética, pero la holgura del plan Free sigue en verificación. Comparar tramos más cortos con los mismos datos antes de cerrar la medición de capacidad del hito 04.
+
+- Segundo despliegue del corte: commit `800de6b`, versión `f692a03a-3509-4851-8481-65e5da366c23`, sin migraciones pendientes. Pasaron GitHub Actions y el smoke público. Con el titular sintético en Cloudflare, archivar retiró el proyecto del listado activo y restaurarlo devolvió el mismo resumen. Registrar 18 PEN en un segundo proyecto añadió la fila PEN y dejó intacta la fila USD.
+- La caja sintética contiene 366 atenciones de prueba, una por día, con cierres diarios. Diez consultas de 93 días devolvieron 93 días y 93 atenciones cada una. Diez consultas directas de 366 días devolvieron 366 días y 366 atenciones cada una. La muestra de 93 días del Worker anterior tuvo CPU p50 de 5,065 ms y máxima de 8,114 ms. La solicitud anual directa tuvo p50 de 8,284 ms y máxima de 13,708 ms. Hubo cero errores HTTP en ambas muestras. Se conserva el recorrido de la interfaz en tramos de hasta 93 días para generar el reporte anual.
 
 - El piloto ya tiene una familia reservada para pruebas con un titular y una cajera sintéticos. El alta de ambas cuentas pasó por invitación y confirmación de TOTP. La invitación inicial se preparó solo para esa familia y la identidad emisora quedó inhabilitada al terminar. El material de acceso vive en el directorio privado de la instancia, con permisos 600 y fuera de Git.
 - El corte autenticado pasó en Cloudflare para 1, 31, 93 y 366 días. Confirmó una atención pagada con pago mixto, devolvió 404 para la caja restringida y revocó la sesión. Los tiempos de red de esta muestra pequeña rondaron 323–353 ms por solicitud.
