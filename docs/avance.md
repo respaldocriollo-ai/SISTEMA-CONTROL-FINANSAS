@@ -65,6 +65,9 @@ Los apuntes anteriores a D13 son evidencia histórica. D13 sustituye las propues
 
 ### Moneda por proyecto
 
+- El recorrido HTTP confirmó que crear un proyecto PEN añade su fila al resumen familiar y deja intacta la fila USD. Chromium verificó las descargas CSV, Excel y PDF con filas separadas, el aviso del selector en español e inglés y el ancho de página a 390, 1024 y 1440 px. GitHub Actions pasó en `5f5dea3`.
+- El script del corte comprueba que el rango devuelto coincida con el solicitado y permite exigir una atención pagada en la prueba sintética. Una simulación local confirmó que un reporte válido pasa y que un rango vacío o incorrecto falla con esa opción activa. Falta ejecutar ese recorrido autenticado en Cloudflare.
+
 - D1 remoto reportó cero asientos con moneda distinta a la del proyecto y 0025 como única migración pendiente. Restauré un respaldo nuevo en SQLite y apliqué 0025 sobre la copia. Los 371 asientos y el contenido de las demás tablas se conservaron. Integridad y claves foráneas correctas.
 - El recorrido autenticado contra D1 de emulación pasó e incluyó rechazo de un asiento en PEN para un proyecto USD tanto con el propietario como con la persona de caja. Durante un intento, la preparación de recursos reinició el Worker local en plena solicitud. El generador ahora evita reescribir archivos cuando el contenido coincide. La prueba repetida pasó.
 

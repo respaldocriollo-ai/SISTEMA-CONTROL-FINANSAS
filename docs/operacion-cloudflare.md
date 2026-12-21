@@ -109,12 +109,13 @@ export FINANSAS_TEST_BOOK='proyecto-sintetico'
 export FINANSAS_TEST_ACCOUNT='caja-sintetica'
 export FINANSAS_TEST_DENIED_ACCOUNT='otra-caja-sintetica'
 export FINANSAS_TEST_DAYS='93'
+export FINANSAS_TEST_REQUIRE_VISITS='1'
 export FINANSAS_TEST_USERNAME FINANSAS_TEST_PASSWORD FINANSAS_TEST_TOTP
 node scripts/smoke-cash-cut.mjs
 unset FINANSAS_TEST_USERNAME FINANSAS_TEST_PASSWORD FINANSAS_TEST_TOTP
 ```
 
-`FINANSAS_TEST_SESSION` puede usarse en vez de usuario/contraseña/TOTP cuando ya se dispone de una sesión sintética. `FINANSAS_TEST_DAYS` acepta `1`, `31`, `93` o `366`, o una lista como `1,31,93,366`; por defecto consulta los cuatro rangos en una ejecución. `FINANSAS_TEST_TO` por defecto es el día UTC anterior para evitar una fecha futura en cualquier zona horaria. Para resultados de telemetría separados, ejecutar una sola longitud por vez; el script anota el inicio y fin UTC de cada consulta, el conjunto de rangos y cuántas solicitudes hizo. La sesión se invalida al finalizar cada ejecución.
+`FINANSAS_TEST_SESSION` puede usarse en vez de usuario/contraseña/TOTP cuando ya se dispone de una sesión sintética. `FINANSAS_TEST_DAYS` acepta `1`, `31`, `93` o `366`, o una lista como `1,31,93,366`; por defecto consulta los cuatro rangos en una ejecución. `FINANSAS_TEST_TO` por defecto es el día UTC anterior para evitar una fecha futura en cualquier zona horaria. Para resultados de telemetría separados, ejecutar una sola longitud por vez; el script anota el inicio y fin UTC de cada consulta, el conjunto de rangos y cuántas solicitudes hizo. La sesión se invalida al finalizar cada ejecución. Para verificar el detalle de pagos, usar `FINANSAS_TEST_REQUIRE_VISITS=1` y elegir un rango que contenga al menos una atención pagada sintética. Si el rango está vacío, la comprobación falla aunque el servidor responda HTTP 200.
 
 La latencia que imprime el smoke incluye red, no equivale a CPU del Worker. Para revisar CPU, consultas y filas D1, usar `reportStartedAtUtc` y `reportFinishedAtUtc` del resultado —la ventana excluye ingreso, control opcional de otra caja y cierre de sesión— y consultar la telemetría:
 

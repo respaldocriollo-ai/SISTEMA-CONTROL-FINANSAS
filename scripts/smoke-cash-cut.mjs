@@ -102,10 +102,13 @@ async function main() {
       new Set(requestedDays).size !== requestedDays.length) {
     throw new Error("FINANSAS_TEST_DAYS must be a unique comma-separated list of 1,31,93,366");
   }
+  const requireVisits = process.env.FINANSAS_TEST_REQUIRE_VISITS ?? "0";
+  if (!["0", "1"].includes(requireVisits)) throw new Error("FINANSAS_TEST_REQUIRE_VISITS must be 0 or 1");
   const { session, method: authMethod } = await login(origin.origin);
 
   const results = [];
   let validationFailed = false;
+  let observedPaidVisit = false;
   let scopeCheck;
   let reportRequestCount = 0;
   let scopeCheckRequests = 0;
@@ -120,14 +123,14 @@ async function main() {
       const { response, body, data, elapsedMs, requestStartedAtUtc, requestFinishedAtUtc } = await requestReport({
         origin: origin.origin, session, familyId, bookId, accountId, from, to,
       });
-      if (!response.ok || !data || !Array.isArray(data.days) || !Array.isArray(data.attendances)) {
+      if (!response.ok || !data || !Array.isArray(data.days) || !Array.isArray(data.attendances) || data.from !== from || data.to !== to) {
         validationFailed = true;
         results.push({ days, status: response.status, elapsedMs, requestStartedAtUtc,
           requestFinishedAtUtc, code: data?.code ?? "INVALID_RESPONSE" });
         continue;
       }
       for (const item of data.attendances) {
-        if (!item || typeof item !== "object" || !Array.isArray(item.payments) ||
+        if (!item || typeof item !== "object" || !Array.isArray(item.payments) || item.payments.length === 0 ||
             ["note", "notes", "lateReason", "reason", "detail", "clinicalNotes"].some(field => Object.hasOwn(item, field))) {
           throw new Error("Privacy or attendance-detail contract failed");
         }
@@ -137,6 +140,7 @@ async function main() {
           return total + BigInt(payment.signedMinor);
         }, 0n);
         if (paidMinor !== BigInt(item.signedMinor)) throw new Error("Attendance payment split does not balance");
+        if (!item.isReversal && paidMinor > 0n) observedPaidVisit = true;
       }
       results.push({ days, status: response.status, elapsedMs, requestStartedAtUtc,
         requestFinishedAtUtc, responseBytes: Buffer.byteLength(body),
@@ -155,11 +159,12 @@ async function main() {
     sessionRevoked = await revokeSession(origin.origin, session);
   }
 
+  const fixtureCheck = requireVisits === "1" ? observedPaidVisit : undefined;
   console.log(JSON.stringify({ financialEntriesWritten: false, authMethod, requestedDays, reportRequestCount,
     reportStartedAtUtc, reportFinishedAtUtc, scopeCheckRequests,
     ...(scopeCheck === undefined ? {} : { deniedAccountHidden: scopeCheck }),
-    sessionRevoked, results }, null, 2));
-  if (validationFailed || scopeCheck === false || !sessionRevoked) process.exitCode = 1;
+    paidVisitFixtureVerified: fixtureCheck, sessionRevoked, results }, null, 2));
+  if (validationFailed || scopeCheck === false || fixtureCheck === false || !sessionRevoked) process.exitCode = 1;
 }
 
 main().catch(error => fail(error instanceof Error ? error.message : "Cash-cut smoke failed"));
