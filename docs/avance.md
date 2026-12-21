@@ -27,6 +27,14 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 
 **Corte registrado:** 3/20 hitos aceptados (15 %); 10 en curso y 7 pendientes. El conteo mide hitos cerrados, no horas ni esfuerzo restante. Hitos aceptados: 01 (documentación), 03 (base local) y 06 (identidad en piloto sintético); las condiciones de publicación final siguen en 19–20.
 
+## Corte del 21 de diciembre · piloto
+
+- Los cortes largos validan el intervalo y las fechas de cada respuesta antes de combinar los tramos. El panel de atenciones usa la misma selección de días que la descarga. El resumen familiar explica rangos inválidos y oculta exportaciones hasta obtener una respuesta válida. Chromium confirmó el rechazo y la recuperación de un tramo alterado, el mensaje de fecha, las descargas y el aislamiento de caja mediante invitación local.
+- Los registros técnicos usan nombres fijos para el diario, los cierres y los reportes. Omiten identificadores y datos de consulta. TypeScript y 27 pruebas pasaron.
+
+- Cloudflare aplicó `0025_project_currency.sql` y publicó `dacec986a0457ce4daa47a30604c68779e37035f` como versión `d06680ed-ca5d-4a16-aa33-9f8ebd3c6edb` en `sistema-control-finansas-piloto`. La consulta posterior confirmó los tres disparadores de moneda, 371 asientos y cero diferencias de moneda. El smoke público confirmó el SHA y la protección de rutas sin sesión.
+- Para verificar los cortes con sesión en Cloudflare falta una identidad de caja sintética y datos de prueba dentro del rango. Wrangler autoriza operar el Worker y D1. El ingreso al sistema usa una cuenta de la aplicación.
+
 ## Cola de incidencias
 
 Sin incidencias de ejecución. La validación en línea de cuotas queda en el hito 02.

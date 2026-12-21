@@ -216,6 +216,17 @@ export function buildCashCutFile(report, language, format, selectedDates) {
   return buildTablePdf(words.title, rows, { repeat: metadata(report, days, words).slice(0, 3), groups });
 }
 
+export function validateCashCutPart(part, range) {
+  const inRange = row => row && typeof row.date === "string" &&
+    /^\d{4}-\d{2}-\d{2}$/.test(row.date) && row.date >= range.from && row.date <= range.to;
+  if (part?.from !== range.from || part.to !== range.to ||
+      !Array.isArray(part.days) || !part.days.every(inRange) ||
+      !Array.isArray(part.attendances) || !part.attendances.every(row => inRange(row) && Array.isArray(row.payments))) {
+    throw new Error("INVALID_REPORT_RESPONSE");
+  }
+  return part;
+}
+
 export function createCashCut(locale) {
   const panel = document.querySelector("#cash-cut");
   const form = document.querySelector("#cash-cut-form");
@@ -263,7 +274,8 @@ export function createCashCut(locale) {
     checkHeading.hidden = !manual;
     table.hidden = !manual && !report?.days.length;
     const days = report ? withCalendar(report) : [];
-    const visibleAttendances = (report?.attendances ?? []).filter(item => !manual || selected.has(item.date));
+    const dates = exportDates();
+    const visibleAttendances = (report?.attendances ?? []).filter(item => !dates || dates.has(item.date));
     attendancePanel.hidden = !visibleAttendances.length;
     attendanceList.replaceChildren(...visibleAttendances.map(item => {
       const row = document.createElement("li");
@@ -370,7 +382,7 @@ export function createCashCut(locale) {
         failure.code = detail.code;
         throw failure;
       }
-      return response.json();
+      return validateCashCutPart(await response.json(), range);
     }
     try {
       const parts = [];
@@ -379,7 +391,7 @@ export function createCashCut(locale) {
       }
       if (request !== epoch) return;
       report = { ...parts[0], from, to, days: parts.flatMap(part => part.days),
-        attendances: parts.flatMap(part => part.attendances ?? []) };
+        attendances: parts.flatMap(part => part.attendances) };
       message = report.days.length ? undefined : "empty";
     } catch (error) {
       controller.abort();

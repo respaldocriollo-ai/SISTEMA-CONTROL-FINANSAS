@@ -13,7 +13,7 @@ test("technical diagnostics identify the API module without recording resource I
   });
   assert.deepEqual(event, {
     code: "INTERNAL_ERROR", requestId: "request-1", version: "build-1", method: "POST",
-    route: "/api/v1/books", durationMs: 13,
+    route: "/api/v1/books/:bookId/entries", durationMs: 13,
   });
   assert.equal(JSON.stringify(event).includes("secret"), false);
   assert.equal(JSON.stringify(event).includes("private"), false);
@@ -24,4 +24,13 @@ test("diagnostic duration cannot be negative and non-API routes are grouped", ()
     url: "https://app.test/assets/app.js", durationMs: -1 }).route, "/non-api");
   assert.equal(diagnosticEvent({ code: "E", requestId: "r", version: "v", method: "GET",
     url: "https://app.test/api/v1/health", durationMs: -1 }).durationMs, 0);
+});
+
+test("diagnostics distinguish report routes without copying unrecognized path segments", () => {
+  const route = (path: string) => diagnosticEvent({ code: "E", requestId: "r", version: "v", method: "GET",
+    url: "https://app.test" + path, durationMs: 1 }).route;
+  assert.equal(route("/api/v1/books/resource/cash-cut-report?accountId=private"), "/api/v1/books/:bookId/cash-cut-report");
+  assert.equal(route("/api/v1/reports/summary"), "/api/v1/reports/summary");
+  assert.equal(route("/api/v1/books/resource/unrecognized-operation"), "/api/v1/books");
+  assert.equal(route("/api/v1/private-resource"), "/api/unknown");
 });

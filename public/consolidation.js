@@ -7,14 +7,18 @@ const copy = {
     scope: "El informe muestra cada moneda por separado. No convierte ni suma importes de monedas distintas.",
     currency: "Moneda", spaces: "Proyectos", income: "Ingresos", expense: "Egresos", net: "Neto",
     download: "Descargar CSV", downloadXlsx: "Descargar Excel", downloadPdf: "Descargar PDF",
-    error: "No se pudo consultar el resumen.", loading: "Consultando…",
+    error: "No se pudo consultar el resumen.",
+    invalid: "La fecha final debe ser igual o posterior a la inicial, con hasta 366 días entre ambas.",
+    unavailable: "No hay proyectos activos disponibles para este resumen.", loading: "Consultando…",
   },
   en: {
     title: "Family summary by currency", from: "From", to: "Through", load: "View summary",
     scope: "The report shows each currency separately. It does not convert or add amounts from different currencies.",
     currency: "Currency", spaces: "Projects", income: "Income", expense: "Expenses", net: "Net",
     download: "Download CSV", downloadXlsx: "Download Excel", downloadPdf: "Download PDF",
-    error: "Could not load the summary.", loading: "Loading…",
+    error: "Could not load the summary.",
+    invalid: "Choose an end date on or after the start date, with no more than 366 days between them.",
+    unavailable: "There are no active projects available for this summary.", loading: "Loading…",
   },
 };
 
@@ -57,19 +61,26 @@ export function createConsolidation(locale) {
   async function load() {
     if (!familyId) return;
     const request = ++revision;
-    message = "loading";
     report = undefined;
+    const from = period.elements.from.value;
+    const to = period.elements.to.value;
+    if (!from || !to || from > to || Date.parse(to) - Date.parse(from) > 366 * 86_400_000) {
+      message = "invalid";
+      render();
+      return;
+    }
+    message = "loading";
     render();
-    const query = new URLSearchParams({
-      familyId,
-      from: period.elements.from.value,
-      to: period.elements.to.value,
-    });
+    const query = new URLSearchParams({ familyId, from, to });
     try {
       const response = await fetch("/api/v1/reports/summary?" + query);
       const result = await response.json();
       if (request !== revision) return;
       if (!response.ok) {
+        message = response.status === 404 ? "unavailable" : "error";
+        return;
+      }
+      if (result?.from !== from || result.to !== to || !Array.isArray(result.totals)) {
         message = "error";
         return;
       }

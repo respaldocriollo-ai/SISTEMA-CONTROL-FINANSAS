@@ -157,3 +157,15 @@ test("cash-cut workbook includes all February days or only the chosen dates", as
   const onlyLaterDate = await buildCashCutFile(report, "es", "xlsx", new Set(["2024-02-29"])).text();
   assert.doesNotMatch(onlyLaterDate, /attendance-1/);
 });
+
+test("a cash-cut part must match the requested range before merging", async () => {
+  const { validateCashCutPart } = await import("../public/cash-cut.js" as string) as {
+    validateCashCutPart(part: unknown, range: { from: string; to: string }): unknown;
+  };
+  const range = { from: "2026-12-01", to: "2026-12-31" };
+  const part = { ...range, days: [{ date: range.from }], attendances: [{ date: range.to, payments: [] }] };
+  assert.equal(validateCashCutPart(part, range), part);
+  assert.throws(() => validateCashCutPart({ ...part, from: range.to }, range), /INVALID_REPORT_RESPONSE/);
+  assert.throws(() => validateCashCutPart({ ...part, days: [{ date: "2027-01-01" }] }, range), /INVALID_REPORT_RESPONSE/);
+  assert.throws(() => validateCashCutPart({ ...part, attendances: null }, range), /INVALID_REPORT_RESPONSE/);
+});

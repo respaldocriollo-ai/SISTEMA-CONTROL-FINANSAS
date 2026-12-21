@@ -7,7 +7,12 @@ export interface DiagnosticEvent {
   durationMs: number;
 }
 
-/** Keep only the API module in technical logs; never persist resource IDs or query data. */
+const apiModules = new Set(["auth", "books", "device-management", "families", "health", "invitations", "reports"]);
+const bookOperations = new Set([
+  "cash-closure", "cash-cut-report", "entries", "imports", "report", "summary", "transfers",
+]);
+
+/** Use fixed route templates in technical logs to omit resource IDs and query data. */
 export function diagnosticEvent(input: {
   code: string;
   requestId: string;
@@ -17,7 +22,16 @@ export function diagnosticEvent(input: {
   durationMs: number;
 }): DiagnosticEvent {
   const segments = new URL(input.url).pathname.split("/").filter(Boolean);
-  const route = segments[0] === "api" ? `/${segments.slice(0, 3).join("/")}` : "/non-api";
+  let module = "/non-api";
+  if (segments[0] === "api") {
+    module = segments[1] === "v1" && apiModules.has(segments[2]) ? `/api/v1/${segments[2]}` : "/api/unknown";
+  }
+  const operation = segments[4];
+  const route = module === "/api/v1/books" && bookOperations.has(operation)
+    ? `${module}/:bookId/${operation}`
+    : module === "/api/v1/reports" && segments[3] === "summary"
+      ? "/api/v1/reports/summary"
+      : module;
   return {
     code: input.code,
     requestId: input.requestId,
