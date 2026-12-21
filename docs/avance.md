@@ -65,6 +65,8 @@ Los apuntes anteriores a D13 son evidencia histórica. D13 sustituye las propues
 
 ### Moneda por proyecto
 
+- Ensayo de actualización con el respaldo del piloto anterior a 0024. Restauré la copia en SQLite y apliqué 0024 y 0025 en orden. En ambos pasos pasaron la comprobación de integridad y la de claves foráneas. Comparé el contenido de todas las columnas preexistentes en 31 tablas, incluidos 371 asientos. Los datos coincidieron y no hubo asientos en una moneda distinta a la de su proyecto. El ensayo utilizó una copia en memoria.
+
 - La migración 0025 fija el código de moneda al crear el proyecto y rechaza asientos con otro código en D1. La API valida la misma regla para todos los usuarios. Proyectos de una misma familia pueden tener códigos distintos y el resumen muestra sus subtotales separados.
 - La prueba local verificó el bloqueo de cambios al código del proyecto y el rechazo de asientos con otra moneda, además del agrupamiento y las exportaciones. El smoke público confirmó la versión ya publicada. Falta aplicar la migración en el piloto y ejecutar el recorrido autenticado con datos sintéticos.
 
