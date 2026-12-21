@@ -56,6 +56,13 @@ test("family summary keeps each project's native currency separate and blocks co
     addEntry.run("usd-b", "usd-income-b", "USD", 3_000, "income", "income", "income-b", "hash-c");
     addEntry.run("jpy", "jpy-income", "JPY", 80_000, "income", "income", "income-j", "hash-d");
 
+    assert.throws(() => addEntry.run("usd-a", "wrong-currency", "PEN", 100, "income",
+      "income", "wrong-currency", "wrong-hash"), /CURRENCY_MISMATCH/);
+    assert.throws(() => sql.exec("UPDATE journal_entries SET currency = 'PEN' WHERE id = 'usd-income-a'"),
+      /CURRENCY_MISMATCH/);
+    assert.throws(() => sql.exec("UPDATE books SET currency = 'PEN' WHERE id = 'usd-a'"),
+      /BOOK_CURRENCY_IMMUTABLE/);
+
     const token = "c".repeat(64);
     sql.prepare("INSERT INTO sessions(token_hash,user_id,created_at,expires_at) VALUES (?,?,?,?)")
       .run(await tokenHash(token), "owner", Date.now(), Date.now() + 60_000);

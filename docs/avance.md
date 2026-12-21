@@ -11,7 +11,7 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 | 05 | Pruebas aisladas, cuenta estable y ensayo de copia/restauración | En curso |
 | 06 | Invitaciones, acceso, TOTP, confianza y recuperación probados | Aceptado (piloto sintético) |
 | 07 | Familias, proyectos con nombre editable y roles con pruebas de aislamiento de empleados entre proyectos y familias | En curso |
-| 08 | Registro de ingresos, gastos y transferencias con conciliación, rubros editables y una moneda por ámbito financiero (ámbito pendiente de resolver en D13) | En curso |
+| 08 | Registro de ingresos, gastos y transferencias con conciliación, rubros editables y una moneda por proyecto | En curso |
 | 09 | Diario, calendario, notas y proveedores desde la UI | En curso |
 | 10 | Dashboard y consolidación conciliados con datos de prueba | En curso |
 | 11 | Préstamos, tarjetas, inventario y cuentas por cobrar/pagar conciliados | Pendiente |
@@ -56,19 +56,24 @@ Registrar ID, detección (fecha, versión, módulo, ruta y requestId), pasos, es
 - D11. Correo opcional para invitaciones y avisos, apagado por defecto; activar por ambiente tras verificar remitente y entrega. Ver [arquitectura](arquitectura.md).
 - D12. Catálogo ISO 4217 compartido y versionado para monedas y exponentes; el idioma localiza sus nombres y no altera el cálculo. El catálogo habilita captura correcta por moneda, pero no autoriza conversión ni suma entre códigos. Los informes sí pueden presentar grupos separados por código. Ver [fuente y actualización](../shared/README.md).
 
-- D13. Confirmado por el propietario: cada ámbito financiero debe trabajar en una sola moneda y no se convierte ni se suman importes de códigos distintos. Falta precisar si la moneda se fija por usuario, familia o proyecto. En tanto, los resúmenes y exportaciones mantienen grupos separados por moneda; no ofrecerán un total cruzado. Retirar la interfaz y las rutas de cotización/conversión; conservar sin exponer los snapshots históricos ya guardados hasta definir su tratamiento.
+- D13. Cada proyecto usa una sola moneda, elegida al crearlo y aplicada a todos sus usuarios. El resumen familiar y sus exportaciones agrupan por moneda sin conversión ni suma entre monedas distintas. Los snapshots históricos de conversión se conservan en D1.
 
 
 ## Registro de implementación
 
-Los apuntes anteriores a D13 son evidencia histórica. D13 sustituye las propuestas previas de conversión por una sola moneda en el ámbito financiero pendiente de definir, reportes agrupados y ninguna suma entre monedas.
+Los apuntes anteriores a D13 son evidencia histórica. D13 sustituye las propuestas previas de conversión por una sola moneda por proyecto, reportes agrupados y ninguna suma entre monedas.
+
+### Moneda por proyecto
+
+- La migración 0025 fija el código de moneda al crear el proyecto y rechaza asientos con otro código en D1. La API valida la misma regla para todos los usuarios. Proyectos de una misma familia pueden tener códigos distintos y el resumen muestra sus subtotales separados.
+- La prueba local verificó el bloqueo de cambios al código del proyecto y el rechazo de asientos con otra moneda, además del agrupamiento y las exportaciones. El smoke público confirmó la versión ya publicada. Falta aplicar la migración en el piloto y ejecutar el recorrido autenticado con datos sintéticos.
 
 ### Corte local actual · 2026-12-20
 
 - **D13 aplicado al piloto local:** el consolidado agrupa ingresos, egresos y neto por moneda y jamás publica una suma cruzada. CSV, XLSX y PDF contienen las mismas filas separadas. El formulario y las rutas de cotización se retiraron; POST de conversión y rutas antiguas de snapshots devuelven 410. Snapshots históricos e inmutables siguen en D1 y no se borran. Sin migración de esquema.
-- **Contrato por cerrar:** el alta vigente todavía fija moneda por proyecto, pero el propietario pidió una moneda para cada ámbito financiero y queda por precisar si ese ámbito es usuario, familia o proyecto. La selección actual se mantiene provisional y no debe tratarse como decisión final.
+- **Moneda por proyecto:** la selección se hace en el alta del proyecto y todos sus usuarios comparten la misma moneda.
 - **Verificación local:** las pruebas de API, aislamiento entre familias, exportaciones y plan SQLite pasan; la consolidación usa el índice por libro/fecha ya existente. Suite completa: 25/25; `npm run check`, `node --check scripts/smoke-cash-cut.mjs`, `git diff --check` y build dry-run de Wrangler pasan. No se ejecutó smoke autenticado remoto ni se desplegó este corte. El hito formal sigue en 3/20 aceptados (15 %); este trabajo no cierra un hito.
-- **Git:** commit `d6931b0` enviado a `origin/arquitectura-piloto`. El Worker sigue en su versión anterior hasta resolver el ámbito de moneda y efectuar el despliegue autorizado.
+- **Git:** commit `d6931b0` enviado a `origin/arquitectura-piloto`. El Worker sigue en su versión anterior hasta publicar el siguiente corte.
 - **Cloudflare, solo lectura:** `wrangler whoami` coincide con la cuenta prevista, `d1 migrations list DB --remote` confirma cero pendientes y el smoke público de SHA `cbeb6088487caafbca59eed2df96cfbad507cbba` pasa. Es la versión ya desplegada, no el commit nuevo. No se hicieron escrituras remotas ni smoke autenticado. El tablero quedó actualizado en `545c4d7`.
 - **Capacidad, lectura agregada (24 h):** 30 invocaciones fetch, 0 errores, 16 consultas D1, 2.641 filas leídas y 6 escritas. La versión desplegada `efc8ffeb` (SHA `cbeb608`) tuvo 8 solicitudes y máximo de CPU 4,736 µs; la versión anterior `0c930a30` tuvo una ventana de 6 solicitudes con máximo 10,711 µs. Cloudflare no atribuyó la ruta y la muestra es pequeña; queda pendiente aislar el informe autenticado. El máximo superior a 10 ms se observó en la versión anterior al ajuste del índice, sin errores reportados, y no prueba por sí solo un fallo de cuota.
 - **Recolector de capacidad:** `scripts/pilot-capacity.py` normaliza intervalos con offset a UTC y etiqueta `workerMetricRowLimit` como límite de grupos devueltos, no como límite de CPU. Un intervalo de prueba en hora `-08:00` salió correctamente como `12:42–13:42Z`; no hubo métricas en esa ventana.
@@ -179,7 +184,7 @@ Los apuntes anteriores a D13 son evidencia histórica. D13 sustituye las propues
 
 - Hitos 08, 09 y 13. Se distinguen efectivo, transferencia, depósito bancario, tarjeta de crédito, tarjeta de débito y otros. Los registros anteriores de tarjeta se muestran como «Tarjeta sin especificar». El mismo catálogo se usa en pagos mixtos, importación histórica, cierre y exportaciones.
 - La migración 0021 conserva cada línea histórica y añade los totales al cierre de proyecto y turno. El efectivo esperado solo incluye pagos en efectivo. Se verificaron 23 pruebas, TypeScript, restauración del respaldo del piloto y un cierre sintético con los seis métodos bancarios y de caja.
-- El piloto ya reúne identidad, permisos por proyecto, diario con reversos, cierres, conciliación por rango, atenciones por caja, importación y reportes. El avance formal se mantiene en 3 de 20 hitos aceptados. Permanecen abiertos el arqueo individual por caja, el ámbito de la moneda única (D13), presupuesto de CPU, instalación real por plataforma y los módulos financieros, fiscales y de integración posteriores.
+- El piloto ya reúne identidad, permisos por proyecto, diario con reversos, cierres, conciliación por rango, atenciones por caja, importación y reportes. El avance formal se mantiene en 3 de 20 hitos aceptados. Permanecen abiertos el arqueo individual por caja, presupuesto de CPU, instalación real por plataforma y los módulos financieros, fiscales y de integración posteriores.
 - La cola no registra una incidencia activa. El fallo histórico de PBKDF2 quedó resuelto en el piloto mediante el ejecutor privado descrito arriba.
 - Piloto actualizado con el commit `04c387e` y la versión Cloudflare `802190cd-a285-4cac-a4fd-27f22e54d8c4`. D1 aplicó 0021 tras verificar el respaldo. Las primeras lecturas devolvieron el SHA anterior durante la propagación. La repetición confirmó el SHA nuevo, las tres opciones y el acceso privado. El cierre autenticado se comprobó localmente.
 

@@ -5,7 +5,7 @@ El plano complementa producto, arquitectura, mapa y validación Cloudflare. Las 
 ## Alcance por entrega
 
 - **Prueba técnica:** instalación local, identidad TOTP, dos familias ficticias, proyecto y cuenta, registro con notas, reintento sin duplicados, resumen y prueba remota de aislamiento. Un usuario sintético estable de pruebas, con datos y credenciales separados.
-- **Piloto familiar:** alta por invitación, dispositivos confiables durante seis meses, proyectos con nombres libres, catálogo editable, empleados de caja, cuentas, ingresos, egresos, transferencias, reversos, diario y resumen por fechas. Diseño adaptable. Moneda nativa sin conversión; el ámbito de selección está pendiente según D13.
+- **Piloto familiar:** alta por invitación, dispositivos confiables durante seis meses, proyectos con nombres libres, catálogo editable, empleados de caja, cuentas, ingresos, egresos, transferencias, reversos, diario y resumen por fechas. Diseño adaptable. Una moneda por proyecto, compartida por todos sus usuarios.
 - **Producto previsto:** conciliación y cierres, préstamos, tarjetas, inversiones, presupuestos, calendario, consolidado, informes PDF/XLSX, monitor de riesgo, Telegram, PWA instalable con icono propio, ayuda guiada y publicación en Cloudflare.
 - **Producto ampliado:** inventario, cuentas por cobrar/pagar, importaciones, extensión fiscal de Ecuador y conectores de facturación. Quedan por definir el orden de entrega, requisitos fiscales aplicables, proveedor y adjuntos. Android en tienda es una ampliación futura. El control interno puede funcionar sin emitir documentos fiscales.
 
@@ -17,12 +17,12 @@ El plano complementa producto, arquitectura, mapa y validación Cloudflare. Las 
 | Autorización | Membresía de familia, permiso de libro y concesión de caja por cuenta/rubro | Denegar por defecto. Caja registra y recibe confirmación sin consultar saldos, historiales ajenos ni otros proyectos |
 | Catálogos | Libro, cuenta, moneda, categoría, proveedor | Identificador estable; renombrar preserva referencias; archivar impide nuevos usos y conserva el historial |
 | Diario | Movimiento, partidas, autor, notas, clave de reintento | Partidas, auditoría y deduplicación en la misma transacción; correcciones por reverso; moneda nativa validada |
-| Reportes | Rango local por proyecto, filtros y moneda nativa vigente; ámbito del selector pendiente de D13 | Abrir el detalle desde un total; resumen familiar agrupado por moneda; nunca convertir ni sumar importes de códigos diferentes |
+| Reportes | Rango local por proyecto, filtros y moneda nativa vigente | Abrir el detalle desde un total; resumen familiar agrupado por moneda; nunca convertir ni sumar importes de códigos diferentes |
 | Obligaciones y monitor | Vencimientos, capital, interés, reglas, umbrales, evidencia | Separar deuda, gasto y caja; explicar cada alerta y reconocer datos insuficientes |
 
 El Worker recibe, valida y autentica. El caso de uso comprueba rol, alcance y estado del periodo antes de ejecutar la regla. D1 impone referencias por libro y restricciones únicas para reintentos. Las mutaciones sensibles deben comprobar permisos dentro de la operación de escritura para evitar que una revocación concurrente deje pasar un registro. La UI y Telegram llaman a los mismos casos de uso.
 
-Ejemplos de aceptación: un gasto de USD 25 reduce caja y aumenta gasto por USD 25; un préstamo de USD 1.000 aumenta caja y pasivo sin crear ingreso; pagar capital de USD 100 más USD 10 de interés reduce caja por USD 110 y reconoce solo USD 10 de gasto. Si el libro A envía USD 50 al B, el resumen de ambos conserva el total de efectivo y no crea ingreso ni gasto. El contrato actual agrupa filas por moneda nativa y no publica un total combinado; el ejemplo de USD y JPY en una familia solo aplica si la decisión D13 fija la moneda por proyecto. Si se fija por familia, el sistema deberá impedir códigos distintos dentro de esa familia.
+Ejemplos de aceptación: un gasto de USD 25 reduce caja y aumenta gasto por USD 25; un préstamo de USD 1.000 aumenta caja y pasivo sin crear ingreso; pagar capital de USD 100 más USD 10 de interés reduce caja por USD 110 y reconoce solo USD 10 de gasto. Si el libro A envía USD 50 al B, el resumen de ambos conserva el total de efectivo y no crea ingreso ni gasto. El contrato actual agrupa filas por moneda nativa y no publica un total combinado; si una familia tiene un proyecto en USD y otro en PEN, verá un subtotal por cada moneda.
 
 ## Frontend y recorridos
 
