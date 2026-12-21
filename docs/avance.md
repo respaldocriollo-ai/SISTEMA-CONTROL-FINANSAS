@@ -65,6 +65,9 @@ Los apuntes anteriores a D13 son evidencia histórica. D13 sustituye las propues
 
 ### Moneda por proyecto
 
+- D1 remoto reportó cero asientos con moneda distinta a la del proyecto y 0025 como única migración pendiente. Restauré un respaldo nuevo en SQLite y apliqué 0025 sobre la copia. Los 371 asientos y el contenido de las demás tablas se conservaron. Integridad y claves foráneas correctas.
+- El recorrido autenticado contra D1 de emulación pasó e incluyó rechazo de un asiento en PEN para un proyecto USD tanto con el propietario como con la persona de caja. Durante un intento, la preparación de recursos reinició el Worker local en plena solicitud. El generador ahora evita reescribir archivos cuando el contenido coincide. La prueba repetida pasó.
+
 - Ensayo de actualización con el respaldo del piloto anterior a 0024. Restauré la copia en SQLite y apliqué 0024 y 0025 en orden. En ambos pasos pasaron la comprobación de integridad y la de claves foráneas. Comparé el contenido de todas las columnas preexistentes en 31 tablas, incluidos 371 asientos. Los datos coincidieron y no hubo asientos en una moneda distinta a la de su proyecto. El ensayo utilizó una copia en memoria.
 
 - La migración 0025 fija el código de moneda al crear el proyecto y rechaza asientos con otro código en D1. La API valida la misma regla para todos los usuarios. Proyectos de una misma familia pueden tener códigos distintos y el resumen muestra sus subtotales separados.

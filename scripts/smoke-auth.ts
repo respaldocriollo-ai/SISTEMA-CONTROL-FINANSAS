@@ -195,6 +195,7 @@ const createEntry = (input: unknown) => fetch(base + "entries" + scope, { method
 });
 assert.equal((await createEntry(entry)).status, 422);
 const lateEntry = { ...entry, lateReason: "Recibo entregado después del cierre" };
+assert.equal((await createEntry({ ...lateEntry, currency: "PEN" })).status, 400);
 const [stored, reissued] = await Promise.all([createEntry(lateEntry), createEntry(lateEntry)]);
 assert.equal(stored.status, 201, JSON.stringify(await stored.clone().json()));
 assert.equal(reissued.status, 201);
@@ -387,11 +388,12 @@ assert.equal((await cashierRead("books/synthetic-shop/summary" + range)).status,
 assert.equal((await cashierRead("books/synthetic-shop/report" + range)).status, 404);
 assert.equal((await cashierRead("books/synthetic-shop/notifications" + scope)).status, 404);
 assert.equal((await cashierRead("books/synthetic-home/accounts?familyId=synthetic-family")).status, 404);
-const capture = (categoryAccountId: string, kind: string) => fetch(origin + "/api/v1/books/synthetic-shop/entries" + scope, {
+const capture = (categoryAccountId: string, kind: string, currency = "USD") => fetch(origin + "/api/v1/books/synthetic-shop/entries" + scope, {
   method: "POST", headers: { origin, cookie: cashierSession, "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
-  body: JSON.stringify({ ...lateEntry, cashAccountId: "shop-cash", categoryAccountId, kind }),
+  body: JSON.stringify({ ...lateEntry, cashAccountId: "shop-cash", categoryAccountId, kind, currency }),
 });
 assert.equal((await capture("shop-income", "income")).status, 422);
+assert.equal((await capture("shop-expense", "expense", "PEN")).status, 400);
 assert.equal((await capture("shop-expense", "expense")).status, 201);
 const captureScoped = (cookie: string, amountMinor: string) =>
   fetch(origin + "/api/v1/books/synthetic-shop/entries" + scope, {

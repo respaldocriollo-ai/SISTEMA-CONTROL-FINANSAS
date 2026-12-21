@@ -61,6 +61,17 @@ npm run prebuild
 ./node_modules/.bin/wrangler d1 migrations list DB --remote --config "$config"
 ```
 
+Antes de aplicar la migración 0025, comprobar si hay asientos históricos en una moneda diferente de la de su proyecto:
+
+```sh
+./node_modules/.bin/wrangler d1 execute DB --remote --config "$config" --json \
+  --command 'SELECT COUNT(*) AS mismatches FROM journal_entries j
+    JOIN books b ON b.family_id = j.family_id AND b.id = j.book_id
+    WHERE j.currency <> b.currency'
+```
+
+El resultado esperado es cero. Si aparecen diferencias, conciliar esos casos antes de publicar para conservar el significado de los importes históricos.
+
 El dry-run verifica el paquete y los bindings declarados. Una migración pendiente requiere verificar compatibilidad y respaldo/recuperación antes de aplicarla al D1 de destino. Con autorización para el despliegue, aplicar las migraciones pendientes antes del Worker que depende de ellas:
 
 ```sh
