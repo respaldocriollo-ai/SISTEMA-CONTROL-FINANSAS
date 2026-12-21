@@ -62,6 +62,16 @@ export async function catalogRoute(request: Request, db: Database, headers: Head
     return account ? json({ account }) : error("NOT_FOUND", 404);
   }
 
+  if (input.archived === false && name === null && !hasLegalEntity) {
+    const book = await db.prepare(`UPDATE books SET archived_at = NULL
+      WHERE family_id = ? AND id = ? AND kind = 'project'
+        AND EXISTS (SELECT 1 FROM family_memberships m WHERE m.family_id = books.family_id
+          AND m.user_id = ? AND m.revoked_at IS NULL AND m.role IN ('owner','administrator'))
+      RETURNING id, name, legal_entity_id AS legalEntityId, archived_at AS archivedAt`)
+      .bind(family, bookId, actor.id).first();
+    return book ? json({ book }) : error("NOT_FOUND", 404);
+  }
+
   const current = await db.prepare(`SELECT books.legal_entity_id AS legalEntityId,
       EXISTS (SELECT 1 FROM journal_entries entry WHERE entry.family_id = books.family_id AND entry.book_id = books.id)
       OR EXISTS (SELECT 1 FROM journal_transfers transfer WHERE transfer.family_id = books.family_id AND transfer.book_id = books.id)
@@ -88,7 +98,7 @@ export async function catalogRoute(request: Request, db: Database, headers: Head
     legal_entity_changed_at = CASE WHEN ? THEN ? ELSE legal_entity_changed_at END,
     legal_entity_changed_by = CASE WHEN ? THEN ? ELSE legal_entity_changed_by END,
     legal_entity_change_reason = CASE WHEN ? THEN ? ELSE legal_entity_change_reason END
-    WHERE family_id = ? AND id = ? AND kind = 'project'
+    WHERE family_id = ? AND id = ? AND kind = 'project' AND archived_at IS NULL
       AND EXISTS (SELECT 1 FROM family_memberships actor WHERE actor.family_id = books.family_id
         AND actor.user_id = ? AND actor.revoked_at IS NULL AND actor.role IN ('owner','administrator'))
       AND (? = 0 OR ? IS NULL OR EXISTS (SELECT 1 FROM legal_entities entity

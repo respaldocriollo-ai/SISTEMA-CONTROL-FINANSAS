@@ -142,6 +142,13 @@
           <label><span id="project-entity-reason-label">Motivo si cambia el titular</span><textarea name="reason" maxlength="500"></textarea></label>
           <button id="project-rename-button" type="submit">Guardar nombre</button>
         </form>
+        <details id="archived-projects">
+          <summary id="archived-projects-title">Proyectos archivados</summary>
+          <p id="archived-projects-help">Al reactivar un proyecto se recuperan su historial y los accesos de caja que sigan vigentes.</p>
+          <p id="archived-projects-status" role="status"></p>
+          <ul id="archived-projects-list"></ul>
+          <button id="archived-projects-more" type="button" hidden>Ver más proyectos</button>
+        </details>
         <details id="project-entity-history" hidden>
           <summary id="project-entity-history-title">Historial del titular del proyecto</summary>
           <p id="project-entity-history-status" role="status" aria-live="polite"></p>

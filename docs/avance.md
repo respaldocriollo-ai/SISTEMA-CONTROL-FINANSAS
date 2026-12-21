@@ -29,11 +29,15 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 
 ## Corte del 21 de diciembre · piloto
 
+- El piloto ya tiene una familia reservada para pruebas con un titular y una cajera sintéticos. El alta de ambas cuentas pasó por invitación y confirmación de TOTP. La invitación inicial se preparó solo para esa familia y la identidad emisora quedó inhabilitada al terminar. El material de acceso vive en el directorio privado de la instancia, con permisos 600 y fuera de Git.
+- El corte autenticado pasó en Cloudflare para 1, 31, 93 y 366 días. Confirmó una atención pagada con pago mixto, devolvió 404 para la caja restringida y revocó la sesión. Los tiempos de red de esta muestra pequeña rondaron 323–353 ms por solicitud.
+- Propietarios y administradores pueden consultar los proyectos archivados de su familia y reactivarlos con confirmación. El recorrido HTTP local comprobó que conserva el asiento y rechaza a lectores y otras familias. Chromium confirmó que el proyecto vuelve al selector.
+
 - Los cortes largos validan el intervalo y las fechas de cada respuesta antes de combinar los tramos. El panel de atenciones usa la misma selección de días que la descarga. El resumen familiar explica rangos inválidos y oculta exportaciones hasta obtener una respuesta válida. Chromium confirmó el rechazo y la recuperación de un tramo alterado, el mensaje de fecha, las descargas y el aislamiento de caja mediante invitación local.
 - Los registros técnicos usan nombres fijos para el diario, los cierres y los reportes. Omiten identificadores y datos de consulta. TypeScript y 27 pruebas pasaron.
 
 - Cloudflare aplicó `0025_project_currency.sql` y publicó `dacec986a0457ce4daa47a30604c68779e37035f` como versión `d06680ed-ca5d-4a16-aa33-9f8ebd3c6edb` en `sistema-control-finansas-piloto`. La consulta posterior confirmó los tres disparadores de moneda, 371 asientos y cero diferencias de moneda. El smoke público confirmó el SHA y la protección de rutas sin sesión.
-- Para verificar los cortes con sesión en Cloudflare falta una identidad de caja sintética y datos de prueba dentro del rango. Wrangler autoriza operar el Worker y D1. El ingreso al sistema usa una cuenta de la aplicación.
+- Al publicar ese corte se ejecutó primero el smoke público. La prueba autenticada se realizó después con la nueva cuenta sintética.
 
 ## Cola de incidencias
 

@@ -96,6 +96,8 @@ Si la salud devuelve un SHA anterior inmediatamente tras el deploy, volver a com
 
 `scripts/smoke-cash-cut.mjs` envía las consultas al origen fijo del Worker piloto; rechaza redirecciones. No crea ni modifica movimientos financieros. Acepta una sesión de cajera sintética o hace ingreso con usuario, contraseña y código TOTP temporales. El login temporal y el logout sí actualizan el estado de autenticación y consumen el paso TOTP usado; en ambos casos la sesión queda revocada al terminar. Si se proporciona `FINANSAS_TEST_DENIED_ACCOUNT`, comprueba que esa otra caja responda 404. La salida incluye estado, latencia, rango temporal, tamaño de respuesta, número de filas y si se revocó la sesión; no imprime nombres, importes, métodos, notas ni identificadores de movimientos. Comprueba que los pagos detallados concuerden y que el reporte omita textos libres.
 
+La instancia actual dispone de una familia de pruebas y una caja restringida de control. El material de autenticación está en `/workspace/scratch/finansas-pilot-fixture/accounts.json`, fuera del repositorio y con permisos 600. En esta instancia, el lanzador privado `run-smoke.mjs` de ese directorio calcula el TOTP y ejecuta el smoke contra el proyecto sintético. Wrangler y la cuenta de la aplicación siguen siendo accesos separados.
+
 Preparar la identidad, el proyecto y las cajas sintéticas mediante el flujo del piloto. Usar una cajera limitada a `FINANSAS_TEST_ACCOUNT`; para el control de alcance, `FINANSAS_TEST_DENIED_ACCOUNT` debe ser una segunda caja sin conceder. No usar una cuenta real ni ejecutar el smoke local contra Cloudflare. En Codex Cloud, registrar los IDs sintéticos y escribir las credenciales sin mostrarlas:
 
 ```sh
@@ -116,6 +118,8 @@ unset FINANSAS_TEST_USERNAME FINANSAS_TEST_PASSWORD FINANSAS_TEST_TOTP
 ```
 
 `FINANSAS_TEST_SESSION` puede usarse en vez de usuario/contraseña/TOTP cuando ya se dispone de una sesión sintética. `FINANSAS_TEST_DAYS` acepta `1`, `31`, `93` o `366`, o una lista como `1,31,93,366`; por defecto consulta los cuatro rangos en una ejecución. `FINANSAS_TEST_TO` por defecto es el día UTC anterior para evitar una fecha futura en cualquier zona horaria. Para resultados de telemetría separados, ejecutar una sola longitud por vez; el script anota el inicio y fin UTC de cada consulta, el conjunto de rangos y cuántas solicitudes hizo. La sesión se invalida al finalizar cada ejecución. Para verificar el detalle de pagos, usar `FINANSAS_TEST_REQUIRE_VISITS=1` y elegir un rango que contenga al menos una atención pagada sintética. Si el rango está vacío, la comprobación falla aunque el servidor responda HTTP 200.
+
+Para una muestra repetida, fija un único rango con `FINANSAS_TEST_DAYS` y usa `FINANSAS_TEST_REPEAT` entre 2 y 10. El script separa el ingreso y el cierre de la ventana de consultas con cinco segundos a cada lado. Contrasta el número de solicitudes con la telemetría antes de atribuir la CPU y las lecturas al reporte.
 
 La latencia que imprime el smoke incluye red, no equivale a CPU del Worker. Para revisar CPU, consultas y filas D1, usar `reportStartedAtUtc` y `reportFinishedAtUtc` del resultado —la ventana excluye ingreso, control opcional de otra caja y cierre de sesión— y consultar la telemetría:
 

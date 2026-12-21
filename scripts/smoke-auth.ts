@@ -175,6 +175,26 @@ const projectActivity = await fetch(lockedProjectPath + "/entries" + lockedProje
     lateReason: "Registro tardío de la prueba" }),
 });
 assert.equal(projectActivity.status, 201, JSON.stringify(await projectActivity.clone().json()));
+const archivedBooksUrl = booksUrl + "?archived=true&familyId=synthetic-family";
+const projectEntriesUrl = lockedProjectPath + "/entries" + lockedProjectScope +
+  "&from=" + yesterday + "&to=" + yesterday;
+const entryResponse = await projectActivity.json();
+const projectEntryId = entryResponse.entry.id;
+assert.equal((await lockedCatalog("", "PATCH", { archived: true })).status, 200);
+const regularBooks = await (await fetch(booksUrl, { headers: { cookie: session } })).json();
+assert.ok(!regularBooks.books.some((book: { id: string }) => book.id === lockedProject.id));
+const archivedBooksResponse = await fetch(archivedBooksUrl, { headers: { cookie: session } });
+assert.equal(archivedBooksResponse.status, 200);
+const archivedBooks = (await archivedBooksResponse.json()).books;
+assert.ok(archivedBooks.some((book: { id: string; archivedAt: string }) => book.id === lockedProject.id && book.archivedAt));
+assert.equal((await fetch(booksUrl + "?archived=true&familyId=synthetic-other", { headers: { cookie: session } })).status, 404);
+const restoredBook = await lockedCatalog("", "PATCH", { archived: false });
+assert.equal(restoredBook.status, 200);
+assert.equal((await restoredBook.json()).book.archivedAt, null);
+const restoredProjectEntries = await fetch(projectEntriesUrl, { headers: { cookie: session } });
+assert.equal(restoredProjectEntries.status, 200);
+assert.ok((await restoredProjectEntries.json()).entries.some((item: {id: string}) => item.id === projectEntryId));
+
 const familySummaryUrl = origin + "/api/v1/reports/summary" + projectScope +
   "&from=" + yesterday + "&to=" + yesterday;
 const readFamilySummary = async () => {
@@ -332,6 +352,12 @@ const inviteCode = await enrollmentCode(setupKey);
 const confirmed = await apiPost("invitations/confirm", { enrollment, code: inviteCode });
 assert.equal(confirmed.status, 201, JSON.stringify(await confirmed.clone().json()));
 const readerSession = confirmed.headers.getSetCookie()[0].split(";")[0];
+assert.equal((await fetch(archivedBooksUrl, { headers: { cookie: readerSession } })).status, 404);
+assert.equal((await fetch(lockedProjectPath + lockedProjectScope, {
+  method: "PATCH", headers: { cookie: readerSession, origin, "content-type": "application/json" },
+  body: JSON.stringify({ archived: false }),
+})).status, 404);
+
 const { backupCodes } = await confirmed.json();
 assert.equal(backupCodes.length, 8);
 assert.equal((await apiPost("invitations/confirm", { enrollment, code: inviteCode })).status, 404);

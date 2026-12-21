@@ -6,6 +6,11 @@ const translations = {
     "project-currency-label": "Moneda del proyecto (ISO 4217)", projectCurrencyHelp: "Elige la moneda que usarán todos los usuarios del proyecto. La moneda queda fija al crear el proyecto.",
     unsupportedCurrency: "moneda heredada; selecciona una moneda ISO válida para crear proyectos nuevos",
     "project-create-button": "Crear proyecto",
+    "archived-projects-title": "Proyectos archivados",
+    "archived-projects-help": "Al reactivar un proyecto se recuperan su historial y los accesos de caja que sigan vigentes.",
+    "archived-projects-more": "Ver más proyectos",
+    archivedProjectsLoading: "Consultando proyectos archivados…", archivedProjectsEmpty: "No hay proyectos archivados.",
+    archivedProjectRestore: "Reactivar proyecto", archivedProjectConfirm: "¿Reactivar este proyecto y sus accesos vigentes?",
     "project-rename-label": "Nombre del proyecto activo", "project-rename-button": "Guardar nombre",
     "project-create-entity-label": "Titular jurídico (opcional)", "project-entity-label": "Titular jurídico",
     "project-entity-reason-label": "Motivo si cambia el titular",
@@ -45,6 +50,11 @@ const translations = {
     "project-currency-label": "Project currency (ISO 4217)", projectCurrencyHelp: "Choose the currency everyone in this project will use. The currency is fixed once you create the project.",
     unsupportedCurrency: "legacy currency; select a valid ISO currency for new projects",
     "project-create-button": "Create project",
+    "archived-projects-title": "Archived projects",
+    "archived-projects-help": "Restoring a project brings back its history and any cash access that is still active.",
+    "archived-projects-more": "Show more projects",
+    archivedProjectsLoading: "Loading archived projects…", archivedProjectsEmpty: "There are no archived projects.",
+    archivedProjectRestore: "Restore project", archivedProjectConfirm: "Restore this project and its active cash access?",
     "project-rename-label": "Active project name", "project-rename-button": "Save name",
     "project-create-entity-label": "Legal entity (optional)", "project-entity-label": "Legal entity",
     "project-entity-reason-label": "Reason if the legal entity changes",
@@ -85,6 +95,14 @@ export function createManagement({ locale, refresh }) {
   const panel = document.querySelector("#manage-panel");
   const create = document.querySelector("#project-create");
   const rename = document.querySelector("#project-rename");
+  const archivedPanel = document.querySelector("#archived-projects");
+  const archivedList = document.querySelector("#archived-projects-list");
+  const archivedStatus = document.querySelector("#archived-projects-status");
+  const archivedMore = document.querySelector("#archived-projects-more");
+  let archivedBooks = [];
+  let archivedCursor;
+  let archivedMessage;
+  let archivedBusy = false;
   const account = document.querySelector("#account-create");
   const legalCreate = document.querySelector("#legal-entity-create");
   const legalList = document.querySelector("#legal-entity-list");
@@ -168,6 +186,7 @@ export function createManagement({ locale, refresh }) {
     document.querySelector("#legal-entity-help").textContent = words.legalEntityHelp;
     for (const option of account.elements.kind.options) option.textContent = words[option.value];
     document.querySelector("#manage-status").textContent = message ? words[message] : "";
+    if (archivedPanel.open) renderArchivedProjects(words);
     catalogStatus.textContent = catalogPending ? words.catalogLoading : catalogMessage ? words[catalogMessage] : catalog.length ? "" : words.catalogEmpty;
     templateStatus.textContent = templatePending ? words.templateLoading : templateMessage ? words[templateMessage] : "";
     templateList.replaceChildren(...categoryTemplates.map(template => {
@@ -396,8 +415,81 @@ export function createManagement({ locale, refresh }) {
     }));
   }
 
+  function renderArchivedProjects(words) {
+    archivedStatus.textContent = archivedMessage ? words[archivedMessage] : "";
+    archivedMore.hidden = !archivedCursor;
+    archivedMore.disabled = archivedBusy;
+    archivedList.replaceChildren(...archivedBooks.map(book => {
+      const item = document.createElement("li");
+      const restore = document.createElement("button");
+      restore.type = "button";
+      restore.textContent = words.archivedProjectRestore;
+      restore.disabled = archivedBusy;
+      restore.addEventListener("click", async () => {
+        const space = selected;
+        if (!space || space.familyId !== book.familyId || archivedBusy ||
+            !window.confirm(words.archivedProjectConfirm)) return;
+        archivedBusy = true;
+        archivedMessage = archivedBooks.length ? undefined : "archivedProjectsLoading";
+        renderArchivedProjects(words);
+        try {
+          await api(path(book) + scope(book), "PATCH", { archived: false });
+          if (selected !== space) return;
+          await refresh(book);
+          message = "saved";
+          render();
+        } catch {
+          if (selected === space) archivedMessage = "failed";
+        } finally {
+          if (selected === space) {
+            archivedBusy = false;
+            renderArchivedProjects(translations[locale()]);
+          }
+        }
+      });
+      item.append(book.name + " · " + book.currency + " ", restore);
+      return item;
+    }));
+  }
+
+  async function loadArchivedProjects(after = "") {
+    const space = selected;
+    if (!space || archivedBusy || !["owner", "administrator"].includes(space.role)) return;
+    archivedBusy = true;
+    archivedMessage = "archivedProjectsLoading";
+    renderArchivedProjects(translations[locale()]);
+    try {
+      const query = new URLSearchParams({ familyId: space.familyId, archived: "true", after });
+      const result = await api("books?" + query, "GET");
+      if (selected !== space) return;
+      archivedBooks = after ? [...archivedBooks, ...result.books] : result.books;
+      archivedCursor = result.nextCursor;
+      archivedMessage = archivedBooks.length ? undefined : "archivedProjectsEmpty";
+    } catch {
+      if (selected === space) archivedMessage = "failed";
+    } finally {
+      if (selected === space) {
+        archivedBusy = false;
+        renderArchivedProjects(translations[locale()]);
+      }
+    }
+  }
+
+  archivedPanel.addEventListener("toggle", () => {
+    if (archivedPanel.open) void loadArchivedProjects();
+  });
+  archivedMore.addEventListener("click", () => {
+    if (archivedCursor) void loadArchivedProjects(archivedCursor);
+  });
+
   function open(book) {
     selected = book;
+    archivedPanel.open = false;
+    archivedBooks = [];
+    archivedCursor = undefined;
+    archivedMessage = undefined;
+    archivedBusy = false;
+    archivedList.replaceChildren();
     panel.hidden = !book || !["owner", "administrator"].includes(book.role);
     templatePanel.hidden = !book || !["owner", "administrator"].includes(book.role);
     rename.hidden = book?.kind !== "project";

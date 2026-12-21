@@ -15,6 +15,22 @@ export async function booksRoute(request: Request, db: Database, headers: Header
   if (request.method === "GET") {
     const after = url.searchParams.get("after") ?? "";
     if (after.length > 256) return error("INVALID_INPUT", 400);
+    if (url.searchParams.get("archived") === "true") {
+      const familyId = url.searchParams.get("familyId") ?? "";
+      if (!/^[A-Za-z0-9_-]{1,128}$/.test(familyId)) return error("INVALID_INPUT", 400);
+      const membership = await db.prepare(`SELECT 1 FROM family_memberships
+        WHERE family_id = ? AND user_id = ? AND revoked_at IS NULL AND role IN ('owner','administrator')`)
+        .bind(familyId, user.id).first();
+      if (!membership) return error("NOT_FOUND", 404);
+      const { results } = await db.prepare(`SELECT b.family_id AS familyId, b.id, b.name, b.currency,
+          b.archived_at AS archivedAt
+        FROM books b JOIN family_memberships m ON m.family_id = b.family_id
+        WHERE b.family_id = ? AND m.user_id = ? AND m.revoked_at IS NULL AND m.role IN ('owner','administrator')
+          AND b.kind = 'project' AND b.archived_at IS NOT NULL AND b.id > ?
+        ORDER BY b.id LIMIT 51`).bind(familyId, user.id, after).all<{ id: string }>();
+      const books = results.slice(0, 50);
+      return json({ books, nextCursor: results.length > 50 ? books.at(-1)?.id : null });
+    }
     const { results } = await db.prepare(`WITH accessible AS (
       SELECT books.family_id, books.id, books.name, books.kind, members.role, books.currency, books.time_zone,
         CASE WHEN members.role IN ('owner','administrator') THEN books.legal_entity_id ELSE NULL END AS legal_entity_id

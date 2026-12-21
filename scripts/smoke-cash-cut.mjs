@@ -1,3 +1,5 @@
+import { setTimeout as delay } from "node:timers/promises";
+
 const pilotOrigin = "https://sistema-control-finansas-piloto.mundo-aventuras-saber.workers.dev";
 
 function fail(message) {
@@ -102,6 +104,12 @@ async function main() {
       new Set(requestedDays).size !== requestedDays.length) {
     throw new Error("FINANSAS_TEST_DAYS must be a unique comma-separated list of 1,31,93,366");
   }
+  const repetitions = Number(process.env.FINANSAS_TEST_REPEAT ?? "1");
+  if (!Number.isInteger(repetitions) || repetitions < 1 || repetitions > 10 ||
+      (repetitions > 1 && requestedDays.length !== 1)) {
+    throw new Error("FINANSAS_TEST_REPEAT accepts 1–10 and requires a single range when repeating");
+  }
+  const reportWindows = repetitions === 1 ? requestedDays : Array(repetitions).fill(requestedDays[0]);
   const requireVisits = process.env.FINANSAS_TEST_REQUIRE_VISITS ?? "0";
   if (!["0", "1"].includes(requireVisits)) throw new Error("FINANSAS_TEST_REQUIRE_VISITS must be 0 or 1");
   const { session, method: authMethod } = await login(origin.origin);
@@ -116,8 +124,9 @@ async function main() {
   let reportFinishedAtUtc;
   let sessionRevoked = false;
   try {
+    if (repetitions > 1) await delay(5_000);
     reportStartedAtUtc = new Date().toISOString();
-    for (const days of requestedDays) {
+    for (const days of reportWindows) {
       const from = new Date(Date.parse(to) - (days - 1) * 86_400_000).toISOString().slice(0, 10);
       reportRequestCount++;
       const { response, body, data, elapsedMs, requestStartedAtUtc, requestFinishedAtUtc } = await requestReport({
@@ -148,6 +157,7 @@ async function main() {
     }
     reportFinishedAtUtc = new Date().toISOString();
 
+    if (repetitions > 1) await delay(5_000);
     if (deniedAccountId) {
       scopeCheckRequests++;
       const { response } = await requestReport({ origin: origin.origin, session, familyId, bookId,
@@ -160,7 +170,7 @@ async function main() {
   }
 
   const fixtureCheck = requireVisits === "1" ? observedPaidVisit : undefined;
-  console.log(JSON.stringify({ financialEntriesWritten: false, authMethod, requestedDays, reportRequestCount,
+  console.log(JSON.stringify({ financialEntriesWritten: false, authMethod, requestedDays, repetitions, reportRequestCount,
     reportStartedAtUtc, reportFinishedAtUtc, scopeCheckRequests,
     ...(scopeCheck === undefined ? {} : { deniedAccountHidden: scopeCheck }),
     paidVisitFixtureVerified: fixtureCheck, sessionRevoked, results }, null, 2));
