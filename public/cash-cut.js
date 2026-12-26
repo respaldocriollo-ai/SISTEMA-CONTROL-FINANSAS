@@ -1,3 +1,4 @@
+import { apiFetch as fetch } from "./diagnostic-log.js";
 import { buildTablePdf, buildTableXlsx, decimalAmount, save } from "./report-export.js";
 
 const strings = {

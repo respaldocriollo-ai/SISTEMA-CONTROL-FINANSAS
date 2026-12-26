@@ -1,3 +1,4 @@
+import { apiFetch as fetch } from "./diagnostic-log.js";
 import { buildTablePdf, buildTableXlsx, printablePdfText, save as saveFile } from "./report-export.js";
 
 const copy = {

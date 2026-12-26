@@ -1,3 +1,4 @@
+import { apiFetch as fetch } from "./diagnostic-log.js";
 const words = {
   es:{
     title:"Capacidad de pago", horizon:"Días desde mañana", refresh:"Actualizar", loading:"Revisando saldos y vencimientos…",

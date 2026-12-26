@@ -1,3 +1,4 @@
+import { apiFetch as fetch } from "./diagnostic-log.js";
 const labels = {
   es: {
     title: "Atenciones por caja", account: "Caja", date: "Fecha", count: "Total de atenciones del día",

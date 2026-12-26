@@ -1,0 +1,254 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  telegramActionAllowed, telegramStep, telegramSummaryReply,
+  type TelegramBook, type TelegramContext, type TelegramLink, type TelegramState,
+} from "../src/integrations/telegram.ts";
+import { paymentLines } from "../src/domain/payment-splits.ts";
+import { currencyCatalog } from "../src/currency.ts";
+
+// Sunday evening in Ecuador, Monday UTC. All fixtures are synthetic.
+const now = Date.parse("2026-01-05T02:57:00Z");
+const link:TelegramLink = {
+  id:"link_43", userId:"actor", chatId:2_555_123_000, linkedAt:now-600_000, expiresAt:null,
+  revokedAt:null, scopeVersion:1, language:"es",
+};
+const book:TelegramBook = {
+  userId:link.userId, familyId:"family-a", id:"project-a", alias:"tienda", name:"Tienda central",
+  role:"owner", timeZone:"America/Guayaquil", currency:"USD", archivedAt:null,
+  grantId:null, canExpense:true, canReport:true,
+  accounts:[
+    {id:"cash-1",alias:"caja",kind:"cash",name:"Caja principal",archivedAt:null},
+    {id:"supplies",alias:"papel",kind:"expense",name:"Papelería",archivedAt:null},
+  ],
+};
+const ctx:TelegramContext = {now,link,webhookVerified:true,books:[book]};
+const sample = "/gasto tienda caja papel 12,34 transferencia Compra de hojas";
+function access(overrides:Partial<TelegramBook>):TelegramContext {
+  return {...ctx,books:[{...book,...overrides}]};
+}
+function message(text:string,id=100,time=now) {
+  return {update_id:id,message:{
+    message_id:id+50, date:Math.floor(time/1000),text,
+    chat:{id:link.chatId,type:"private"},from:{id:link.chatId,is_bot:false},
+  }};
+}
+function step(text:string,current:TelegramState|null=null,id=100,context=ctx) {
+  return telegramStep(context,current,message(text,id,context.now));
+}
+function draft(context=ctx) {
+  const result=step(sample,null,100,context);
+  assert.equal(result.code,"draft");
+  assert.ok(result.state?.draft);
+  return result.state;
+}
+function confirm(current:TelegramState,context=ctx) {
+  return step("/confirmar 100",current,101,context);
+}
+
+test("Telegram only proposes an expense after confirmation, with the exact journal payment body",()=>{
+  const result=step(sample);
+  assert.equal(result.action,undefined);
+  for (const item of ["Tienda central","Caja principal","Papelería","12,34 USD","Transferencia","Compra de hojas","/confirmar 100"])
+    assert.ok(result.reply?.includes(item));
+  const state=draft();
+  const snapshot=structuredClone(state);
+  const completed=confirm(state);
+  assert.deepEqual(state,snapshot);
+  assert.deepEqual(confirm(state),completed);
+  assert.equal(completed.code,"proposal");
+  assert.equal(completed.reply,undefined);
+  assert.equal(completed.state?.draft,undefined);
+  const action=completed.action;
+  assert.ok(action?.kind==="expense");
+  assert.equal(action.familyId,book.familyId);
+  assert.equal(action.bookId,book.id);
+  assert.equal(action.userId,link.userId);
+  assert.equal(action.sourceUpdateId,100);
+  assert.equal(action.confirmationUpdateId,101);
+  assert.ok(telegramActionAllowed(ctx,action));
+  assert.deepEqual(action.body,{
+    kind:"expense",effectiveDate:"2026-01-04",currency:"USD",amountMinor:"1234",note:"Compra de hojas",
+    cashAccountId:"cash-1",categoryAccountId:"supplies",
+    payments:[{method:"transfer",accountId:"cash-1",amountMinor:"1234"}],
+  });
+  assert.deepEqual(paymentLines(action.body.payments,action.body.cashAccountId,action.body.amountMinor),
+    [{method:"transfer",accountId:"cash-1",amountMinor:1234}]);
+  assert.match(action.idempotencyKey,/^[\w-]{1,128}$/);
+  assert.equal(step("/confirm 100",draft(),110).action?.idempotencyKey,action.idempotencyKey);
+  assert.notEqual(step("/summary tienda today").action?.idempotencyKey,action.idempotencyKey);
+});
+
+test("Telegram rejects unverified, forwarded, group, forged, edited, stale and malformed messages silently",()=>{
+  const valid=message(sample);
+  const m=valid.message;
+  const state=draft();
+  for (const bad of [null,[],{},false,"bot", {...valid,update_id:1.7},{...valid,update_id:Number.MAX_SAFE_INTEGER+1},
+    {update_id:100,edited_message:m},{update_id:1,callback_query:{}},
+    ...[{text:"/help\n/gasto"},{text:"/confirm\u202e 100"},{text:"x".repeat(1025)},{date:"0"},{message_id:-1},
+      {chat:{...m.chat,type:"group"}},{chat:{...m.chat,id:888}},{from:{...m.from,id:888}},
+      {from:{...m.from,is_bot:true}},{forward_origin:{}},{forward_date:m.date},{edit_date:m.date},
+      {sender_chat:{}},{business_connection_id:"abc"},{via_bot:{}}].map(patch=>({...valid,message:{...m,...patch}})),
+  ]) {
+    assert.deepEqual(telegramStep(ctx,state,bad),{code:"ignored",state});
+  }
+  assert.deepEqual(telegramStep({...ctx,webhookVerified:false},state,message("/confirm 100",101)),{code:"ignored",state});
+  for (const stamp of [now-300_000,now+1000]) {
+    assert.deepEqual(telegramStep(ctx,null,message(sample,101,stamp)).code,"stale");
+  }
+  assert.equal(telegramStep({...ctx,link:{...link,linkedAt:now-1000}},null,message(sample,101,now-2000)).code,"stale");
+});
+
+test("Telegram retries, old confirmations, replacement and cancellation never queue a second action",()=>{
+  const created=draft();
+  assert.equal(step(sample,created).code,"duplicate");
+  const replaced=step(sample.replace("12,34","2"),created,101).state;
+  assert.ok(replaced?.draft);
+  const wrong=step("/confirmar 100",replaced,102);
+  assert.equal(wrong.action,undefined);
+  const success=step("/confirm 101",wrong.state,103);
+  assert.ok(success.action?.kind==="expense");
+  assert.equal(success.action.body.amountMinor,"200");
+  assert.equal(step("/confirm 101",success.state,103).code,"duplicate");
+  assert.equal(step("/confirm 101",success.state,104).action,undefined);
+  const old=message("/confirmar 101",105);
+  old.message.message_id=150;
+  assert.equal(telegramStep(ctx,replaced,old).code,"stale");
+  const cancelled=step("/cancel",created,101);
+  assert.equal(cancelled.code,"cancelled");
+  assert.equal(step("/confirmar 100",cancelled.state,102).action,undefined);
+  assert.equal(step("/gasto inexistente",created,101).state?.draft,undefined);
+  assert.equal(step("/confirmar",created,101).action,undefined);
+});
+
+test("Telegram expiry, revocation, day rollover, grant removal and scope revision invalidate queued work",()=>{
+  const created=draft();
+  const pending=confirm(created).action!;
+  const invalid:TelegramContext[] = [
+    {...ctx,link:null}, {...ctx,link:{...link,id:"replacement"}},
+    {...ctx,link:{...link,revokedAt:now}},{...ctx,link:{...link,expiresAt:now}},
+    {...ctx,link:{...link,scopeVersion:2}},{...ctx,link:{...link,userId:"other"}},
+    {...ctx,now:now+300_000}, {...ctx,books:[]},access({archivedAt:now}),access({canExpense:false}),
+    access({currency:"MXN"}),access({role:"reader"}),access({familyId:"family-b"}),access({name:"Otro proyecto"}),
+    access({accounts:book.accounts.slice(1)}),access({accounts:book.accounts.slice(0,1)}),
+    access({accounts:book.accounts.map(a=>({...a,archivedAt:now}))}),
+    access({accounts:book.accounts.map(a=>({...a,name:"Cambiado"}))}),
+  ];
+  for (const context of invalid) {
+    const rejected=confirm(created,context);
+    assert.equal(rejected.action,undefined);
+    assert.equal(telegramActionAllowed(context,pending),false);
+  }
+  assert.ok(confirm(created,{...ctx,now:now+299_999}).action);
+  const short={...ctx,link:{...link,expiresAt:now+15_000}};
+  assert.equal(draft(short).draft?.expiresAt,now+15_000);
+  const late={...ctx,now:Date.parse("2026-01-05T04:59:30Z")};
+  const midnight={...late,now:late.now+30_000};
+  assert.equal(confirm(draft(late),midnight).action,undefined);
+  assert.equal(telegramStep(midnight,null,message(sample,100,late.now)).action,undefined);
+  assert.equal(telegramStep(midnight,null,message(sample,100,late.now)).state?.draft,undefined);
+});
+
+test("Telegram cashier grants, reader reports and aliases stay within the selected family, book and account",()=>{
+  const cashier = access({role:"cashier",grantId:"shift-a"});
+  const state=draft(cashier);
+  const action=confirm(state,cashier).action;
+  assert.ok(action?.kind==="expense");
+  assert.equal(action.grantId,"shift-a");
+  assert.equal(confirm(state,access({role:"cashier",grantId:"shift-b"})).action,undefined);
+  assert.equal(step(sample,null,100,access({role:"cashier"})).code,"denied");
+  assert.equal(step("/resumen tienda mes",null,100,cashier).code,"denied");
+  const reader=access({role:"reader"});
+  assert.equal(step(sample,null,100,reader).code,"denied");
+  assert.equal(step("/cuentas tienda",null,100,reader).code,"denied");
+  assert.equal(step("/resumen tienda semana",null,100,reader).action?.kind,"summary");
+  assert.equal(step("/summary tienda today",null,100,access({canReport:false})).code,"denied");
+  const hidden={...book,alias:"privado",id:"other",name:"Otro hogar",userId:"other"};
+  const scoped={...ctx,books:[book,hidden,{...book,name:"Archivado",alias:"historico",archivedAt:now}]};
+  assert.equal(step("/projects",null,100,scoped).reply,"tienda · Tienda central");
+  assert.equal(step("/accounts tienda").reply,"caja · Caja principal");
+  assert.equal(step("/rubros tienda").reply,"papel · Papelería");
+  assert.equal(step(sample.replace("tienda","privado"),null,100,scoped).code,"denied");
+  assert.equal(step(sample.replace("caja papel","papel caja")).code,"denied");
+  assert.equal(step(sample,null,100,{...ctx,books:[book,{...book,familyId:"f2"}]}).code,"denied");
+  assert.equal(step(sample,null,100,access({accounts:[...book.accounts,{...book.accounts[0],id:"second"}]})).code,"denied");
+  const books=Array.from({length:13},(_,i)=>({...book,id:"project"+i,alias:"t"+i}));
+  assert.match(step("/proyectos",null,100,{...ctx,books}).reply!,/Más · \/proyectos 2/);
+  assert.equal(step("/proyectos 2",null,100,{...ctx,books}).reply,"t12 · Tienda central");
+});
+
+test("Telegram native money uses the entire catalog and never rounds or converts",()=>{
+  for (const {code,digits} of currencyCatalog) {
+    const context=access({currency:code});
+    const value=digits ? "0."+"0".repeat(digits-1)+"1" : "1";
+    const result=step(sample.replace("12,34",value),null,100,context);
+    assert.equal(result.state?.draft?.body.amountMinor,"1",code);
+    assert.equal(result.state?.draft?.body.currency,code);
+    assert.equal(step(sample.replace("12,34","0."+"0".repeat(digits)+"1"),null,100,context).code,"invalid");
+  }
+  assert.equal(step(sample.replace("12,34","10000000000.00")).state?.draft?.body.amountMinor,"1000000000000");
+  for (const text of ["10000000000.01","-0.10","+2","0","01,000","1.234,56","1e2","2 USD","0x10","Infinity","2/3"]) {
+    assert.equal(step(sample.replace("12,34",text)).code,"invalid",text);
+  }
+  assert.equal(step(sample,null,100,access({currency:"ZZZ"})).code,"denied");
+  assert.equal(step(sample.replace("Compra de hojas","a".repeat(501))).code,"invalid");
+});
+
+test("Telegram Spanish and English methods map to explicit payment codes",()=>{
+  const pairs = [["efectivo","cash"],["transferencia","transfer"],["depósito","deposit"],
+    ["crédito","credit_card"],["débito","debit_card"],["otro","other"]];
+  const english={...ctx,link:{...link,language:"en" as const}};
+  for (const [es,en] of pairs) {
+    for (const token of [es,en]) {
+      const result=step("/expense tienda caja papel 5.25 "+token,null,100,english);
+      assert.equal(result.state?.draft?.body.payments[0].method,en);
+      assert.match(result.reply!,/5\.25 USD/);
+      assert.match(result.reply!,/\/confirm 100/);
+    }
+  }
+  assert.equal(step(sample.replace("transferencia","card")).code,"invalid");
+  assert.equal(step(sample.replace("transferencia","unspecified")).code,"invalid");
+  assert.match(step("/help",null,100,english).reply!,/\/summary/);
+  assert.match(step("/ayuda").reply!,/\/resumen/);
+});
+
+test("Telegram summaries use the book calendar, reconcile totals and never include details or PDF links",()=>{
+  for (const [period,from] of [["hoy","2026-01-04"],["today","2026-01-04"],["semana","2025-12-29"],
+    ["week","2025-12-29"],["mes","2026-01-01"],["month","2026-01-01"]]) {
+    const action=step("/resumen tienda "+period).action;
+    assert.ok(action?.kind==="summary");
+    assert.equal(action.from,from);
+    assert.equal(action.to,"2026-01-04");
+  }
+  assert.equal(step("/summary tienda 2024-01-01 2024-12-31").action?.kind,"summary");
+  for (const range of ["2024-01-01 2025-01-01","2025-02-29 2025-03-01","2026-01-03 2026-01-01",
+    "2026-01-01 2026-01-05","2026-01-01","today extra","2025-11-01 2026-01-01 pdf"]) {
+    assert.equal(step("/summary tienda "+range).code,"invalid");
+  }
+  const result=step("/summary tienda 2024-02-29 2024-03-01");
+  const request=result.action;
+  assert.ok(request?.kind==="summary");
+  assert.equal(step("/summary tienda 2024-02-29 2024-03-01",result.state).code,"duplicate");
+  const answer={familyId:book.familyId,bookId:book.id,idempotencyKey:request.idempotencyKey,from:request.from,to:request.to,
+    currency:"USD",incomeMinor:"1000000000000000001",expenseMinor:"1000000000000000011",netMinor:"-10",details:"private"};
+  const text=telegramSummaryReply(ctx,request,answer);
+  assert.equal(text,"Tienda central\n2024-02-29 – 2024-03-01\nIngresos · 10000000000000000,01 USD\nGastos · 10000000000000000,11 USD\nResultado · -0,10 USD");
+  for (const patch of [{bookId:"other"},{familyId:"another"},{idempotencyKey:"different"},{currency:"PEN"},
+    {from:"2024-02-28"},{to:"2024-03-02"},{incomeMinor:"bad"},{netMinor:"-11"}]) {
+    assert.equal(telegramSummaryReply(ctx,request,{...answer,...patch}),undefined);
+  }
+  assert.equal(telegramSummaryReply(access({role:"cashier",grantId:"s"}),request,answer),undefined);
+  assert.equal(telegramSummaryReply({...ctx,now:now+300_000},request,answer),undefined);
+  assert.equal(telegramSummaryReply({...ctx,link:{...link,revokedAt:now}},request,answer),undefined);
+});
+
+test("Telegram keeps replay protection bounded without dropping unexpired receipts",()=>{
+  let state:TelegramState|null=null;
+  for (let i=1;i<=128;i++) state=step("/help",state,i).state;
+  assert.equal(state?.recent.length,128);
+  assert.equal(step("/summary tienda today",state,129).code,"busy");
+  assert.equal(step("/summary tienda today",state,1).code,"duplicate");
+  const fresh=step("/summary tienda today",state,129,{...ctx,now:now+300_000});
+  assert.equal(fresh.state?.recent.length,1);
+  assert.equal(fresh.action?.kind,"summary");
+});

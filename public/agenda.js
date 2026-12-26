@@ -1,3 +1,4 @@
+import { apiFetch as fetch } from "./diagnostic-log.js";
 const labels = {
   es: {
     pending: "Recordatorios y vencimientos pendientes", firstTen: "Primeros 10 por fecha",

@@ -1,6 +1,6 @@
 # Sistema Control Finansas
 
-Control financiero de familias y proyectos, con contabilidad separada por titular y un módulo fiscal opcional para Ecuador.
+Control financiero de familias y proyectos con separación por titular. El módulo fiscal de Ecuador sigue en diseño.
 
 Empieza por el [mapa general](docs/estructura.md). Para retomar el trabajo, consulta el [tablero de avance](docs/avance.md).
 
@@ -28,7 +28,7 @@ npm run dev
 
 Wrangler indica la dirección local. La interfaz de desarrollo consulta `GET /api/v1/health`. El identificador D1 de `wrangler.jsonc` es un marcador para emulación local; el proyecto aún no tiene una configuración remota de publicación.
 
-`npm run check` valida TypeScript, `npm test` ejecuta las pruebas y `npm run build` ensambla el Worker en modo dry-run. Si el entorno impide que Wrangler escriba en su ubicación de configuración por defecto, apunta `XDG_CONFIG_HOME` a un directorio escribible.
+`npm run avance` calcula el porcentaje por hitos. `npm run check` valida TypeScript, coherencia del tablero y cola de incidencias, `npm test` ejecuta las pruebas y `npm run build` ensambla el Worker en modo dry-run. Si el entorno impide que Wrangler escriba en su ubicación de configuración por defecto, apunta `XDG_CONFIG_HOME` a un directorio escribible.
 
 ### Cuenta sintética local
 

@@ -204,3 +204,4 @@ body.signed-in #description { color: var(--muted); margin-top: .25rem; }
 #guided-tour { padding: 1rem; margin-block: 1rem; border: 2px solid var(--accent); border-radius: .6rem; background: var(--panel); scroll-margin-top: 1rem; }
 #guided-tour button, #workspace-help-topics button { margin: .25rem .5rem .25rem 0; }
 #tour-description { margin-block: .75rem; }
+#diagnostic-log { overflow-wrap:anywhere; }

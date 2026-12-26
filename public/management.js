@@ -1,3 +1,4 @@
+import { apiFetch as fetch } from "./diagnostic-log.js";
 import { currencyCatalog, localizedCurrencyName } from "./currency-catalog.js";
 
 const translations = {

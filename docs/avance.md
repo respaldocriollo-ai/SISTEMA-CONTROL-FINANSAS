@@ -18,14 +18,14 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 | 12 | Inversiones, presupuestos y metas con balances verificados | Aceptado (piloto sintético) |
 | 13 | Reportes por fecha, PDF, XLSX e importación histórica reconciliados con formato local y agrupación por moneda nativa | Aceptado (537 descargas verificadas) |
 | 14 | Monitor con alertas explicables e historial insuficiente | Aceptado (piloto y Chromium local) |
-| 15 | Telegram e integración de facturación con permisos y reintentos probados | Pendiente |
+| 15 | Telegram e integración de facturación con permisos y reintentos probados | En curso |
 | 16 | Icono original, manifest, instalación y ayuda por plataforma | Aceptado (Chromium en Linux) |
 | 17 | Temas, navegación plegable y verificación en móvil, tablet horizontal y PC | Aceptado (Chromium local) |
 | 18 | Ayuda contextual y recorridos guiados probados | Aceptado (Chromium local) |
 | 19 | Piloto sintético, validación fiscal Ecuador, cuota Free, migración y rollback | Pendiente |
 | 20 | Publicación autorizada en Worker/dominio propios y verificación | Pendiente |
 
-**Corte registrado:** 14 de 20 hitos aceptados (70 %), 3 en curso y 3 pendientes. Hitos aceptados: 01 (documentación), 03 (base local), 05 (cuenta sintética y restauración), 06 (identidad), 07 (familias y accesos), 08 (diario y conciliación), 09 (diario y calendario), 10 (dashboard y consolidación), 12 (presupuestos, metas e inversiones), 13 (informes e importación), 14 (monitor), 16 (instalación), 17 (navegación y temas) y 18 (ayuda guiada). Las condiciones de publicación final siguen en 19–20.
+**Corte registrado:** 14 de 20 hitos aceptados (70 %), 4 en curso y 2 pendientes. Hitos aceptados: 01 (documentación), 03 (base local), 05 (cuenta sintética y restauración), 06 (identidad), 07 (familias y accesos), 08 (diario y conciliación), 09 (diario y calendario), 10 (dashboard y consolidación), 12 (presupuestos, metas e inversiones), 13 (informes e importación), 14 (monitor), 16 (instalación), 17 (navegación y temas) y 18 (ayuda guiada). Las condiciones de publicación final siguen en 19–20.
 
 ## 26 de diciembre · presupuestos y proveedores
 
@@ -86,7 +86,16 @@ Pendiente para 04 y 13: consultar CPU con pilot-capacity.py entre 2026-12-26T21:
 
 ## Cola de incidencias
 
-Sin incidencias de ejecución. La validación en línea de cuotas queda en el hito 02.
+Sin incidencias abiertas. La revisión integral de cuotas queda en el hito 02.
+
+| ID | Estado | Detección UTC, impacto y resolución |
+|---|---|---|
+| UI-26 | Cerrada | 26 dic. Una tarjeta de presupuesto obsoleta podía recibir cambios al abrir el panel mientras cargaba. 7af7e33 descarta datos anteriores. Chromium confirmó el exceso. |
+| WEB-26 | Cerrada | 26 dic. Propagación del Worker 415c67c con un 404 y un recurso anterior. Se validaron los archivos de nuevo. 7a098cf comprueba también entrada e iconos. |
+| PAG-26 | Cerrada | 26 dic. Se omitían proyectos desde el 51 y cuentas desde la 101. e65af79 y 415c67c recorren los cursores. Ver matriz local y pruebas de 205 cuentas. |
+| CPU-26 | Cerrada | 26 dic. La muestra de capacidad alcanzó 9,67 ms. e84100a redujo p95 a 5,534 ms en una muestra posterior. Mantener vigilancia en 04. |
+
+Para añadir una incidencia usar estado Abierta, En corrección o Cerrada. Quitar la línea de cola vacía al abrir una incidencia. npm run check bloquea el avance si queda alguna abierta.
 
 Registrar ID, detección (fecha, versión, módulo, ruta y requestId), pasos, esperado, observado, impacto, responsable, estado, corrección y evidencia. Una regresión de seguridad, integridad, pérdida de datos o fallo del flujo activo detiene el avance; resolver y verificar antes de abrir el siguiente hito. Capturar otros defectos y resolverlos dentro del hito o acordar explícitamente un aplazamiento acotado.
 
@@ -340,3 +349,9 @@ Familias y simulación. Prueba HTTP de creación simultánea con la misma clave 
 Hito 16 aceptado para Chromium de escritorio. scripts/check-standalone.cjs probó en Chromium 156 el manifest, instalación real en perfil temporal, configuración explícita de ventana independiente, arranque en /, título y formulario de ingreso y desinstalación. Para repetir, FINANSAS_CHECK_STANDALONE=1 junto con la prueba de agenda en Linux. Falta validación manual en Android y iOS. Las instrucciones para ambos están en la ayuda.
 
 Hito 11. Inventario físico local con D1 0030. Se restauró el respaldo previo de 924 movimientos, integridad y claves foráneas correctas antes y después del ensayo. En Chromium se verificaron 2,345 − 1,111 − 0,234 = 1,000, alertas, bloqueo de saldos negativos, historial, ajuste y exportación completa. El primer intento HTTP devolvió 503 al recargar Wrangler durante cambios. Tras estabilizar el código la prueba pasó.
+
+26 diciembre · Inventario 31a0c20 publicado en versión 6f5a9954-ef79-44da-a902-059c972bab70. Respaldo de D1 restaurado e integridad confirmada antes de aplicar 0030. Quedaron 924 movimientos. Verificación autenticada con cuenta sintética de entrada repetida sin duplicación, ajuste exacto, mínimo, bloqueo de saldo negativo, cuatro eventos, exportación y archivo en cero. Se cerró la sesión.
+
+Segunda matriz local con idioma invertido, renombrado del proyecto, transferencia y tarjeta de crédito en 320, 720 y 1280 px, 179 monedas. Dos matrices de 537 archivos, 1074 descargas leídas correctamente. Usar FINANSAS_MATRIX_EXTENDED=1 para la variante. La lista está basada en el catálogo del repositorio.
+
+04 y 15 en curso. El diagnóstico local se probó con un 503 simulado, descarga y borrado. Los contratos de Telegram y facturación funcionan en pruebas. Una propuesta de 7,35 confirmada y reintentada creó un solo gasto en la D1 local y su resumen cuadró. Sin bot, webhooks, conexión de proveedor o escrituras de integración remotas. Ver [Telegram](telegram.md) y [facturación entrante](facturacion-entrada.md). Seguimiento automático en npm run avance.

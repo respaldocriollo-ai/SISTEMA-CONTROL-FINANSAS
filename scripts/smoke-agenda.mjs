@@ -164,6 +164,16 @@ try {
   assert.ok(await page.isHidden("#small-expenses"));
   assert.equal(await page.inputValue("#small-limit"),"");
   console.log("Outdated requests cannot restore exports after interval changes.");
+  const diagnostics=page.locator("#diagnostic-log");
+  await diagnostics.locator("summary").click();
+  await diagnostics.locator("li").filter({hasText:/outlook.*503/}).waitFor();
+  const downloaded=page.waitForEvent("download");
+  await diagnostics.locator("[data-download]").click();
+  const log=readFileSync(await (await downloaded).path(),"utf8");
+  assert.ok(JSON.parse(log).events.some(row=>row.operation==="outlook" && row.status===503));
+  assert.doesNotMatch(log,/synthetic|Revisar factura|familyId|12[.,]34|Papel y tinta/);
+  await diagnostics.locator("[data-clear]").click();
+  assert.equal(await diagnostics.locator("li").count(),0);
   await checkTeam(page);
   await checkFamily(page);
   assert.deepEqual(errors, []);

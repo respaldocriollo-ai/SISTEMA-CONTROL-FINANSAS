@@ -1,3 +1,4 @@
+import { apiFetch as fetch } from "./diagnostic-log.js";
 const copy = {
   es: {
     title:"Presupuesto mensual", month:"Mes del presupuesto", actual:"Gasto neto", limit:"Límite", unassigned:"Sin límite",

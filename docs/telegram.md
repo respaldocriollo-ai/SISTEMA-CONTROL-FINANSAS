@@ -1,0 +1,60 @@
+# Telegram · motor local del hito 15
+
+El módulo `src/integrations/telegram.ts` interpreta comandos de un chat privado ya vinculado. Produce texto o una propuesta de trabajo. Está aislado de la red, las credenciales y la base de datos. Todavía no hay bot conectado, vinculación en el perfil, rutas HTTP, mensajes enviados ni gastos registrados desde Telegram.
+
+## Uso previsto
+
+Cada espacio, cuenta y rubro tiene un alias corto, estable, en minúsculas y sin espacios. Los nombres visibles pueden contener espacios y acentos. El usuario escoge los alias que su perfil tiene habilitados. El idioma de las respuestas viene del vínculo. Ambos vocabularios se aceptan con cualquier idioma.
+
+| Objetivo | Español | Inglés |
+|---|---|---|
+| Ayuda | `/ayuda` | `/help` |
+| Listar espacios | `/proyectos` | `/projects` |
+| Consultar cuentas | `/cuentas tienda` | `/accounts tienda` |
+| Consultar rubros de gasto | `/rubros tienda` | `/categories tienda` |
+| Preparar gasto | `/gasto tienda caja papel 12,34 transferencia Compra de hojas` | `/expense tienda caja papel 12.34 transfer Paper purchase` |
+| Confirmar el borrador mostrado | `/confirmar 100` | `/confirm 100` |
+| Descartar borrador | `/cancelar` | `/cancel` |
+| Resumen rápido | `/resumen tienda hoy` | `/summary tienda today` |
+| Semana en curso | `/resumen tienda semana` | `/summary tienda week` |
+| Mes en curso | `/resumen tienda mes` | `/summary tienda month` |
+| Intervalo inclusivo | `/resumen tienda 2026-01-01 2026-01-31` | `/summary tienda 2026-01-01 2026-01-31` |
+
+Las listas admiten un número de página al final y muestran 12 opciones por página. El alias del espacio es único dentro del vínculo. El de cada cuenta o rubro lo es dentro de su tipo y espacio. Evitar reutilizarlos tras un cambio de permisos. Los comandos ambiguos se rechazan.
+
+El gasto requiere un método y admite una nota de una sola línea, hasta 500 caracteres. Los puntos y comas solo separan decimales. El importe debe ser positivo y respetar las cifras decimales de la moneda nativa del espacio. El límite coincide con el del diario, 10¹² unidades menores. Para pagos mixtos y fechas anteriores se usa la web.
+
+| Método | Palabras aceptadas | Código del diario |
+|---|---|---|
+| Efectivo | efectivo, cash | cash |
+| Transferencia | transferencia, transfer | transfer |
+| Depósito | depósito, deposito, deposit | deposit |
+| Tarjeta de crédito | crédito, credito, credit_card | credit_card |
+| Tarjeta de débito | débito, debito, debit_card | debit_card |
+| Otro | otro, other | other |
+
+La vista previa incluye espacio, cuenta, rubro, fecha, moneda, importe, método y nota. El número corresponde al evento de origen y sirve para seleccionar el borrador. El ejemplo usa 100. La autorización proviene de la sesión vinculada y de los permisos vigentes. Hay un borrador por vínculo. Otro comando de gasto sustituye el anterior, incluso si está mal escrito. La confirmación de un número anterior no acepta el nuevo.
+
+La vigencia máxima de cada evento o propuesta es de cinco minutos desde el mensaje de origen, limitada también por la caducidad del vínculo. Cruzar medianoche en la zona horaria del espacio invalida el gasto. La semana comienza el lunes y el mes comienza el día 1. Ambos resúmenes terminan hoy. Los intervalos explícitos admiten como máximo 366 días, sin fechas futuras.
+
+## Integración pendiente
+
+1. Desde el perfil autenticado, iniciar una vinculación con código de un solo uso y vigencia corta. Exigir aceptación explícita del usuario, persistir una identidad de vínculo nueva y permitir revocarla. Telegram no recupera acceso ni reemplaza al autenticador.
+2. En el futuro webhook, comprobar en el servidor el secreto de Telegram antes de procesar el cuerpo. Aplicar límites de tamaño y frecuencia. Derivar `webhookVerified` exclusivamente de esa validación. No registrar texto, contraseñas, códigos, tokens ni payloads. El motor solo admite texto privado directo sin edición ni reenvío, con el mismo identificador en chat y remitente.
+3. Recuperar desde almacenamiento fiable el vínculo, estado y alcance actual. Usar milisegundos UTC para `now`, `linkedAt`, `expiresAt` y `revokedAt`. El campo nativo `message.date` de Telegram está en segundos. Usar un identificador único e irrepetible por vínculo. Subir `scopeVersion` en cada cambio de acceso, concesiones, asignación de alias o permisos. Una revocación invalida los trabajos pendientes.
+4. Construir `TelegramBook[]` desde los permisos efectivos del usuario. Cada libro debe incluir solo las cuentas y rubros autorizados de ese mismo libro. Validar que los permisos de caja procedan de la misma concesión activa. El contexto, los permisos y el estado previo nunca se toman del mensaje. Los roles de propietario y administrador requieren permiso explícito de gasto o informe. El lector solo consulta resúmenes habilitados. El cajero solo registra dentro de su concesión, sin acceso a saldos o informes.
+5. Procesar cada evento de un vínculo en orden con `telegramStep(contexto, estadoAnterior, actualización)`. Su salida incluye `state`, `code` y, cuando corresponda, `reply` o `action`. Persistir el estado y su propuesta en la misma transacción con control de concurrencia. Ante conflicto, releer y recalcular. El texto de respuesta se trata como texto plano, sin Markdown ni HTML y sin previsualizaciones de enlaces.
+6. Antes de ejecutar o entregar una propuesta, recargar el alcance y llamar a `telegramActionAllowed`. En el futuro caso de uso de escritura, volver a comprobar en la propia operación el vínculo vigente, el alcance y los permisos del diario. Así se cubre una revocación concurrente. El motor local por sí solo no garantiza atomicidad remota.
+7. Para `expense`, reutilizar el caso de uso del diario con el cuerpo propuesto y su clave de idempotencia. El actor y el libro proceden del alcance verificado. Solo comunicar éxito al recibir un asiento confirmado o un reintento idéntico ya aplicado. No crear una sesión web artificial para el bot.
+8. Para `summary`, consultar el resumen autorizado de un solo espacio. Adjuntar al resultado del diario `familyId`, `bookId` e `idempotencyKey` de la consulta ejecutada. Pasarlo a `telegramSummaryReply` con el contexto recién consultado y la propuesta. Si devuelve `undefined`, descartar la respuesta. El texto solo incluye espacio, fechas, ingresos, gastos y resultado conciliado. El detalle, los archivos PDF y Excel quedan en la web autenticada.
+
+## Duplicados, reintentos y pruebas
+
+El motor mantiene hasta 128 identificadores recientes por vínculo durante la vigencia del mensaje y el último número de mensaje privado aceptado. Descarta duplicados y mensajes atrasados. Si se alcanza la capacidad, devuelve `busy` sin desplazar recibos vigentes. La futura entrada debe limitar frecuencia y reintentar de forma acotada antes de la caducidad.
+
+Una propuesta se identifica por vínculo, evento original y operación. Repetir la confirmación con otro identificador de actualización conserva la clave del gasto original. Si la transacción local de recepción falló, procesar otra vez con el último estado persistido. Si ya se guardó, reintentar únicamente la propuesta pendiente con la misma clave y permisos vigentes. Tras un fallo de transporte con resultado incierto, conciliar la clave antes de generar otro gasto. El envío de mensajes y la escritura contable requieren controles de reintento separados.
+
+Ejecutar `node --test tests/telegram.test.ts` y `npm run check`. Las pruebas son sintéticas. Cubren fechas locales, cambio de día, intervalos, catálogo monetario, roles, cierres de acceso, alias ambiguos, confirmación, pagos, duplicados y respuestas cruzadas. Quedan pendientes las pruebas reales del enlace desde el perfil, webhook, persistencia, reintentos transaccionales, entrega y consumo de CPU.
+
+### Prueba del diario
+scripts/check-telegram-journal.ts actúa como adaptador de prueba exclusivamente en 127.0.0.1 con la sesión de smoke-auth. Comprueba que el borrador no cambie el saldo, que una revocación invalide la propuesta y que dos envíos del mismo gasto confirmado aumenten el total una sola vez. No simula la entrega a la red externa ni autoriza usar una cookie de un usuario como mecanismo del bot real.

@@ -1,3 +1,4 @@
+import { apiFetch as fetch } from "./diagnostic-log.js";
 const copy = {
   es:{
     title:"Por cobrar y pagar", create:"Registrar obligación", save:"Guardar obligación",

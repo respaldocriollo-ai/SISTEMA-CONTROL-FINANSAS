@@ -122,7 +122,10 @@ const privateMonitor = await get("/api/v1/reports/summary?monitor=1&familyId=syn
 assert.equal(privateMonitor.status, 401);
 assert.equal((await privateMonitor.json()).code, "AUTH_REQUIRED");
 // Compare against the deployed commit even if the checkout has newer documentation.
-const files = ["index.html", "manifest.webmanifest", "icon.png", "icon-512.png", ...["family.js","finance-preview.js","finance-preview.css","finance-model.js","cashier-access.js", "inventory.js", "inventory.css", "book-pages.js", "outlook.js", "outlook.css", "obligations.js", "obligations.css", "savings.js", "savings.css", "app.js", "navigation.js", "report-export.js", "expense-analysis.js", "budgets.js", "agenda.js", "monitor.js", "cash-cut.js", "consolidation.js", "journal.js", "help.js", "styles.css"]];
+const files = execFileSync("git",["ls-tree","-r","--name-only","-z",expectedSha,"--","public/"],{encoding:"utf8"})
+  .split("\0").filter(path=>/^public\/[a-zA-Z0-9_-]+\.(js|css|png|webmanifest|html)$/.test(path))
+  .map(path=>path.slice(7));
+assert.ok(files.includes("index.html") && files.includes("app.js") && files.includes("styles.css"));
 const pending = new Map(files.map(asset=>[asset,execFileSync("git",["show",expectedSha+":public/"+asset])]));
 // The release may propagate to the static asset network after the Worker becomes healthy.
 for (let attempt=0; pending.size && attempt<5; attempt++) {
@@ -136,4 +139,4 @@ for (let attempt=0; pending.size && attempt<5; attempt++) {
   if(pending.size) console.log("Esperando archivos del piloto", [...pending.keys()]);
 }
 assert.deepEqual([...pending.keys()],[],"Published asset mismatch");
-console.log("Piloto verificado. SHA, manifest, archivos del cliente y acceso anónimo denegado en las rutas comprobadas.");
+console.log("Piloto verificado. SHA, manifest,",files.length,"archivos del cliente y acceso anónimo denegado en las rutas comprobadas.");

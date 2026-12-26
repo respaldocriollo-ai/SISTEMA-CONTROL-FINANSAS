@@ -68,3 +68,6 @@ public/help.js filtra temas por rol y espacio. Iniciar recorrido coloca #guided-
 
 ### Inventario
 #inventory → public/inventory.js → src/inventory.ts → D1 0030 inventory_items, inventory_history e inventory_movements. GET inventory, POST de producto, PATCH por revisión, GET y POST /{id}/movements. Titular y administrador gestionan, lector consulta y caja queda excluida. El saldo se expresa en milésimas enteras. Exportaciones CSV, PDF y XLSX desde la instantánea completa de hasta 1000 artículos. Pruebas en tests/inventory.test.ts, scripts/check-inventory.mjs y scripts/check-inventory-file.py.
+
+### Diagnóstico temporal
+#diagnostic-log y public/diagnostic-log.js observan las consultas de los módulos de la aplicación. Registran hasta 12 fallos de red, HTTP 429 o 5xx en memoria, fecha, operación permitida, método, estado, duración del navegador, UUID de solicitud y SHA válidos. No almacenan cuerpos, rutas completas, mensajes de excepción, cookies ni parámetros. Descargar diagnóstico genera JSON solo en el dispositivo. Borrar, salir o recargar descarta el historial. El tiempo del navegador incluye red y espera, para CPU usar scripts/pilot-capacity.py. El registro de excepciones del Worker usa src/diagnostics.ts.

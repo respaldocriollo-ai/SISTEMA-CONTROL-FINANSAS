@@ -1,6 +1,6 @@
 # Mapa general de Sistema Control Finansas
 
-**Estado: implementación piloto en curso, 3 de 20 hitos aceptados (15 %).** La arquitectura sigue abierta a módulos, pero las interfaces de los cortes en curso deben respetar los contratos, permisos e invariantes registrados antes de ampliar el alcance.
+**Piloto en curso.** El [tablero](avance.md) es la fuente de avance. Ejecuta `npm run avance` para calcular el corte. La arquitectura sigue abierta a módulos, pero las interfaces de los cortes en curso deben respetar los contratos, permisos e invariantes registrados antes de ampliar el alcance.
 
 ```mermaid
 flowchart TD
@@ -20,7 +20,9 @@ La familia administra su hogar y uno o más titulares legales. Cada titular pued
 
 Los titulares no son negocios predefinidos: cada familia los crea con nombre, país e identificación propia. Owner y administrator pueden editar, archivar o reactivar; cada cambio queda en auditoría. No se puede asignar un titular archivado a un proyecto nuevo. Cuando hay movimientos, cierres o conciliaciones, se protegen la identidad fiscal y la asociación del proyecto para conservar la clasificación histórica.
 
-## Módulos y conexiones
+## Módulos y conexiones previstos
+
+El diagrama incluye alcance futuro. El simulador de financiación no registra cuotas reales. Las integraciones de Telegram, facturación y SRI no están activadas. Consulta el [mapa de funciones](mapa.md) para distinguir los controles disponibles.
 
 | Módulo | Funciones y destino de los datos |
 |---|---|

@@ -1,3 +1,4 @@
+import { apiFetch as fetch } from "./diagnostic-log.js";
 import {loadAccountPages} from "./book-pages.js";
 const labels = {
   es:{

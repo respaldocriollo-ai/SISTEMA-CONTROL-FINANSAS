@@ -1,3 +1,4 @@
+import { apiFetch as fetch, showDiagnostics, clearDiagnostics } from "./diagnostic-log.js";
 import {createFamilyPanel} from "./family.js";
 import {createCashierAccess} from "./cashier-access.js";
 import {loadBookPages,loadAccountPages} from "./book-pages.js";
@@ -170,6 +171,7 @@ function render() {
   renderNavigation(locale.value);
   consolidation.render();
   help.render();
+  showDiagnostics(locale.value);
   cashierAccess.render();
   familyPanel.render();
   const copy = messages[locale.value];
@@ -264,6 +266,7 @@ let workspaceVersion = 0;
 const retryBooks = document.querySelector("#retry-books");
 retryBooks.addEventListener("click",()=>showWorkspace());
 function showSignedOut() {
+  clearDiagnostics();
   ++workspaceVersion;
   retryBooks.hidden = true;
   welcome.hidden = true;

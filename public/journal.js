@@ -1,3 +1,4 @@
+import { apiFetch as fetch } from "./diagnostic-log.js";
 import { createFinancePreview } from "./finance-preview.js";
 import {loadAccountPages} from "./book-pages.js";
 import { createInventory } from "./inventory.js";

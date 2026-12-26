@@ -1,3 +1,4 @@
+import { apiFetch as fetch } from "./diagnostic-log.js";
 import { currencyDigits } from "./currency-catalog.js";
 
 const copy = {

@@ -1,3 +1,4 @@
+import {checkTelegramJournal} from "./check-telegram-journal.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -742,6 +743,7 @@ assert.equal((await capture("shop-expense", "expense")).status, 401);
 assert.deepEqual((await (await fetch(booksUrl, { headers: { cookie: cashierReplacement } })).json()).books, []);
 assert.equal((await fetch(origin + "/api/v1/" + cashCutReportPath,
   { headers: { cookie: cashierReplacement } })).status, 404);
+await checkTelegramJournal(origin,session);
 assert.equal((await post("logout", {}, session)).status, 200);
 assert.equal((await fetch(origin + "/api/v1/auth/me", { headers: { cookie: session } })).status, 401);
 const resumed = await post("login", { username: "piloto", password }, device);

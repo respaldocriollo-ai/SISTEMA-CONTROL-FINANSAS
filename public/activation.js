@@ -1,3 +1,4 @@
+import { apiFetch as fetch } from "./diagnostic-log.js";
 import qrcode from "./vendor/qrcode.mjs";
 
 const copy = {

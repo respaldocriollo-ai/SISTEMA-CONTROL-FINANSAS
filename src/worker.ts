@@ -42,6 +42,7 @@ export default {
     const headers = {
       "cache-control": "no-store",
       "x-request-id": requestId,
+      "x-finansas-version": /^[a-f0-9]{40}$/i.test(version) ? version : "unknown",
     };
 
     if (path === "/api/v1/health" && request.method === "GET") {

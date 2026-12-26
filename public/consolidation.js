@@ -1,3 +1,4 @@
+import { apiFetch as fetch } from "./diagnostic-log.js";
 import { renderMonitor, validateSummary } from "./monitor.js";
 import { downloadConsolidation } from "./consolidation-export.js";
 import { formatAmount } from "./journal.js";

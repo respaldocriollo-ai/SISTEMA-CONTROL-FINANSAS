@@ -3,12 +3,12 @@ const groups = [
   ["records", ["money-calendar","cash-activity","transfer-panel","closure-panel","reconciliation-panel","suppliers-panel","inventory"]],
   ["analysis", ["report-panel","cash-cut","consolidation","budgets","savings","obligations","finance-preview","outlook","notice-panel"]],
   ["manage", ["manage-panel","catalog-panel","invite-panel","cashier-access","new-family","history-import-panel","family-devices","devices-panel"]],
-  ["support", ["workspace-help","install-panel","logout-button"]],
+  ["support", ["workspace-help","install-panel","diagnostic-log","logout-button"]],
 ];
 
 const text = {
   es: {
-    menu:"Menú", close:"Cerrar menú", nav:"Navegación", home:"Inicio", records:"Registros",
+    menu:"Menú", close:"Cerrar menú", nav:"Navegación", "diagnostic-log":"Diagnóstico", home:"Inicio", records:"Registros",
     analysis:"Análisis", manage:"Gestión", support:"Ayuda y acceso", theme:"Tema", forest:"Bosque",
     ocean:"Azul noche", ink:"Negro intenso", shortcut:"+ Registrar", "workspace-title":"Mis espacios",
     entry:"Registrar movimiento", entries:"Últimos movimientos", "money-calendar":"Calendario",
@@ -21,7 +21,7 @@ const text = {
     "logout-button":"Ir al cierre de sesión",
   },
   en: {
-    menu:"Menu", close:"Close menu", nav:"Navigation", home:"Home", records:"Records", analysis:"Analysis",
+    menu:"Menu", close:"Close menu", nav:"Navigation", "diagnostic-log":"Diagnostics", home:"Home", records:"Records", analysis:"Analysis",
     manage:"Management", support:"Help and access", theme:"Theme", forest:"Forest", ocean:"Midnight blue",
     ink:"Deep black", shortcut:"+ Record", "workspace-title":"My spaces", entry:"Record transaction",
     entries:"Recent transactions", "money-calendar":"Calendar", "cash-activity":"Visits", "transfer-panel":"Transfers",

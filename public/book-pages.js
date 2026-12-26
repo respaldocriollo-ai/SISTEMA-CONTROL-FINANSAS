@@ -1,3 +1,4 @@
+import { apiFetch as fetch } from "./diagnostic-log.js";
 // Collect whole pages before replacing the selector. Never silently switch a user to a partial list.
 export async function loadBookPages(request = fetch) {
   const result = [];
