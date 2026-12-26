@@ -50,3 +50,6 @@ Cada control se entrega con estado vacío, carga, éxito, error, permisos y prue
 
 ## Guía contextual
 public/help.js filtra temas por rol y espacio. Iniciar recorrido coloca #guided-tour en el destino, sin enviar formularios. Anterior y Siguiente navegan. Finalizar, Salir y Escape devuelven el foco. Cambiar idioma o proyecto desmonta la guía. scripts/smoke-agenda.mjs comprueba el recorrido de registro y scripts/check-install.mjs prueba manifest, dimensiones reales, URL estable y eventos simulados de instalación y cancelación.
+
+## Cuentas por cobrar y pagar
+#obligations → public/obligations.js → src/obligations.ts → D1 0029. El diario conserva el movimiento. obligation_status y obligation_payments calculan saldo y vínculos. En tests/obligations.test.ts se cubren aislamiento, reversos y carreras. scripts/check-obligations.mjs verifica el flujo de caja parcial y correcciones.

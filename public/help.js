@@ -6,6 +6,11 @@ const topics = {
       "Revisa la moneda antes de crear el proyecto. Será la misma para todos los usuarios y quedará fija.",
       "Si corresponde, elige el titular jurídico. Pulsa Crear proyecto cuando estés listo.",
     ]],
+    obligations:["Revisar qué falta cobrar o pagar",[
+      "Consulta los saldos pendientes del espacio. Filtra por dirección o estado para revisar cada vencimiento.",
+      "Para facturas u otros conceptos, quien administra puede vincular un cobro o gasto ya registrado. Busca la fecha real del pago. No vuelvas a registrar el movimiento.",
+      "Cada vínculo aplica el movimiento completo. Un reverso restituye el importe pendiente. Los préstamos y tarjetas solo permiten prever vencimientos.",
+    ]],
     savings:["Seguir una meta o inversión",[
       "Usa una cuenta exclusiva para cada meta. El saldo cuenta desde el primer movimiento de la cuenta.",
       "Si administras el espacio, crea la meta con su importe y fecha opcional. Usa transferencias para aportar o retirar dinero.",
@@ -65,6 +70,11 @@ const topics = {
       "Review the currency before creating the project. It stays fixed for everyone in this project.",
       "Select a legal entity if applicable. Press Create project when ready.",
     ]],
+    obligations:["Review receivables and payables",[
+      "Review the outstanding amounts for this space. Filter by direction or status to inspect due dates.",
+      "For invoices and other items managers can link a recorded income or expense. Search by the actual payment date. Do not record it twice.",
+      "Each link applies the entire entry. A reversal restores the outstanding amount. Loans and cards are forecasts only.",
+    ]],
     savings:["Track a goal or investment",[
       "Use a dedicated account for each goal. Its balance includes all posted movements since the account was opened.",
       "Managers can create a goal with an amount and optional date. Use transfers to contribute or withdraw funds.",
@@ -120,7 +130,7 @@ const topics = {
 };
 
 const destinations = {
-  project:"#manage-panel", savings:"#savings",
+  project:"#manage-panel", savings:"#savings", obligations:"#obligations",
   entry: "#entry", activity: "#cash-activity", close: "#closure-panel",
   budgets: "#budgets", suppliers: "#suppliers-panel", calendar: "#money-calendar", small: "#report-panel", cut: "#cash-cut", invite: "#invite-panel", consolidated: "#consolidation",
 };
@@ -192,8 +202,8 @@ export function createHelp(locale) {
     status.textContent = "";
     const keys = role === "cashier" ? ["entry", "activity", "close", "cut"] :
       ["owner", "administrator"].includes(role) ?
-        ["project", "entry", "activity", "close", "cut", ...(role === "owner" && kind === "project" ? ["invite"] : []), "budgets", "savings", "calendar", "suppliers", "small", "consolidated"] :
-        ["budgets", "savings", "calendar", "small", "consolidated"];
+        ["project", "entry", "activity", "close", "cut", ...(role === "owner" && kind === "project" ? ["invite"] : []), "budgets", "savings", "obligations", "calendar", "suppliers", "small", "consolidated"] :
+        ["budgets", "savings", "obligations", "calendar", "small", "consolidated"];
     list.replaceChildren(...keys.map(key => {
       const [title, steps] = words[key];
       const section = document.createElement("details");

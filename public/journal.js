@@ -1,3 +1,4 @@
+import { createObligations } from "./obligations.js";
 import { createSavings } from "./savings.js";
 import { createBudgets } from "./budgets.js";
 import { createAgenda } from "./agenda.js";
@@ -293,6 +294,7 @@ export function createJournal(locale) {
   const fields = form.elements;
   const budgets = createBudgets(locale, parseAmount, formatAmount, route);
   const savings = createSavings(locale, parseAmount, formatAmount, route);
+  const obligations = createObligations(locale, parseAmount, formatAmount, route);
   const agenda = createAgenda(locale, formatAmount, route, date => {
     reportPanel.open = true;
     reportForm.elements.from.value = date;
@@ -441,6 +443,7 @@ export function createJournal(locale) {
   function render() {
     budgets.render();
     savings.render();
+    obligations.render();
     agenda.render();
     cashActivity.render();
     cashCut.render();
@@ -688,7 +691,7 @@ export function createJournal(locale) {
 
   async function refresh(opened, append = false) {
     if (opened?.role === "cashier") return;
-    if (!append) { agenda.refresh(); budgets.refresh(); savings.refresh(); }
+    if (!append) { agenda.refresh(); budgets.refresh(); savings.refresh(); obligations.refresh(); }
     const cursor = append ? next : null;
     if (append && !cursor) return;
     more.disabled = true;
@@ -714,6 +717,7 @@ export function createJournal(locale) {
     agenda.open(book, localDate);
     budgets.open(book, localDate);
     savings.open(book, localDate);
+    obligations.open(book, localDate);
     cashActivity.open();
     cashCut.open();
     message = undefined;

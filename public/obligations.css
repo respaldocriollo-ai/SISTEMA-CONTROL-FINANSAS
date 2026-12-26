@@ -1,0 +1,31 @@
+#obligations { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+#obligations .obligation-filters, #obligations .obligation-pages {
+  display: flex; flex-wrap: wrap; align-items: end; gap: .7rem; margin-block: .75rem;
+}
+#obligations .obligation-filters label { display: grid; flex: 1 1 9rem; }
+#obligations label { min-width: 0; }
+#obligations textarea {
+  box-sizing: border-box; min-width: 0; width: 100%; min-height: 4rem; padding: .5rem; resize: vertical;
+  font: inherit; color: inherit; background: var(--well); border: 1px solid var(--outline); border-radius: .4rem;
+}
+#obligations input, #obligations select { width: 100%; }
+#obligations form { margin-block: .5rem 1rem; gap: .7rem; }
+#obligations .totals { margin-bottom: .5rem; }
+#obligations .totals p { flex: 1 1 12rem; min-width: 0; background: var(--panel); }
+#obligations details > summary { color: var(--accent); }
+#obligations .obligation-list {
+  display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,19rem),1fr));
+  gap: 1rem; margin-block: .75rem; align-items: start;
+}
+#obligations article {
+  min-width: 0; padding: .85rem; border-radius: .6rem; background: var(--panel);
+  border: 1px solid var(--line); border-top: .25rem solid var(--line);
+}
+#obligations article[data-state=overdue] { border-top-color: #ffd0aa; }
+#obligations article[data-state=overdue] strong { color: #ffd0aa; }
+#obligations h4 { margin: .5rem 0; font-size: 1.08rem; }
+#obligations p { margin: .5rem 0; }
+#obligations ul { padding-inline-start: 1rem; }
+#obligations li { padding-block: .5rem; border-bottom: 1px solid var(--line); }
+#obligations .obligation-candidates p { background: var(--well); padding: .65rem; border-radius: .4rem; }
+#obligations .obligation-candidates p button { display: block; margin-top: .5rem; }

@@ -1,3 +1,4 @@
+import {checkObligations} from "./check-obligations.mjs";
 import {checkInstall} from "./check-install.mjs";
 import {checkSavings} from "./check-savings.mjs";
 import {checkNavigation} from "./check-navigation.mjs";
@@ -93,6 +94,7 @@ try {
   await card.locator("strong").filter({hasText:/Sin límite/}).waitFor();
   console.log("Budget over, available, removal and mobile layout verified");
   await checkSavings(page,today);
+  await checkObligations(page,today);
   await page.locator("#calendar-report").waitFor();
   await page.click("#supplier-list button:first-child");
   await page.fill("#supplier-list input","Nuevo proveedor");
