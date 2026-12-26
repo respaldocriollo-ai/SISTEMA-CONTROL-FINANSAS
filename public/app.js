@@ -1,3 +1,4 @@
+import {loadBookPages} from "./book-pages.js";
 import { createNavigation } from "./navigation.js";
 import { createHelp } from "./help.js";
 import { createConsolidation } from "./consolidation.js";
@@ -37,7 +38,7 @@ const messages = {
     invalidCredentials: "No se pudo verificar el acceso.",
     rateLimit: "Demasiados intentos. Espera antes de volver a probar.",
     accessError: "El servicio de acceso no está disponible.",
-    booksError: "No se pudieron cargar tus espacios.",
+    retryBooks:"Volver a cargar espacios", booksError: "No se pudieron cargar tus espacios.",
     pending: "Comprobando conexión…",
     ready: "Servicio disponible",
     unavailable: "No se pudo comprobar el servicio.",
@@ -73,7 +74,7 @@ const messages = {
     invalidCredentials: "Could not verify access.",
     rateLimit: "Too many attempts. Wait before trying again.",
     accessError: "Sign-in service is unavailable.",
-    booksError: "Could not load your spaces.",
+    retryBooks:"Reload spaces", booksError: "Could not load your spaces.",
     pending: "Checking connection…",
     ready: "Service available",
     unavailable: "Could not verify the service.",
@@ -151,6 +152,7 @@ const labels = {
   "trust-label": "trust",
   "device-name-label": "deviceName",
   "login-button": "login",
+  "retry-books":"retryBooks",
   "logout-button": "logout",
   "workspace-title": "workspaceTitle",
   "invite-title": "inviteTitle", "invite-role-label": "inviteRole",
@@ -250,7 +252,12 @@ retry.addEventListener("click", checkConnection);
 checkConnection();
 
 
+let workspaceVersion = 0;
+const retryBooks = document.querySelector("#retry-books");
+retryBooks.addEventListener("click",()=>showWorkspace());
 function showSignedOut() {
+  ++workspaceVersion;
+  retryBooks.hidden = true;
   welcome.hidden = true;
   installPanel.open = false;
   access.hidden = false;
@@ -261,13 +268,16 @@ function showSignedOut() {
 }
 
 async function showWorkspace(selectedKey) {
+  const version = ++workspaceVersion;
+  retryBooks.hidden = true;
+  accessMessage = undefined;
+  books.disabled = true;
   access.hidden = true;
   workspace.hidden = false;
   books.replaceChildren();
   try {
-    const response = await fetch("/api/v1/books");
-    if (!response.ok) throw new Error();
-    const { books: data } = await response.json();
+    const data = await loadBookPages();
+    if (version!==workspaceVersion) return;
     availableBooks = data;
     for (const book of data) {
       const item = document.createElement("option");
@@ -279,7 +289,17 @@ async function showWorkspace(selectedKey) {
     if (chosen) books.value = bookKey(chosen);
     await selectBook(chosen);
   } catch {
+    if (version!==workspaceVersion) return;
+    availableBooks = [];
+    books.replaceChildren();
+    await selectBook();
     accessMessage = "booksError";
+    retryBooks.hidden = false;
+  } finally {
+    if (version===workspaceVersion) {
+      books.disabled = false;
+      render();
+    }
   }
 }
 

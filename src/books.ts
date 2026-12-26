@@ -14,7 +14,7 @@ export async function booksRoute(request: Request, db: Database, headers: Header
 
   if (request.method === "GET") {
     const after = url.searchParams.get("after") ?? "";
-    if (after.length > 256) return error("INVALID_INPUT", 400);
+    if (after.length > 257) return error("INVALID_INPUT", 400);
     if (url.searchParams.get("archived") === "true") {
       const familyId = url.searchParams.get("familyId") ?? "";
       if (!/^[A-Za-z0-9_-]{1,128}$/.test(familyId)) return error("INVALID_INPUT", 400);

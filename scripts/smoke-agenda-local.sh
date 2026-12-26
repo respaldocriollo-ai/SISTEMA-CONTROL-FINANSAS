@@ -21,7 +21,11 @@ trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
 for attempt in {1..40}; do
   kill -0 "$pid" || break
   if curl --noproxy '*' --silent --fail "$url" >/dev/null; then
-    node scripts/smoke-agenda.mjs
+    if [[ "${FINANSAS_CURRENCIES:-}" ]]; then
+      node scripts/smoke-currencies.mjs
+    else
+      node scripts/smoke-agenda.mjs
+    fi
     exit 0
   fi
   sleep 1
