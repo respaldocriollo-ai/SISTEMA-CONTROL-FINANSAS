@@ -3,6 +3,19 @@ import { authenticatedUser } from "./identity/routes.ts";
 
 const id = /^[a-zA-Z0-9_-]{1,128}$/;
 
+// Reuse only formatters, never dates, financial data or permissions.
+const formatters = new Map<string, Intl.DateTimeFormat>();
+function localDay(now: Date, timeZone: string) {
+  let formatter = formatters.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("en", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
+    if (formatters.size >= 16) formatters.clear();
+    formatters.set(timeZone, formatter);
+  }
+  const parts = formatter.formatToParts(now);
+  return ["year", "month", "day"].map(type => parts.find(part => part.type === type)?.value).join("-");
+}
+
 function day(value: string) {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) &&
     new Date(value).toISOString().slice(0, 10) === value;
@@ -163,9 +176,7 @@ export async function cashCutReportRoute(request: Request, db: Database, headers
         signedMinor: sign + String(payment.amountMinor) })) };
   });
   const now = new Date();
-  const parts = new Intl.DateTimeFormat("en", { timeZone: first.timeZone,
-    year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
-  const today = ["year", "month", "day"].map(type => parts.find(part => part.type === type)?.value).join("-");
+  const today = localDay(now, first.timeZone);
   return json({ project: first.project, account: first.account, timeZone: first.timeZone,
     from, to, today, days, attendances, generatedAt: now.toISOString() });
 }

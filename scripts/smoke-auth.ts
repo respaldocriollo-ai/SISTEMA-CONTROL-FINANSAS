@@ -218,6 +218,9 @@ assert.deepEqual(currencyRow(familySummary, "USD"), currencyRow(priorFamilySumma
 assert.equal(currencyRow(familySummary, "PEN")?.bookCount,
   (currencyRow(priorFamilySummary, "PEN")?.bookCount ?? 0) + 1);
 assert.deepEqual(Object.keys(familySummary).sort(), ["from", "to", "totals"]);
+const monitored = await (await fetch(familySummaryUrl + "&monitor=1", { headers: { cookie: session } })).json();
+assert.deepEqual(monitored.totals, familySummary.totals);
+assert.ok(Array.isArray(monitored.concentration));
 const base = booksUrl + "/synthetic-home/";
 const scope = "?familyId=synthetic-family";
 const range = scope + "&from=" + yesterday + "&to=" + yesterday;

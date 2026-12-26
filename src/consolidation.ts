@@ -6,6 +6,9 @@ interface CurrencyTotal {
   bookCount: number;
   incomeMinor: string;
   expenseMinor: string;
+  largestIncome: string;
+  sourceName: string;
+  negativeSources: number;
 }
 
 function validDay(value: string) {
@@ -14,12 +17,12 @@ function validDay(value: string) {
 }
 
 export const consolidationSummarySql = `WITH permitted AS (
-  SELECT b.id, b.family_id, b.currency
+  SELECT b.id, b.family_id, b.currency, b.name
   FROM books b JOIN family_memberships m ON m.family_id = b.family_id
   WHERE b.family_id = ? AND m.user_id = ? AND m.revoked_at IS NULL
     AND b.archived_at IS NULL
 ), per_book AS (
-  SELECT b.id, b.currency,
+  SELECT b.id, b.currency, b.name,
     COALESCE(SUM(CASE WHEN COALESCE(original.kind, e.kind) = 'income'
       THEN CASE WHEN original.id IS NULL THEN e.amount_minor ELSE -e.amount_minor END END),0) AS income,
     COALESCE(SUM(CASE WHEN COALESCE(original.kind, e.kind) = 'expense'
@@ -30,7 +33,10 @@ export const consolidationSummarySql = `WITH permitted AS (
     AND original.id = e.reversal_of_entry_id
   GROUP BY b.id, b.currency
 )
-SELECT currency, COUNT(*) AS bookCount, CAST(SUM(income) AS TEXT) AS incomeMinor,
+-- SQLite takes the bare name from the single MAX row. Ties cannot reach
+-- the 80% alert threshold when all income subtotals are nonnegative.
+SELECT currency, name AS sourceName, CAST(MAX(income) AS TEXT) AS largestIncome,
+  SUM(income < 0) AS negativeSources, COUNT(*) AS bookCount, CAST(SUM(income) AS TEXT) AS incomeMinor,
   CAST(SUM(expense) AS TEXT) AS expenseMinor FROM per_book GROUP BY currency ORDER BY currency`;
 
 export async function consolidationRoute(request: Request, db: Database, headers: Headers) {
@@ -56,8 +62,14 @@ export async function consolidationRoute(request: Request, db: Database, headers
   const { results } = await db.prepare(consolidationSummarySql)
     .bind(familyId, user.id, from, to).all<CurrencyTotal>();
   if (!results.length) return error("NOT_FOUND", 404);
-  const totals = results.map(row => ({
+  const concentration = results.flatMap(row => {
+    const income = BigInt(row.incomeMinor);
+    if (row.bookCount < 2 || row.negativeSources || income <= 0n ||
+        BigInt(row.largestIncome) * 100n < income * 80n) return [];
+    return [{currency: row.currency, source: row.sourceName, incomeMinor: row.largestIncome}];
+  });
+  const totals = results.map(({sourceName, largestIncome, negativeSources, ...row}) => ({
     ...row, netMinor: String(BigInt(row.incomeMinor) - BigInt(row.expenseMinor)),
   }));
-  return json({ from, to, totals });
+  return json(url.searchParams.get("monitor") === "1" ? { from, to, totals, concentration } : { from, to, totals });
 }

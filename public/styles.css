@@ -60,3 +60,8 @@ input, select, button, fieldset { box-sizing: border-box; min-inline-size: 0; ma
 #cash-cut-table th { white-space: nowrap; }
 #cash-cut-table .cut-date-choice { display: grid; place-items: center; inline-size: 44px; min-block-size: 44px; }
 #cash-cut-table .cut-date-choice input { inline-size: 1.25rem; block-size: 1.25rem; }
+
+#financial-monitor article { margin-block: .8rem; padding: .8rem; background: #183633; border-inline-start: .3rem solid #9ab5ae; border-radius: .4rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+#financial-monitor article p { margin-block: .35rem; }
+#financial-monitor [data-flow="deficit"] { border-color: #ffbd81; }
+#financial-monitor [data-flow="surplus"] { border-color: #a9e2ce; }

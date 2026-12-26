@@ -17,7 +17,7 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 | 11 | Préstamos, tarjetas, inventario y cuentas por cobrar/pagar conciliados | Pendiente |
 | 12 | Inversiones, presupuestos y metas con balances verificados | Pendiente |
 | 13 | Reportes por fecha, PDF, XLSX e importación histórica reconciliados con formato local y agrupación por moneda nativa | En curso |
-| 14 | Monitor con alertas explicables e historial insuficiente | Pendiente |
+| 14 | Monitor con alertas explicables e historial insuficiente | En curso |
 | 15 | Telegram e integración de facturación con permisos y reintentos probados | Pendiente |
 | 16 | Icono original, manifest, instalación y ayuda por plataforma | En curso |
 | 17 | Temas, navegación plegable y verificación en móvil, tablet horizontal y PC | Pendiente |
@@ -25,7 +25,7 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 | 19 | Piloto sintético, validación fiscal Ecuador, cuota Free, migración y rollback | Pendiente |
 | 20 | Publicación autorizada en Worker/dominio propios y verificación | Pendiente |
 
-**Corte registrado:** 5 de 20 hitos aceptados (25 %), 8 en curso y 7 pendientes. Hitos aceptados: 01 (documentación), 03 (base local), 05 (cuenta sintética y restauración), 06 (identidad) y 10 (dashboard y consolidación). Las condiciones de publicación final siguen en 19–20.
+**Corte registrado:** 5 de 20 hitos aceptados (25 %), 9 en curso y 6 pendientes. Hitos aceptados: 01 (documentación), 03 (base local), 05 (cuenta sintética y restauración), 06 (identidad) y 10 (dashboard y consolidación). Las condiciones de publicación final siguen en 19–20.
 
 ## 26 de diciembre · integridad de los cortes
 
@@ -271,3 +271,10 @@ Los apuntes anteriores a D13 son evidencia histórica. D13 sustituye las propues
 - Validación local: 26 pruebas pasan, incluida la respuesta sin parcial al superar 5.000 filas; TypeScript y `EXPLAIN QUERY PLAN` pasan. Chromium autenticado verificó pago mixto efectivo/transferencia, las descargas PDF/XLSX y los anchos 320, 390, 1024 y 1440 px sin desbordamiento. El build dry-run pasó.
 - **Piloto publicado:** commit `f68284d57206fd4c6addd9bd03cc112f54e6f911`, Worker `sistema-control-finansas-piloto`, versión `0c930a30-dee9-40a3-a482-e8270ffa4518`. Antes de la migración se exportó la D1 del piloto a un respaldo privado fuera de Git (793.291 bytes, SHA-256 `ea4f7d30ee09a4e9a5901cd737079ec9f8f46d300fb405123d2b09c2e309b9a9`); la restauración en SQLite verificó `integrity_check=ok` y cero infracciones de claves foráneas. Wrangler aplicó `0024` y después confirmó que no quedan migraciones pendientes. El smoke público verificó el SHA completo, HTML, manifest y rechazo anónimo de rutas privadas; las descargas, el checkbox y la hoja Atenciones aparecen en los recursos servidos. No se añadieron movimientos financieros de prueba al D1 remoto.
 - **Pendiente de cierre de capacidad:** ejecutar el flujo autenticado contra datos sintéticos aislados y medir tramos de 1, 31, 93 y 366 días. El smoke público no demuestra el detalle de métodos por rol ni el coste de CPU de esta ruta. El cambio está desplegado en el piloto dedicado; producción y promoción siguen fuera de este bloque.
+
+## 26 de diciembre · monitor y capacidad
+
+- Piloto 739a197, versión cbe53df3-7ee8-4465-b054-3003c837e22d. SHA público, rechazo anónimo y consulta con TOTP de 186 atenciones verificados. La muestra anterior de diez consultas mensuales (21:12:20–21:12:27 UTC) llegó a 14,185 ms de CPU, mediana 6,248 ms, 10.820 filas D1. La de 7 días también tuvo un pico superior a 10 ms. La de 14 días fue inconclusa por diferencia en el conteo.
+- La ruta de cortes entra directamente al controlador con su autenticación habitual. Solo se reutilizan hasta 16 formateadores de zona horaria.
+- Hito 14 iniciado. Resumen familiar con monitor=1 entrega concentración de ingresos por moneda si al menos dos espacios participan y uno genera al menos el 80 % del ingreso, sin subtotales de ingreso negativos. Umbral inicial de producto. La comparación de egresos se solicita al pulsar el botón y cubre los días inmediatamente anteriores. Se omite si los datos no son comparables. Pendientes gastos pequeños, compromisos y presupuestos.
+- El ensayo HTTP detectó una alteración del contrato clásico, corregida al hacer opcional el monitor. Chromium con respuestas simuladas a 360, 1024 y 1440 px, 36 pruebas Node y dos de Python.

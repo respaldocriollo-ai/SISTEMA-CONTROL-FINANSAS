@@ -76,6 +76,8 @@ test("family summary keeps each project's native currency separate and blocks co
     const request = (method = "GET", path = "/api/v1/reports/summary") => consolidationRoute(
       new Request(`${origin}${path}?${query}`, { method, headers: { cookie: `__Host-finansas_session=${token}` } }),
       db, new Headers());
+    assert.equal("concentration" in await (await request())!.json(), false);
+    query.set("monitor", "1");
     const response = await request();
     assert.equal(response?.status, 200);
     const report = await response!.json();
@@ -83,6 +85,11 @@ test("family summary keeps each project's native currency separate and blocks co
       { currency: "JPY", bookCount: 1, incomeMinor: "80000", expenseMinor: "0", netMinor: "80000" },
       { currency: "USD", bookCount: 2, incomeMinor: "13000", expenseMinor: "2500", netMinor: "10500" },
     ]);
+    assert.deepEqual(report.concentration, [], "a 76.92% source stays below the 80% threshold");
+    addEntry.run("usd-a", "extra", "USD", 2000, "income", "income", "income-extra", "hash-extra");
+    const concentrated = await (await request())!.json();
+    assert.deepEqual(concentrated.concentration,
+      [{currency:"USD", source:"USD shop A", incomeMinor:"12000"}], "exactly 80% triggers for USD only");
     assert.equal("converted" in report, false);
     assert.equal("estimate" in report, false);
     assert.equal("total" in report, false, "the response has no cross-currency grand total");

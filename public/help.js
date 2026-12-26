@@ -25,6 +25,7 @@ const topics = {
     consolidated: ["Consultar el resumen familiar", [
       "Selecciona el período para ver ingresos y egresos por moneda.",
       "El resumen muestra cada moneda por separado y no convierte ni suma importes de monedas distintas.",
+      "En Monitor financiero, compara los egresos con los días inmediatamente anteriores. Si eliges 7 días, se comparan con los 7 previos. Revisa los reversos si ves importes negativos.",
     ]],
   },
   en: {
@@ -53,6 +54,7 @@ const topics = {
     consolidated: ["View the family summary", [
       "Select the period to see income and expenses by currency.",
       "The summary shows each currency separately and does not convert or add amounts from different currencies.",
+      "In Financial monitor, compare expenses with the preceding days. A 7-day period is compared with the previous 7 days. Check reversals if amounts are negative.",
     ]],
   },
 };

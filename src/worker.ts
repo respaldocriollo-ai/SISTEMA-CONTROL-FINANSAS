@@ -59,6 +59,10 @@ export default {
 
     if (env.DB) {
       try {
+        if (path.endsWith("/cash-cut-report")) {
+          const report = await cashCutReportRoute(request, env.DB, new Headers(headers));
+          if (report) return report;
+        }
         const response = await identityRoute(request, { DB: env.DB, TOTP_KEY: env.TOTP_KEY, PASSWORD_EXECUTOR: env.PASSWORD_EXECUTOR }, new Headers(headers));
         if (response) return response;
         const device = await deviceManagement(request, env.DB, new Headers(headers));
@@ -83,8 +87,6 @@ export default {
         if (journal) return journal;
         const ledgerOperations = await ledgerOperationsRoute(request, env.DB, new Headers(headers));
         if (ledgerOperations) return ledgerOperations;
-        const cashCutReport = await cashCutReportRoute(request, env.DB, new Headers(headers));
-        if (cashCutReport) return cashCutReport;
         const activity = await cashActivityRoute(request, env.DB, new Headers(headers));
         if (activity) return activity;
         const closure = await cashClosuresRoute(request, env.DB, new Headers(headers));

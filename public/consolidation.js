@@ -1,3 +1,4 @@
+import { renderMonitor, validateSummary } from "./monitor.js";
 import { downloadConsolidation } from "./consolidation-export.js";
 import { formatAmount } from "./journal.js";
 
@@ -28,6 +29,24 @@ export function createConsolidation(locale) {
   const totals = document.querySelector("#consolidation-totals");
   const status = document.querySelector("#consolidation-status");
   const download = document.querySelector("#consolidation-downloads");
+  const monitor = document.querySelector("#financial-monitor");
+  let history;
+  async function compare(range) {
+    const request = ++revision;
+    history = "loading";
+    render();
+    try {
+      const query = new URLSearchParams({ familyId, ...range });
+      const response = await fetch("/api/v1/reports/summary?" + query);
+      if (!response.ok) throw Error("COMPARISON_FAILED");
+      const data = validateSummary(await response.json(), range);
+      if (request === revision) history = data;
+    } catch {
+      if (request === revision) history = "error";
+    } finally {
+      if (request === revision) render();
+    }
+  }
   let familyId;
   let report;
   let message;
@@ -45,6 +64,8 @@ export function createConsolidation(locale) {
     const words = copy[locale()];
     for (const node of panel.querySelectorAll("[data-copy]")) node.textContent = words[node.dataset.copy];
     status.textContent = words[message] ?? "";
+    if (!report) history = undefined;
+    renderMonitor(monitor, report, history, locale(), money, compare);
     download.hidden = !report;
     totals.replaceChildren(...(report?.totals ?? []).map(item => {
       const row = document.createElement("tr");
@@ -71,7 +92,7 @@ export function createConsolidation(locale) {
     }
     message = "loading";
     render();
-    const query = new URLSearchParams({ familyId, from, to });
+    const query = new URLSearchParams({ familyId, from, to, monitor: "1" });
     try {
       const response = await fetch("/api/v1/reports/summary?" + query);
       const result = await response.json();
@@ -80,11 +101,7 @@ export function createConsolidation(locale) {
         message = response.status === 404 ? "unavailable" : "error";
         return;
       }
-      if (result?.from !== from || result.to !== to || !Array.isArray(result.totals)) {
-        message = "error";
-        return;
-      }
-      report = result;
+      report = validateSummary(result, {from, to});
       message = undefined;
     } catch {
       if (request === revision) message = "error";
