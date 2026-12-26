@@ -1,0 +1,184 @@
+const groups = [
+  ["home", ["workspace-title","entry","entries"]],
+  ["records", ["money-calendar","cash-activity","transfer-panel","closure-panel","reconciliation-panel","suppliers-panel"]],
+  ["analysis", ["report-panel","cash-cut","consolidation","budgets","notice-panel"]],
+  ["manage", ["manage-panel","catalog-panel","invite-panel","history-import-panel","family-devices","devices-panel"]],
+  ["support", ["workspace-help","install-panel","logout-button"]],
+];
+
+const text = {
+  es: {
+    menu:"Menú", close:"Cerrar menú", nav:"Navegación", home:"Inicio", records:"Registros",
+    analysis:"Análisis", manage:"Gestión", support:"Ayuda y acceso", theme:"Tema", forest:"Bosque",
+    ocean:"Azul noche", ink:"Negro intenso", shortcut:"+ Registrar", "workspace-title":"Mis espacios",
+    entry:"Registrar movimiento", entries:"Últimos movimientos", "money-calendar":"Calendario",
+    "cash-activity":"Atenciones", "transfer-panel":"Transferencias", "closure-panel":"Cierre de caja",
+    "reconciliation-panel":"Conciliación", "suppliers-panel":"Proveedores", "report-panel":"Informe por rubro",
+    "cash-cut":"Cortes por caja", consolidation:"Resumen y monitor", budgets:"Presupuesto mensual",
+    "notice-panel":"Avisos", "manage-panel":"Administrar espacio", "catalog-panel":"Cuentas y rubros",
+    "invite-panel":"Invitar", "history-import-panel":"Importar historial", "family-devices":"Dispositivos familiares",
+    "devices-panel":"Mis dispositivos", "workspace-help":"Ayuda", "install-panel":"Instalar acceso",
+    "logout-button":"Ir al cierre de sesión",
+  },
+  en: {
+    menu:"Menu", close:"Close menu", nav:"Navigation", home:"Home", records:"Records", analysis:"Analysis",
+    manage:"Management", support:"Help and access", theme:"Theme", forest:"Forest", ocean:"Midnight blue",
+    ink:"Deep black", shortcut:"+ Record", "workspace-title":"My spaces", entry:"Record transaction",
+    entries:"Recent transactions", "money-calendar":"Calendar", "cash-activity":"Visits", "transfer-panel":"Transfers",
+    "closure-panel":"Cash close", "reconciliation-panel":"Reconciliation", "suppliers-panel":"Suppliers",
+    "report-panel":"Category report", "cash-cut":"Cash reports", consolidation:"Summary and monitor",
+    budgets:"Monthly budget", "notice-panel":"Notices", "manage-panel":"Manage space", "catalog-panel":"Accounts and categories",
+    "invite-panel":"Invite", "history-import-panel":"Import history", "family-devices":"Family devices",
+    "devices-panel":"My devices", "workspace-help":"Help", "install-panel":"Install shortcut", "logout-button":"Go to sign out",
+  },
+};
+
+const preference = key => {
+  try { return localStorage.getItem("finansas.ui."+key); } catch { return null; }
+};
+function remember(key,value) {
+  try { localStorage.setItem("finansas.ui."+key,String(value)); } catch { /* A private tab may block storage. */ }
+}
+
+export function createNavigation() {
+  const get = id => document.getElementById(id);
+  const workspace = get("workspace");
+  const menu = get("navigation");
+  const toggle = get("nav-toggle");
+  const shortcut = get("quick-entry");
+  const close = get("nav-close");
+  const nav = menu.querySelector("nav");
+  const platform = matchMedia("(min-width: 72rem)");
+  const theme = get("appearance");
+  const rows = [];
+  let desktopOpen = preference("desktop") !== "false";
+  let active = "workspace-title";
+  let language;
+
+  function applyTheme(value) {
+    theme.value = ["forest","ocean","ink"].includes(value) ? value : "forest";
+    document.documentElement.dataset.theme = theme.value;
+    document.querySelector('meta[name="theme-color"]').content =
+      {forest:"#102523",ocean:"#101e36",ink:"#050505"}[theme.value];
+  }
+  applyTheme(preference("theme"));
+  theme.addEventListener("change",()=>{
+    applyTheme(theme.value);
+    remember("theme",theme.value);
+  });
+
+  function updateLayout() {
+    toggle.setAttribute("aria-expanded",String(menu.open));
+    document.body.classList.toggle("with-rail",platform.matches && menu.open);
+    document.body.classList.toggle("menu-modal",!platform.matches && menu.open);
+  }
+
+  function syncLayout() {
+    if (menu.open && (workspace.hidden || menu.matches(":modal")===platform.matches)) menu.close();
+    if (platform.matches && !workspace.hidden && desktopOpen && !menu.open) menu.show();
+    updateLayout();
+  }
+
+  function setMenu(open) {
+    if (platform.matches) {
+      desktopOpen = open;
+      remember("desktop",desktopOpen);
+    }
+    if (!open) menu.close();
+    else if (!menu.open && !workspace.hidden) {
+      if (platform.matches) menu.show();
+      else menu.showModal();
+    }
+    updateLayout();
+  }
+
+  function highlight(id) {
+    active = id;
+    for (const {link,target,section} of rows) {
+      if (target.id===id) {
+        link.setAttribute("aria-current","location");
+        section.open = true;
+      } else link.removeAttribute("aria-current");
+    }
+  }
+
+  function visit(target) {
+    if (!target || target.closest("[hidden]")) return;
+    if (menu.matches(":modal")) setMenu(false);
+    for (let parent=target;parent;parent=parent.parentElement) {
+      if (parent.tagName==="DETAILS") parent.open=true;
+    }
+    highlight(target.id);
+    const focus = target.tagName==="DETAILS" ? target.querySelector("summary") : target;
+    if (!focus.matches("button,summary,select,input")) focus.tabIndex=-1;
+    focus.focus({preventScroll:true});
+    target.scrollIntoView({block:"start",behavior:"instant"});
+  }
+
+  for (const [key,ids] of groups) {
+    const section = document.createElement("details");
+    const title = document.createElement("summary");
+    title.dataset.navLabel=key;
+    section.append(title);
+    const saved = preference(key);
+    section.open = saved===null ? ["home","records","analysis"].includes(key) : saved==="true";
+    section.addEventListener("toggle",()=>remember(key,section.open));
+    for (const id of ids) {
+      const target = get(id);
+      if (!target) continue;
+      const link = document.createElement("button");
+      link.type="button";
+      link.dataset.navLabel=id;
+      link.dataset.target=id;
+      link.addEventListener("click",()=>visit(target));
+      section.append(link);
+      rows.push({link,target,section});
+    }
+    nav.append(section);
+  }
+  function syncAccess() {
+    toggle.hidden = workspace.hidden;
+    const hideEntry = !!get("entry").closest("[hidden]");
+    if (shortcut.hidden !== hideEntry) shortcut.hidden = hideEntry;
+    document.body.classList.toggle("signed-in",!workspace.hidden);
+    for (const {link,target} of rows) {
+      link.hidden = !!target.closest("[hidden]") || (target.id==="entries" && !target.children.length);
+    }
+    for (const section of nav.children) section.hidden = !section.querySelector("button:not([hidden])");
+    if (rows.some(row=>row.target.id===active && row.link.hidden)) highlight("workspace-title");
+    syncLayout();
+  }
+  const observer = new MutationObserver(syncAccess);
+  observer.observe(workspace,{attributes:true,subtree:true,attributeFilter:["hidden"]});
+  observer.observe(get("entries"),{childList:true});
+  toggle.addEventListener("click",()=>setMenu(!menu.open));
+  close.addEventListener("click",()=>{setMenu(false);toggle.focus();});
+  menu.addEventListener("close",updateLayout);
+  menu.addEventListener("click",event=>{
+    if (menu.matches(":modal") && event.target===menu && event.clientX>menu.getBoundingClientRect().right) setMenu(false);
+  });
+  document.addEventListener("keydown",event=>{
+    if (event.key==="Escape" && menu.open && !menu.matches(":modal") && menu.contains(document.activeElement)) {
+      setMenu(false);
+      toggle.focus();
+    }
+  });
+  platform.addEventListener("change",syncLayout);
+  shortcut.addEventListener("click",()=>visit(get("entry")));
+  get("books").addEventListener("change",()=>highlight("workspace-title"));
+  workspace.addEventListener("click",event=>{
+    const details = event.target.closest("summary")?.parentElement;
+    if (details && rows.some(row=>row.target===details)) highlight(details.id);
+  });
+  highlight(active);
+  syncAccess();
+  return locale=>{
+    if (language===locale) return;
+    language=locale;
+    const words = text[locale];
+    for (const node of document.querySelectorAll("[data-nav-label]")) node.textContent=words[node.dataset.navLabel];
+    nav.setAttribute("aria-label",words.nav);
+    menu.setAttribute("aria-label",words.nav);
+    close.setAttribute("aria-label",words.close);
+  };
+}

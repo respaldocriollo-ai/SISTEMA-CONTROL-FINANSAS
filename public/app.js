@@ -1,3 +1,4 @@
+import { createNavigation } from "./navigation.js";
 import { createHelp } from "./help.js";
 import { createConsolidation } from "./consolidation.js";
 import { createManagement } from "./management.js";
@@ -80,6 +81,7 @@ const messages = {
 };
 
 const locale = document.querySelector("#locale");
+const renderNavigation = createNavigation();
 const retry = document.querySelector("#retry");
 const status = document.querySelector("#status");
 let state = "pending";
@@ -157,6 +159,7 @@ const labels = {
 };
 
 function render() {
+  renderNavigation(locale.value);
   consolidation.render();
   help.render();
   const copy = messages[locale.value];

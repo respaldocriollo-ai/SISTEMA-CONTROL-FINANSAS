@@ -184,7 +184,7 @@ export function createBudgets(locale,parseAmount,formatAmount,route) {
     refresh() {
       if (writing) return;
       if (panel.open) void load();
-      else data = undefined;
+      else { ++revision; data = message = undefined; render(); }
     },
   };
 }

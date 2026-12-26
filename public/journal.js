@@ -506,7 +506,12 @@ export function createJournal(locale) {
       for (const option of select.options) option.textContent = words[option.value];
     }
     const cashier = book?.role === "cashier";
-    document.querySelector(".totals").hidden = cashier;
+    document.querySelector("#overview").hidden = !book || cashier || !totals;
+    document.querySelector("#net-label").textContent = words.reportTotalNet;
+    document.querySelector("#net-total").textContent = display(totals?.netMinor);
+    document.querySelector("#overview-period").textContent = totals ? new Intl.DateTimeFormat(locale(), {
+      dateStyle:"medium", timeZone:"UTC",
+    }).formatRange(new Date(filter.from), new Date(filter.to)) + " · " + book.currency : "";
     document.querySelector("#journal-title").textContent = cashier ? words["cashier-title"] : words["journal-title"];
     document.querySelector("#entry-status").textContent = message ? words[message] : "";
     document.querySelector("#transfer-status").textContent = transferMessage ? words[transferMessage] : "";

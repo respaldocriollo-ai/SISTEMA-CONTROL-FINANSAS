@@ -1,3 +1,4 @@
+import {checkNavigation} from "./check-navigation.mjs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 const {chromium} = createRequire(import.meta.url)("playwright-core");
@@ -26,6 +27,7 @@ try {
   await page.locator("#books").selectOption("synthetic-family:synthetic-home");
   await page.locator("#entry [name=cash]").selectOption({ label: "Efectivo" });
   await page.locator("#entry [name=category]").selectOption({ label: "Gastos" });
+  await checkNavigation(page);
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Guayaquil" }).format(new Date());
   await page.click('#suppliers-panel summary');
   await page.fill('#supplier-add input','Papel y tinta');
@@ -54,6 +56,7 @@ try {
   await page.locator("#entry [name=note]").fill("Detalle exportado de prueba");
   await page.locator("#entry-button").click();
   await page.getByText("Movimiento guardado.", { exact: true }).waitFor();
+  await page.locator("#net-total").filter({hasText:/12,34/}).waitFor();
   await page.click('#budgets summary');
   const card=page.locator('.budget-items article').filter({hasText:"Gastos"}).first();
   await card.waitFor();

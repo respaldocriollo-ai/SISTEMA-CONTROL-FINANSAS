@@ -39,3 +39,8 @@ Permisos se comprueban en el servidor. El mapa distingue rutas ya implementadas 
 | Proyecto / Dar o revocar acceso de caja | PUT/DELETE /books/:id/cashiers/:userId | concesión de proyecto, cuentas y rubros autorizados; sin acceso familiar |
 
 Cada control se entrega con estado vacío, carga, éxito, error, permisos y prueba de recorrido. Mantener este mapa al cambiar contratos; agregar nombre exacto de campo, tipo, obligatoriedad, origen y consumidor al especificar cada endpoint. Respuesta de error común: code, message, requestId y errores de campos sin datos sensibles.
+
+## Navegación y presentación
+- public/navigation.js enlaza cada data-target con el id de destino visible, observa los permisos del espacio, gestiona el foco y conserva preferencias visuales finansas.ui.* sin datos financieros.
+- public/journal.js muestra en #overview el período de 30 días y el neto recibido de summary. Se oculta para caja y mientras se cambia de libro.
+- scripts/check-navigation.mjs se ejecuta en smoke-agenda. Comprueba Escape, foco, temas, idioma, movimiento reducido, anchos de 320 a 1440 y zoom del 200 %.

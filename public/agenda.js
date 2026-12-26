@@ -354,7 +354,7 @@ export function createAgenda(locale, formatAmount, route, openReport) {
     refresh() {
       if (!allowed()) return;
       if (calendar.open) void loadMonth();
-      else data = undefined;
+      else { ++dateVersion; data = noteStatus = undefined; renderDay(); }
     },
   };
 }

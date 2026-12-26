@@ -20,12 +20,12 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 | 14 | Monitor con alertas explicables e historial insuficiente | En curso |
 | 15 | Telegram e integración de facturación con permisos y reintentos probados | Pendiente |
 | 16 | Icono original, manifest, instalación y ayuda por plataforma | En curso |
-| 17 | Temas, navegación plegable y verificación en móvil, tablet horizontal y PC | Pendiente |
+| 17 | Temas, navegación plegable y verificación en móvil, tablet horizontal y PC | Aceptado (Chromium local) |
 | 18 | Ayuda contextual y recorridos guiados probados | En curso |
 | 19 | Piloto sintético, validación fiscal Ecuador, cuota Free, migración y rollback | Pendiente |
 | 20 | Publicación autorizada en Worker/dominio propios y verificación | Pendiente |
 
-**Corte registrado:** 6 de 20 hitos aceptados (30 %), 9 en curso y 5 pendientes. Hitos aceptados: 01 (documentación), 03 (base local), 05 (cuenta sintética y restauración), 06 (identidad), 09 (diario y calendario) y 10 (dashboard y consolidación). Las condiciones de publicación final siguen en 19–20.
+**Corte registrado:** 7 de 20 hitos aceptados (35 %), 9 en curso y 4 pendientes. Hitos aceptados: 01 (documentación), 03 (base local), 05 (cuenta sintética y restauración), 06 (identidad), 09 (diario y calendario) , 10 (dashboard y consolidación) y 17 (navegación y temas). Las condiciones de publicación final siguen en 19–20.
 
 ## 26 de diciembre · presupuestos y proveedores
 
@@ -303,3 +303,8 @@ Los apuntes anteriores a D13 son evidencia histórica. D13 sustituye las propues
 - La ruta de cortes entra directamente al controlador con su autenticación habitual. Solo se reutilizan hasta 16 formateadores de zona horaria.
 - Hito 14 iniciado. Resumen familiar con monitor=1 entrega concentración de ingresos por moneda si al menos dos espacios participan y uno genera al menos el 80 % del ingreso, sin subtotales de ingreso negativos. Umbral inicial de producto. La comparación de egresos se solicita al pulsar el botón y cubre los días inmediatamente anteriores. Se omite si los datos no son comparables. Pendientes gastos pequeños, compromisos y presupuestos.
 - El ensayo HTTP detectó una alteración del contrato clásico, corregida al hacer opcional el monitor. Chromium con respuestas simuladas a 360, 1024 y 1440 px, 36 pruebas Node y dos de Python.
+
+### 26 diciembre · navegación y capacidad
+Hito 17 probado en Chromium local con D1 aislada, incluidos 1024 × 768 y 1440 × 900, teclado, ES/EN y tres temas. Al reabrir presupuesto podía verse una tarjeta anterior durante la consulta. Se invalidan datos y lecturas en vuelo al actualizar con el panel cerrado, también en calendario. Se repitió la prueba de exceso de 2,34 y retiro del límite con éxito.
+
+Piloto de49328, 10 lecturas autenticadas por módulo. Calendario 21:59:41–51 UTC, mediana CPU 4,481 ms, máximo 6,300 ms y 1340 filas leídas. Presupuestos 21:59:52–59 UTC, mediana 2,609 ms, máximo 6,874 ms y 2630 filas. Sin errores en la muestra.

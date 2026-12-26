@@ -14,12 +14,20 @@
 </head>
 <body>
   <header>
+    <button type="button" id="nav-toggle" aria-controls="navigation" aria-expanded="false" hidden><span aria-hidden="true">☰</span> <span data-nav-label="menu">Menú</span></button>
     <img src="/icon.png" width="48" height="48" alt="">
     <strong>Sistema Control Finansas</strong>
+    <label id="theme-setting"><span data-nav-label="theme">Tema</span>
+      <select id="appearance"><option value="forest" data-nav-label="forest">Bosque</option><option value="ocean" data-nav-label="ocean">Azul noche</option><option value="ink" data-nav-label="ink">Negro intenso</option></select>
+    </label>
     <label><span id="locale-label">Idioma</span>
       <select id="locale"><option value="es">Español</option><option value="en">English</option></select>
     </label>
   </header>
+  <dialog id="navigation">
+    <div class="nav-heading"><strong data-nav-label="nav">Navegación</strong><button type="button" id="nav-close">×</button></div>
+    <nav></nav>
+  </dialog>
   <main>
     <h1 id="title">Finanzas del hogar y de tus proyectos</h1>
     <p id="description">Versión de desarrollo. Usa únicamente tu cuenta de pruebas.</p>
@@ -85,6 +93,15 @@
         <p id="install-status" role="status" aria-live="polite"></p>
       </details>
       <label><span id="book-label">Espacio</span> <select id="books"></select></label>
+      <button id="quick-entry" data-nav-label="shortcut" type="button" hidden>+ Registrar</button>
+        <section id="overview" hidden>
+        <p id="overview-period"></p>
+        <div class="totals">
+          <p><span id="income-label">Ingresos del período</span> <strong id="income-total"></strong></p>
+          <p><span id="expense-label">Egresos del período</span> <strong id="expense-total"></strong></p>
+          <p><span id="net-label"></span> <strong id="net-total"></strong></p>
+        </div>
+      </section>
       <details id="workspace-help" hidden>
         <summary id="workspace-help-title">Ayuda</summary>
         <div id="workspace-help-topics"></div>
@@ -207,10 +224,6 @@
       </details>
       <section id="journal" hidden>
         <h2 id="journal-title">Diario</h2>
-        <div class="totals">
-          <p><span id="income-label">Ingresos del período</span> <strong id="income-total"></strong></p>
-          <p><span id="expense-label">Egresos del período</span> <strong id="expense-total"></strong></p>
-        </div>
         <details id="report-panel">
           <summary id="report-title">Informe por rubro</summary>
           <form id="report-form">
