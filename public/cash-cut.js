@@ -260,8 +260,30 @@ export async function loadCashCutRange(from, to, readRange, signal) {
       part.timeZone !== base.timeZone || part.today !== base.today)) {
     throw new Error("INVALID_REPORT_RESPONSE");
   }
-  return { ...base, from, to, days: parts.flatMap(part => part.days),
-    attendances: parts.flatMap(part => part.attendances) };
+  const days = parts.flatMap(part => part.days);
+  const attendances = parts.flatMap(part => part.attendances);
+  const byDate = new Map(days.map(day => [day.date, day.currency]));
+  const ids = new Set();
+  const invalid = () => { throw new Error("INVALID_REPORT_RESPONSE"); };
+  if (byDate.size !== days.length || new Set(byDate.values()).size > 1) invalid();
+  for (const visit of attendances) {
+    if (typeof visit.id !== "string" || !visit.id || ids.has(visit.id) ||
+        !visit.currency || byDate.get(visit.date) !== visit.currency ||
+        typeof visit.isReversal !== "boolean" || !visit.payments.length) invalid();
+    ids.add(visit.id);
+    const signed = line => {
+      if (typeof line?.amountMinor !== "string" || !/^[1-9][0-9]*$/.test(line.amountMinor) ||
+          line.signedMinor !== (visit.isReversal ? "-" : "") + line.amountMinor) invalid();
+      return BigInt(line.signedMinor);
+    };
+    let total = 0n;
+    for (const payment of visit.payments) {
+      if (!Object.hasOwn(paymentLabels, payment?.method)) invalid();
+      total += signed(payment);
+    }
+    if (total !== signed(visit)) invalid();
+  }
+  return { ...base, from, to, days, attendances };
 }
 
 export function createCashCut(locale) {

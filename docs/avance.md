@@ -27,6 +27,10 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 
 **Corte registrado:** 5 de 20 hitos aceptados (25 %), 8 en curso y 7 pendientes. Hitos aceptados: 01 (documentación), 03 (base local), 05 (cuenta sintética y restauración), 06 (identidad) y 10 (dashboard y consolidación). Las condiciones de publicación final siguen en 19–20.
 
+## 26 de diciembre · integridad de los cortes
+
+Antes de mostrar o exportar, el cliente comprueba fechas únicas por fila diaria, referencias únicas por atención, moneda común, métodos, signos de reversos y suma exacta de pagos. Pruebas locales de TypeScript, 32 casos y empaquetado en seco aprobados. El módulo local consultó la caja sintética remota del 19 de noviembre al 19 de diciembre de 2025. PDF de 27 páginas y XLSX con 186 filas de atenciones verificadas individualmente (10 USD, 6 efectivo y 4 transferencia). Pendientes publicación del cliente y telemetría del lote anterior.
+
 ## 26 de diciembre · cortes de caja (ec3bc2e)
 
 Cloudflare confirmó la muestra sintética del 21 de diciembre de 2026, 00:46:50–00:46:55 UTC, versión f692a03a. En 12 solicitudes de hasta 31 días se registraron cero errores, CPU mediana 3,948 ms y máxima 8,168 ms. D1 informó 36 consultas, 3.638 filas leídas y cero escrituras. Los cuatro tramos de hasta 93 días habían alcanzado 12,147 ms. Reducir el pico implica más solicitudes por año.

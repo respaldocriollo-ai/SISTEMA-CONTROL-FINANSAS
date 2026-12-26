@@ -11,9 +11,12 @@ const day = 86_400_000;
 function sample(range: Range) {
   const days = [];
   for (let t = Date.parse(range.from); t <= Date.parse(range.to); t += day) {
-    days.push({ date: new Date(t).toISOString().slice(0, 10) });
+    days.push({ currency: "USD", date: new Date(t).toISOString().slice(0, 10) });
   }
-  return { ...range, days, attendances: days.map(row => ({ ...row, payments: [] })) };
+  return { ...range, days, attendances: days.map(row => ({ ...row, id: row.date, isReversal: false,
+    amountMinor: "100", signedMinor: "100", payments: [
+      {method: "cash", amountMinor: "60", signedMinor: "60"},
+      {method: "transfer", amountMinor: "40", signedMinor: "40"}] })) };
 }
 
 test("leap-year cuts cover each day once in order with two concurrent reads at most", async () => {
@@ -67,4 +70,35 @@ test("abort, invalid dates, changed scope and permission failures prevent partia
     throw limit;
   }, signal), /AbortError/);
   assert.equal(calls, 2);
+});
+
+test("prevent duplicate days, duplicate visits across chunks and unbalanced mixed payments", async () => {
+  const from = "2026-01-01";
+  const to = "2026-02-01";
+  for (const corrupt of [
+    (data: ReturnType<typeof sample>) => data.days.push(data.days[0]),
+    (data: ReturnType<typeof sample>) => { data.attendances[0].id = from; },
+    (data: ReturnType<typeof sample>) => { data.attendances[0].currency = "PEN"; },
+    (data: ReturnType<typeof sample>) => { data.attendances[0].payments.pop(); },
+    (data: ReturnType<typeof sample>) => { data.attendances[0].isReversal = true; },
+    (data: ReturnType<typeof sample>) => { data.attendances[0].payments[0].method = "unknown"; },
+  ]) {
+    await assert.rejects(loadCashCutRange(from, to, async part => {
+      const data = sample(part);
+      if (part.to === to) corrupt(data);
+      return data;
+    }, new AbortController().signal), /INVALID_REPORT_RESPONSE/);
+  }
+});
+
+test("accept a balanced reversal of a mixed payment", async () => {
+  const date = "2026-01-01";
+  const report = await loadCashCutRange(date, date, async part => {
+    const data = sample(part);
+    const visit = data.attendances[0];
+    visit.isReversal = true;
+    for (const line of [visit, ...visit.payments]) line.signedMinor = "-" + line.amountMinor;
+    return data;
+  }, new AbortController().signal);
+  assert.equal(report.attendances.length, 1);
 });
