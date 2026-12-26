@@ -27,6 +27,16 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 
 **Corte registrado:** 5 de 20 hitos aceptados (25 %), 9 en curso y 6 pendientes. Hitos aceptados: 01 (documentación), 03 (base local), 05 (cuenta sintética y restauración), 06 (identidad) y 10 (dashboard y consolidación). Las condiciones de publicación final siguen en 19–20.
 
+## 26 de diciembre · publicación y continuidad
+
+- Publicado eb914ff, versión 1c8dc352-9a07-4763-9278-269e56bc681d. Después se publicó 3a9c095, versión cc3147fa-9bde-4f2f-9e5c-d7e221e42857. Sin migraciones pendientes. SHA y siete archivos del cliente cotejados con Git. Se confirmó la denegación del monitor a usuarios anónimos.
+- El titular sintético confirmó los mismos importes con y sin monitor. El período denso mostró excedente en USD, sin actividad en PEN. Ninguno de los 186 ingresos se contó como gasto. Gastos hormiga en Informe por rubro incluye máximo temporal, cantidad, reversos y total por rubro. Se verificó el límite inclusivo de 12,34 en Chromium móvil, con descarga CSV, XLSX y PDF. Las consultas obsoletas quedan canceladas al editar fechas.
+- Se conciliaron importes, rubros, cantidad de movimientos y pagos antes de exportar. Pasaron 38 pruebas Node, dos pruebas Python, TypeScript y recorrido HTTP local con D1 limpia. El monitor sigue en curso hasta incorporar presupuestos y vencimientos.
+- Las consultas de caja usan 14 días por tramo. Con eb914ff, diez solicitudes de 14 días con seis atenciones diarias registraron CPU máxima 8,417 ms (21:25:12–21:25:22 UTC). Siete días dieron 4,367 ms. Para 31 días solo figuraron cuatro de diez solicitudes y la muestra se descartó. El año dividido en 27 solicitudes dio 8,779 ms de máximo. El XLSX reunió 366 pagos mixtos verificados y el PDF tuvo 75 páginas.
+- En la versión 3a9c095 la caja de seis atenciones diarias registró 10 consultas de 14 días, CPU mediana 2,117 ms, máxima 3,238 ms y cero errores (21:30:37–21:30:48 UTC). Se verificaron además las cabeceras de PDF y Excel en el modo anual.
+- En 3a9c095 dos recorridos anuales completos dieron máximos de 2,981 ms (21:29:17–21:29:27 UTC) y 4,941 ms (21:30:14–21:30:24 UTC), con 27 solicitudes y cero errores cada uno. No extrapolar a otros volúmenes. El seguimiento del presupuesto general de CPU continúa abierto. El script anual y la lectura de telemetría están documentados en operacion-cloudflare.md.
+- Siguiente trabajo: verificar capacidad de los informes por rubro con más transacciones y completar el calendario y proveedores del hito 09. La cuenta de hitos se mantiene en 5/20.
+
 ## 26 de diciembre · integridad de los cortes
 
 Antes de mostrar o exportar, el cliente comprueba fechas únicas por fila diaria, referencias únicas por atención, moneda común, métodos, signos de reversos y suma exacta de pagos. Pruebas locales de TypeScript, 32 casos y empaquetado en seco aprobados. El módulo local consultó la caja sintética remota del 19 de noviembre al 19 de diciembre de 2025. PDF de 27 páginas y XLSX con 186 filas de atenciones verificadas individualmente (10 USD, 6 efectivo y 4 transferencia). Pendientes publicación del cliente y telemetría del lote anterior.

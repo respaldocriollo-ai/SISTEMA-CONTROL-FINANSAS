@@ -15,6 +15,11 @@ class CapacityTest(unittest.TestCase):
         start, end, count = window(run)
         self.assertEqual((start.second, end.second, count), (20, 27, 10))
         self.assertEqual(end - start, dt.timedelta(seconds=7))
+        annual = {**run, "annual": True, "requestedDays":[366], "reportRequestCount":27,
+                  "repetitions":1, "results":[{"status":200}]}
+        self.assertEqual(window(annual)[2],27)
+        with self.assertRaises(ValueError):
+            window({**annual, "reportRequestCount":26})
         for invalid in [dict(sessionRevoked=False), dict(reportRequestCount=1), dict(deniedAccountHidden=False),
                         dict(results=[{"status": 500}] * 10), dict(reportStartedAtUtc=run["reportFinishedAtUtc"])]:
             with self.assertRaises(ValueError):

@@ -1,3 +1,4 @@
+import {loadCashCutRange, buildCashCutFile} from "../public/cash-cut.js";
 import { setTimeout as delay } from "node:timers/promises";
 
 const pilotOrigin = "https://sistema-control-finansas-piloto.mundo-aventuras-saber.workers.dev";
@@ -109,6 +110,10 @@ async function main() {
       (repetitions > 1 && requestedDays.length !== 1)) {
     throw new Error("FINANSAS_TEST_REPEAT accepts 1–10 and requires a single range when repeating");
   }
+  const annual = process.env.FINANSAS_TEST_ANNUAL === "1";
+  if (annual && (repetitions !== 1 || requestedDays.length !== 1 || requestedDays[0] !== 366)) {
+    throw Error("Annual mode requires FINANSAS_TEST_DAYS=366 and one run");
+  }
   const reportWindows = repetitions === 1 ? requestedDays : Array(repetitions).fill(requestedDays[0]);
   const requireVisits = process.env.FINANSAS_TEST_REQUIRE_VISITS ?? "0";
   if (!["0", "1"].includes(requireVisits)) throw new Error("FINANSAS_TEST_REQUIRE_VISITS must be 0 or 1");
@@ -128,14 +133,27 @@ async function main() {
   let reportFinishedAtUtc;
   let sessionRevoked = false;
   try {
-    if (repetitions > 1) await delay(5_000);
+    if (annual || repetitions > 1) await delay(5_000);
     reportStartedAtUtc = new Date().toISOString();
     for (const days of reportWindows) {
       const from = new Date(Date.parse(to) - (days - 1) * 86_400_000).toISOString().slice(0, 10);
-      reportRequestCount++;
-      const { response, body, data, elapsedMs, requestStartedAtUtc, requestFinishedAtUtc } = await requestReport({
-        origin: origin.origin, session, familyId, bookId, accountId, from, to,
-      });
+      async function read(range) {
+        reportRequestCount++;
+        return requestReport({origin: origin.origin, session, familyId, bookId, accountId, ...range});
+      }
+      async function annualReport() {
+        const requestStartedAtUtc = new Date().toISOString();
+        const started = performance.now();
+        const data = await loadCashCutRange(from, to, async range => {
+          const part = await read(range);
+          if (!part.response.ok) throw Object.assign(Error("Annual report request failed"), {code:part.data?.code});
+          return part.data;
+        }, new AbortController().signal);
+        return {data, response:{ok:true,status:200}, body:JSON.stringify(data),
+          elapsedMs:Math.round(performance.now()-started), requestStartedAtUtc, requestFinishedAtUtc:new Date().toISOString()};
+      }
+      const { response, body, data, elapsedMs, requestStartedAtUtc, requestFinishedAtUtc } =
+        annual ? await annualReport() : await read({from,to});
       if (!response.ok || !data || !Array.isArray(data.days) || !Array.isArray(data.attendances) || data.from !== from || data.to !== to) {
         validationFailed = true;
         results.push({ days, status: response.status, elapsedMs, requestStartedAtUtc,
@@ -167,13 +185,25 @@ async function main() {
         if (paidMinor !== BigInt(item.signedMinor)) throw new Error("Attendance payment split does not balance");
         if (!item.isReversal && paidMinor > 0n) observedPaidVisit = true;
       }
+      async function exportSize(format, signature) {
+        const file = buildCashCutFile(data, "es", format);
+        if (await file.slice(0, signature.length).text() !== signature) {
+          throw Error("Invalid annual file signature");
+        }
+        return file.size;
+      }
+      const sizes = annual ? {
+        mergedBytes: Buffer.byteLength(body),
+        pdfBytes: await exportSize("pdf", "%PDF-"),
+        xlsxBytes: await exportSize("xlsx", "PK"),
+      } : { responseBytes: Buffer.byteLength(body) };
       results.push({ days, status: response.status, elapsedMs, requestStartedAtUtc,
-        requestFinishedAtUtc, responseBytes: Buffer.byteLength(body),
+        requestFinishedAtUtc, ...sizes,
         dayRows: data.days.length, attendanceRows: data.attendances.length });
     }
-    reportFinishedAtUtc = new Date().toISOString();
+    reportFinishedAtUtc = annual ? results[0].requestFinishedAtUtc : new Date().toISOString();
 
-    if (repetitions > 1) await delay(5_000);
+    if (annual || repetitions > 1) await delay(5_000);
     if (deniedAccountId) {
       scopeCheckRequests++;
       const { response } = await requestReport({ origin: origin.origin, session, familyId, bookId,
@@ -186,7 +216,7 @@ async function main() {
   }
 
   const fixtureCheck = requireVisits === "1" ? observedPaidVisit : undefined;
-  console.log(JSON.stringify({ financialEntriesWritten: false, authMethod, requestedDays, repetitions, reportRequestCount,
+  console.log(JSON.stringify({ financialEntriesWritten: false, annual, authMethod, requestedDays, repetitions, reportRequestCount,
     reportStartedAtUtc, reportFinishedAtUtc, scopeCheckRequests,
     ...(scopeCheck === undefined ? {} : { deniedAccountHidden: scopeCheck }),
     paidVisitFixtureVerified: fixtureCheck, sessionRevoked, results }, null, 2));

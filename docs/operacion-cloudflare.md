@@ -147,3 +147,17 @@ Para una ventana de pruebas con inicio y fin conocidos, usa `--from 2026-12-18T1
 ### Evaluación de una muestra repetida
 
 Guarda solo la salida JSON de la prueba repetida de cortes fuera del repositorio. Ejecuta `python scripts/pilot-capacity.py --smoke /ruta/al/resultado.json` con el mismo perfil de Wrangler. El comando aprovecha los cinco segundos de separación del ingreso y salida para ampliar los extremos de la muestra a segundos completos. Una respuesta `pending` indica falta de telemetría. `inconclusive` señala que la cuenta de solicitudes, el grupo de versión o la medición no permiten atribuir el consumo. `errors` identifica errores de ejecución. `over_budget` indica que se superaron 10.000 microsegundos y `within_sample_budget` que esa muestra quedó dentro del objetivo. Una muestra aislada no garantiza el cumplimiento del plan Free.
+
+### Reproducir el año de la caja sintética
+
+Ejecuta desde el repositorio con el perfil descrito arriba. El modo anual utiliza la misma función que la pantalla, combina 27 consultas para 366 días y genera PDF y Excel en memoria. Solo escribe métricas al archivo privado. Espera al siguiente paso de TOTP antes de volver a usar la misma cuenta.
+
+```sh
+d=/workspace/scratch/finansas-pilot-fixture
+umask 077
+NODE_USE_ENV_PROXY=1 FINANSAS_TEST_ANNUAL=1 FINANSAS_TEST_DAYS=366 FINANSAS_TEST_VISITS_PER_DAY=1 \
+  node "$d/run-smoke.mjs" > "$d/annual-test-final.json"
+python scripts/pilot-capacity.py --smoke "$d/annual-test-final.json"
+```
+
+El smoke público comprueba también siete archivos del cliente frente a Git. El SHA publicado debe existir en el checkout local. Si el resultado es inconcluso, volver a consultar cuando se complete la telemetría. No interpretar un recuento parcial como evidencia de capacidad.

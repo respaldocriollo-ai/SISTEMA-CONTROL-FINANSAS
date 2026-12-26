@@ -37,8 +37,11 @@ query PilotCapacity($account: string, $worker: string, $database: string, $start
 
 def smoke_window(run):
     count = run["reportRequestCount"]
-    if (not isinstance(count, int) or count < 2 or count > 10 or count != run["repetitions"]
-            or len(run["results"]) != count or any(r["status"] != 200 for r in run["results"])
+    annual = run.get("annual") is True
+    if (not isinstance(count, int) or count < 2 or count > (732 if annual else 10)
+            or (annual and (run["requestedDays"] != [366] or count < 27))
+            or run["repetitions"] != (1 if annual else count)
+            or len(run["results"]) != run["repetitions"] or any(r["status"] != 200 for r in run["results"])
             or run.get("sessionRevoked") is not True or run.get("deniedAccountHidden") is False):
         raise ValueError
     start, end = [dt.datetime.fromisoformat(run[key]) for key in ("reportStartedAtUtc", "reportFinishedAtUtc")]
@@ -80,7 +83,7 @@ def main():
             start, end, expected = smoke_window(json.loads(args.smoke.read_text()))
             args.from_utc, args.to_utc = start.isoformat(), end.isoformat()
         except (OSError, KeyError, TypeError, ValueError, OverflowError):
-            parser.error("Se necesita un resultado válido de 2 a 10 consultas repetidas con sesión cerrada.")
+            parser.error("Se necesita una prueba anual o repetida válida con sesión cerrada.")
     config = json.loads(args.config.read_text())
     if config.get("name") != "sistema-control-finansas-piloto":
         raise SystemExit("La configuración debe corresponder al Worker piloto de Finansas.")
