@@ -293,6 +293,17 @@
           <summary id="notice-title">Avisos del diario</summary>
           <ul id="notices"></ul>
         </details>
+        <details id="budgets" hidden>
+          <summary>Presupuesto mensual</summary>
+          <p></p>
+          <div class="month-controls">
+            <label><span>Mes</span><input type="month" required min="1000-01" max="9999-12"></label>
+            <button type="button">Actualizar</button>
+          </div>
+          <div role="status"></div>
+          <div class="totals"></div>
+          <div class="budget-items"></div>
+        </details>
         <details id="money-calendar" hidden>
           <summary data-agenda="calendar">Calendario financiero</summary>
           <div class="month-controls">

@@ -99,3 +99,11 @@ input, select, button, fieldset { box-sizing: border-box; min-inline-size: 0; ma
 #calendar-pending ul { list-style: none; padding: 0; }
 #calendar-pending li { display: flex; gap: .7rem; align-items: baseline; flex-wrap: wrap; margin-block: .6rem; }
 #calendar-pending span { flex: 1 1 12rem; overflow-wrap: anywhere; }
+
+.budget-items { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,17rem),1fr)); margin-block: 1rem; }
+.budget-items article { padding: .9rem; border-radius: .5rem; border: 1px solid #709990; background: #183633; overflow-wrap: anywhere; }
+.budget-items [data-status="over"] { border: 2px solid #ffc18e; }
+.budget-items [data-status="over"] strong { color: #ffd0aa; }
+.budget-items h4, .budget-items p { margin: 0 0 .45rem; }
+.budget-items form { margin: 1rem 0 0; gap: .6rem; }
+.budget-items button[type="button"] { color: inherit; background: transparent; }

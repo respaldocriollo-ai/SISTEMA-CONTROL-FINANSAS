@@ -22,6 +22,11 @@ const topics = {
       "En el proyecto, genera una invitación de caja. Marca las cajas y rubros que puede usar esa persona.",
       "La invitación dura cinco días hábiles. Después del alta puede volver desde la página estable de Finansas.",
     ]],
+    budgets: ["Controlar el presupuesto mensual", [
+      "Abre Presupuesto mensual y selecciona el mes. Cada rubro muestra el gasto neto de reversos.",
+      "Si puedes editar, escribe un límite y pulsa Guardar. El exceso se muestra por rubro. Los gastos sin límite aparecen por separado.",
+      "Quitar el límite conserva las revisiones y no modifica ningún movimiento.",
+    ]],
     calendar: ["Consultar el calendario financiero", [
       "Elige un mes y pulsa una fecha para revisar su flujo. Ver movimientos del día abre el informe de esa fecha.",
       "Con permiso de edición puedes guardar una nota, recordatorio o vencimiento. Los pendientes más antiguos aparecen al principio.",
@@ -65,6 +70,11 @@ const topics = {
       "Create a cash desk invitation in the project and choose the accounts and categories the assistant can use.",
       "The invitation lasts five business days. After signing up, the assistant can return from the permanent Finansas page.",
     ]],
+    budgets: ["Track monthly spending", [
+      "Open Monthly budget and select the month. Each category shows net spending after reversals.",
+      "With edit access, enter a limit and select Save. Check each category for overspending. Spending without limits is shown separately.",
+      "Removing a limit preserves revisions and does not change any transactions.",
+    ]],
     calendar: ["Review the financial calendar", [
       "Choose a month and a date. View daily transactions opens that day's report.",
       "With edit access you can add a note, reminder or due date. The earliest pending dates appear first.",
@@ -89,7 +99,7 @@ const topics = {
 
 const destinations = {
   entry: "#entry", activity: "#cash-activity", close: "#closure-panel",
-  suppliers: "#suppliers-panel", calendar: "#money-calendar", small: "#report-panel", cut: "#cash-cut", invite: "#invite-panel", consolidated: "#consolidation",
+  budgets: "#budgets", suppliers: "#suppliers-panel", calendar: "#money-calendar", small: "#report-panel", cut: "#cash-cut", invite: "#invite-panel", consolidated: "#consolidation",
 };
 
 export function createHelp(locale) {
@@ -110,8 +120,8 @@ export function createHelp(locale) {
     status.textContent = "";
     const keys = role === "cashier" ? ["entry", "activity", "close", "cut"] :
       ["owner", "administrator"].includes(role) ?
-        ["entry", "activity", "close", "cut", ...(role === "owner" && kind === "project" ? ["invite"] : []), "calendar", "suppliers", "small", "consolidated"] :
-        ["calendar", "small", "consolidated"];
+        ["entry", "activity", "close", "cut", ...(role === "owner" && kind === "project" ? ["invite"] : []), "budgets", "calendar", "suppliers", "small", "consolidated"] :
+        ["budgets", "calendar", "small", "consolidated"];
     list.replaceChildren(...keys.map(key => {
       const [title, steps] = words[key];
       const section = document.createElement("details");

@@ -1,3 +1,4 @@
+import {budgetRoute, budgetQuery} from "../src/budgets.ts";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
@@ -50,7 +51,7 @@ async function fixture() {
       method, headers:{origin,"content-type":"application/json","idempotency-key":key,
         cookie:"__Host-finansas_session="+user.repeat(64)},body:JSON.stringify(body),
     });
-    const response = await (resource.startsWith("entries") || resource==="report" ? journalRoute : agendaRoute)(req,db,new Headers());
+    const response = await (resource.startsWith("entries") || resource==="report" ? journalRoute : resource==="budgets" ? budgetRoute : agendaRoute)(req,db,new Headers());
     assert.ok(response);
     return {status:response.status,body:await response.json()};
   }
@@ -132,4 +133,58 @@ test("monthly grid starts Monday, includes leap day and rejects malformed months
   assert.equal(calendarDates("2025-02").dates.length,28);
   assert.equal(calendarDates("2026-12").dates.at(-1),"2026-12-31");
   assert.throws(()=>calendarDates("2026-13"),/INVALID_MONTH/);
+});
+
+test("monthly allocations enforce scope, currency and revisions and never create transactions", async()=>{
+  const {call,sql}=await fixture();
+  try {
+    const path="budgets?month=2024-02";
+    const input={categoryId:"expense",revision:0,currency:"USD",limitMinor:"300"};
+    assert.equal((await call(path,"POST",input,"b")).status,404);
+    assert.equal((await call(path,"GET",undefined,"c")).status,404);
+    assert.equal((await call(path,"POST",input,"a","k1","two")).status,409);
+    assert.equal((await call(path,"POST",input,"a","k1","one","https://elsewhere.test")).status,403);
+    assert.equal((await call("budgets?month=2024-13")).status,400);
+    for (const fields of [{currency:"PEN"},{limitMinor:"0"},{limitMinor:"10.50"},{revision:-1},{limitMinor:null}]) {
+      assert.equal((await call(path,"POST",{...input,...fields})).status,400);
+    }
+    assert.equal((await call(path,"POST",{...input,categoryId:"cash"})).status,409);
+    assert.equal((await call(path,"POST",input)).status,201);
+    assert.equal((await call(path,"POST",input)).status,409);
+    assert.equal(sql.prepare("SELECT COUNT(*) n FROM journal_entries").get()?.n,0);
+    assert.equal((await call("budgets?month=2024-03")).body.categories[0].limitMinor,null);
+    const entry=await call("entries","POST",{kind:"expense",amountMinor:"350",currency:"USD",
+      effectiveDate:"2024-02-29",lateReason:"Historical test",cashAccountId:"cash",categoryAccountId:"expense"});
+    assert.equal(entry.status,201);
+    const read=await call(path,"GET",undefined,"b");
+    assert.equal(read.status,200);
+    const {summarizeBudget}=await import("../public/budgets.js" as string);
+    const totals=summarizeBudget(read.body.categories);
+    assert.equal(totals.exceeded,1);
+    assert.equal(totals.rows[0].difference,-50n);
+    assert.equal((await call(path,"POST",{...input,revision:1,limitMinor:"350"})).status,201);
+    assert.equal(summarizeBudget((await call(path)).body.categories).rows[0].status,"equal");
+    assert.equal((await call("entries/"+entry.body.entry.id+"/reverse","POST",
+      {effectiveDate:"2024-03-01",reason:"refund"},"a","reversal")).status,201);
+    const march=summarizeBudget((await call("budgets?month=2024-03")).body.categories);
+    assert.equal(march.uncovered,-350n);
+    assert.equal(march.rows[0].status,"adjust");
+    assert.equal((await call(path,"POST",{...input,revision:2,limitMinor:null})).status,201);
+    assert.equal(summarizeBudget((await call(path)).body.categories).uncovered,350n);
+    assert.equal(sql.prepare("SELECT COUNT(*) n FROM monthly_budgets").get()?.n,3);
+    assert.throws(()=>sql.exec("UPDATE monthly_budgets SET limit_minor=999"),/BUDGET_REVISION_IMMUTABLE/);
+    const plan=sql.prepare("EXPLAIN QUERY PLAN "+budgetQuery).all("home","one","2024-02-01","2024-02-31","2024-02","home","one");
+    assert.match(JSON.stringify(plan),/journal_by_date|journal_by_category_date/);
+  } finally {sql.close();}
+});
+
+test("budget alerts remain separate from spending without limits",async()=>{
+  const {summarizeBudget}=await import("../public/budgets.js" as string);
+  const summary=summarizeBudget([{spentMinor:"250",limitMinor:"500"},{spentMinor:"900",limitMinor:null},
+    {spentMinor:"9007199254740999",limitMinor:"100"}]);
+  assert.equal(summary.allocated,600n);
+  assert.equal(summary.tracking,9007199254741249n);
+  assert.equal(summary.uncovered,900n);
+  assert.equal(summary.exceeded,1);
+  assert.equal(summary.rows[0].difference,250n);
 });
