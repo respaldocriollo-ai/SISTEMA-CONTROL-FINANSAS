@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="/savings.css">
   <link rel="stylesheet" href="/obligations.css">
   <link rel="stylesheet" href="/outlook.css">
+  <link rel="stylesheet" href="/finance-preview.css">
   <script src="/app.js" type="module"></script>
 </head>
 <body>
@@ -131,6 +132,17 @@
           <button type="button" data-format="pdf" data-copy="downloadPdf">Descargar PDF</button>
         </div>
         <p id="consolidation-status" role="status"></p>
+      </details>
+      <details id="new-family" hidden>
+        <summary data-family-label="title">Crear otra familia</summary>
+        <p data-family-label="hint"></p>
+        <form>
+          <label><span data-family-label="name"></span><input name="familyName" required maxlength="120"></label>
+          <label><span data-family-label="currency"></span><select name="currency" required></select></label>
+          <label><span data-family-label="zone"></span><select name="zone" required></select></label>
+          <button type="submit" data-family-label="save"></button>
+        </form>
+        <p role="status"></p>
       </details>
       <details id="cashier-access" hidden><summary></summary></details>
       <details id="invite-panel" hidden>
@@ -325,6 +337,7 @@
         </details>
         <details id="savings" hidden><summary></summary></details>
         <details id="obligations" hidden><summary></summary></details>
+        <details id="finance-preview" hidden><summary></summary></details>
         <details id="outlook" hidden><summary></summary></details>
         <details id="money-calendar" hidden>
           <summary data-agenda="calendar">Calendario financiero</summary>

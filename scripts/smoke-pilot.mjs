@@ -91,6 +91,7 @@ assert.equal(icon.status, 200);
 const app = await get("/app.js");
 assert.equal(app.status, 200);
 assert.match(await app.text(), /beforeinstallprompt/);
+assert.equal((await get("/api/v1/families")).status,401);
 const privateRoute = await get("/api/v1/books");
 assert.equal(privateRoute.status, 401);
 assert.equal((await privateRoute.json()).code, "AUTH_REQUIRED");
@@ -121,10 +122,18 @@ const privateMonitor = await get("/api/v1/reports/summary?monitor=1&familyId=syn
 assert.equal(privateMonitor.status, 401);
 assert.equal((await privateMonitor.json()).code, "AUTH_REQUIRED");
 // Compare against the deployed commit even if the checkout has newer documentation.
-for (const asset of ["cashier-access.js", "book-pages.js", "outlook.js", "outlook.css", "obligations.js", "obligations.css", "savings.js", "savings.css", "app.js", "navigation.js", "report-export.js", "expense-analysis.js", "budgets.js", "agenda.js", "monitor.js", "cash-cut.js", "consolidation.js", "journal.js", "help.js", "styles.css"]) {
-  const response = await get("/" + asset);
-  assert.equal(response.status, 200, asset);
-  const expected = execFileSync("git", ["show", expectedSha + ":public/" + asset]);
-  assert.ok(expected.equals(Buffer.from(await response.arrayBuffer())), "Published asset mismatch: " + asset);
+const files = ["index.html", "manifest.webmanifest", "icon.png", "icon-512.png", ...["family.js","finance-preview.js","finance-preview.css","finance-model.js","cashier-access.js", "book-pages.js", "outlook.js", "outlook.css", "obligations.js", "obligations.css", "savings.js", "savings.css", "app.js", "navigation.js", "report-export.js", "expense-analysis.js", "budgets.js", "agenda.js", "monitor.js", "cash-cut.js", "consolidation.js", "journal.js", "help.js", "styles.css"]];
+const pending = new Map(files.map(asset=>[asset,execFileSync("git",["show",expectedSha+":public/"+asset])]));
+// The release may propagate to the static asset network after the Worker becomes healthy.
+for (let attempt=0; pending.size && attempt<5; attempt++) {
+  if (attempt) await new Promise(resolve=>setTimeout(resolve,3000*attempt));
+  for (const [asset,expected] of pending) {
+    const response = await get(asset==="index.html"?"/":"/"+asset);
+    if (response.status===404) continue;
+    assert.equal(response.status,200,asset);
+    if (expected.equals(Buffer.from(await response.arrayBuffer()))) pending.delete(asset);
+  }
+  if(pending.size) console.log("Esperando archivos del piloto", [...pending.keys()]);
 }
+assert.deepEqual([...pending.keys()],[],"Published asset mismatch");
 console.log("Piloto verificado. SHA, manifest, archivos del cliente y acceso anónimo denegado en las rutas comprobadas.");

@@ -1,3 +1,4 @@
+import {createFamilyPanel} from "./family.js";
 import {createCashierAccess} from "./cashier-access.js";
 import {loadBookPages,loadAccountPages} from "./book-pages.js";
 import { createNavigation } from "./navigation.js";
@@ -118,6 +119,7 @@ const inviteLinkRow = document.querySelector("#invite-link-row");
 const inviteScope = document.querySelector("#invite-account-scope");
 const inviteAccounts = document.querySelector("#invite-accounts");
 const consolidation = createConsolidation(() => locale.value);
+const familyPanel=createFamilyPanel(()=>locale.value,book=>showWorkspace(bookKey(book)));
 const cashierAccess = createCashierAccess(() => locale.value);
 const help = createHelp(() => locale.value);
 const journal = createJournal(() => locale.value);
@@ -129,6 +131,7 @@ function selectBook(book) {
   selectedBook = book;
   help.open(book);
   cashierAccess.open(book);
+  familyPanel.open(book);
   consolidation.open(book);
   inviteError = false;
   invitePanel.hidden = book?.role !== "owner";
@@ -168,6 +171,7 @@ function render() {
   consolidation.render();
   help.render();
   cashierAccess.render();
+  familyPanel.render();
   const copy = messages[locale.value];
   document.documentElement.lang = locale.value;
   document.querySelector("#locale-label").textContent = copy.label;
@@ -283,11 +287,22 @@ async function showWorkspace(selectedKey) {
     const data = await loadBookPages();
     if (version!==workspaceVersion) return;
     availableBooks = data;
+    const groups = new Map();
     for (const book of data) {
       const item = document.createElement("option");
       item.value = bookKey(book);
       item.textContent = book.name + " · " + book.currency;
-      books.append(item);
+      if (!book.familyName) {
+        books.append(item);
+      } else {
+        if (!groups.has(book.familyId)) {
+          const group = document.createElement("optgroup");
+          group.label = book.familyName;
+          groups.set(book.familyId,group);
+          books.append(group);
+        }
+        groups.get(book.familyId).append(item);
+      }
     }
     const chosen = data.find(book => bookKey(book) === selectedKey) ?? data[0];
     if (chosen) books.value = bookKey(chosen);

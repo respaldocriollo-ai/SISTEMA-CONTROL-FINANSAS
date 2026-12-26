@@ -28,3 +28,25 @@ export async function checkTeam(page) {
   assert.doesNotMatch(await team.textContent(),/caja-piloto/);
   console.log("Owner grant, scope, confirmation, cancellation, revocation and book switch verified.");
 }
+
+export async function checkFamily(page) {
+  assert.equal(new URL(page.url()).hostname,"127.0.0.1");
+  const panel=page.locator("#new-family");
+  const count=await page.locator("#books option").count();
+  await panel.locator("summary").click();
+  await panel.locator('[name=familyName]').fill("Nuevo hogar independiente");
+  await panel.locator('[name=currency]').selectOption("PEN");
+  await panel.locator('[name=zone]').selectOption("America/Lima");
+  page.once("dialog",async dialog=>{assert.match(dialog.message(),/PEN · America\/Lima/);await dialog.dismiss();});
+  await panel.locator("button").click();
+  assert.equal(await page.locator("#books option").count(),count);
+  page.once("dialog",dialog=>dialog.accept());
+  await panel.locator("button").click();
+  await page.waitForFunction(()=>document.querySelector("#books option:checked")?.textContent==="Nuevo hogar independiente · PEN" && !document.querySelector("#books").disabled);
+  assert.equal(await page.locator("#books option").count(),count+1);
+  assert.equal(await page.locator("#books option:checked").evaluate(el=>el.parentElement.label),"Nuevo hogar independiente");
+  assert.ok(await page.isHidden("#cashier-access"));
+  assert.equal(await page.locator("#entry [name=cash] option").count(),0);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  console.log("New household confirmed with independent currency, no previous cash accounts or project controls.");
+}

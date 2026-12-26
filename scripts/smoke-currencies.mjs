@@ -29,6 +29,7 @@ try {
   assert.ok(Number.isInteger(count) && count>=1 && count<=currencyCatalog.length);
   const priority=["USD","PEN","RUB","MXN","JPY","KWD","CLF"];
   const codes=[...new Set([...priority,...currencyCatalog.map(row=>row.code)])].slice(0,count);
+  const extended=process.env.FINANSAS_MATRIX_EXTENDED==="1";
   const initial=await page.locator("#books option").count();
   const open=async id=>{
     if (!(await page.locator(id).evaluate(node=>node.open))) await page.click(id+" > summary");
@@ -41,8 +42,8 @@ try {
   };
   for (const [i,code] of codes.entries()) {
     const {digits}=currencyCatalog.find(row=>row.code===code);
-    const locale = process.env.FINANSAS_MATRIX_LANG ?? (i%2?"en":"es");
-    const width = Number(process.env.FINANSAS_MATRIX_WIDTH ?? [375,1024,1440][i%3]);
+    const locale = process.env.FINANSAS_MATRIX_LANG ?? ((i+Number(extended))%2?"en":"es");
+    const width = Number(process.env.FINANSAS_MATRIX_WIDTH ?? (extended?[320,720,1280]:[375,1024,1440])[i%3]);
     await page.setViewportSize({width,height:width===1024?768:844});
     await page.selectOption("#locale",locale);
     const name="Proyecto "+code;
@@ -54,6 +55,14 @@ try {
     await page.waitForFunction(expected=>document.querySelector("#books option:checked")?.textContent===expected,name+" · "+code);
     assert.equal(await page.locator("#books option").count(),initial+i+1);
     await open("#manage-panel");
+    if(extended){
+      const rename = page.waitForResponse(res=>res.request().method()==="PATCH" && res.url().includes("/api/v1/books/"));
+      await page.fill("#project-rename [name=name]","Sucursal "+code);
+      await page.click("#project-rename-button");
+      assert.ok((await rename).ok());
+      await page.waitForFunction(expected=>document.querySelector("#books option:checked")?.textContent===expected && !document.querySelector("#books").disabled,"Sucursal "+code+" · "+code);
+      await open("#manage-panel");
+    }
     for(const kind of ["cash","expense","income"]){
       await page.fill("#account-create [name=name]",kind+" "+code);
       await page.selectOption("#account-create [name=kind]",kind);
@@ -65,7 +74,7 @@ try {
       await page.selectOption("#entry [name=kind]",kind);
       await page.selectOption("#entry [name=cash]",{label:"cash "+code});
       await page.selectOption("#entry [name=category]",{label:kind+" "+code});
-      await page.selectOption("#entry [name=method]",kind==="income"?"deposit":"debit_card");
+      await page.selectOption("#entry [name=method]",extended?(kind==="income"?"transfer":"credit_card"):(kind==="income"?"deposit":"debit_card"));
       await page.fill("#entry [name=amount]",amount(kind==="income"?20:5));
       await page.fill("#entry [name=note]","Matriz "+code+" "+kind);
       await submit("#entry","/entries");

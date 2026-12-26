@@ -1,4 +1,5 @@
-import {checkTeam} from "./check-team.mjs";
+import {checkFinancePreview} from "./check-finance-preview.mjs";
+import {checkTeam,checkFamily} from "./check-team.mjs";
 import {execFileSync} from "node:child_process";
 import {checkOutlook} from "./check-outlook.mjs";
 import {checkObligations} from "./check-obligations.mjs";
@@ -103,6 +104,7 @@ try {
   await checkSavings(page,today);
   await checkObligations(page,today);
   await checkOutlook(page,today);
+  await checkFinancePreview(page,today);
   await page.locator("#calendar-report").waitFor();
   await page.click("#supplier-list button:first-child");
   await page.fill("#supplier-list input","Nuevo proveedor");
@@ -161,6 +163,7 @@ try {
   assert.equal(await page.inputValue("#small-limit"),"");
   console.log("Outdated requests cannot restore exports after interval changes.");
   await checkTeam(page);
+  await checkFamily(page);
   assert.deepEqual(errors, []);
   console.log("Mobile report detail rendered and CSV, XLSX, PDF downloaded without page errors or viewport overflow.");
 } finally { await browser.close(); }

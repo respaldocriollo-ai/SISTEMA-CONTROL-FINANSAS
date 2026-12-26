@@ -44,7 +44,9 @@ export async function booksRoute(request: Request, db: Database, headers: Header
           AND members.user_id = grant.user_id AND members.revoked_at IS NULL)
     )
     SELECT family_id AS familyId, id, name, kind, role, currency, time_zone AS timeZone,
-      legal_entity_id AS legalEntityId, family_id || ':' || id AS cursor
+      legal_entity_id AS legalEntityId,
+      CASE WHEN role <> 'cashier' THEN (SELECT name FROM families WHERE id=accessible.family_id) END AS familyName,
+      family_id || ':' || id AS cursor
       FROM accessible WHERE family_id || ':' || id > ? ORDER BY family_id || ':' || id LIMIT 51`).bind(user.id, user.id, after)
       .all<{ cursor: string; id: string; name: string }>();
     const page = results.slice(0, 50);

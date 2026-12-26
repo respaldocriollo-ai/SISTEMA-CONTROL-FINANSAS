@@ -44,7 +44,9 @@ const list = await fetch(booksUrl, { headers: { cookie: session } });
 assert.equal(list.status, 200);
 const { books } = await list.json();
 assert.ok(books.some((book: { id: string }) => book.id === "synthetic-home"));
-assert.ok(books.every((book: { familyId: string }) => book.familyId === "synthetic-family"));
+assert.ok(books.every((book: {familyId:string;familyName:string;kind:string;role:string}) =>
+  book.familyId==="synthetic-family" || (/^family-[a-f0-9]{64}$/.test(book.familyId) &&
+  book.kind==="household" && book.role==="owner" && book.familyName==="Familia local independiente")));
 const entitiesUrl = origin + "/api/v1/families/synthetic-family/legal-entities";
 const testSuffix = crypto.randomUUID().replaceAll("-", "").slice(0, 16);
 const firstTaxIdentifier = "179" + testSuffix;
@@ -424,6 +426,28 @@ assert.equal((await directRead("books/synthetic-shop/report" + range)).status, 4
 assert.equal((await directRead("books/synthetic-shop/cash-closure" + scope + "&date=" + yesterday)).status, 404);
 assert.equal((await directRead("books/synthetic-home/accounts" + scope)).status, 404);
 assert.equal((await apiPost("invitations", { familyId: "synthetic-family", role: "reader" }, directCookie)).status, 404);
+const newFamilyKey=crypto.randomUUID();
+const familyDraft={name:"Familia local independiente",currency:"PEN",timeZone:"America/Lima",sourceFamilyId:"synthetic-family"};
+const createFamily=(cookie:string, body:unknown=familyDraft,key=newFamilyKey)=>fetch(origin+"/api/v1/families",{
+  method:"POST",headers:{origin,cookie,"content-type":"application/json","idempotency-key":key},body:JSON.stringify(body),
+});
+assert.equal((await createFamily(directCookie)).status,404);
+assert.equal((await createFamily(session,{...familyDraft,sourceFamilyId:"synthetic-other"})).status,404);
+assert.equal((await createFamily(session,{...familyDraft,timeZone:"Bad/Timezone"})).status,400);
+assert.equal((await createFamily(session,{...familyDraft,currency:"BAD"})).status,400);
+const [firstCreation,secondCreation]=await Promise.all([createFamily(session),createFamily(session)]);
+assert.equal(firstCreation.status,201,JSON.stringify(await firstCreation.clone().json()));
+assert.equal(secondCreation.status,201);
+const {book:home}=await firstCreation.json();
+assert.deepEqual((await secondCreation.json()).book,home);
+assert.equal(home.currency,"PEN");
+assert.equal(home.kind,"household");
+assert.equal((await createFamily(session,{...familyDraft,currency:"USD"})).status,409);
+const freshAccounts="books/"+home.id+"/accounts?familyId="+home.familyId;
+assert.equal((await directRead(freshAccounts)).status,404);
+const ownAccounts=await fetch(origin+"/api/v1/"+freshAccounts,{headers:{cookie:session}});
+assert.equal(ownAccounts.status,200);
+assert.deepEqual((await ownAccounts.json()).accounts,[]);
 const grantRoute = "books/synthetic-shop/cashiers?familyId=synthetic-family";
 const granted = await apiPost(grantRoute, { username: "caja-piloto", accountIds: ["shop-cash", "shop-expense"] }, session);
 assert.equal(granted.status, 201, JSON.stringify(await granted.clone().json()));
@@ -449,6 +473,7 @@ for (const resource of ["outlook","plans","obligations","budgets","suppliers","c
 assert.equal((await apiPost("books/synthetic-shop/notes"+scope,
   {kind:"note",body:"test",date:yesterday},cashierSession)).status,404);
 const cashierBooks = await cashierRead("books");
+assert.ok((await cashierBooks.clone().json()).books.every((item:{familyName:string|null})=>item.familyName===null));
 assert.deepEqual((await cashierBooks.json()).books.map((book: { id: string }) => book.id), ["synthetic-shop"]);
 const cashierAccounts = await cashierRead("books/synthetic-shop/accounts?familyId=synthetic-family");
 assert.deepEqual((await cashierAccounts.json()).accounts.map((account: { id: string }) => account.id),

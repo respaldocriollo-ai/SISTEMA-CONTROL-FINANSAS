@@ -1,6 +1,18 @@
 const topics = {
   es: {
     guide:"Iniciar recorrido", next:"Siguiente", back:"Anterior", finish:"Finalizar", exit:"Salir de la guía",
+    family:["Abrir otra familia",[
+      "Crea otra familia para un hogar independiente. Para otro negocio de la misma familia usa Crear proyecto.",
+      "Elige el nombre, la moneda fija y la zona horaria. Confirma los tres datos y crea cuentas y rubros en el nuevo hogar.",
+    ]],
+    team:["Cambiar o retirar un acceso de caja",[
+      "Comprueba el proyecto y las cajas y rubros del usuario. Retirar acceso pide confirmación y conserva el historial.",
+      "Para volver a autorizarlo, indica su usuario y elige una caja y un rubro como mínimo. El acceso solo vale en este proyecto.",
+    ]],
+    finance:["Simular una cuota o compra con tarjeta",[
+      "Elige un préstamo recibido, uno otorgado o una tarjeta propia. Los datos solo sirven para esta simulación.",
+      "Distingue capital, interés y comisión. Revisa el saldo actual y el proyectado. Cambiar de espacio borra el escenario.",
+    ]],
     project:["Crear un proyecto",[
       "En la familia activa escribe el nombre que prefieras para tu proyecto.",
       "Revisa la moneda antes de crear el proyecto. Será la misma para todos los usuarios y quedará fija.",
@@ -70,6 +82,18 @@ const topics = {
   },
   en: {
     guide:"Start tour", next:"Next", back:"Previous", finish:"Finish", exit:"Exit tour",
+    family:["Start a separate family",[
+      "Create another family for an independent household. Use Create project for another business within this family.",
+      "Choose the name, fixed currency and time zone. Confirm them and create accounts and categories in the new household.",
+    ]],
+    team:["Change or revoke cashier access",[
+      "Check the project and the assigned accounts and categories. Revocation requires confirmation and preserves history.",
+      "To grant access again, specify the username and select at least one cash account and one category. Access applies only to this project.",
+    ]],
+    finance:["Simulate an installment or card purchase",[
+      "Choose a loan received, loan issued or your own credit card. The data stays in this simulation.",
+      "Separate principal, interest and fees. Compare current and projected balances. Switching spaces clears the scenario.",
+    ]],
     project:["Create a project",[
       "Enter a project name within the active family.",
       "Review the currency before creating the project. It stays fixed for everyone in this project.",
@@ -140,7 +164,7 @@ const topics = {
 };
 
 const destinations = {
-  project:"#manage-panel", savings:"#savings", obligations:"#obligations", outlook:"#outlook",
+  project:"#manage-panel",family:"#new-family",team:"#cashier-access",finance:"#finance-preview", savings:"#savings", obligations:"#obligations", outlook:"#outlook",
   entry: "#entry", activity: "#cash-activity", close: "#closure-panel",
   budgets: "#budgets", suppliers: "#suppliers-panel", calendar: "#money-calendar", small: "#report-panel", cut: "#cash-cut", invite: "#invite-panel", consolidated: "#consolidation",
 };
@@ -212,8 +236,8 @@ export function createHelp(locale) {
     status.textContent = "";
     const keys = role === "cashier" ? ["entry", "activity", "close", "cut"] :
       ["owner", "administrator"].includes(role) ?
-        ["project", "entry", "activity", "close", "cut", ...(role === "owner" && kind === "project" ? ["invite"] : []), "budgets", "savings", "obligations", "outlook", "calendar", "suppliers", "small", "consolidated"] :
-        ["budgets", "savings", "obligations", "outlook", "calendar", "small", "consolidated"];
+        [...(role==="owner"?["family"]:[]), "project", "entry", "activity", "close", "cut", ...(role === "owner" && kind === "project" ? ["invite","team"] : []), "budgets", "savings", "obligations", "outlook", "finance", "calendar", "suppliers", "small", "consolidated"] :
+        ["budgets", "savings", "obligations", "outlook", "finance", "calendar", "small", "consolidated"];
     list.replaceChildren(...keys.map(key => {
       const [title, steps] = words[key];
       const section = document.createElement("details");

@@ -59,3 +59,9 @@ public/help.js filtra temas por rol y espacio. Iniciar recorrido coloca #guided-
 
 ### Accesos de caja
 #cashier-access → public/cashier-access.js → src/cashiers.ts. GET y POST /api/v1/books/{book}/cashiers con familyId y DELETE sobre /{grantId}. Solo propietario del proyecto. GET lista 25 concesiones por página con usuario, fecha, cuentas y rubros, sin saldos. Un nuevo alcance requiere revocar y volver a conceder. El selector, invitaciones y diario usan public/book-pages.js. scripts/check-team.mjs y scripts/smoke-auth.ts verifican permisos y revocación.
+
+### Hogares independientes
+#new-family → public/family.js → POST /api/v1/families en src/families.ts. Requiere titular activo, origen válido, Idempotency-Key UUID y sourceFamilyId, name, currency, timeZone. Una operación por lote crea familia, membresía del titular y libro de hogar sin heredar usuarios ni cuentas. Los proyectos se agrupan por familia en el selector. Al asistente solo se le muestra el proyecto.
+
+### Simulador de financiación
+#finance-preview → public/finance-preview.js → public/finance-model.js. Préstamo recibido, otorgado y tarjeta propia con capital, comisión e intereses en enteros exactos. Escenario efímero sin registro en el diario. Ver docs/diseno-deuda.md, tests/finance.test.ts y scripts/check-finance-preview.mjs.

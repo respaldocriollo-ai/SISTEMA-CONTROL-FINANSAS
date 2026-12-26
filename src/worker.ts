@@ -1,3 +1,4 @@
+import { familyRoute } from "./families.ts";
 import { outlookRoute } from "./outlook.ts";
 import { obligationsRoute } from "./obligations.ts";
 import { plansRoute } from "./plans.ts";
@@ -92,6 +93,7 @@ export default {
         if (invitation) return invitation;
         const legalEntities = await legalEntitiesRoute(request, env.DB, new Headers(headers));
         if (legalEntities) return legalEntities;
+        if (path==="/api/v1/families") return (await familyRoute(request,env.DB,new Headers(headers)))!;
         const books = await booksRoute(request, env.DB, new Headers(headers));
         if (books) return books;
         const legalEntityHistory = await bookLegalEntityHistoryRoute(request, env.DB, new Headers(headers));
