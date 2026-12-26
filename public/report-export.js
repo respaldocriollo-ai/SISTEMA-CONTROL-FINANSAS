@@ -1,3 +1,4 @@
+import { supplierTotals } from "./expense-analysis.js";
 import { currencyDigits } from "./currency-catalog.js";
 const encoder = new TextEncoder();
 
@@ -161,7 +162,19 @@ function spreadsheet(report, words) {
     }),
   ].map((cells, index) => `<row r="${index + 1}">${cells.join("")}</row>`).join("");
   const columns = `<col min="1" max="1" width="20" customWidth="1"/><col min="2" max="2" width="22" customWidth="1"/><col min="3" max="3" width="34" customWidth="1"/><col min="4" max="4" width="16" customWidth="1"/><col min="5" max="5" width="38" customWidth="1"/><col min="6" max="6" width="55" customWidth="1"/><col min="7" max="7" width="26" customWidth="1"/>`;
-  return spreadsheetFile(rows, columns, report.currency);
+  const suppliers = supplierTotals(detailRows,words.missingSupplier);
+  const extra = [];
+  if (suppliers.length) {
+    const data = [
+      [words.supplierLabel,words.purchases,words.refunds,words.reportNet,words.reportCurrency]
+        .map((label,i)=>textCell(1,i+1,label,1)),
+      ...suppliers.map((item,i)=>[textCell(i+2,1,item.name),integerCell(i+2,2,item.purchases),
+        integerCell(i+2,3,item.reversals),amountCell(i+2,4,item.netMinor),textCell(i+2,5,report.currency)]),
+    ];
+    extra.push({name:words.supplierTitle,columns,freeze:true,filter:"A1:E"+data.length,
+      rows:data.map((cells,i)=>'<row r="'+(i+1)+'">'+cells.join("")+'</row>').join("")});
+  }
+  return spreadsheetFile(rows, columns, report.currency, extra);
 }
 
 function spreadsheetFile(rows, columns, currency, extraSheets = [], firstSheet = {}) {
@@ -280,6 +293,20 @@ function reportPdf(report, words) {
     pages.at(-1).push(...categoryLines);
   }
   const transactions = report.transactions ?? [];
+  const suppliers = supplierTotals(transactions,words.missingSupplier);
+  if (suppliers.length) {
+    const supplierHeading = {text:words.supplierTitle,size:12};
+    if (pages.at(-1).length>39) pages.push(heading.slice(0,4));
+    pages.at(-1).push({text:"",size:9},supplierHeading);
+    for (const item of suppliers) {
+      const lines = wrap(item.name+" · "+words.purchases+": "+item.purchases+" · "+words.refunds+": "+item.reversals+
+        " · "+words.reportNet+": "+report.currency+" "+decimalAmount(item.netMinor,report.currency));
+      for (const text of lines) {
+        if (pages.at(-1).length>=45) pages.push([...heading.slice(0,4),supplierHeading]);
+        pages.at(-1).push({text,size:10});
+      }
+    }
+  }
   if (transactions.length) {
     const detailHeader = heading.slice(0, 4).concat([{ text: words.reportDetail, size: 12 }]);
     const firstLines = transactionPdfLines(transactions[0], report, words);

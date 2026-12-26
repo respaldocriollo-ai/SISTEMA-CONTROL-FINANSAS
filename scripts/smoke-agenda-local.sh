@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# Isolate the synthetic ledger from the developer's regular local D1 state.
+export FINANSAS_SMOKE_PORT="${FINANSAS_SMOKE_PORT:-18995}"
+[[ "$FINANSAS_SMOKE_PORT" =~ ^[0-9]{1,5}$ ]] || exit 2
+mkdir -p .wrangler
+export FINANSAS_LOCAL_STATE
+FINANSAS_LOCAL_STATE="$(mktemp -d "$PWD/.wrangler/agenda.XXXXXX")"
+url="http://127.0.0.1:$FINANSAS_SMOKE_PORT/api/v1/health"
+if curl --noproxy '*' --silent "$url" >/dev/null; then
+  echo "The local test port is in use." >&2
+  exit 1
+fi
+wrangler=./node_modules/.bin/wrangler
+npm run predev
+"$wrangler" d1 migrations apply DB --local --persist-to "$FINANSAS_LOCAL_STATE" > "$FINANSAS_LOCAL_STATE/db.log"
+npm run seed:local
+"$wrangler" dev --ip 127.0.0.1 --port "$FINANSAS_SMOKE_PORT" --persist-to "$FINANSAS_LOCAL_STATE" > "$FINANSAS_LOCAL_STATE/worker.log" 2>&1 &
+pid=$!
+trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
+for attempt in {1..40}; do
+  kill -0 "$pid" || break
+  if curl --noproxy '*' --silent --fail "$url" >/dev/null; then
+    node scripts/smoke-agenda.mjs
+    exit 0
+  fi
+  sleep 1
+done
+echo "Local worker failed. Review $FINANSAS_LOCAL_STATE/worker.log" >&2
+exit 1

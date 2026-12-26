@@ -111,3 +111,11 @@ En /api/v1/books/:bookId se requiere familyId y libro activo. Lectura para miemb
 - POST notes con idempotency-key, date, kind (note, due, reminder) y body de 1 a 500 caracteres. Límite 200 por mes. PATCH notes/:id con completed=true conserva la primera fecha y autor de finalización. No registra pagos.
 - GET suppliers y POST suppliers con name. Hasta 500 por libro, incluidos archivados. PATCH suppliers/:id con revision y name o archived. 409 en conflictos. Cada versión registra actor y fecha.
 - POST entries permite supplierId opcional para egresos familiares. Se guarda el nombre en el asiento. El reverso conserva el mismo nombre aun después del archivo. Los registros anteriores a 0026 no necesitan proveedor.
+
+### Presupuesto por rubro (0027)
+
+GET /api/v1/books/:bookId/budgets con familyId y month (AAAA-MM) exige membresía familiar vigente. Hasta 500 rubros de egreso, incluyendo los archivados con gastos o asignaciones vigentes. Cada fila contiene id, nombre, fecha de archivo, revisión, límite opcional y gasto neto del mes en unidades menores. El gasto se atribuye por fecha efectiva y un reverso resta en su propia fecha. Los traslados internos y los ingresos no consumen presupuesto.
+
+POST en la misma URL requiere origen verificado, rol propietario o administrador, categoryId, currency del proyecto, revision actual y limitMinor como entero positivo en texto. Para retirar un límite se envía null. La primera revisión parte de 0. Una edición concurrente se rechaza con 409 y se releen los valores vigentes. Cada cambio se registra por separado con actor y hora. El límite no crea movimientos ni se propaga al mes siguiente.
+
+Los informes con proveedores agrupan por identificador estable, incluyen los nombres históricos del período, separan compras de reversos y presentan el gasto neto. Las compras sin proveedor se mantienen en una fila aparte. El Excel añade una pestaña filtrable. El PDF y CSV incluyen también los subtotales.

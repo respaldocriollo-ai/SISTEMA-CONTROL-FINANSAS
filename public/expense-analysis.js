@@ -108,3 +108,22 @@ export function createExpenseAnalysis(parseAmount, formatAmount) {
     refresh();
   };
 }
+
+// One expense per entry regardless of the number of payment lines.
+// Keep all names seen during the period when a supplier has been renamed.
+export function supplierTotals(transactions, missing) {
+  const groups = new Map();
+  for (const row of transactions ?? []) {
+    if (row.kind!=="expense") continue;
+    const id = row.supplierId ?? null;
+    const group = groups.get(id) ?? {names:new Set(), purchases:0, reversals:0, net:0n};
+    group.names.add(row.supplierName || missing);
+    if (row.isReversal) group.reversals++;
+    else group.purchases++;
+    group.net += BigInt(row.signedMinor);
+    groups.set(id,group);
+  }
+  if (groups.size===0 || (groups.size===1 && groups.has(null))) return [];
+  return [...groups.values()].map(group=>({name:[...group.names].join(" / "),
+    purchases:group.purchases,reversals:group.reversals,netMinor:String(group.net)}));
+}

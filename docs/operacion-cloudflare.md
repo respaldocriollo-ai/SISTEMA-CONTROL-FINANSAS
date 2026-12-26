@@ -160,4 +160,15 @@ NODE_USE_ENV_PROXY=1 FINANSAS_TEST_ANNUAL=1 FINANSAS_TEST_DAYS=366 FINANSAS_TEST
 python scripts/pilot-capacity.py --smoke "$d/annual-test-final.json"
 ```
 
-El smoke público comprueba también siete archivos del cliente frente a Git. El SHA publicado debe existir en el checkout local. Si el resultado es inconcluso, volver a consultar cuando se complete la telemetría. No interpretar un recuento parcial como evidencia de capacidad.
+El smoke público comprueba también diez archivos del cliente frente a Git. El SHA publicado debe existir en el checkout local. Si el resultado es inconcluso, volver a consultar cuando se complete la telemetría. No interpretar un recuento parcial como evidencia de capacidad.
+
+### Comprobación local de agenda y presupuestos
+
+`bash scripts/smoke-agenda-local.sh` prepara una D1 local nueva bajo .wrangler, reutiliza la identidad de prueba local y solo acepta un puerto en 127.0.0.1. Se probó con Chromium instalado, Node 24 y playwright-core 1.66.1. No usar una base de producción. Si se cambia el puerto, definir FINANSAS_SMOKE_PORT. CHROMIUM_PATH permite indicar otra ruta al ejecutable de Chromium.
+
+```sh
+export XDG_CONFIG_HOME=/workspace/scratch/finansas-wrangler
+NODE_PATH=/workspace/scratch/finansas-browser/node_modules bash scripts/smoke-agenda-local.sh
+```
+
+Si se reconstruye la instancia, instalar playwright-core en un directorio de herramientas externo y apuntar NODE_PATH a su node_modules. Los paquetes del navegador no se despliegan al Worker. El recorrido cubre anotaciones, proveedor, vinculación de gasto, presupuesto, archivo, reporte desde el calendario y tres descargas. El proceso deja los registros de Wrangler dentro del estado aislado para diagnóstico.

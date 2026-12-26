@@ -124,3 +124,27 @@ test("PDF report contains valid offsets, Spanish text and paginates long reports
     assert.ok(bytes.toString("ascii", position, position + String(id).length + 6).startsWith(id + " 0 obj"));
   }
 });
+
+test("supplier totals use immutable IDs, preserve names and generate a filterable Excel tab", async()=>{
+  const {supplierTotals}=await import("../public/expense-analysis.js" as string);
+  const base=sample();
+  const expense={...base.transactions[0],supplierId:"one",supplierName:"Tienda & Co"};
+  const transactions=[expense,{...expense,supplierName:"Renamed",signedMinor:"550"},
+    {...expense,isReversal:true,signedMinor:"-23450"}, {...expense,supplierId:"two"},
+    {...expense,kind:"income"},base.transactions[0]];
+  const grouped=supplierTotals(transactions,"Sin proveedor");
+  assert.deepEqual(grouped,[
+    {name:"Tienda & Co / Renamed",purchases:2,reversals:1,netMinor:"550"},
+    {name:"Tienda & Co",purchases:1,reversals:0,netMinor:"23450"},
+    {name:"Sin proveedor",purchases:1,reversals:0,netMinor:"23450"},
+  ]);
+  const labels={...words,supplierLabel:"Proveedor",supplierTitle:"Gastos por proveedor",missingSupplier:"Sin proveedor",
+    purchases:"Compras",refunds:"Reversos"};
+  const files=await readStoredZip(buildXlsx({...base,transactions},labels));
+  assert.match(files.get("xl/workbook.xml")!,/Gastos por proveedor/);
+  const sheet=files.get("xl/worksheets/sheet2.xml")!;
+  assert.match(sheet,/Tienda &amp; Co \/ Renamed/);
+  assert.match(sheet,/<autoFilter ref="A1:E4"/);
+  assert.match(sheet,/<c r="D2" s="2"><v>5.50<\/v>/);
+  assert.ok((await buildPdf({...base,transactions},labels).text()).includes(Buffer.from(labels.supplierTitle).toString("hex")));
+});

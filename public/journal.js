@@ -1,6 +1,6 @@
 import { createBudgets } from "./budgets.js";
 import { createAgenda } from "./agenda.js";
-import { createExpenseAnalysis, validateProjectReport } from "./expense-analysis.js";
+import { createExpenseAnalysis, supplierTotals, validateProjectReport } from "./expense-analysis.js";
 import { createCashCut } from "./cash-cut.js";
 import { createCashActivity } from "./cash-activity.js";
 import { downloadPdf, downloadXlsx, reportFilename } from "./report-export.js";
@@ -32,7 +32,7 @@ const copy = {
     reportCategory: "Rubro", reportPeriod: "Período", reportCurrency: "Moneda", reportBook: "Proyecto", reportType: "Tipo de rubro",
     reportDetail: "Detalle de movimientos", reportDate: "Fecha efectiva", reportMovementType: "Tipo", reportAmount: "Importe", reportPayment: "Método de pago",
     reportAttendance: "Atención profesional",
-    supplierLabel: "Proveedor", reportNotes: "Notas y cambios", reportRecorded: "Registrado (UTC)", reportUnspecified: "Sin clasificar", reportReversal: "Reverso de",
+    supplierLabel: "Proveedor", supplierTitle:"Gastos por proveedor", missingSupplier:"Sin proveedor", purchases:"Compras", refunds:"Reversos", reportNotes: "Notas y cambios", reportRecorded: "Registrado (UTC)", reportUnspecified: "Sin clasificar", reportReversal: "Reverso de",
     reportImported: "Importación CSV · lote",
     reportImportRow: "fila",
     importChooseFile: "Selecciona un archivo CSV.", importPreviewReady: "Vista previa válida. No se ha guardado ningún movimiento.",
@@ -132,7 +132,7 @@ const copy = {
     reportCategory: "Category", reportPeriod: "Period", reportCurrency: "Currency", reportBook: "Project", reportType: "Category type",
     reportDetail: "Transaction details", reportDate: "Effective date", reportMovementType: "Type", reportAmount: "Amount", reportPayment: "Payment method",
     reportAttendance: "Professional visit",
-    supplierLabel: "Supplier", reportNotes: "Notes and changes", reportRecorded: "Recorded (UTC)", reportUnspecified: "Unclassified", reportReversal: "Reversal of",
+    supplierLabel: "Supplier", supplierTitle:"Supplier spending", missingSupplier:"No supplier", purchases:"Purchases", refunds:"Reversals", reportNotes: "Notes and changes", reportRecorded: "Recorded (UTC)", reportUnspecified: "Unclassified", reportReversal: "Reversal of",
     reportImported: "CSV import · batch",
     reportImportRow: "row",
     importChooseFile: "Choose a CSV file.", importPreviewReady: "Preview is valid. No transactions have been saved.",
@@ -572,6 +572,16 @@ export function createJournal(locale) {
       definition.textContent = display(value);
       return [term, definition];
     }) : []));
+    const supplierPanel = document.querySelector("#report-suppliers");
+    const suppliers = supplierTotals(report?.transactions,words.missingSupplier);
+    supplierPanel.hidden = !suppliers.length;
+    supplierPanel.querySelector("summary").textContent = words.supplierTitle;
+    supplierPanel.querySelector("ul").replaceChildren(...suppliers.map(supplier=>{
+      const item = document.createElement("li");
+      item.textContent = [supplier.name, words.purchases+" "+supplier.purchases, words.refunds+" "+supplier.reversals,
+        words.reportNet+" "+display(supplier.netMinor)].join(" · ");
+      return item;
+    }));
     const reportBody = document.querySelector("#report-rows");
     reportBody.replaceChildren(...(report?.categories ?? []).map(category => {
       const row = document.createElement("tr");
@@ -1045,6 +1055,9 @@ export function createJournal(locale) {
           notes, transaction.createdAt].map((value, index) => index === 3 ? value : textCell(value)).join(delimiter);
       }),
     ];
+    const suppliers = supplierTotals(report.transactions,words.missingSupplier);
+    if (suppliers.length) lines.push("",[words.supplierLabel,words.purchases,words.refunds,words.reportNet,words.reportCurrency].map(textCell).join(delimiter),
+      ...suppliers.map(row=>[textCell(row.name),row.purchases,row.reversals,numberCell(row.netMinor),textCell(report.currency)].join(delimiter)));
     const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
     const link = document.createElement("a");
     const url = URL.createObjectURL(blob);
