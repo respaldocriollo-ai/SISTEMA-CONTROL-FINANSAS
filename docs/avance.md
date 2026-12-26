@@ -33,7 +33,9 @@ Cloudflare confirmó la muestra sintética del 21 de diciembre de 2026, 00:46:50
 
 El navegador usa ahora tramos de hasta 31 días y dos consultas simultáneas. Si la API responde ATTENDANCE_REPORT_LIMIT, subdivide solo el tramo afectado hasta un día. Si persiste el exceso, cambian los datos de identificación del informe o falla un permiso, se cancela la exportación. Pruebas locales de año bisiesto, división, cancelación y permisos aprobadas. Pasaron 30 pruebas, TypeScript y empaquetado en seco con XDG_CONFIG_HOME configurado.
 
-Pendiente para 04 y 13: publicar el cambio y medir de nuevo con varias atenciones diarias. La muestra anterior contenía una por día y no acredita capacidad con alta densidad. Avance global sin cambios, 5/20.
+Publicado 66b2cb2 en el piloto, versión aad59120-33cf-4775-aaa4-602b88ecbe08, sin migraciones pendientes. Verificados SHA público y rechazo anónimo. En la caja sintética se añadieron 31 cierres del 19 de noviembre al 19 de diciembre de 2025 con seis atenciones por día, cada una con efectivo y transferencia. Diez consultas mensuales devolvieron 31 días y 186 atenciones cada una. El control adicional verificó seis por fecha, identificadores únicos, pagos balanceados, caja ajena oculta y sesión revocada. La muestra anual original conserva 366 días y 366 atenciones. Separar los ingresos por pasos TOTP distintos para evitar un 401 por reutilización.
+
+Pendiente para 04 y 13: consultar CPU con pilot-capacity.py entre 2026-12-26T21:12:21Z y 2026-12-26T21:12:26Z (10 solicitudes). Avance global sin cambios, 5/20.
 
 ## Corte del 21 de diciembre · piloto
 

@@ -112,6 +112,10 @@ async function main() {
   const reportWindows = repetitions === 1 ? requestedDays : Array(repetitions).fill(requestedDays[0]);
   const requireVisits = process.env.FINANSAS_TEST_REQUIRE_VISITS ?? "0";
   if (!["0", "1"].includes(requireVisits)) throw new Error("FINANSAS_TEST_REQUIRE_VISITS must be 0 or 1");
+  const expectedPerDay = Number(process.env.FINANSAS_TEST_VISITS_PER_DAY ?? "0");
+  if (!Number.isInteger(expectedPerDay) || expectedPerDay < 0 || expectedPerDay > 5000) {
+    throw new Error("FINANSAS_TEST_VISITS_PER_DAY must be an integer from 0 to 5000");
+  }
   const { session, method: authMethod } = await login(origin.origin);
 
   const results = [];
@@ -137,6 +141,18 @@ async function main() {
         results.push({ days, status: response.status, elapsedMs, requestStartedAtUtc,
           requestFinishedAtUtc, code: data?.code ?? "INVALID_RESPONSE" });
         continue;
+      }
+      const ids = new Set(data.attendances.map(row => row?.id));
+      if (ids.size !== data.attendances.length || ids.has(undefined) || ids.has(null)) {
+        throw new Error("Missing or repeated attendance identifier");
+      }
+      if (expectedPerDay) {
+        const counts = new Map();
+        for (const visit of data.attendances) counts.set(visit.date, (counts.get(visit.date) ?? 0) + 1);
+        if (data.days.length !== days || counts.size !== days || data.days.some((row, index) => {
+          const expectedDate = new Date(Date.parse(from) + index * 86_400_000).toISOString().slice(0, 10);
+          return row.date !== expectedDate || counts.get(expectedDate) !== expectedPerDay;
+        })) throw new Error("Synthetic daily attendance count or dates changed");
       }
       for (const item of data.attendances) {
         if (!item || typeof item !== "object" || !Array.isArray(item.payments) || item.payments.length === 0 ||
