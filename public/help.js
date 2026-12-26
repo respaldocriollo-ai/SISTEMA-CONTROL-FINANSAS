@@ -6,6 +6,11 @@ const topics = {
       "Revisa la moneda antes de crear el proyecto. Será la misma para todos los usuarios y quedará fija.",
       "Si corresponde, elige el titular jurídico. Pulsa Crear proyecto cuando estés listo.",
     ]],
+    outlook:["Calcular si alcanza para pagar",[
+      "Elige un horizonte. Se incluyen las deudas vencidas, las de hoy y las de los días siguientes en la moneda del proyecto.",
+      "Del saldo registrado se apartan los saldos positivos reservados en planes y los de cuentas archivadas. Los saldos negativos reducen el disponible.",
+      "Resta los pagos pendientes al disponible. Un resultado negativo indica cuánto falta. No se da por cobrado lo que aún te deben.",
+    ]],
     obligations:["Revisar qué falta cobrar o pagar",[
       "Consulta los saldos pendientes del espacio. Filtra por dirección o estado para revisar cada vencimiento.",
       "Para facturas u otros conceptos, quien administra puede vincular un cobro o gasto ya registrado. Busca la fecha real del pago. No vuelvas a registrar el movimiento.",
@@ -70,6 +75,11 @@ const topics = {
       "Review the currency before creating the project. It stays fixed for everyone in this project.",
       "Select a legal entity if applicable. Press Create project when ready.",
     ]],
+    outlook:["Check payment capacity",[
+      "Choose a horizon. Overdue amounts, payments due today and upcoming payments are included in the project currency.",
+      "Positive balances in reserved and archived accounts are set aside. Negative balances reduce available funds.",
+      "Subtract payments due from available funds. A negative result is the shortfall. Outstanding receivables are not treated as cash.",
+    ]],
     obligations:["Review receivables and payables",[
       "Review the outstanding amounts for this space. Filter by direction or status to inspect due dates.",
       "For invoices and other items managers can link a recorded income or expense. Search by the actual payment date. Do not record it twice.",
@@ -130,7 +140,7 @@ const topics = {
 };
 
 const destinations = {
-  project:"#manage-panel", savings:"#savings", obligations:"#obligations",
+  project:"#manage-panel", savings:"#savings", obligations:"#obligations", outlook:"#outlook",
   entry: "#entry", activity: "#cash-activity", close: "#closure-panel",
   budgets: "#budgets", suppliers: "#suppliers-panel", calendar: "#money-calendar", small: "#report-panel", cut: "#cash-cut", invite: "#invite-panel", consolidated: "#consolidation",
 };
@@ -202,8 +212,8 @@ export function createHelp(locale) {
     status.textContent = "";
     const keys = role === "cashier" ? ["entry", "activity", "close", "cut"] :
       ["owner", "administrator"].includes(role) ?
-        ["project", "entry", "activity", "close", "cut", ...(role === "owner" && kind === "project" ? ["invite"] : []), "budgets", "savings", "obligations", "calendar", "suppliers", "small", "consolidated"] :
-        ["budgets", "savings", "obligations", "calendar", "small", "consolidated"];
+        ["project", "entry", "activity", "close", "cut", ...(role === "owner" && kind === "project" ? ["invite"] : []), "budgets", "savings", "obligations", "outlook", "calendar", "suppliers", "small", "consolidated"] :
+        ["budgets", "savings", "obligations", "outlook", "calendar", "small", "consolidated"];
     list.replaceChildren(...keys.map(key => {
       const [title, steps] = words[key];
       const section = document.createElement("details");

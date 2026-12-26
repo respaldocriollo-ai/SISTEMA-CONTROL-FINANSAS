@@ -80,7 +80,7 @@ function invalid(input,text) {
   input.reportValidity();
 }
 
-export function createObligations(locale,parseAmount,formatAmount,route) {
+export function createObligations(locale,parseAmount,formatAmount,route,onChange = () => {}) {
   const panel = document.getElementById("obligations");
   const help = node("p"), status = node("p"), toolbar = node("div"), content = node("div");
   toolbar.className = "obligation-filters";
@@ -324,6 +324,7 @@ export function createObligations(locale,parseAmount,formatAmount,route) {
     try {
       const response = await fetch(route(resource),{method:"POST",headers,body});
       if (id!==request) return;
+      if (response.ok) onChange();
       writing = false;
       if (response.ok && resource==="obligations") {
         pending = undefined;

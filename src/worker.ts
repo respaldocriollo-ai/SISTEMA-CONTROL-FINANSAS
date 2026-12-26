@@ -1,3 +1,4 @@
+import { outlookRoute } from "./outlook.ts";
 import { obligationsRoute } from "./obligations.ts";
 import { plansRoute } from "./plans.ts";
 import { budgetRoute } from "./budgets.ts";
@@ -81,6 +82,10 @@ export default {
         if (legalEntityHistory) return legalEntityHistory;
         const templates = await categoryTemplatesRoute(request, env.DB, new Headers(headers));
         if (templates) return templates;
+        if (path.endsWith("/outlook")) {
+          const outlook = await outlookRoute(request, env.DB, new Headers(headers));
+          if (outlook) return outlook;
+        }
         if (path.includes("/obligations")) {
           const obligations = await obligationsRoute(request, env.DB, new Headers(headers));
           if (obligations) return obligations;

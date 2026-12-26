@@ -1,3 +1,5 @@
+import {execFileSync} from "node:child_process";
+import {checkOutlook} from "./check-outlook.mjs";
 import {checkObligations} from "./check-obligations.mjs";
 import {checkInstall} from "./check-install.mjs";
 import {checkSavings} from "./check-savings.mjs";
@@ -71,6 +73,10 @@ try {
   await page.getByText('Sin anotaciones este día.',{exact:true}).waitFor();
   await page.click('#calendar-today');
   await page.locator('#calendar-notes').getByText('Revisar factura',{exact:true}).waitFor();
+  await page.check("#entry [name=mixed]");
+  await page.selectOption("#entry [name=secondAccount]","test-cash");
+  await page.selectOption("#entry [name=secondMethod]","credit_card");
+  await page.fill("#entry [name=secondAmount]","4.00");
   await page.locator("#entry [name=amount]").fill("12.34");
   await page.locator("#entry [name=date]").fill(today);
   await page.locator("#entry [name=note]").fill("Detalle exportado de prueba");
@@ -95,6 +101,7 @@ try {
   console.log("Budget over, available, removal and mobile layout verified");
   await checkSavings(page,today);
   await checkObligations(page,today);
+  await checkOutlook(page,today);
   await page.locator("#calendar-report").waitFor();
   await page.click("#supplier-list button:first-child");
   await page.fill("#supplier-list input","Nuevo proveedor");
@@ -128,6 +135,9 @@ try {
     await page.locator(button).click();
     const download = await pendingDownload;
     const content = readFileSync(await download.path());
+    if (process.env.FINANSAS_VERIFY_DOWNLOADS==="1" && extension!=="csv") {
+      execFileSync("python3",["scripts/check-download.py",extension],{input:content,stdio:["pipe","inherit","inherit"]});
+    }
     if (extension==="csv") {
       assert.match(content.toString(),/Detalle exportado de prueba/);
       assert.match(content.toString(),/Papel y tinta/);

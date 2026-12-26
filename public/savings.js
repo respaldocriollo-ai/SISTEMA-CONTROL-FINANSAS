@@ -46,7 +46,7 @@ function decimal(minor, currency) {
   return digits ? amount.slice(0,-digits)+"."+amount.slice(-digits) : amount;
 }
 
-export function createSavings(locale, parseAmount, formatAmount, route) {
+export function createSavings(locale, parseAmount, formatAmount, route, onChange = () => {}) {
   const panel = document.getElementById("savings");
   const help = element("p");
   const reload = element("button");
@@ -229,6 +229,7 @@ export function createSavings(locale, parseAmount, formatAmount, route) {
       const response = await fetch(route("plans"),{method:"POST",headers:{"content-type":"application/json"},
         body:JSON.stringify({currency:book.currency,accountId:row.accountId,revision:row.revision,plan})});
       if (id!==request) return;
+      if (response.ok) onChange();
       writing = false;
       await load(response.ok ? (plan ? "saved" : "removed") : response.status===409 ? "conflict" : "error");
     } catch {

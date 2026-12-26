@@ -53,3 +53,6 @@ public/help.js filtra temas por rol y espacio. Iniciar recorrido coloca #guided-
 
 ## Cuentas por cobrar y pagar
 #obligations → public/obligations.js → src/obligations.ts → D1 0029. El diario conserva el movimiento. obligation_status y obligation_payments calculan saldo y vínculos. En tests/obligations.test.ts se cubren aislamiento, reversos y carreras. scripts/check-obligations.mjs verifica el flujo de caja parcial y correcciones.
+
+### Capacidad de pago
+#outlook → public/outlook.js → src/outlook.ts → pagos, transferencias, planes y obligaciones. Cambio de plan o de obligación, movimiento, transferencia e importación invalidan la vista. tests/outlook.test.ts y scripts/check-outlook.mjs cubren fechas, saldos y estados del panel.

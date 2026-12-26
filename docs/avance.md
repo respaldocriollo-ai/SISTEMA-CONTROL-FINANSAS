@@ -316,3 +316,7 @@ Piloto de49328, 10 lecturas autenticadas por módulo. Calendario 21:59:41–51 U
 26 diciembre · Hito 18. Chromium y D1 local verificaron avance, retroceso, Escape, retorno de foco y finalización del recorrido. Incluye guías para proyectos y metas. Hito 16 sigue abierto para instalación nativa real. Manifest, iconos y eventos simulados verificados. El comprobador de despliegue espera hasta cinco reintentos solo cuando el SHA aún no coincide y la salud y D1 están correctas.
 
 Guía cd2361e publicada en versión e435b37c-5dcf-4c08-9784-cf8fa1cc20a9. Hito 11 en curso. D1 0029 restaurada y ensayada sobre copia de 924 movimientos. Pruebas locales de abono de 12,34 sobre 20, desvinculación con motivo, reversos, paginación y concurrencia. Faltan inventario y contabilidad de capital e intereses.
+
+26 diciembre. D1 0029 aplicada después de respaldo y restauración, 924 movimientos preservados. 2db4116 en versión 46e4ee00-b724-461f-a01a-7b11b126540c. SHA, dieciséis archivos y rutas protegidas verificados. En la familia sintética del piloto se creó y canceló una factura de prueba. El mismo identificador devolvió la misma factura y un importe distinto produjo conflicto. Totales finales sin cambios.
+
+Hito 14 en prueba. Los casos cubren zona horaria local, atrasos, importes netos de abonos, exclusión de movimientos futuros, fondos reservados y falta de datos. En SQLite local con 5000 movimientos, 10000 líneas de pago y 1000 obligaciones, la consulta optimizada tomó 8,60 ms de mediana. Este tiempo de base de datos es independiente del CPU del Worker.

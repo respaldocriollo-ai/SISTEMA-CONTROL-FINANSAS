@@ -172,3 +172,6 @@ NODE_PATH=/workspace/scratch/finansas-browser/node_modules bash scripts/smoke-ag
 ```
 
 Si se reconstruye la instancia, instalar playwright-core en un directorio de herramientas externo y apuntar NODE_PATH a su node_modules. Los paquetes del navegador no se despliegan al Worker. El recorrido cubre anotaciones, proveedor, vinculación de gasto, presupuesto, archivo, reporte desde el calendario y tres descargas. El proceso deja los registros de Wrangler dentro del estado aislado para diagnóstico.
+
+### Verificación de archivos descargados
+Para comprobar el contenido del PDF y Excel con lectores independientes, instala openpyxl en el entorno de pruebas y pdftotext (poppler-utils). Ejecuta FINANSAS_VERIFY_DOWNLOADS=1 bash scripts/smoke-agenda-local.sh con Chromium y playwright-core disponibles. Solo usa el libro sintético local. Comprueba pago mixto, moneda, egreso, neto, detalle y ausencia de fórmulas en los datos.

@@ -1,3 +1,4 @@
+import { outlookRoute } from "../src/outlook.ts";
 import { obligationsRoute } from "../src/obligations.ts";
 import {plansRoute} from "../src/plans.ts";
 import {ledgerOperationsRoute} from "../src/ledger-operations.ts";
@@ -54,6 +55,7 @@ export async function fixture() {
         cookie:"__Host-finansas_session="+user.repeat(64)},body:JSON.stringify(body),
     });
     const route = resource.startsWith("obligations") ? obligationsRoute :
+      resource==="outlook" ? outlookRoute :
       resource==="plans" ? plansRoute :
       resource==="transfers" ? ledgerOperationsRoute :
       resource.startsWith("entries") || resource==="report" ? journalRoute :
