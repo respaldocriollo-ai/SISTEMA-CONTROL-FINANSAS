@@ -15,7 +15,7 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 | 09 | Diario, calendario, notas y proveedores desde la UI | Aceptado (15925b8) |
 | 10 | Dashboard y consolidación conciliados con datos de prueba | Aceptado (USD y PEN verificados en el piloto) |
 | 11 | Préstamos, tarjetas, inventario y cuentas por cobrar/pagar conciliados | Pendiente |
-| 12 | Inversiones, presupuestos y metas con balances verificados | Pendiente |
+| 12 | Inversiones, presupuestos y metas con balances verificados | En curso |
 | 13 | Reportes por fecha, PDF, XLSX e importación histórica reconciliados con formato local y agrupación por moneda nativa | En curso |
 | 14 | Monitor con alertas explicables e historial insuficiente | En curso |
 | 15 | Telegram e integración de facturación con permisos y reintentos probados | Pendiente |
@@ -25,7 +25,13 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 | 19 | Piloto sintético, validación fiscal Ecuador, cuota Free, migración y rollback | Pendiente |
 | 20 | Publicación autorizada en Worker/dominio propios y verificación | Pendiente |
 
-**Corte registrado:** 6 de 20 hitos aceptados (30 %), 8 en curso y 6 pendientes. Hitos aceptados: 01 (documentación), 03 (base local), 05 (cuenta sintética y restauración), 06 (identidad), 09 (diario y calendario) y 10 (dashboard y consolidación). Las condiciones de publicación final siguen en 19–20.
+**Corte registrado:** 6 de 20 hitos aceptados (30 %), 9 en curso y 5 pendientes. Hitos aceptados: 01 (documentación), 03 (base local), 05 (cuenta sintética y restauración), 06 (identidad), 09 (diario y calendario) y 10 (dashboard y consolidación). Las condiciones de publicación final siguen en 19–20.
+
+## 26 de diciembre · presupuestos y proveedores
+
+- El respaldo previo a 0027 se restauró en memoria. Integridad, claves foráneas y sumas verificadas en 924 asientos. La migración añadió revisiones de presupuesto sin alterar esos asientos. Piloto bec26b6, versión aaa1e155-f303-4c96-bd45-2b709a651617. El titular sintético creó un límite, verificó el rechazo de una edición concurrente, revisó el mes siguiente y retiró el límite sin crear movimientos.
+- Versión 6332d994-2f3f-4ec5-8922-bb605733d561, commit de49328. Resumen por proveedor en pantalla, PDF, CSV y hoja filtrable del Excel. El recorrido local verificó alta, exceso de gasto, cambio y retirada del límite, archivo de proveedor, nombre original y descargas. 44 pruebas Node y dos Python. El smoke público comprobó los diez archivos, SHA y restricciones de lectura. En la prueba autenticada se repitieron diez consultas de calendario y diez de presupuestos, comprobando 126 movimientos durante diciembre de 2025. La sesión se revocó.
+- El hito 12 sigue abierto para metas e inversiones. El 14 debe comparar obligaciones próximas con efectivo disponible.
 
 ## 26 de diciembre · calendario y proveedores
 
