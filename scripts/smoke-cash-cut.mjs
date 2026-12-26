@@ -100,9 +100,9 @@ async function main() {
   const to = process.env.FINANSAS_TEST_TO ?? new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
   if (!date(to)) throw new Error("FINANSAS_TEST_TO must be an ISO date");
   const requestedDays = (process.env.FINANSAS_TEST_DAYS ?? "1,31,93,366").split(",").map(Number);
-  if (!requestedDays.length || requestedDays.some(days => ![1, 31, 93, 366].includes(days)) ||
+  if (!requestedDays.length || requestedDays.some(days => ![1, 7, 14, 31, 93, 366].includes(days)) ||
       new Set(requestedDays).size !== requestedDays.length) {
-    throw new Error("FINANSAS_TEST_DAYS must be a unique comma-separated list of 1,31,93,366");
+    throw new Error("FINANSAS_TEST_DAYS must be a unique comma-separated list of 1,7,14,31,93,366");
   }
   const repetitions = Number(process.env.FINANSAS_TEST_REPEAT ?? "1");
   if (!Number.isInteger(repetitions) || repetitions < 1 || repetitions > 10 ||

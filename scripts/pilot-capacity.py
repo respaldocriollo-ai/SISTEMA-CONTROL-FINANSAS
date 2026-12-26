@@ -35,13 +35,52 @@ query PilotCapacity($account: string, $worker: string, $database: string, $start
 """
 
 
+def smoke_window(run):
+    count = run["reportRequestCount"]
+    if (not isinstance(count, int) or count < 2 or count > 10 or count != run["repetitions"]
+            or len(run["results"]) != count or any(r["status"] != 200 for r in run["results"])
+            or run.get("sessionRevoked") is not True or run.get("deniedAccountHidden") is False):
+        raise ValueError
+    start, end = [dt.datetime.fromisoformat(run[key]) for key in ("reportStartedAtUtc", "reportFinishedAtUtc")]
+    if start.utcoffset() is None or end.utcoffset() is None or start >= end:
+        raise ValueError
+    # The repeated smoke reserves five seconds before and after its read-only requests.
+    return (start.replace(microsecond=0) - dt.timedelta(seconds=1),
+            end.replace(microsecond=0) + dt.timedelta(seconds=2), count)
+
+
+def classify(metrics, expected):
+    totals = metrics.get("workerTotal") or []
+    if not totals:
+        return "pending"
+    total = totals[0]
+    if total["sum"]["requests"] != expected or len(metrics.get("worker") or []) != 1:
+        return "inconclusive"
+    if total["sum"]["errors"]:
+        return "errors"
+    cpu = total.get("max", {}).get("cpuTime")
+    if cpu is None:
+        return "inconclusive"
+    return "over_budget" if cpu > 10000 else "within_sample_budget"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--minutes", type=int, default=60, choices=range(5, 1441), metavar="5–1440")
     parser.add_argument("--from", dest="from_utc", metavar="ISO-8601")
     parser.add_argument("--to", dest="to_utc", metavar="ISO-8601")
     parser.add_argument("--config", type=Path, default=Path("wrangler.pilot.local.json"))
+    parser.add_argument("--smoke", type=Path, help="Resultado JSON de una prueba repetida de cortes")
     args = parser.parse_args()
+    expected = None
+    if args.smoke:
+        if args.from_utc or args.to_utc:
+            parser.error("--smoke sustituye a --from y --to.")
+        try:
+            start, end, expected = smoke_window(json.loads(args.smoke.read_text()))
+            args.from_utc, args.to_utc = start.isoformat(), end.isoformat()
+        except (OSError, KeyError, TypeError, ValueError, OverflowError):
+            parser.error("Se necesita un resultado válido de 2 a 10 consultas repetidas con sesión cerrada.")
     config = json.loads(args.config.read_text())
     if config.get("name") != "sistema-control-finansas-piloto":
         raise SystemExit("La configuración debe corresponder al Worker piloto de Finansas.")
@@ -94,7 +133,12 @@ def main():
     accounts = viewer.get("accounts") or []
     if not accounts:
         raise SystemExit("Cloudflare no devolvió datos para la cuenta del piloto.")
+    assessment = {}
+    if expected is not None:
+        assessment = {"expectedRequests": expected, "sampleStatus": classify(accounts[0], expected),
+                      "cpuBudgetMicroseconds": 10000}
     print(json.dumps({
+        **assessment,
         "startUtc": start.isoformat(), "endUtc": end.isoformat(), "cpuUnit": "microseconds",
         "workerMetricRowLimit": 20, **accounts[0],
     }, indent=2))
