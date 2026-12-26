@@ -1,0 +1,70 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+type Range = { from: string; to: string };
+type Row = { date: string };
+const { loadCashCutRange } = await import("../public/cash-cut.js" as string) as {
+  loadCashCutRange(from: string, to: string, read: (range: Range) => Promise<unknown>,
+    signal: AbortSignal): Promise<{days: Row[]; attendances: Row[]}>;
+};
+const day = 86_400_000;
+function sample(range: Range) {
+  const days = [];
+  for (let t = Date.parse(range.from); t <= Date.parse(range.to); t += day) {
+    days.push({ date: new Date(t).toISOString().slice(0, 10) });
+  }
+  return { ...range, days, attendances: days.map(row => ({ ...row, payments: [] })) };
+}
+
+test("leap-year cuts cover each day once in order with two concurrent reads at most", async () => {
+  let active = 0, peak = 0, count = 0;
+  const year = { from: "2024-01-01", to: "2024-12-31" };
+  const result = await loadCashCutRange(year.from, year.to, async range => {
+    count++;
+    peak = Math.max(peak, ++active);
+    await new Promise(resolve => setTimeout(resolve, count % 2 ? 5 : 0));
+    active--;
+    const data = sample(range);
+    assert.ok(data.days.length <= 31);
+    return data;
+  }, new AbortController().signal);
+  assert.equal(peak, 2);
+  assert.equal(count, 12);
+  assert.deepEqual(result.days, sample(year).days);
+  assert.deepEqual(result.attendances, sample(year).attendances);
+});
+
+const limit = Object.assign(new Error("limit"), {code: "ATTENDANCE_REPORT_LIMIT"});
+test("dense ranges split recursively without dropping visits or repeating days", async () => {
+  const range = { from: "2026-12-30", to: "2027-01-02" };
+  const result = await loadCashCutRange(range.from, range.to, async part => {
+    if (part.from !== part.to) throw limit;
+    return sample(part);
+  }, new AbortController().signal);
+  assert.deepEqual(result.attendances, sample(range).attendances);
+  await assert.rejects(loadCashCutRange(range.from, range.from, async () => { throw limit; },
+    new AbortController().signal), /limit/);
+});
+
+test("abort, invalid dates, changed scope and permission failures prevent partial reports", async () => {
+  const start = "2026-01-01";
+  const end = "2026-02-02";
+  const controller = new AbortController();
+  const signal = controller.signal;
+  let calls = 0;
+  const denied = async () => { calls++; throw new Error("denied"); };
+  for (const date of ["2026-02-30", "2027-01-03", "2025-12-31"]) {
+    await assert.rejects(loadCashCutRange(start, date, denied, signal), /INVALID_REPORT_RANGE/);
+  }
+  assert.equal(calls, 0);
+  await assert.rejects(loadCashCutRange(start, end, async part =>
+    ({ ...sample(part), account: part.from }), signal), /INVALID_REPORT_RESPONSE/);
+  await assert.rejects(loadCashCutRange(start, "2026-01-20", denied, signal), /denied/);
+  assert.equal(calls, 1);
+  await assert.rejects(loadCashCutRange(start, "2026-01-20", async () => {
+    calls++;
+    controller.abort();
+    throw limit;
+  }, signal), /AbortError/);
+  assert.equal(calls, 2);
+});

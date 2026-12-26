@@ -30,7 +30,7 @@ const strings = {
     visitKind: "Tipo", visitRecorded: "Registrado (UTC)", methodsLabel: "Pagos", sheetAttendances: "Atenciones",
     paymentCash: "Efectivo", paymentTransfer: "Transferencia", paymentDeposit: "Depósito bancario",
     paymentCreditCard: "Tarjeta de crédito", paymentDebitCard: "Tarjeta de débito", paymentOther: "Otro",
-    attendanceLimit: "Este tramo supera 5.000 atenciones con detalle. Reduce el rango de fechas.",
+    attendanceLimit: "Un solo día supera 5.000 atenciones. No se generó un corte parcial.",
   },
   en: {
     explanation: "Amounts come from the saved close. Visit counts show their latest revision.",
@@ -61,7 +61,7 @@ const strings = {
     visitKind: "Type", visitRecorded: "Recorded (UTC)", methodsLabel: "Payments", sheetAttendances: "Visits",
     paymentCash: "Cash", paymentTransfer: "Transfer", paymentDeposit: "Bank deposit",
     paymentCreditCard: "Credit card", paymentDebitCard: "Debit card", paymentOther: "Other",
-    attendanceLimit: "This date range exceeds 5,000 itemized visits for one request. Narrow the date range.",
+    attendanceLimit: "One day exceeds 5,000 itemized visits. No partial report was generated.",
   },
 };
 
@@ -227,6 +227,43 @@ export function validateCashCutPart(part, range) {
   return part;
 }
 
+// Keep two requests at most in flight, including retries for high-volume days.
+export async function loadCashCutRange(from, to, readRange, signal) {
+  const first = Date.parse(from);
+  const last = Date.parse(to);
+  if (!Number.isFinite(first) || !Number.isFinite(last) || first > last ||
+      last - first >= 366 * dayMs || iso(first) !== from || iso(last) !== to) {
+    throw new Error("INVALID_REPORT_RANGE");
+  }
+  async function read(start, end) {
+    signal.throwIfAborted();
+    const range = { from: iso(start), to: iso(end) };
+    try {
+      return [validateCashCutPart(await readRange(range), range)];
+    } catch (error) {
+      if (error.code !== "ATTENDANCE_REPORT_LIMIT" || start === end) throw error;
+      const middle = start + Math.floor((end - start) / (2 * dayMs)) * dayMs;
+      const left = await read(start, middle);
+      return left.concat(await read(middle + dayMs, end));
+    }
+  }
+  const parts = [];
+  const chunk = 31 * dayMs;
+  for (let start = first; start <= last; start += 2 * chunk) {
+    const batch = [read(start, Math.min(last, start + chunk - dayMs))];
+    if (start + chunk <= last) batch.push(read(start + chunk, Math.min(last, start + 2 * chunk - dayMs)));
+    parts.push(...(await Promise.all(batch)).flat());
+  }
+  signal.throwIfAborted();
+  const base = parts[0];
+  if (parts.some(part => part.account !== base.account || part.project !== base.project ||
+      part.timeZone !== base.timeZone || part.today !== base.today)) {
+    throw new Error("INVALID_REPORT_RESPONSE");
+  }
+  return { ...base, from, to, days: parts.flatMap(part => part.days),
+    attendances: parts.flatMap(part => part.attendances) };
+}
+
 export function createCashCut(locale) {
   const panel = document.querySelector("#cash-cut");
   const form = document.querySelector("#cash-cut-form");
@@ -366,13 +403,6 @@ export function createCashCut(locale) {
     pendingRequest = controller;
     const path = "/api/v1/books/" + encodeURIComponent(opened.id) + "/cash-cut-report?";
     const scope = {familyId: opened.familyId, accountId: input.account.value};
-    const ranges = [];
-    const last = Date.parse(to);
-    const chunkDays = 93;
-    // Split long reports to bound JSON parsing and serialization on the Worker.
-    for (let start = Date.parse(from); start <= last; start += chunkDays * dayMs) {
-      ranges.push({ from: iso(start), to: iso(Math.min(last, start + (chunkDays - 1) * dayMs)) });
-    }
     async function readRange(range) {
       const query = new URLSearchParams({ ...scope, ...range });
       const response = await fetch(path + query, { signal: controller.signal });
@@ -382,16 +412,12 @@ export function createCashCut(locale) {
         failure.code = detail.code;
         throw failure;
       }
-      return validateCashCutPart(await response.json(), range);
+      return response.json();
     }
     try {
-      const parts = [];
-      for (let index = 0; index < ranges.length; index += 2) {
-        parts.push(...await Promise.all(ranges.slice(index, index + 2).map(readRange)));
-      }
+      const result = await loadCashCutRange(from, to, readRange, controller.signal);
       if (request !== epoch) return;
-      report = { ...parts[0], from, to, days: parts.flatMap(part => part.days),
-        attendances: parts.flatMap(part => part.attendances) };
+      report = result;
       message = report.days.length ? undefined : "empty";
     } catch (error) {
       controller.abort();
