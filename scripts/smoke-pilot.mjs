@@ -99,16 +99,22 @@ assert.equal((await privateEntityHistory.json()).code, "AUTH_REQUIRED");
 const privateCategoryTemplates = await get("/api/v1/books/synthetic-home/category-templates?familyId=synthetic-family&locale=en");
 assert.equal(privateCategoryTemplates.status, 401);
 assert.equal((await privateCategoryTemplates.json()).code, "AUTH_REQUIRED");
+assert.match(html, /id="money-calendar"/);
+assert.match(html, /id="suppliers-panel"/);
+for (const resource of ["calendar", "suppliers", "notes"]) {
+  const blocked = await get("/api/v1/books/synthetic-home/"+resource+"?familyId=synthetic-family&month=2026-01");
+  assert.equal(blocked.status,401);
+}
 assert.match(html, /id="financial-monitor"/);
 assert.match(html, /id="small-expenses"/);
 const privateMonitor = await get("/api/v1/reports/summary?monitor=1&familyId=synthetic-family&from=2026-01-01&to=2026-01-31");
 assert.equal(privateMonitor.status, 401);
 assert.equal((await privateMonitor.json()).code, "AUTH_REQUIRED");
 // Compare against the deployed commit even if the checkout has newer documentation.
-for (const asset of ["monitor.js", "expense-analysis.js", "cash-cut.js", "consolidation.js", "journal.js", "help.js", "styles.css"]) {
+for (const asset of ["agenda.js", "monitor.js", "expense-analysis.js", "cash-cut.js", "consolidation.js", "journal.js", "help.js", "styles.css"]) {
   const response = await get("/" + asset);
   assert.equal(response.status, 200, asset);
   const expected = execFileSync("git", ["show", expectedSha + ":public/" + asset]);
   assert.ok(expected.equals(Buffer.from(await response.arrayBuffer())), "Published asset mismatch: " + asset);
 }
-console.log("Piloto verificado. SHA, manifest, siete archivos del cliente y acceso anónimo denegado en las rutas comprobadas.");
+console.log("Piloto verificado. SHA, manifest, ocho archivos del cliente y acceso anónimo denegado en las rutas comprobadas.");

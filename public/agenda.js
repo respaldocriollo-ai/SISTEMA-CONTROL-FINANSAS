@@ -1,0 +1,360 @@
+const labels = {
+  es: {
+    pending: "Recordatorios y vencimientos pendientes", firstTen: "Primeros 10 por fecha",
+    calendar: "Calendario financiero", month: "Mes", today: "Hoy", previous: "Mes anterior", next: "Mes siguiente",
+    legend: "El punto marca movimientos. El número junto al lápiz indica cuántas anotaciones hay.",
+    income: "Ingresos", expense: "Gastos", net: "Neto", detail: "Ver movimientos del día", type: "Tipo",
+    note: "Nota", reminder: "Recordatorio", due: "Vencimiento", description: "Descripción",
+    noPost: "Guardar o completar una anotación no registra pagos ni modifica el saldo.",
+    save: "Guardar anotación", complete: "Marcar como atendido", completed: "Atendido", overdue: "Vencido",
+    empty: "Sin anotaciones este día.", suppliers: "Proveedores", name: "Nombre del proveedor", add: "Añadir proveedor",
+    archiveHint: "Al archivar un proveedor dejará de aparecer en nuevos gastos. Los registros anteriores conservan el nombre original.",
+    supplier: "Proveedor del gasto", none: "Sin proveedor", filter: "Buscar proveedor", rename: "Renombrar", saveName: "Guardar nombre", cancel: "Cancelar",
+    archive: "Archivar", restore: "Reactivar", archived: "Archivado", noMatches: "Sin proveedores para mostrar.",
+    error: "No se pudo completar la operación. Inténtalo de nuevo.", loading: "Consultando…",
+    conflict: "Revisa si el nombre ya existe, si se alcanzó el límite de 500 proveedores o si otra persona modificó el registro.",
+    limit: "No se pudo añadir la nota. Revisa los datos y el límite de 200 anotaciones por mes.",
+    saved: "Guardado.", required: "Escribe un texto válido.", retry: "Reintentar", movements: "Movimientos",
+  },
+  en: {
+    pending: "Open reminders and due dates", firstTen: "First 10 by date",
+    calendar: "Financial calendar", month: "Month", today: "Today", previous: "Previous month", next: "Next month",
+    legend: "A dot indicates transactions. The number by the pencil counts notes and reminders.",
+    income: "Income", expense: "Expenses", net: "Net", detail: "View daily transactions", type: "Type",
+    note: "Note", reminder: "Reminder", due: "Due date", description: "Description",
+    noPost: "Saving or completing a note does not post a payment or change your balance.",
+    save: "Save note", complete: "Mark as handled", completed: "Handled", overdue: "Overdue",
+    empty: "No notes for this day.", suppliers: "Suppliers", name: "Supplier name", add: "Add supplier",
+    archiveHint: "Archived suppliers cannot be selected for new expenses. Existing records retain the original name.",
+    supplier: "Expense supplier", none: "No supplier", filter: "Find supplier", rename: "Rename", saveName: "Save name", cancel: "Cancel",
+    archive: "Archive", restore: "Restore", archived: "Archived", noMatches: "No suppliers to show.",
+    error: "Could not complete the operation. Please try again.", loading: "Loading…",
+    conflict: "Check for a duplicate name, a concurrent change or the 500 supplier limit.",
+    limit: "Could not add this note. Check the input and the limit of 200 notes per month.",
+    saved: "Saved.", required: "Enter valid text.", retry: "Retry", movements: "Transactions",
+  },
+};
+
+const iso = date => date.toISOString().slice(0,10);
+const dayMs = 86400000;
+export function calendarDates(month) {
+  if (!/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month)) throw Error("INVALID_MONTH");
+  const first = new Date(month+"-01T00:00:00Z");
+  const last = new Date(first);
+  last.setUTCMonth(last.getUTCMonth()+1,0);
+  return {offset:(first.getUTCDay()+6)%7, dates:Array.from({length:last.getUTCDate()},
+    (_,index)=>iso(new Date(+first+index*dayMs)))};
+}
+
+function element(tag,text) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  return node;
+}
+
+export function createAgenda(locale, formatAmount, route, openReport) {
+  const get = id => document.getElementById(id);
+  const calendar = get("money-calendar"), month = get("calendar-month"), form = get("calendar-add");
+  const supplierPanel = get("suppliers-panel"), addSupplier = get("supplier-add");
+  const picker = get("entry").elements.supplier;
+  const filter = get("supplier-filter");
+  let book, today, selected, data, suppliers = [], pendingNote;
+  let dateVersion = 0, supplierVersion = 0, language;
+  let noteStatus, supplierStatus;
+  let noteBusy = false, supplierBusy = false;
+  const words = () => labels[locale()];
+  const allowed = () => book && book.role !== "cashier";
+  const canEdit = () => ["administrator","owner"].includes(book?.role);
+  const displayDate = date => new Intl.DateTimeFormat(locale(),{dateStyle:"long", timeZone:"UTC"}).format(new Date(date));
+
+  function button(label,action) {
+    const result = element("button",label);
+    result.type = "button";
+    result.addEventListener("click",action);
+    return result;
+  }
+
+  async function call(path, extra, method="GET", body, key) {
+    const response = await fetch(route(path,extra), {method,headers:body ? {
+      "content-type":"application/json", ...(key ? {"idempotency-key":key} : {}),
+    } : {},body:body ? JSON.stringify(body) : undefined});
+    if (!response.ok) throw Object.assign(Error("AGENDA_REQUEST"),{status:response.status});
+    return response.json();
+  }
+
+  function renderDay() {
+    const w = words();
+    const status = get("calendar-status");
+    status.textContent = w[noteStatus] ?? "";
+    if (noteStatus === "error") status.append(button(w.retry,()=>loadMonth()));
+    get("calendar-content").hidden = !data;
+    if (!data) {
+      for (const control of [month,get("previous-month"),get("next-month"),get("calendar-today")]) control.disabled = false;
+      return;
+    }
+    const agenda = get("calendar-pending");
+    agenda.hidden = !data.pending.length;
+    const overdueCount = data.pending.filter(item=>item.date<today).length;
+    agenda.querySelector("summary").textContent = w.pending+" · "+(data.hasMore ? w.firstTen : data.pending.length)+
+      (overdueCount ? " · "+w.overdue+" ("+overdueCount+(data.hasMore && overdueCount===10 ? "+" : "")+")" : "");
+    agenda.querySelector("ul").replaceChildren(...data.pending.map(item=>{
+      const li = document.createElement("li");
+      li.append(button(displayDate(item.date),()=>{
+        agenda.open = false;
+        choose(item.date);
+      }),element("span",w[item.kind]+" · "+item.body));
+      return li;
+    }));
+    const grid = get("calendar-grid");
+    grid.replaceChildren();
+    const week = new Intl.DateTimeFormat(locale(),{weekday:"short",timeZone:"UTC"});
+    for (let i=0;i<7;i++) grid.append(element("span",week.format(new Date(Date.UTC(2024,0,1+i)))));
+    const {dates,offset} = calendarDates(data.month);
+    const byDay = new Map(data.days.map(row=>[row.date,row]));
+    const notes = new Map();
+    for (const note of data.notes) {
+      if (!notes.has(note.date)) notes.set(note.date,[]);
+      notes.get(note.date).push(note);
+    }
+    for (const [index,date] of dates.entries()) {
+      const row = byDay.get(date);
+      const count = notes.get(date)?.length ?? 0;
+      const cell = button(String(index+1),()=>{
+        if (noteBusy) return;
+        selected = date;
+        noteStatus = undefined;
+        renderDay();
+        get("calendar-date").focus({preventScroll:true});
+      });
+      if (!index) cell.style.gridColumnStart = String(offset+1);
+      cell.setAttribute("aria-pressed",String(date===selected));
+      if (date===today) cell.setAttribute("aria-current","date");
+      cell.setAttribute("aria-label",displayDate(date)+", "+w.movements+" "+(row?.movements ?? 0)+", "+w.note+" "+count);
+      cell.append(element("small",(row ? "● " : "")+(count ? "✎"+count : "")));
+      grid.append(cell);
+    }
+    get("calendar-date").textContent = displayDate(selected);
+    get("calendar-date").tabIndex = -1;
+    const day = byDay.get(selected);
+    const income = day?.incomeMinor ?? "0", expense = day?.expenseMinor ?? "0";
+    get("calendar-totals").replaceChildren(...[[w.income,income],[w.expense,expense],[w.net,String(BigInt(income)-BigInt(expense))]]
+      .map(([label,amount])=>{
+        const block = element("p",label);
+        block.append(element("strong",formatAmount(amount,locale(),book.currency)));
+        return block;
+      }));
+    get("calendar-report").hidden = !day;
+    const list = get("calendar-notes");
+    list.replaceChildren();
+    for (const item of notes.get(selected) ?? []) {
+      const li = document.createElement("li");
+      const pending = item.kind!=="note" && !item.completedAt;
+      const state = item.completedAt ? w.completed : pending && selected<today ? w.overdue : "";
+      li.append(element("strong",[w[item.kind],state].filter(Boolean).join(" · ")),element("p",item.body));
+      if (pending && canEdit()) li.append(button(w.complete,()=>saveNote(item.id)));
+      list.append(li);
+    }
+    if (!list.children.length) list.append(element("li",w.empty));
+    form.hidden = !canEdit();
+    for (const control of calendar.querySelectorAll("button,input,select,textarea")) control.disabled = noteBusy;
+    get("previous-month").disabled = noteBusy || month.value==="1000-01";
+    get("next-month").disabled = noteBusy || month.value==="9999-12";
+  }
+
+  async function loadMonth(after) {
+    if (!allowed()) return;
+    const version = ++dateVersion;
+    const period = month.value;
+    noteStatus = "loading";
+    data = undefined;
+    renderDay();
+    try {
+      calendarDates(period);
+      const result = await call("calendar",{month:period});
+      if (dateVersion!==version) return;
+      if (result.month!==period || result.currency!==book.currency) throw Error("INVALID_CALENDAR");
+      data = result;
+      noteStatus = after;
+    } catch {
+      if (dateVersion===version) noteStatus = "error";
+    }
+    if (dateVersion===version) renderDay();
+  }
+
+  async function saveNote(id) {
+    if (noteBusy || !canEdit() || !data) return;
+    const opened = book;
+    const payload = {date:selected,kind:form.elements.kind.value,body:form.elements.body.value.trim()};
+    if (!id && !payload.body) {
+      noteStatus = "required";
+      renderDay();
+      return;
+    }
+    if (!id && pendingNote?.payload!==JSON.stringify(payload)) {
+      pendingNote = {payload:JSON.stringify(payload),key:crypto.randomUUID()};
+    }
+    noteBusy = true;
+    renderDay();
+    try {
+      if (id) await call("notes/"+encodeURIComponent(id),{},"PATCH",{completed:true});
+      else await call("notes",{},"POST",payload,pendingNote.key);
+      if (opened!==book) return;
+      if (!id) {
+        pendingNote = undefined;
+        form.reset();
+      }
+      noteBusy = false;
+      await loadMonth("saved");
+    } catch (error) {
+      if (opened!==book) return;
+      noteBusy = false;
+      noteStatus = error.status===409 ? "limit" : "error";
+      renderDay();
+    }
+  }
+
+  function renderSuppliers() {
+    const w = words();
+    const previous = picker.value;
+    const active = suppliers.filter(item=>!item.archivedAt);
+    picker.replaceChildren(new Option(w.none,""),...active.map(item=>new Option(item.name,item.id)));
+    if (active.some(item=>item.id===previous)) picker.value = previous;
+    const status = get("supplier-status");
+    status.textContent = w[supplierStatus] ?? "";
+    if (supplierStatus==="error") status.append(button(w.retry,()=>loadSuppliers()));
+    const list = get("supplier-list");
+    list.replaceChildren();
+    const search = filter.value.trim().toLowerCase();
+    for (const supplier of suppliers.filter(item=>item.name.toLowerCase().includes(search))) {
+      const item = document.createElement("li");
+      item.append(element("strong",supplier.name + (supplier.archivedAt ? " · "+w.archived : "")));
+      if (canEdit()) {
+        const actions = document.createElement("div");
+        actions.className = "supplier-actions";
+        actions.append(button(w.rename,()=>{
+          const input = document.createElement("input");
+          input.value = supplier.name;
+          input.maxLength = 120;
+          input.setAttribute("aria-label",w.name);
+          actions.replaceChildren(input,button(w.saveName,()=>saveSupplier(supplier,{name:input.value.trim()})),
+            button(w.cancel,renderSuppliers));
+          input.focus();
+        }),button(supplier.archivedAt ? w.restore : w.archive,
+          ()=>saveSupplier(supplier,{archived:!supplier.archivedAt})));
+        item.append(actions);
+      }
+      list.append(item);
+    }
+    if (!list.children.length && !supplierStatus) list.append(element("li",w.noMatches));
+    addSupplier.hidden = !canEdit();
+    for (const node of supplierPanel.querySelectorAll("button,input")) node.disabled = supplierBusy;
+  }
+  async function loadSuppliers(after) {
+    if (!allowed()) return;
+    const version = ++supplierVersion;
+    try {
+      const result = await call("suppliers",{});
+      if (version!==supplierVersion) return;
+      suppliers = result.suppliers;
+      supplierStatus = after;
+    } catch {
+      if (version!==supplierVersion) return;
+      supplierStatus = "error";
+    }
+    renderSuppliers();
+  }
+  async function saveSupplier(item,patch) {
+    if (!canEdit() || supplierBusy) return;
+    if ("name" in patch && !patch.name) {
+      supplierStatus = "required";
+      renderSuppliers();
+      return;
+    }
+    const opened = book;
+    supplierBusy = true;
+    renderSuppliers();
+    try {
+      if (item) await call("suppliers/"+encodeURIComponent(item.id),{},"PATCH",{revision:item.revision,...patch});
+      else await call("suppliers",{},"POST",patch);
+      if (opened!==book) return;
+      if (!item) addSupplier.reset();
+      filter.value = "";
+      supplierBusy = false;
+      await loadSuppliers("saved");
+    } catch (error) {
+      if (opened!==book) return;
+      supplierBusy = false;
+      if (error.status===409) await loadSuppliers("conflict");
+      else {
+        supplierStatus = "error";
+        renderSuppliers();
+      }
+    }
+  }
+
+  function choose(date) {
+    selected = date;
+    month.value = date.slice(0,7);
+    void loadMonth();
+  }
+  function shift(amount) {
+    const day = new Date((month.value || today.slice(0,7))+"-01T00:00:00Z");
+    if (!Number.isFinite(+day)) return choose(today);
+    day.setUTCMonth(day.getUTCMonth()+amount);
+    if (day.getUTCFullYear()>=1000 && day.getUTCFullYear()<=9999) choose(iso(day));
+  }
+  calendar.addEventListener("toggle",()=>{
+    if (calendar.open && allowed() && !data) void loadMonth();
+  });
+  get("previous-month").addEventListener("click",()=>shift(-1));
+  get("next-month").addEventListener("click",()=>shift(1));
+  get("calendar-today").addEventListener("click",()=>choose(today));
+  get("calendar-report").addEventListener("click",()=>openReport(selected));
+  month.addEventListener("change",()=>choose(month.value ? month.value+"-01" : today));
+  form.addEventListener("submit",event=>{event.preventDefault();void saveNote();});
+  filter.addEventListener("input",renderSuppliers);
+  addSupplier.addEventListener("submit",event=>{
+    event.preventDefault();
+    void saveSupplier(null,{name:addSupplier.elements.supplierName.value.trim()});
+  });
+
+  function render() {
+    get("supplier-picker").hidden = !canEdit() || get("entry").elements.kind.value!=="expense";
+    if (language===locale()) return;
+    language = locale();
+    const w = words();
+    for (const node of document.querySelectorAll("[data-agenda]")) node.textContent = w[node.dataset.agenda];
+    get("previous-month").setAttribute("aria-label",w.previous);
+    get("next-month").setAttribute("aria-label",w.next);
+    renderDay();
+    renderSuppliers();
+  }
+  return {
+    render,
+    open(next,localDate) {
+      ++dateVersion;
+      ++supplierVersion;
+      book = next;
+      today = selected = localDate;
+      data = pendingNote = supplierStatus = noteStatus = language = undefined;
+      noteBusy = supplierBusy = false;
+      suppliers = [];
+      filter.value = "";
+      month.value = today?.slice(0,7) ?? "";
+      form.reset();
+      addSupplier.reset();
+      calendar.open = supplierPanel.open = get("calendar-pending").open = false;
+      get("calendar-pending").querySelector("ul").replaceChildren();
+      get("calendar-pending").querySelector("summary").textContent = "";
+      calendar.hidden = supplierPanel.hidden = !allowed();
+      for (const id of ["calendar-grid","calendar-totals","calendar-notes","calendar-date"]) get(id).replaceChildren();
+      render();
+      if (allowed()) void loadSuppliers();
+    },
+    refresh() {
+      if (!allowed()) return;
+      if (calendar.open) void loadMonth();
+      else data = undefined;
+    },
+  };
+}

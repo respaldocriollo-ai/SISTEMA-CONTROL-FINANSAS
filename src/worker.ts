@@ -1,3 +1,4 @@
+import { agendaRoute } from "./agenda.ts";
 import { cashCutReportRoute } from "./cash-cut-report.ts";
 import { consolidationRoute } from "./consolidation.ts";
 import { cashClosuresRoute } from "./cash-closures.ts";
@@ -77,6 +78,8 @@ export default {
         if (legalEntityHistory) return legalEntityHistory;
         const templates = await categoryTemplatesRoute(request, env.DB, new Headers(headers));
         if (templates) return templates;
+        const agenda = await agendaRoute(request, env.DB, new Headers(headers));
+        if (agenda) return agenda;
         const catalog = await catalogRoute(request, env.DB, new Headers(headers));
         if (catalog) return catalog;
         const historicalImports = await historicalImportsRoute(request, env.DB, new Headers(headers));

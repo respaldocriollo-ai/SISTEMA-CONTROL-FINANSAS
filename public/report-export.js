@@ -97,7 +97,7 @@ function transactionPayments(transaction, report, words) {
 }
 
 function transactionNotes(transaction, words) {
-  return [transaction.note, transaction.lateReason && words.lateRecord + ": " + transaction.lateReason,
+  return [transaction.supplierName && words.supplierLabel + ": " + transaction.supplierName, transaction.note, transaction.lateReason && words.lateRecord + ": " + transaction.lateReason,
     transaction.reversalReason && words.reportReversal + ": " + transaction.reversalReason,
     transaction.importBatchId && words.reportImported + " " + transaction.importBatchId + " · " + words.reportImportRow + " " + transaction.importRowNumber,
     transaction.isReversed && words.reversed].filter(Boolean).join(" · ");

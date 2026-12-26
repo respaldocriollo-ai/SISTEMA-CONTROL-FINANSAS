@@ -1,3 +1,4 @@
+import { createAgenda } from "./agenda.js";
 import { createExpenseAnalysis, validateProjectReport } from "./expense-analysis.js";
 import { createCashCut } from "./cash-cut.js";
 import { createCashActivity } from "./cash-activity.js";
@@ -30,7 +31,7 @@ const copy = {
     reportCategory: "Rubro", reportPeriod: "Período", reportCurrency: "Moneda", reportBook: "Proyecto", reportType: "Tipo de rubro",
     reportDetail: "Detalle de movimientos", reportDate: "Fecha efectiva", reportMovementType: "Tipo", reportAmount: "Importe", reportPayment: "Método de pago",
     reportAttendance: "Atención profesional",
-    reportNotes: "Notas y cambios", reportRecorded: "Registrado (UTC)", reportUnspecified: "Sin clasificar", reportReversal: "Reverso de",
+    supplierLabel: "Proveedor", reportNotes: "Notas y cambios", reportRecorded: "Registrado (UTC)", reportUnspecified: "Sin clasificar", reportReversal: "Reverso de",
     reportImported: "Importación CSV · lote",
     reportImportRow: "fila",
     importChooseFile: "Selecciona un archivo CSV.", importPreviewReady: "Vista previa válida. No se ha guardado ningún movimiento.",
@@ -130,7 +131,7 @@ const copy = {
     reportCategory: "Category", reportPeriod: "Period", reportCurrency: "Currency", reportBook: "Project", reportType: "Category type",
     reportDetail: "Transaction details", reportDate: "Effective date", reportMovementType: "Type", reportAmount: "Amount", reportPayment: "Payment method",
     reportAttendance: "Professional visit",
-    reportNotes: "Notes and changes", reportRecorded: "Recorded (UTC)", reportUnspecified: "Unclassified", reportReversal: "Reversal of",
+    supplierLabel: "Supplier", reportNotes: "Notes and changes", reportRecorded: "Recorded (UTC)", reportUnspecified: "Unclassified", reportReversal: "Reversal of",
     reportImported: "CSV import · batch",
     reportImportRow: "row",
     importChooseFile: "Choose a CSV file.", importPreviewReady: "Preview is valid. No transactions have been saved.",
@@ -288,6 +289,13 @@ export function createJournal(locale) {
   const importPreviewButton = document.querySelector("#import-preview-button");
   const importConfirmButton = document.querySelector("#import-confirm-button");
   const fields = form.elements;
+  const agenda = createAgenda(locale, formatAmount, route, date => {
+    reportPanel.open = true;
+    reportForm.elements.from.value = date;
+    reportForm.elements.to.value = date;
+    reportForm.requestSubmit();
+    reportPanel.querySelector("summary").focus();
+  });
   const more = document.querySelector("#more-entries");
   const closurePanel = document.querySelector("#closure-panel");
   const closureForm = document.querySelector("#closure-form");
@@ -427,6 +435,7 @@ export function createJournal(locale) {
   }
 
   function render() {
+    agenda.render();
     cashActivity.render();
     cashCut.render();
     const words = copy[locale()];
@@ -585,7 +594,7 @@ export function createJournal(locale) {
       const values = [transaction.effectiveDate, type + (transaction.isReversed ? " · " + words.reversed : ""),
         transaction.categoryName, display(transaction.signedMinor), transaction.payments.map(payment =>
           (words[payment.method] ?? words.reportUnspecified) + ": " + display(payment.signedMinor ?? payment.amountMinor)).join(" · "),
-        [transaction.note, transaction.lateReason && words.lateRecord + ": " + transaction.lateReason,
+        [transaction.supplierName && words.supplierLabel + ": " + transaction.supplierName, transaction.note, transaction.lateReason && words.lateRecord + ": " + transaction.lateReason,
           transaction.reversalReason && words.reportReversal + ": " + transaction.reversalReason,
           transaction.importBatchId && words.reportImported + " " + transaction.importBatchId + " · " + words.reportImportRow + " " + transaction.importRowNumber].filter(Boolean).join(" · "),
         transaction.createdAt.replace("T", " ").replace("Z", "")];
@@ -602,7 +611,7 @@ export function createJournal(locale) {
       const line = document.createElement("span");
       line.textContent = [entry.effectiveDate, entry.reversalOfEntryId ? words.reversal : words[entry.kind],
         entry.attendanceRecord ? words.reportAttendance : "",
-        display(entry.amountMinor), entry.note, entry.reversalReason, entry.lateReason].filter(Boolean).join(" · ");
+        display(entry.amountMinor), entry.supplierName, entry.note, entry.reversalReason, entry.lateReason].filter(Boolean).join(" · ");
       element.append(line);
       if (entry.reversedByEntryId) {
         const status = document.createElement("span");
@@ -658,6 +667,7 @@ export function createJournal(locale) {
 
   async function refresh(opened, append = false) {
     if (opened?.role === "cashier") return;
+    if (!append) agenda.refresh();
     const cursor = append ? next : null;
     if (append && !cursor) return;
     more.disabled = true;
@@ -679,6 +689,7 @@ export function createJournal(locale) {
 
   async function open(opened) {
     book = opened;
+    agenda.open(book, book && dayInZone(book.timeZone));
     cashActivity.open();
     cashCut.open();
     message = undefined;
@@ -750,6 +761,7 @@ export function createJournal(locale) {
 
   fields.kind.addEventListener("change", () => {
     if (fields.kind.value !== "income") fields.attendanceRecord.checked = false;
+    else fields.supplier.value = "";
     fillCategories();
     render();
   });
@@ -1020,7 +1032,7 @@ export function createJournal(locale) {
           (transaction.attendanceRecord ? " · " + words.reportAttendance : "");
         const payments = transaction.payments.map(payment => (words[payment.method] ?? words.reportUnspecified) + ": " +
           numberCell(payment.signedMinor ?? payment.amountMinor) + " " + report.currency).join("; ");
-        const notes = [transaction.note, transaction.lateReason && words.lateRecord + ": " + transaction.lateReason,
+        const notes = [transaction.supplierName && words.supplierLabel + ": " + transaction.supplierName, transaction.note, transaction.lateReason && words.lateRecord + ": " + transaction.lateReason,
           transaction.reversalReason && words.reportReversal + ": " + transaction.reversalReason,
           transaction.importBatchId && words.reportImported + " " + transaction.importBatchId + " · " + words.reportImportRow + " " + transaction.importRowNumber,
           transaction.isReversed && words.reversed].filter(Boolean).join(" · ");
@@ -1069,6 +1081,7 @@ export function createJournal(locale) {
     const payload = JSON.stringify({
       kind: fields.kind.value, effectiveDate: fields.date.value, currency: book.currency, amountMinor,
       cashAccountId: fields.cash.value, categoryAccountId: fields.category.value,
+      ...(fields.kind.value === "expense" && fields.supplier.value ? {supplierId:fields.supplier.value} : {}),
       note: fields.note.value, lateReason: fields.reason.value, payments,
       attendanceRecord: fields.attendanceRecord.checked,
     });
@@ -1084,6 +1097,7 @@ export function createJournal(locale) {
         pending = undefined;
         fields.amount.value = "";
         fields.note.value = "";
+        fields.supplier.value = "";
         fields.reason.value = "";
         fields.secondAmount.value = "";
         fields.mixed.checked = false;

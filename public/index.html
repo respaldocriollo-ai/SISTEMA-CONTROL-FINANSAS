@@ -293,6 +293,49 @@
           <summary id="notice-title">Avisos del diario</summary>
           <ul id="notices"></ul>
         </details>
+        <details id="money-calendar" hidden>
+          <summary data-agenda="calendar">Calendario financiero</summary>
+          <div class="month-controls">
+            <button type="button" id="previous-month">‹</button>
+            <label><span data-agenda="month">Mes</span><input type="month" id="calendar-month" min="1000-01" max="9999-12" required></label>
+            <button type="button" id="next-month">›</button>
+            <button type="button" id="calendar-today" data-agenda="today">Hoy</button>
+          </div>
+          <p id="calendar-status" role="status"></p>
+          <div id="calendar-content" hidden>
+            <details id="calendar-pending" hidden>
+              <summary></summary>
+              <ul></ul>
+            </details>
+            <div id="calendar-grid"></div>
+            <p data-agenda="legend"></p>
+            <h3 id="calendar-date"></h3>
+            <div class="totals" id="calendar-totals"></div>
+            <button type="button" id="calendar-report" data-agenda="detail"></button>
+            <ul id="calendar-notes"></ul>
+            <form id="calendar-add">
+              <label><span data-agenda="type"></span><select name="kind">
+                <option value="note" data-agenda="note"></option>
+                <option value="reminder" data-agenda="reminder"></option>
+                <option value="due" data-agenda="due"></option>
+              </select></label>
+              <label><span data-agenda="description"></span><textarea name="body" maxlength="500" required rows="3"></textarea></label>
+              <p data-agenda="noPost"></p>
+              <button data-agenda="save"></button>
+            </form>
+          </div>
+        </details>
+        <details id="suppliers-panel" hidden>
+          <summary data-agenda="suppliers">Proveedores</summary>
+          <form id="supplier-add">
+            <label><span data-agenda="name"></span><input name="supplierName" required maxlength="120"></label>
+            <button data-agenda="add"></button>
+          </form>
+          <p data-agenda="archiveHint"></p>
+          <p id="supplier-status" role="status"></p>
+          <label><span data-agenda="filter"></span><input type="search" id="supplier-filter" maxlength="120"></label>
+          <ul id="supplier-list"></ul>
+        </details>
         <form id="entry">
           <label><span id="kind-label">Movimiento</span><select name="kind"><option value="expense">Egreso</option><option value="income">Ingreso</option></select></label>
           <label><span id="cash-label">Cuenta</span><select name="cash" required></select></label>
@@ -311,6 +354,7 @@
             <label><span id="second-amount-label">Importe del segundo pago</span><input name="secondAmount" inputmode="decimal" maxlength="19"></label>
           </fieldset>
           <label><span id="category-label">Rubro</span><select name="category" required></select></label>
+          <label id="supplier-picker" hidden><span data-agenda="supplier"></span><select name="supplier"></select></label>
           <label><span id="amount-label">Importe</span><input name="amount" inputmode="decimal" required maxlength="19"></label>
           <label><span id="date-label">Fecha efectiva</span><input name="date" type="date" required></label>
           <label><span id="reason-label">Motivo del registro tardío</span><input name="reason" maxlength="500"></label>

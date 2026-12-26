@@ -19,6 +19,8 @@ interface Entry {
   currency: string;
   amountMinor: string;
   note: string;
+  supplierId?: string | null;
+  supplierName?: string | null;
   lateReason: string | null;
   cashAccountId: string;
   categoryAccountId: string;
@@ -38,6 +40,7 @@ const entryFields = `journal_entries.id, journal_entries.kind, effective_date AS
   cash_account_id AS cashAccountId, category_account_id AS categoryAccountId, journal_entries.created_at AS createdAt,
   payment_lines AS paymentsJson, reversal_of_entry_id AS reversalOfEntryId, reversal_reason AS reversalReason,
   attendance_record AS attendanceRecord,
+  supplier_id AS supplierId, supplier_name AS supplierName,
   (SELECT reversal.id FROM journal_entries reversal WHERE reversal.family_id = journal_entries.family_id
     AND reversal.book_id = journal_entries.book_id AND reversal.reversal_of_entry_id = journal_entries.id LIMIT 1) AS reversedByEntryId`;
 const idPattern = /^[a-zA-Z0-9_-]{1,128}$/;
@@ -121,10 +124,10 @@ export async function journalRoute(request: Request, db: Database, headers: Head
     const inserted = await db.prepare(`INSERT INTO journal_entries
       (family_id, book_id, id, actor_id, effective_date, created_at, currency, amount_minor, kind,
        cash_account_id, category_account_id, note, late_reason, idempotency_key, request_hash,
-       payment_lines, cashier_grant_id, reversal_of_entry_id, reversal_reason, attendance_record)
+       payment_lines, cashier_grant_id, reversal_of_entry_id, reversal_reason, attendance_record, supplier_id, supplier_name)
       SELECT original.family_id, original.book_id, ?, ?, ?, ?, original.currency, original.amount_minor,
         CASE original.kind WHEN 'income' THEN 'expense' ELSE 'income' END,
-        original.cash_account_id, original.category_account_id, ?, ?, ?, ?, original.payment_lines, NULL, original.id, ?, 0
+        original.cash_account_id, original.category_account_id, ?, ?, ?, ?, original.payment_lines, NULL, original.id, ?, 0, original.supplier_id, original.supplier_name
       FROM journal_entries original
       JOIN books ON books.family_id = original.family_id AND books.id = original.book_id AND books.archived_at IS NULL
       JOIN family_memberships member ON member.family_id = books.family_id AND member.user_id = ?
@@ -227,6 +230,7 @@ export async function journalRoute(request: Request, db: Database, headers: Head
           CASE WHEN original.id IS NULL THEN entry.kind ELSE original.kind END AS kind,
           CAST(entry.amount_minor AS TEXT) AS amountMinor,
           CAST(CASE WHEN original.id IS NULL THEN entry.amount_minor ELSE -entry.amount_minor END AS TEXT) AS signedMinor,
+          entry.supplier_id AS supplierId, entry.supplier_name AS supplierName,
           entry.note, entry.late_reason AS lateReason, entry.created_at AS createdAt,
           entry.reversal_of_entry_id AS reversalOfEntryId, entry.reversal_reason AS reversalReason,
           entry.import_batch_id AS importBatchId, entry.import_row_number AS importRowNumber,
@@ -287,6 +291,9 @@ export async function journalRoute(request: Request, db: Database, headers: Head
   if (!idPattern.test(key)) return error("IDEMPOTENCY_KEY_REQUIRED", 400);
   const body = await readJsonObject(request, 8192);
   const { kind, effectiveDate, currency, amountMinor, cashAccountId, categoryAccountId } = body;
+  const supplierId = body.supplierId ?? null;
+  if (supplierId !== null && (typeof supplierId !== "string" || !idPattern.test(supplierId) ||
+      kind !== "expense" || book.role === "cashier")) return error("INVALID_SUPPLIER",422);
   const attendanceRecord = body.attendanceRecord === true;
   const note = typeof body.note === "string" ? body.note.trim() : "";
   const reason = typeof body.lateReason === "string" ? body.lateReason.trim() : "";
@@ -304,7 +311,7 @@ export async function journalRoute(request: Request, db: Database, headers: Head
     return error("INVALID_ATTENDANCE_PAYMENT_SPLIT", 422);
   }
   const encodedPayments = body.payments === undefined ? null : JSON.stringify(split);
-  const fields = [kind, effectiveDate, currency, amountMinor, cashAccountId, categoryAccountId, note, reason];
+  const fields = [kind, effectiveDate, currency, amountMinor, cashAccountId, categoryAccountId, note, reason, ...(supplierId ? [supplierId] : [])];
   const hash = await tokenHash(JSON.stringify(encodedPayments
     ? [...fields, split, ...(attendanceRecord ? [true] : [])]
     : attendanceRecord ? [...fields, true] : fields));
@@ -332,12 +339,15 @@ export async function journalRoute(request: Request, db: Database, headers: Head
   const entry = await db.prepare(`INSERT INTO journal_entries
     (family_id, book_id, id, actor_id, effective_date, created_at, currency, amount_minor, kind,
       cash_account_id, category_account_id, note, late_reason, idempotency_key, request_hash,
-      payment_lines, cashier_grant_id, attendance_record)
-    SELECT books.family_id, books.id, ?, ?, ?, ?, books.currency, ?, ?, cash.id, category.id, ?, ?, ?, ?, ?, ?, ?
+      payment_lines, cashier_grant_id, attendance_record, supplier_id, supplier_name)
+    SELECT books.family_id, books.id, ?, ?, ?, ?, books.currency, ?, ?, cash.id, category.id, ?, ?, ?, ?, ?, ?, ?, supplier.id, supplier.name
     FROM books
+    LEFT JOIN suppliers supplier ON supplier.family_id=books.family_id AND supplier.book_id=books.id
+      AND supplier.id=? AND supplier.archived_at IS NULL
     JOIN ledger_accounts cash ON cash.family_id = books.family_id AND cash.book_id = books.id
     JOIN ledger_accounts category ON category.family_id = books.family_id AND category.book_id = books.id
-    WHERE books.family_id = ? AND books.id = ? AND books.archived_at IS NULL AND books.currency = ?
+    WHERE (? IS NULL OR supplier.id IS NOT NULL)
+      AND books.family_id = ? AND books.id = ? AND books.archived_at IS NULL AND books.currency = ?
       AND (EXISTS (SELECT 1 FROM family_memberships members WHERE members.family_id = books.family_id
         AND members.user_id = ? AND members.role IN ('owner', 'administrator') AND members.revoked_at IS NULL)
         OR EXISTS (SELECT 1 FROM cashier_grants grant
@@ -354,13 +364,13 @@ export async function journalRoute(request: Request, db: Database, headers: Head
           AND (? IS NULL OR EXISTS (SELECT 1 FROM cashier_accounts scope
             WHERE scope.grant_id = ? AND scope.account_id = account.id))))
     ON CONFLICT(family_id, book_id, actor_id, idempotency_key) DO NOTHING
-    RETURNING id`)
-    .bind(id, user.id, effectiveDate, createdAt, Number(amountMinor), kind, note, effectiveDate < today ? reason : null, key, hash, encodedPayments, book.role === "cashier" ? book.grantId : null, Number(attendanceRecord),
+    RETURNING id, supplier_name AS supplierName`)
+    .bind(id, user.id, effectiveDate, createdAt, Number(amountMinor), kind, note, effectiveDate < today ? reason : null, key, hash, encodedPayments, book.role === "cashier" ? book.grantId : null, Number(attendanceRecord), supplierId, supplierId,
       familyId, bookId, currency, user.id, user.id, book.grantId, cashAccountId, categoryAccountId, kind, JSON.stringify(split),
-      book.role === "cashier" ? book.grantId : null, book.role === "cashier" ? book.grantId : null).first<{ id: string }>();
+      book.role === "cashier" ? book.grantId : null, book.role === "cashier" ? book.grantId : null).first<{ id: string; supplierName: string | null }>();
 
   if (entry) return json({ entry: receipt({ id, effectiveDate, createdAt, currency, amountMinor, kind,
-    cashAccountId, categoryAccountId, note, lateReason: effectiveDate < today ? reason : null,
+    cashAccountId, categoryAccountId, note, supplierId, supplierName: entry.supplierName, lateReason: effectiveDate < today ? reason : null,
     paymentsJson: encodedPayments, attendanceRecord: Number(attendanceRecord),
     reversalOfEntryId: null, reversalReason: null, reversedByEntryId: null }) }, 201);
   const concurrent = await existing();

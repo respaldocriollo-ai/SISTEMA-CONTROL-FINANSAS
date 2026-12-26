@@ -1,0 +1,135 @@
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { test } from "node:test";
+import { agendaRoute, monthlyFlows } from "../src/agenda.ts";
+import { journalRoute } from "../src/journal-routes.ts";
+import type { Database, Statement } from "../src/database.ts";
+import { tokenHash } from "../src/identity/crypto.ts";
+
+function adapter(sql: DatabaseSync): Database {
+  return {
+    prepare(query) {
+      const statement = sql.prepare(query);
+      let values: (string | number | null)[] = [];
+      const binding: Statement = {
+        bind(...params) { values = params; return binding; },
+        async first<T>() { return (statement.get(...values) as T | undefined) ?? null; },
+        async all<T>() { return { results: statement.all(...values) as T[] }; },
+        async run() { return { meta: { changes: Number(statement.run(...values).changes) } }; },
+      };
+      return binding;
+    },
+    async batch() { throw new Error("Batch is unavailable in this fixture"); },
+  };
+}
+
+async function fixture() {
+  const sql = new DatabaseSync(":memory:");
+  const dir = new URL("../migrations/", import.meta.url);
+  for (const file of readdirSync(dir).filter(file => file.endsWith(".sql")).sort()) {
+    sql.exec(readFileSync(new URL(file,dir),"utf8"));
+  }
+  sql.exec(`
+    INSERT INTO families VALUES ('home','Home'), ('away','Away');
+    INSERT INTO users VALUES ('a','Owner','x',NULL),('b','Reader','x',NULL),('c','Other','x',NULL);
+    INSERT INTO family_memberships VALUES ('home','a','owner',NULL),('home','b','reader',NULL),('away','c','owner',NULL);
+    INSERT INTO books(family_id,id,kind,name,currency,time_zone) VALUES
+      ('home','one','project','Shop','USD','UTC'), ('home','two','project','Cafe','USD','UTC'),
+      ('away','one','project','Other','USD','UTC');
+    INSERT INTO ledger_accounts(family_id,book_id,id,name,kind) VALUES
+      ('home','one','cash','Cash','cash'),('home','one','expense','Goods','expense');
+  `);
+  for (const id of ["a","b","c"]) sql.prepare(
+    "INSERT INTO sessions(token_hash,user_id,created_at,expires_at) VALUES (?,?,?,?)")
+    .run(await tokenHash(id.repeat(64)),id,Date.now(),Date.now()+60000);
+  const db=adapter(sql);
+  async function call(path:string, method="GET", body?:unknown, user="a", key="k1", book="one", origin="https://app.test") {
+    const [resource,query=""]=path.split("?");
+    const req=new Request("https://app.test/api/v1/books/"+book+"/"+resource+"?familyId=home&"+query,{
+      method, headers:{origin,"content-type":"application/json","idempotency-key":key,
+        cookie:"__Host-finansas_session="+user.repeat(64)},body:JSON.stringify(body),
+    });
+    const response = await (resource.startsWith("entries") || resource==="report" ? journalRoute : agendaRoute)(req,db,new Headers());
+    assert.ok(response);
+    return {status:response.status,body:await response.json()};
+  }
+  return {sql,call};
+}
+
+test("calendar isolates families and readers, validates dates and records completion only once", async () => {
+  const {sql,call}=await fixture();
+  try {
+    const note={kind:"due",date:"2024-02-29",body:"Rent"};
+    assert.equal((await call("notes","POST",note,"b")).status,404);
+    assert.equal((await call("notes","POST",note,"a","k1","one","https://other.test")).status,403);
+    assert.equal((await call("notes","POST",{...note,date:"2025-02-29"})).status,400);
+    assert.equal((await call("calendar?month=2024-02","GET",undefined,"c")).status,404);
+    assert.equal((await call("calendar?month=2024-13")).status,400);
+    assert.equal((await call("notes","POST",note)).status,201);
+    assert.equal((await call("notes","POST",note)).status,201);
+    assert.equal((await call("notes","POST",{...note,body:"Different"})).status,409);
+    const read=await call("calendar?month=2024-02","GET",undefined,"b");
+    assert.equal(read.body.notes.length,1);
+    assert.equal(read.body.notes[0].body,"Rent");
+    assert.deepEqual(read.body.days,[]);
+    assert.deepEqual((await call("calendar?month=2024-03")).body.notes,[]);
+    assert.equal((await call("calendar?month=2025-12")).body.pending[0].body,"Rent");
+    const completed=await call("notes/k1","PATCH",{completed:true});
+    assert.equal(completed.status,200);
+    assert.deepEqual((await call("calendar?month=2024-02")).body.pending,[]);
+    assert.deepEqual(await call("notes/k1","PATCH",{completed:true}),completed);
+    assert.equal(sql.prepare("SELECT COUNT(*) n FROM journal_entries").get()?.n,0);
+    const plan=sql.prepare("EXPLAIN QUERY PLAN "+monthlyFlows).all("home","one","2024-02-01","2024-02-29");
+    assert.match(JSON.stringify(plan),/journal_by_date/);
+  } finally {sql.close();}
+});
+
+test("supplier expenses retain historical names and can be reversed after archival",async()=>{
+  const {sql,call}=await fixture();
+  try {
+    const vendor=await call("suppliers","POST",{name:"  Alpha  Shop "});
+    assert.equal(vendor.status,201);
+    const supplierId=vendor.body.id;
+    const url="suppliers/"+supplierId;
+    assert.equal((await call("suppliers","POST",{name:"alpha shop"})).status,409);
+    assert.equal((await call("suppliers","POST",{name:"beta"},"b")).status,404);
+    assert.equal((await call("suppliers","GET",undefined,"c")).status,404);
+    const other=await call("suppliers","POST",{name:"Second"},"a","k1","two");
+    const expense={kind:"expense",amountMinor:"450",currency:"USD",effectiveDate:"2024-02-28",
+      lateReason:"Historical test",cashAccountId:"cash",categoryAccountId:"expense",supplierId};
+    assert.equal((await call("entries","POST",{...expense,supplierId:other.body.id})).status,422);
+    const posted=await call("entries","POST",expense);
+    assert.equal(posted.status,201);
+    assert.equal(posted.body.entry.supplierName,"Alpha Shop");
+    assert.equal((await call("entries","POST",{...expense,supplierId:null})).status,409);
+    assert.equal((await call(url,"PATCH",{revision:1,name:"Beta"})).status,200);
+    assert.equal((await call(url,"PATCH",{revision:1,archived:true})).status,409);
+    assert.equal((await call(url,"PATCH",{revision:2,archived:true})).status,200);
+    assert.equal((await call("entries","POST",expense,"a","k2")).status,422);
+    assert.equal((await call("entries","POST",expense)).body.entry.supplierName,"Alpha Shop");
+    const reversed=await call("entries/"+posted.body.entry.id+"/reverse","POST",
+      {reason:"Correction",effectiveDate:"2024-02-29"},"a","k3");
+    assert.equal(reversed.status,201);
+    assert.equal(reversed.body.entry.supplierName,"Alpha Shop");
+    const days=(await call("calendar?month=2024-02")).body.days;
+    assert.deepEqual(days.map((day:{expenseMinor:string})=>day.expenseMinor),["450","-450"]);
+    const report=(await call("report?from=2024-02-01&to=2024-02-29")).body;
+    assert.equal(report.expenseMinor,"0");
+    assert.equal(report.transactions[1].supplierName,"Alpha Shop");
+    assert.throws(()=>sql.exec("UPDATE journal_entries SET supplier_name='Beta'"),/IMMUTABLE_SUPPLIER/);
+    assert.equal((await call(url,"PATCH",{revision:3,archived:false})).status,200);
+    assert.equal(sql.prepare("SELECT COUNT(*) n FROM supplier_history WHERE book_id='one'").get()?.n,4);
+    assert.deepEqual(sql.prepare("PRAGMA foreign_key_check").all(),[]);
+  } finally {sql.close();}
+});
+
+test("monthly grid starts Monday, includes leap day and rejects malformed months", async()=>{
+  const {calendarDates}=await import("../public/agenda.js" as string);
+  assert.equal(calendarDates("2024-01").offset,0);
+  assert.equal(calendarDates("2024-09").offset,6);
+  assert.equal(calendarDates("2024-02").dates.at(-1),"2024-02-29");
+  assert.equal(calendarDates("2025-02").dates.length,28);
+  assert.equal(calendarDates("2026-12").dates.at(-1),"2026-12-31");
+  assert.throws(()=>calendarDates("2026-13"),/INVALID_MONTH/);
+});

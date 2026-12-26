@@ -22,6 +22,15 @@ const topics = {
       "En el proyecto, genera una invitación de caja. Marca las cajas y rubros que puede usar esa persona.",
       "La invitación dura cinco días hábiles. Después del alta puede volver desde la página estable de Finansas.",
     ]],
+    calendar: ["Consultar el calendario financiero", [
+      "Elige un mes y pulsa una fecha para revisar su flujo. Ver movimientos del día abre el informe de esa fecha.",
+      "Con permiso de edición puedes guardar una nota, recordatorio o vencimiento. Los pendientes más antiguos aparecen al principio.",
+      "Marcar como atendido no registra un pago. Si pagaste, registra también el egreso en el diario.",
+    ]],
+    suppliers: ["Gestionar proveedores", [
+      "Añade el proveedor en el espacio correspondiente y selecciónalo en el formulario de egreso.",
+      "Para dejar de usarlo, archívalo. El historial y los informes guardan el nombre que tenía al registrar la compra.",
+    ]],
     small: ["Identificar gastos hormiga", [
       "En Informe por rubro, selecciona las fechas y genera el informe.",
       "Abre Gastos hormiga e indica el máximo por compra en la moneda del proyecto. Revisa el neto y la lista por rubro.",
@@ -56,6 +65,15 @@ const topics = {
       "Create a cash desk invitation in the project and choose the accounts and categories the assistant can use.",
       "The invitation lasts five business days. After signing up, the assistant can return from the permanent Finansas page.",
     ]],
+    calendar: ["Review the financial calendar", [
+      "Choose a month and a date. View daily transactions opens that day's report.",
+      "With edit access you can add a note, reminder or due date. The earliest pending dates appear first.",
+      "Marking a reminder as handled does not post a payment. Record paid expenses in the journal.",
+    ]],
+    suppliers: ["Manage suppliers", [
+      "Add a supplier in the right space, then select it when recording an expense.",
+      "Archive suppliers you no longer use. Journal entries and reports retain their names at the time of purchase.",
+    ]],
     small: ["Identify small expenses", [
       "Choose dates in the category report and run it.",
       "Open Small expenses and enter a maximum per purchase in the project currency. Review the net total and breakdown by category.",
@@ -71,7 +89,7 @@ const topics = {
 
 const destinations = {
   entry: "#entry", activity: "#cash-activity", close: "#closure-panel",
-  small: "#report-panel", cut: "#cash-cut", invite: "#invite-panel", consolidated: "#consolidation",
+  suppliers: "#suppliers-panel", calendar: "#money-calendar", small: "#report-panel", cut: "#cash-cut", invite: "#invite-panel", consolidated: "#consolidation",
 };
 
 export function createHelp(locale) {
@@ -92,8 +110,8 @@ export function createHelp(locale) {
     status.textContent = "";
     const keys = role === "cashier" ? ["entry", "activity", "close", "cut"] :
       ["owner", "administrator"].includes(role) ?
-        ["entry", "activity", "close", "cut", ...(role === "owner" && kind === "project" ? ["invite"] : []), "small", "consolidated"] :
-        ["small", "consolidated"];
+        ["entry", "activity", "close", "cut", ...(role === "owner" && kind === "project" ? ["invite"] : []), "calendar", "suppliers", "small", "consolidated"] :
+        ["calendar", "small", "consolidated"];
     list.replaceChildren(...keys.map(key => {
       const [title, steps] = words[key];
       const section = document.createElement("details");

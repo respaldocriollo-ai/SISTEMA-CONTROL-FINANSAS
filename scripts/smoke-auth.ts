@@ -433,6 +433,11 @@ const cashierLogin = await post("login", { username: "caja-piloto", password, co
 assert.equal(cashierLogin.status, 200, JSON.stringify(await cashierLogin.clone().json()));
 const cashierSession = cashierLogin.headers.getSetCookie()[0].split(";")[0];
 const cashierRead = (path: string) => fetch(origin + "/api/v1/" + path, { headers: { cookie: cashierSession } });
+for (const resource of ["suppliers","calendar"]) {
+  assert.equal((await cashierRead("books/synthetic-shop/"+resource+scope+"&month=2026-01")).status,404);
+}
+assert.equal((await apiPost("books/synthetic-shop/notes"+scope,
+  {kind:"note",body:"test",date:yesterday},cashierSession)).status,404);
 const cashierBooks = await cashierRead("books");
 assert.deepEqual((await cashierBooks.json()).books.map((book: { id: string }) => book.id), ["synthetic-shop"]);
 const cashierAccounts = await cashierRead("books/synthetic-shop/accounts?familyId=synthetic-family");
