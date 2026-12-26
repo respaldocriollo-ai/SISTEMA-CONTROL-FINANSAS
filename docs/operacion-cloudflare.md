@@ -175,3 +175,12 @@ Si se reconstruye la instancia, instalar playwright-core en un directorio de her
 
 ### Verificación de archivos descargados
 Para comprobar el contenido del PDF y Excel con lectores independientes, instala openpyxl en el entorno de pruebas y pdftotext (poppler-utils). Ejecuta FINANSAS_VERIFY_DOWNLOADS=1 bash scripts/smoke-agenda-local.sh con Chromium y playwright-core disponibles. Solo usa el libro sintético local. Comprueba pago mixto, moneda, egreso, neto, detalle y ausencia de fórmulas en los datos.
+
+### Validar una ventana de lectura sin mezclar versiones
+
+```sh
+python scripts/pilot-capacity.py --smoke "$INFORME_ANUAL" --verify-read-version "$VERSION_WORKER"
+python scripts/pilot-capacity.py --from "$INICIO_UTC" --to "$FIN_UTC" --expected-requests 10 --verify-read-version "$VERSION_WORKER"
+```
+
+Usar el UUID de la versión del Worker que muestra Wrangler. El SHA de Git identifica los archivos y se valida por separado. El modo estricto exige un único grupo de solicitudes fetch de la versión indicada, cantidad coincidente, cero errores, CPU máxima hasta 10 ms y p95 menor de 7 ms. D1 debe haber informado lecturas y cero consultas o filas escritas. El código 2 indica que la muestra aún no permite aprobar el criterio o excede los límites. Si falta telemetría, esperar su publicación y consultar de nuevo el mismo intervalo. No repetir escrituras para obtener métricas. La coincidencia de cantidades en una ventana aislada aporta evidencia agregada, no una traza individual.

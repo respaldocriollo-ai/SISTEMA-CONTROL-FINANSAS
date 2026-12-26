@@ -67,6 +67,31 @@ def classify(metrics, expected):
     return "over_budget" if cpu > 10000 else "within_sample_budget"
 
 
+def assess_read_only(metrics, expected, version):
+    """Do not infer a passing read test from incomplete or mixed telemetry."""
+    status = classify(metrics, expected)
+    if status != "within_sample_budget":
+        return status
+    row = metrics["worker"][0]
+    dimensions = row.get("dimensions") or {}
+    if (dimensions.get("scriptVersion") != version or dimensions.get("eventType") != "fetch"
+            or row.get("sum", {}).get("requests") != expected):
+        return "inconclusive"
+    quantiles = metrics["workerTotal"][0].get("quantiles") or {}
+    p95 = quantiles.get("cpuTimeP95")
+    if p95 is None:
+        return "pending"
+    if p95 >= 7000:
+        return "above_target"
+    database = metrics.get("d1") or []
+    if not database or not database[0].get("sum", {}).get("rowsRead"):
+        return "pending"
+    stats = database[0]["sum"]
+    if stats.get("rowsWritten") != 0 or stats.get("writeQueries") != 0:
+        return "writes_observed"
+    return "verified_read_sample"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--minutes", type=int, default=60, choices=range(5, 1441), metavar="5–1440")
@@ -74,8 +99,14 @@ def main():
     parser.add_argument("--to", dest="to_utc", metavar="ISO-8601")
     parser.add_argument("--config", type=Path, default=Path("wrangler.pilot.local.json"))
     parser.add_argument("--smoke", type=Path, help="Resultado JSON de una prueba repetida de cortes")
+    parser.add_argument("--expected-requests", type=int, help="Cantidad conocida de lecturas aisladas en el intervalo")
+    parser.add_argument("--verify-read-version", help="Exigir versión del Worker, p95 inferior a 7 ms y ausencia de escrituras D1")
     args = parser.parse_args()
-    expected = None
+    expected = args.expected_requests
+    if expected is not None and (expected < 1 or args.smoke or not args.from_utc or not args.to_utc):
+        parser.error("--expected-requests requiere un intervalo explícito sin --smoke.")
+    if args.verify_read_version and not (expected or args.smoke):
+        parser.error("La verificación requiere --smoke o --expected-requests.")
     if args.smoke:
         if args.from_utc or args.to_utc:
             parser.error("--smoke sustituye a --from y --to.")
@@ -140,12 +171,19 @@ def main():
     if expected is not None:
         assessment = {"expectedRequests": expected, "sampleStatus": classify(accounts[0], expected),
                       "cpuBudgetMicroseconds": 10000}
+    if args.verify_read_version:
+        assessment["readStatus"] = assess_read_only(accounts[0], expected, args.verify_read_version)
+        assessment["p95TargetMicroseconds"] = 7000
     print(json.dumps({
         **assessment,
         "startUtc": start.isoformat(), "endUtc": end.isoformat(), "cpuUnit": "microseconds",
         "workerMetricRowLimit": 20, **accounts[0],
     }, indent=2))
-    return 1 if metrics.get("errors") else 0
+    if metrics.get("errors"):
+        return 1
+    if args.verify_read_version and assessment["readStatus"] != "verified_read_sample":
+        return 2
+    return 0
 
 
 if __name__ == "__main__":

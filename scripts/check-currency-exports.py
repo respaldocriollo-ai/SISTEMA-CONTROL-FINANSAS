@@ -34,7 +34,7 @@ for path in sorted(root.glob("*.csv")):
         assert code + " " + amount in text, (code,amount)
     for kind in ("income", "expense"):
         marker = "Matriz " + code + " " + kind
-        assert marker in text and any(marker in row for row in rows) and any(marker in row for row in cells), (code,kind)
+        assert marker in text and any(marker in str(cell) for row in rows for cell in row) and any(marker in str(cell) for row in cells for cell in row), (code,kind)
     verified.add(code)
 if len(sys.argv)>2:
     assert len(verified) == int(sys.argv[2])

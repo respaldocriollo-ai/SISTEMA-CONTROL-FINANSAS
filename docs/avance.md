@@ -90,6 +90,7 @@ Sin incidencias abiertas. La revisión integral de cuotas queda en el hito 02.
 
 | ID | Estado | Detección UTC, impacto y resolución |
 |---|---|---|
+| CSV-26 | Cerrada | 26 dic. Tras importar, el mensaje de éxito se adelantaba al resumen y el selector de archivo podía desbordar la pantalla móvil. Se espera la actualización, se distingue el fallo de lectura y se descarta el archivo al cambiar de libro. scripts/check-import-refresh.mjs confirmó el neto tras reabrir el proyecto. |
 | UI-26 | Cerrada | 26 dic. Una tarjeta de presupuesto obsoleta podía recibir cambios al abrir el panel mientras cargaba. 7af7e33 descarta datos anteriores. Chromium confirmó el exceso. |
 | WEB-26 | Cerrada | 26 dic. Propagación del Worker 415c67c con un 404 y un recurso anterior. Se validaron los archivos de nuevo. 7a098cf comprueba también entrada e iconos. |
 | PAG-26 | Cerrada | 26 dic. Se omitían proyectos desde el 51 y cuentas desde la 101. e65af79 y 415c67c recorren los cursores. Ver matriz local y pruebas de 205 cuentas. |
@@ -355,3 +356,12 @@ Hito 11. Inventario físico local con D1 0030. Se restauró el respaldo previo d
 Segunda matriz local con idioma invertido, renombrado del proyecto, transferencia y tarjeta de crédito en 320, 720 y 1280 px, 179 monedas. Dos matrices de 537 archivos, 1074 descargas leídas correctamente. Usar FINANSAS_MATRIX_EXTENDED=1 para la variante. La lista está basada en el catálogo del repositorio.
 
 04 y 15 en curso. El diagnóstico local se probó con un 503 simulado, descarga y borrado. Los contratos de Telegram y facturación funcionan en pruebas. Una propuesta de 7,35 confirmada y reintentada creó un solo gasto en la D1 local y su resumen cuadró. Sin bot, webhooks, conexión de proveedor o escrituras de integración remotas. Ver [Telegram](telegram.md) y [facturación entrante](facturacion-entrada.md). Seguimiento automático en npm run avance.
+
+26 diciembre · 96f25b4 en versión b9495df1-06c2-4111-b888-d85964804fc0. SHA y los 37 archivos de primer nivel verificados. Prueba autenticada anual de 366 días y 366 atenciones, PDF y XLSX, acceso ajeno denegado, sin escribir movimientos y sesión revocada.
+
+| Muestra UTC del 26 de diciembre | Solicitudes | CPU p95 y máximo (ms) | Filas D1 leídas | Escrituras | Errores |
+|---|---:|---:|---:|---:|---:|
+| Capacidad 22:47:51–56 | 10 | 3,962 | 22320 | 0 | 0 |
+| Corte anual 22:48:08–15 | 27 | 5,492 | 4074 | 0 | 0 |
+
+Ambas muestras pasaron la comprobación estricta de versión y ventana. No se extrapola a todos los módulos. El diagnóstico del cliente permite descargar eventos técnicos de esta pestaña. Validaciones locales del registro incluyen exclusión de datos sensibles, limpieza y descarte de respuestas tardías.

@@ -25,6 +25,26 @@ class CapacityTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 window({**run, **invalid})
 
+    def test_strict_read(self):
+        assess = module["assess_read_only"]
+        total = {"sum":{"requests":10,"errors":0},"max":{"cpuTime":8100},"quantiles":{"cpuTimeP95":6900}}
+        worker = {"dimensions":{"scriptVersion":"v1","eventType":"fetch"},"sum":{"requests":10}}
+        metrics = {"workerTotal":[total],"worker":[worker]}
+        self.assertEqual(assess(metrics,10,"v1"),"pending")
+        self.assertEqual(assess(metrics,10,"v2"),"inconclusive")
+        stats = {"rowsRead":1234,"rowsWritten":0,"writeQueries":0}
+        metrics["d1"] = [{"sum":stats}]
+        self.assertEqual(assess(metrics,10,"v1"),"verified_read_sample")
+        stats["writeQueries"]=1
+        self.assertEqual(assess(metrics,10,"v1"),"writes_observed")
+        stats["writeQueries"]=0
+        stats["rowsWritten"]=1
+        self.assertEqual(assess(metrics,10,"v1"),"writes_observed")
+        total["quantiles"]["cpuTimeP95"]=7000
+        self.assertEqual(assess(metrics,10,"v1"),"above_target")
+        total["max"]["cpuTime"]=11001
+        self.assertEqual(assess(metrics,10,"v1"),"over_budget")
+
     def test_sample(self):
         total = {"sum": {"requests": 10, "errors": 0}, "max": {"cpuTime": 10000}}
         data = {"workerTotal": [total], "worker": [{}]}

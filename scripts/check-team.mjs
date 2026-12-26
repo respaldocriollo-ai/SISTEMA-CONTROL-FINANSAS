@@ -47,6 +47,8 @@ export async function checkFamily(page) {
   assert.equal(await page.locator("#books option:checked").evaluate(el=>el.parentElement.label),"Nuevo hogar independiente");
   assert.ok(await page.isHidden("#cashier-access"));
   assert.equal(await page.locator("#entry [name=cash] option").count(),0);
+  const excess=await page.evaluate(()=>Array.from(document.querySelectorAll("body *")).filter(node=>!node.closest(".table-scroll") && node.getBoundingClientRect().right>innerWidth+1).slice(0,8).map(node=>[node.tagName,node.id,node.className,Math.round(node.getBoundingClientRect().right)]));
+  assert.deepEqual(excess,[]);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   console.log("New household confirmed with independent currency, no previous cash accounts or project controls.");
 }

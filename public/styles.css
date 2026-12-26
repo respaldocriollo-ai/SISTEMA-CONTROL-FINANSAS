@@ -205,3 +205,8 @@ body.signed-in #description { color: var(--muted); margin-top: .25rem; }
 #guided-tour button, #workspace-help-topics button { margin: .25rem .5rem .25rem 0; }
 #tour-description { margin-block: .75rem; }
 #diagnostic-log { overflow-wrap:anywhere; }
+#history-import-panel, #report-panel, #entries, #notices { min-width: 0; overflow-wrap: anywhere; }
+#history-import-panel .report-actions { min-width: 0; }
+#history-import-panel .import-file-label { box-sizing: border-box; flex: 1 0 100%; }
+#history-import-panel input[type=file] { min-width: 0; width: 100%; font-size: 1rem; }
+#history-import-panel button { white-space: normal; overflow-wrap: anywhere; }

@@ -44,6 +44,7 @@ const copy = {
     reportImportRow: "fila",
     importChooseFile: "Selecciona un archivo CSV.", importPreviewReady: "Vista previa válida. No se ha guardado ningún movimiento.",
     importAlready: "Este archivo ya fue importado; no se duplicaron movimientos.",
+    importRefreshFailed: "El archivo ya se importó. Vuelve a abrir el espacio para actualizar el resumen.",
     importDone: "Se importaron los movimientos. El archivo y sus notas quedan registrados para auditoría.",
     importInvalid: "Corrige los errores de las filas marcadas y vuelve a previsualizar.",
     importError: "No se pudo validar el archivo. Revisa su formato e inténtalo de nuevo.",
@@ -144,6 +145,7 @@ const copy = {
     reportImportRow: "row",
     importChooseFile: "Choose a CSV file.", importPreviewReady: "Preview is valid. No transactions have been saved.",
     importAlready: "This file was already imported; no transactions were duplicated.",
+    importRefreshFailed: "The file was imported. Reopen this space to refresh the summary.",
     importDone: "Transactions imported. Their source rows and notes remain available for audit.",
     importInvalid: "Fix the marked rows and preview the file again.",
     importError: "Could not validate the file. Check its format and try again.",
@@ -353,6 +355,7 @@ export function createJournal(locale) {
   let importHistoryLoading = false;
   let pendingImport;
   let importBusy = false;
+  let importGeneration = 0;
   let message;
   let pending;
   let next;
@@ -493,6 +496,7 @@ export function createJournal(locale) {
       return error;
     }));
     document.querySelector("#import-preview-table").hidden = !importRows.length;
+    importFile.disabled = importBusy;
     importPreviewButton.disabled = importBusy;
     importConfirmButton.disabled = !pendingImport || importBusy;
     document.querySelector("#import-preview-rows").replaceChildren(...importRows.map(item => {
@@ -724,6 +728,10 @@ export function createJournal(locale) {
 
   async function open(opened) {
     book = opened;
+    ++importGeneration;
+    importFile.value = "";
+    importPanel.open = false;
+    importBusy = false;
     const localDate = book && dayInZone(book.timeZone);
     agenda.open(book, localDate);
     budgets.open(book, localDate);
@@ -1188,6 +1196,7 @@ export function createJournal(locale) {
     const file = importFile.files?.[0];
     if (!file) { importMessage = "importChooseFile"; render(); return; }
     const opened = book;
+    const generation = ++importGeneration;
     pendingImport = undefined;
     importRows = [];
     importErrors = [];
@@ -1196,12 +1205,12 @@ export function createJournal(locale) {
     render();
     try {
       const rows = parseImportCsv(await file.text());
-      if (opened !== book) return;
+      if (opened !== book || generation !== importGeneration) return;
       const response = await fetch(route("imports/preview"), {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ rows }),
       });
       const result = await response.json();
-      if (opened !== book) return;
+      if (opened !== book || generation !== importGeneration) return;
       if (response.status === 429 && result.code === "IMPORT_PREVIEW_LIMIT") {
         importMessage = "importPreviewLimit";
       } else if (!response.ok) {
@@ -1217,21 +1226,24 @@ export function createJournal(locale) {
         await refreshImportHistory(opened);
       }
     } catch (error) {
-      if (opened === book) {
+      if (opened === book && generation === importGeneration) {
         const keys = { IMPORT_FILE_TOO_LARGE: "importCsvTooLarge", INVALID_IMPORT_HEADER: "importCsvHeader",
           INVALID_CSV_COLUMNS: "importCsvColumns", INVALID_CSV_QUOTE: "importCsvQuote",
           IMPORT_ROW_LIMIT: "importRowLimit", IMPORT_EMPTY: "importEmpty" };
         importMessage = keys[error.message] ?? "importError";
       }
     } finally {
-      importBusy = false;
-      render();
+      if (generation===importGeneration) {
+        importBusy = false;
+        render();
+      }
     }
   });
 
   importConfirmButton.addEventListener("click", async () => {
     if (!book || !pendingImport || importBusy) return;
     const opened = book;
+    const generation = ++importGeneration;
     importBusy = true;
     render();
     try {
@@ -1239,13 +1251,17 @@ export function createJournal(locale) {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ rows: pendingImport.rows }),
       });
       const result = await response.json();
-      if (opened !== book) return;
+      if (opened !== book || generation !== importGeneration) return;
       if (response.ok) {
-        importMessage = result.alreadyApplied ? "importAlready" : "importDone";
+        importMessage = undefined;
+        totals = undefined;
         pendingImport = undefined;
         invalidateReport();
         reportMessage = undefined;
-        await Promise.all([refresh(opened).catch(() => {}), refreshImportHistory(opened)]);
+        const [refreshed] = await Promise.all([
+          refresh(opened).then(()=>true,()=>false), refreshImportHistory(opened),
+        ]);
+        if (opened===book && generation===importGeneration) importMessage = refreshed ? (result.alreadyApplied ? "importAlready" : "importDone") : "importRefreshFailed";
       } else if (result.code === "IMPORT_PREVIEW_EXPIRED") importMessage = "importExpired";
       else if (result.code === "IMPORT_PREVIEW_MISMATCH") importMessage = "importMismatch";
       else {
@@ -1253,10 +1269,12 @@ export function createJournal(locale) {
         importMessage = importErrors.length ? "importInvalid" : "importError";
       }
     } catch {
-      if (opened === book) importMessage = "importError";
+      if (opened === book && generation === importGeneration) importMessage = "importError";
     } finally {
-      importBusy = false;
-      render();
+      if (generation===importGeneration) {
+        importBusy = false;
+        render();
+      }
     }
   });
 

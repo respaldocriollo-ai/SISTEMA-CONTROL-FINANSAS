@@ -1,3 +1,4 @@
+import {checkImportRefresh} from "./check-import-refresh.mjs";
 import {checkFinancePreview} from "./check-finance-preview.mjs";
 import {checkTeam,checkFamily} from "./check-team.mjs";
 import {checkInventory} from "./check-inventory.mjs";
@@ -175,6 +176,7 @@ try {
   await diagnostics.locator("[data-clear]").click();
   assert.equal(await diagnostics.locator("li").count(),0);
   await checkTeam(page);
+  await checkImportRefresh(page,today);
   await checkFamily(page);
   assert.deepEqual(errors, []);
   console.log("Mobile report detail rendered and CSV, XLSX, PDF downloaded without page errors or viewport overflow.");

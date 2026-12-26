@@ -70,7 +70,22 @@ try {
       await open("#manage-panel");
     }
     const amount=(n)=>String(n)+(digits?(locale==="es"?",":".")+"1234".slice(0,digits):"");
-    for(const kind of ["income","expense"]){
+    if(process.env.FINANSAS_MATRIX_IMPORT==="1") {
+      const day=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Guayaquil"}).format(new Date(Date.now()-86400000));
+      const delimiter=locale==="es"?";":",";
+      const csv=[
+        ["date","kind","amount","currency","cash_account","category","payment_method","note","late_reason"],
+        [day,"income",amount(20),code,"cash "+code,"income "+code,"transfer","Matriz "+code+" income","Carga local"],
+        [day,"expense",amount(5),code,"cash "+code,"expense "+code,"deposit","Matriz "+code+" expense","Carga local"],
+      ].map(row=>row.join(delimiter)).join("\r\n");
+      await open("#history-import-panel");
+      await page.setInputFiles("#import-file",{name:"prueba.csv",mimeType:"text/csv",buffer:Buffer.from(csv)});
+      await page.click("#import-preview-button");
+      await page.locator("#import-confirm-button:enabled").waitFor();
+      assert.equal(await page.locator("#import-preview-table tbody tr").count(),2);
+      await page.click("#import-confirm-button");
+      await page.locator("#import-status").filter({hasText:/Se importaron|Transactions imported/}).waitFor();
+    } else for(const kind of ["income","expense"]){
       await page.selectOption("#entry [name=kind]",kind);
       await page.selectOption("#entry [name=cash]",{label:"cash "+code});
       await page.selectOption("#entry [name=category]",{label:kind+" "+code});
@@ -94,7 +109,11 @@ try {
       if(process.env.FINANSAS_MATRIX_DIR) await download.saveAs(process.env.FINANSAS_MATRIX_DIR+"/"+code+"."+ext);
       await download.delete();
     }
-    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Overflow "+code);
+    const overflow=await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1 ? [] :
+      Array.from(document.querySelectorAll("body *")).filter(node=>!node.closest(".table-scroll") && node.getBoundingClientRect().right>innerWidth+1)
+        .slice(0,8).map(node=>[node.tagName,node.id,node.className,Math.round(node.getBoundingClientRect().right)]));
+    assert.deepEqual(overflow,[],"Overflow "+code+JSON.stringify(overflow));
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Viewport "+code);
     assert.deepEqual(errors,[]);
   }
   console.log("Verified project, accounts, entries and exports for",codes.length,"currencies");
