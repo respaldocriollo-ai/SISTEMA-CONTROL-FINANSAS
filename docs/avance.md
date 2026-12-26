@@ -27,6 +27,36 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 
 **Corte registrado:** 14 de 20 hitos aceptados (70 %), 4 en curso y 2 pendientes. Hitos aceptados: 01 (documentación), 03 (base local), 05 (cuenta sintética y restauración), 06 (identidad), 07 (familias y accesos), 08 (diario y conciliación), 09 (diario y calendario), 10 (dashboard y consolidación), 12 (presupuestos, metas e inversiones), 13 (informes e importación), 14 (monitor), 16 (instalación), 17 (navegación y temas) y 18 (ayuda guiada). Las condiciones de publicación final siguen en 19–20.
 
+## Punto de reanudación · 26 de diciembre de 2026
+
+**Piloto publicado.** Aplicación `e93b41e`, versión Cloudflare `46959a45-c22f-4edf-ab66-4086b72ebc3f`, D1 hasta `0030_inventory.sql`. El historial de Git en `arquitectura-piloto` incluye después pruebas y documentación. Para comprobar los archivos públicos usa el SHA del código publicado. El SHA del último documento puede ser distinto.
+
+- **Hogar y proyectos.** El titular puede crear una familia independiente, nombrar proyectos, asignar cajas y rubros, revisar los accesos y revocarlos. El empleado de caja solo recibe los proyectos autorizados. Prueba de alta de familia realizada en local.
+- **Control financiero.** Presupuestos, metas e inversiones basadas en saldo, vencimientos por cobrar y pagar, monitor a 7, 30 y 90 días, inventario físico y simulador de préstamos/tarjetas. El inventario no contabiliza automáticamente compras. El simulador no crea asientos.
+- **Integridad.** Restaurados los respaldos anterior y posterior a 0030 con comprobación de claves e integridad. Las filas de las ocho tablas comparadas son idénticas, incluidos 924 movimientos y 1482 pagos. Producto sintético archivado con saldo cero. Sin migraciones pendientes.
+- **Pruebas.** 88 casos de Node y cuatro de Python, TypeScript, compilación en seco, integración HTTP con D1 aislada, navegación y descargas con Chromium. La prueba de instalación real usó Linux y perfil temporal. No se ha instalado en un teléfono real. Se verificaron los 37 recursos principales publicados, el acceso anónimo denegado y los cortes de caja con TOTP.
+- **Siguiente tarea de operación (04).** Revisar p95 anual de CPU con un libro denso y separar primer acceso de accesos posteriores. Conservar muestras completas de Cloudflare, incluyendo las que superan el objetivo. No declarar resuelta la capacidad de producción por un único resultado.
+- **Siguiente tarea contable (11).** Seguir [el diseño de deuda](diseno-deuda.md). El asiento de principal, intereses y comisiones debe cuadrar con cierres, calendario, presupuestos y reportes. Los préstamos y tarjetas de Obligaciones siguen como previsiones. Los pagos de facturas y otros conceptos sí se enlazan a movimientos del diario.
+- **Otros pendientes.** 02 cierra decisiones y límites. 15 requiere enlace, entrega y persistencia reales de Telegram y proveedor de facturación. 19 exige validación tributaria por RUC, capacidad y reversión. 20 corresponde a la publicación final. La conexión al piloto no habilita la presentación de declaraciones.
+- **Seguimiento.** Ejecutar `npm run avance` y `npm run check`. Consultar la [cola de incidencias](#cola-de-incidencias) antes de cambiar de bloque. No almacenar credenciales, respaldos de D1 ni tokens en Git.
+
+### Evidencia de cierre del piloto e93b41e
+
+Tres rondas locales de 179 monedas, cada una con un CSV, un XLSX y un PDF por moneda. Se comprobaron detalles y totales de 1611 archivos en total. La tercera ronda empleó importación CSV y la corrección del resumen. El reinicio del selector y del panel al cambiar de proyecto se probó aparte. Cada libro mantiene una sola moneda, sin conversión.
+
+| Corte sintético | Peticiones | CPU p95 (ms) | CPU máxima (ms) | Filas D1 leídas |
+|---|---:|---:|---:|---:|
+| Anual, primera medición | 27 | 7,746 | 7,969 | 4074 |
+| Diario repetido | 10 | 2,560 | 2,560 | 350 |
+| 1, 7, 14, 31 y 93 días | 13 | 3,863 | 3,863 | 1676 |
+| Anual, segunda medición | 27 | 3,291 | 4,866 | 4074 |
+
+Cloudflare registró 77 peticiones de informes sin errores ni escrituras en D1 en estas ventanas. La primera medición anual excedió el objetivo interno de p95 inferior a 7 ms. Ambas conservaron las 366 fechas y quedaron bajo 10 ms por petición. Falta medir días con más actividad antes de cerrar el hito 04.
+
+## Registro histórico
+
+Los cortes siguientes conservan la situación de cada entrega. El estado actual está en la tabla inicial y en el punto de reanudación.
+
 ## 26 de diciembre · presupuestos y proveedores
 
 - El respaldo previo a 0027 se restauró en memoria. Integridad, claves foráneas y sumas verificadas en 924 asientos. La migración añadió revisiones de presupuesto sin alterar esos asientos. Piloto bec26b6, versión aaa1e155-f303-4c96-bd45-2b709a651617. El titular sintético creó un límite, verificó el rechazo de una edición concurrente, revisó el mes siguiente y retiró el límite sin crear movimientos.

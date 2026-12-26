@@ -114,6 +114,9 @@ async function main() {
   if (annual && (repetitions !== 1 || requestedDays.length !== 1 || requestedDays[0] !== 366)) {
     throw Error("Annual mode requires FINANSAS_TEST_DAYS=366 and one run");
   }
+  const uiRanges = process.env.FINANSAS_TEST_UI_RANGES === "1";
+  if (uiRanges && (annual || repetitions!==1)) throw Error("UI ranges require one independent run");
+  const split = annual || uiRanges;
   const reportWindows = repetitions === 1 ? requestedDays : Array(repetitions).fill(requestedDays[0]);
   const requireVisits = process.env.FINANSAS_TEST_REQUIRE_VISITS ?? "0";
   if (!["0", "1"].includes(requireVisits)) throw new Error("FINANSAS_TEST_REQUIRE_VISITS must be 0 or 1");
@@ -133,7 +136,7 @@ async function main() {
   let reportFinishedAtUtc;
   let sessionRevoked = false;
   try {
-    if (annual || repetitions > 1) await delay(5_000);
+    if (split || repetitions > 1) await delay(5_000);
     reportStartedAtUtc = new Date().toISOString();
     for (const days of reportWindows) {
       const from = new Date(Date.parse(to) - (days - 1) * 86_400_000).toISOString().slice(0, 10);
@@ -141,19 +144,19 @@ async function main() {
         reportRequestCount++;
         return requestReport({origin: origin.origin, session, familyId, bookId, accountId, ...range});
       }
-      async function annualReport() {
+      async function combinedReport() {
         const requestStartedAtUtc = new Date().toISOString();
         const started = performance.now();
         const data = await loadCashCutRange(from, to, async range => {
           const part = await read(range);
-          if (!part.response.ok) throw Object.assign(Error("Annual report request failed"), {code:part.data?.code});
+          if (!part.response.ok) throw Object.assign(Error("Report window failed"), {code:part.data?.code});
           return part.data;
         }, new AbortController().signal);
         return {data, response:{ok:true,status:200}, body:JSON.stringify(data),
           elapsedMs:Math.round(performance.now()-started), requestStartedAtUtc, requestFinishedAtUtc:new Date().toISOString()};
       }
       const { response, body, data, elapsedMs, requestStartedAtUtc, requestFinishedAtUtc } =
-        annual ? await annualReport() : await read({from,to});
+        split ? await combinedReport() : await read({from,to});
       if (!response.ok || !data || !Array.isArray(data.days) || !Array.isArray(data.attendances) || data.from !== from || data.to !== to) {
         validationFailed = true;
         results.push({ days, status: response.status, elapsedMs, requestStartedAtUtc,
@@ -188,11 +191,11 @@ async function main() {
       async function exportSize(format, signature) {
         const file = buildCashCutFile(data, "es", format);
         if (await file.slice(0, signature.length).text() !== signature) {
-          throw Error("Invalid annual file signature");
+          throw Error("Invalid report file signature");
         }
         return file.size;
       }
-      const sizes = annual ? {
+      const sizes = split ? {
         mergedBytes: Buffer.byteLength(body),
         pdfBytes: await exportSize("pdf", "%PDF-"),
         xlsxBytes: await exportSize("xlsx", "PK"),
@@ -203,7 +206,7 @@ async function main() {
     }
     reportFinishedAtUtc = annual ? results[0].requestFinishedAtUtc : new Date().toISOString();
 
-    if (annual || repetitions > 1) await delay(5_000);
+    if (split || repetitions > 1) await delay(5_000);
     if (deniedAccountId) {
       scopeCheckRequests++;
       const { response } = await requestReport({ origin: origin.origin, session, familyId, bookId,
@@ -216,7 +219,7 @@ async function main() {
   }
 
   const fixtureCheck = requireVisits === "1" ? observedPaidVisit : undefined;
-  console.log(JSON.stringify({ financialEntriesWritten: false, annual, authMethod, requestedDays, repetitions, reportRequestCount,
+  console.log(JSON.stringify({ financialEntriesWritten: false, annual, uiRanges, authMethod, requestedDays, repetitions, reportRequestCount,
     reportStartedAtUtc, reportFinishedAtUtc, scopeCheckRequests,
     ...(scopeCheck === undefined ? {} : { deniedAccountHidden: scopeCheck }),
     paidVisitFixtureVerified: fixtureCheck, sessionRevoked, results }, null, 2));

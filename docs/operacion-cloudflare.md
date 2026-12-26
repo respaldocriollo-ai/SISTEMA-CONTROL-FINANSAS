@@ -160,7 +160,7 @@ NODE_USE_ENV_PROXY=1 FINANSAS_TEST_ANNUAL=1 FINANSAS_TEST_DAYS=366 FINANSAS_TEST
 python scripts/pilot-capacity.py --smoke "$d/annual-test-final.json"
 ```
 
-El smoke público comprueba también diez archivos del cliente frente a Git. El SHA publicado debe existir en el checkout local. Si el resultado es inconcluso, volver a consultar cuando se complete la telemetría. No interpretar un recuento parcial como evidencia de capacidad.
+La prueba pública compara con Git los archivos HTML, JS, CSS, PNG y webmanifest de primer nivel en public. El SHA publicado debe existir en el checkout local. Si el resultado es inconcluso, volver a consultar cuando se complete la telemetría. No interpretar un recuento parcial como evidencia de capacidad.
 
 ### Comprobación local de agenda y presupuestos
 
@@ -184,3 +184,17 @@ python scripts/pilot-capacity.py --from "$INICIO_UTC" --to "$FIN_UTC" --expected
 ```
 
 Usar el UUID de la versión del Worker que muestra Wrangler. El SHA de Git identifica los archivos y se valida por separado. El modo estricto exige un único grupo de solicitudes fetch de la versión indicada, cantidad coincidente, cero errores, CPU máxima hasta 10 ms y p95 menor de 7 ms. D1 debe haber informado lecturas y cero consultas o filas escritas. El código 2 indica que la muestra aún no permite aprobar el criterio o excede los límites. Si falta telemetría, esperar su publicación y consultar de nuevo el mismo intervalo. No repetir escrituras para obtener métricas. La coincidencia de cantidades en una ventana aislada aporta evidencia agregada, no una traza individual.
+
+### Cortes en varios plazos
+
+Con la identidad de caja sintética y la configuración privada de la prueba de cortes, establecer `FINANSAS_TEST_UI_RANGES=1` y `FINANSAS_TEST_DAYS=1,7,14,31,93` para medir varios intervalos en una sesión. Se usa la misma división en tramos que la interfaz. Cada resultado debe incluir todas las fechas y archivos PDF y XLSX válidos. No combinar esta opción con repeticiones ni con el modo anual. Para el año usar `FINANSAS_TEST_ANNUAL=1` y `FINANSAS_TEST_DAYS=366`. Usar un intervalo TOTP nuevo por inicio de sesión. Los archivos de ejecución pertenecen al área privada fuera de Git.
+
+### Importación y exportación local en 179 monedas
+
+Usar Chromium, las dependencias de las pruebas del proyecto, openpyxl y pdftotext. Ejecutar desde la raíz en Bash. Los archivos son sintéticos y la base de Wrangler es local y temporal. La segunda orden contrasta los archivos descargados con los importes esperados.
+
+```bash
+directorio=$(mktemp -d)
+FINANSAS_MATRIX_IMPORT=1 FINANSAS_CURRENCIES=179 FINANSAS_MATRIX_DIR="$directorio" bash scripts/smoke-agenda-local.sh &&
+python scripts/check-currency-exports.py "$directorio" 179
+```

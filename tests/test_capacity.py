@@ -16,14 +16,28 @@ class CapacityTest(unittest.TestCase):
         self.assertEqual((start.second, end.second, count), (20, 27, 10))
         self.assertEqual(end - start, dt.timedelta(seconds=7))
         annual = {**run, "annual": True, "requestedDays":[366], "reportRequestCount":27,
-                  "repetitions":1, "results":[{"status":200}]}
+                  "repetitions":1, "results":[dict(status=200,days=366,dayRows=366,pdfBytes=120,xlsxBytes=230)]}
         self.assertEqual(window(annual)[2],27)
+        for invalid in [dict(dayRows=365), dict(pdfBytes=0), dict(xlsxBytes=None), dict(pdfBytes=True)]:
+            with self.assertRaises(ValueError):
+                window({**annual, "results":[{**annual["results"][0], **invalid}]})
         with self.assertRaises(ValueError):
             window({**annual, "reportRequestCount":26})
         for invalid in [dict(sessionRevoked=False), dict(reportRequestCount=1), dict(deniedAccountHidden=False),
                         dict(results=[{"status": 500}] * 10), dict(reportStartedAtUtc=run["reportFinishedAtUtc"])]:
             with self.assertRaises(ValueError):
                 window({**run, **invalid})
+
+    def test_ui_windows(self):
+        run = dict(reportStartedAtUtc="2026-12-26T21:12:21Z", reportFinishedAtUtc="2026-12-26T21:12:25Z",
+                   reportRequestCount=10, repetitions=1, sessionRevoked=True, uiRanges=True,
+                   requestedDays=[31,93], results=[dict(days=n,dayRows=n,status=200,pdfBytes=240,xlsxBytes=310)
+                                                  for n in [31,93]])
+        self.assertEqual(window(run)[2],10)
+        for invalid in [dict(reportRequestCount=9),dict(requestedDays=[31,31]),dict(annual=True),
+                        dict(results=[run["results"][0]]),dict(requestedDays=[93,31])]:
+            with self.assertRaises(ValueError):
+                window({**run,**invalid})
 
     def test_strict_read(self):
         assess = module["assess_read_only"]

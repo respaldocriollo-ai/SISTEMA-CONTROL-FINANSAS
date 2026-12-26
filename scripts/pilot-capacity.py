@@ -38,11 +38,26 @@ query PilotCapacity($account: string, $worker: string, $database: string, $start
 def smoke_window(run):
     count = run["reportRequestCount"]
     annual = run.get("annual") is True
-    if (not isinstance(count, int) or count < 2 or count > (732 if annual else 10)
-            or (annual and (run["requestedDays"] != [366] or count < 27))
-            or run["repetitions"] != (1 if annual else count)
-            or len(run["results"]) != run["repetitions"] or any(r["status"] != 200 for r in run["results"])
-            or run.get("sessionRevoked") is not True or run.get("deniedAccountHidden") is False):
+    ui = run.get("uiRanges") is True
+    results = run["results"]
+    if (type(count) is not int or type(run["repetitions"]) is not int
+            or run.get("sessionRevoked") is not True or run.get("deniedAccountHidden") is False
+            or any(row["status"] != 200 for row in results)):
+        raise ValueError
+    if ui or annual:
+        days = run["requestedDays"]
+        if (ui and annual or annual and days != [366] or run["repetitions"] != 1
+                or not isinstance(days, list) or not days or len(days) != len(results)
+                or any(type(n) is not int or n not in (1, 7, 14, 31, 93, 366) for n in days)
+                or len(set(days)) != len(days)
+                or not sum((n + 13) // 14 for n in days) <= count <= 2 * sum(days)):
+            raise ValueError
+        for n, row in zip(days, results):
+            if (row.get("days") != n or row.get("dayRows") != n
+                    or any(type(row.get(key)) is not int or row[key] <= 0
+                           for key in ("pdfBytes", "xlsxBytes"))):
+                raise ValueError
+    elif not 2 <= count <= 10 or run["repetitions"] != count or len(results) != count:
         raise ValueError
     start, end = [dt.datetime.fromisoformat(run[key]) for key in ("reportStartedAtUtc", "reportFinishedAtUtc")]
     if start.utcoffset() is None or end.utcoffset() is None or start >= end:
