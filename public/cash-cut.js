@@ -248,7 +248,7 @@ export async function loadCashCutRange(from, to, readRange, signal) {
     }
   }
   const parts = [];
-  const chunk = 31 * dayMs;
+  const chunk = 14 * dayMs;
   for (let start = first; start <= last; start += 2 * chunk) {
     const batch = [read(start, Math.min(last, start + chunk - dayMs))];
     if (start + chunk <= last) batch.push(read(start + chunk, Math.min(last, start + 2 * chunk - dayMs)));

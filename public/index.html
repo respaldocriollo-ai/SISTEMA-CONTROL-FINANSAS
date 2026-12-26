@@ -221,6 +221,15 @@
           <p id="report-note">Incluye ingresos y gastos netos de reversos; no incluye transferencias internas.</p>
           <p id="report-status" role="status" aria-live="polite"></p>
           <dl id="report-summary"></dl>
+          <details id="small-expenses" hidden>
+            <summary>Gastos hormiga</summary>
+            <p></p>
+            <label><span>Máximo por gasto</span>
+              <input id="small-limit" inputmode="decimal" maxlength="24" autocomplete="off">
+            </label>
+            <output for="small-limit"></output>
+            <ul></ul>
+          </details>
           <div class="table-scroll">
             <table id="report-table">
               <thead><tr><th id="report-category-heading" scope="col">Rubro</th><th id="report-income-heading" scope="col">Ingresos</th><th id="report-expense-heading" scope="col">Egresos</th><th id="report-net-heading" scope="col">Neto</th><th id="report-count-heading" scope="col">Movimientos</th></tr></thead>

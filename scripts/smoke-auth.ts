@@ -305,6 +305,8 @@ const projectReport = await fetch(projectPath + "/report" + projectScope + "&fro
   { headers: { cookie: session } });
 assert.equal(projectReport.status, 200);
 const projectReportBody = await projectReport.json();
+const { validateProjectReport } = await import("../public/expense-analysis.js" as string);
+validateProjectReport(projectReportBody, {from:yesterday, to:yesterday, currency:projectReportBody.currency});
 const reportedMixedIncome = projectReportBody.transactions.find((item: { id: string }) => item.id === mixedReceiptBody.entry.id);
 assert.deepEqual(reportedMixedIncome.payments.map((payment: { method: string; amountMinor: string }) =>
   ({ method: payment.method, amountMinor: payment.amountMinor })), mixedIncome.payments.map(payment =>
@@ -574,6 +576,7 @@ assert.equal(summaryAfterReversal.incomeMinor, summaryBeforeReversal.incomeMinor
 const reportResponse = await fetch(base + "report" + summaryRange, { headers: { cookie: session } });
 assert.equal(reportResponse.status, 200);
 const report = await reportResponse.json();
+validateProjectReport(report, {from:yesterday, to:today, currency:"USD"});
 assert.equal(report.incomeMinor, summaryAfterReversal.incomeMinor);
 assert.equal(report.expenseMinor, summaryAfterReversal.expenseMinor);
 assert.equal(report.netMinor, summaryAfterReversal.netMinor);
@@ -623,6 +626,7 @@ const importedReport = await fetch(origin + "/api/v1/books/synthetic-home/report
   { headers: { cookie: session } });
 assert.equal(importedReport.status, 200);
 const importedReportBody = await importedReport.json();
+validateProjectReport(importedReportBody, {from:yesterday, to:yesterday, currency:"USD"});
 const importedTransaction = importedReportBody.transactions.find((item: { note: string }) => item.note === importRows[0].note);
 assert.ok(importedTransaction);
 assert.equal(importedTransaction.signedMinor, "1234");

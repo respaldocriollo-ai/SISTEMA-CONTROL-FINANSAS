@@ -22,6 +22,11 @@ const topics = {
       "En el proyecto, genera una invitación de caja. Marca las cajas y rubros que puede usar esa persona.",
       "La invitación dura cinco días hábiles. Después del alta puede volver desde la página estable de Finansas.",
     ]],
+    small: ["Identificar gastos hormiga", [
+      "En Informe por rubro, selecciona las fechas y genera el informe.",
+      "Abre Gastos hormiga e indica el máximo por compra en la moneda del proyecto. Revisa el neto y la lista por rubro.",
+      "El análisis usa las fechas de los reversos. El límite es temporal y se borra al cambiar de informe.",
+    ]],
     consolidated: ["Consultar el resumen familiar", [
       "Selecciona el período para ver ingresos y egresos por moneda.",
       "El resumen muestra cada moneda por separado y no convierte ni suma importes de monedas distintas.",
@@ -51,6 +56,11 @@ const topics = {
       "Create a cash desk invitation in the project and choose the accounts and categories the assistant can use.",
       "The invitation lasts five business days. After signing up, the assistant can return from the permanent Finansas page.",
     ]],
+    small: ["Identify small expenses", [
+      "Choose dates in the category report and run it.",
+      "Open Small expenses and enter a maximum per purchase in the project currency. Review the net total and breakdown by category.",
+      "Reversals use their recorded effective dates. The temporary limit resets when you change reports.",
+    ]],
     consolidated: ["View the family summary", [
       "Select the period to see income and expenses by currency.",
       "The summary shows each currency separately and does not convert or add amounts from different currencies.",
@@ -61,7 +71,7 @@ const topics = {
 
 const destinations = {
   entry: "#entry", activity: "#cash-activity", close: "#closure-panel",
-  cut: "#cash-cut", invite: "#invite-panel", consolidated: "#consolidation",
+  small: "#report-panel", cut: "#cash-cut", invite: "#invite-panel", consolidated: "#consolidation",
 };
 
 export function createHelp(locale) {
@@ -82,8 +92,8 @@ export function createHelp(locale) {
     status.textContent = "";
     const keys = role === "cashier" ? ["entry", "activity", "close", "cut"] :
       ["owner", "administrator"].includes(role) ?
-        ["entry", "activity", "close", "cut", ...(role === "owner" && kind === "project" ? ["invite"] : []), "consolidated"] :
-        ["consolidated"];
+        ["entry", "activity", "close", "cut", ...(role === "owner" && kind === "project" ? ["invite"] : []), "small", "consolidated"] :
+        ["small", "consolidated"];
     list.replaceChildren(...keys.map(key => {
       const [title, steps] = words[key];
       const section = document.createElement("details");

@@ -28,11 +28,11 @@ test("leap-year cuts cover each day once in order with two concurrent reads at m
     await new Promise(resolve => setTimeout(resolve, count % 2 ? 5 : 0));
     active--;
     const data = sample(range);
-    assert.ok(data.days.length <= 31);
+    assert.ok(data.days.length <= 14);
     return data;
   }, new AbortController().signal);
   assert.equal(peak, 2);
-  assert.equal(count, 12);
+  assert.equal(count, 27);
   assert.deepEqual(result.days, sample(year).days);
   assert.deepEqual(result.attendances, sample(year).attendances);
 });
@@ -62,9 +62,9 @@ test("abort, invalid dates, changed scope and permission failures prevent partia
   assert.equal(calls, 0);
   await assert.rejects(loadCashCutRange(start, end, async part =>
     ({ ...sample(part), account: part.from }), signal), /INVALID_REPORT_RESPONSE/);
-  await assert.rejects(loadCashCutRange(start, "2026-01-20", denied, signal), /denied/);
+  await assert.rejects(loadCashCutRange(start, "2026-01-14", denied, signal), /denied/);
   assert.equal(calls, 1);
-  await assert.rejects(loadCashCutRange(start, "2026-01-20", async () => {
+  await assert.rejects(loadCashCutRange(start, "2026-01-14", async () => {
     calls++;
     controller.abort();
     throw limit;

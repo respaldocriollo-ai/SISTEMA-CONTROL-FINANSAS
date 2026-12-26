@@ -65,3 +65,5 @@ input, select, button, fieldset { box-sizing: border-box; min-inline-size: 0; ma
 #financial-monitor article p { margin-block: .35rem; }
 #financial-monitor [data-flow="deficit"] { border-color: #ffbd81; }
 #financial-monitor [data-flow="surplus"] { border-color: #a9e2ce; }
+#small-expenses label, #small-expenses output { display: grid; gap: .4rem; margin-block: .8rem; }
+#small-expenses output { font-weight: 650; overflow-wrap: anywhere; }

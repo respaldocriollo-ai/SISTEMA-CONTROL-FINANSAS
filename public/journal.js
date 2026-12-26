@@ -1,3 +1,4 @@
+import { createExpenseAnalysis, validateProjectReport } from "./expense-analysis.js";
 import { createCashCut } from "./cash-cut.js";
 import { createCashActivity } from "./cash-activity.js";
 import { downloadPdf, downloadXlsx, reportFilename } from "./report-export.js";
@@ -313,6 +314,15 @@ export function createJournal(locale) {
   let totals;
   let report;
   let reportMessage;
+  let reportRevision = 0;
+  let reportController;
+  function invalidateReport() {
+    reportRevision++;
+    reportController?.abort();
+    reportController = undefined;
+    report = undefined;
+  }
+  const showExpenses = createExpenseAnalysis(parseAmount, formatAmount);
   let importMessage;
   let importErrors = [];
   let importRows = [];
@@ -536,6 +546,7 @@ export function createJournal(locale) {
     }) : []));
     document.querySelector("#income-total").textContent = display(totals?.incomeMinor);
     document.querySelector("#expense-total").textContent = display(totals?.expenseMinor);
+    showExpenses(report, locale());
     reportPanel.hidden = !book || book.role === "cashier";
     document.querySelector("#report-note").textContent = words.reportNote;
     document.querySelector("#report-status").textContent = reportMessage ? words[reportMessage] : "";
@@ -697,7 +708,7 @@ export function createJournal(locale) {
     transferForm.reset();
     reconciliationForm.reset();
     closure = undefined;
-    report = undefined;
+    invalidateReport();
     reportMessage = undefined;
     closeMessage = undefined;
     render();
@@ -936,31 +947,35 @@ export function createJournal(locale) {
     const opened = book;
     const from = reportForm.elements.from.value;
     const to = reportForm.elements.to.value;
-    report = undefined;
+    invalidateReport();
     if (!validDate(from) || !validDate(to) || from > to || Date.parse(to) - Date.parse(from) > 366 * 86_400_000) {
       reportMessage = "reportInvalid";
       render();
       return;
     }
+    const revision = reportRevision;
+    reportController = new AbortController();
     reportMessage = undefined;
-    for (const button of [reportDownloadCsv, reportDownloadXlsx, reportDownloadPdf]) button.disabled = true;
+    render();
     try {
-      const response = await fetch(route("report", { from, to }));
+      const response = await fetch(route("report", { from, to }), {signal:reportController.signal});
       const result = await response.json();
-      if (opened !== book) return;
+      if (opened !== book || revision !== reportRevision) return;
       if (response.ok) {
-        report = result;
+        report = validateProjectReport(result, {from, to, currency: opened.currency});
         reportMessage = result.categories.length ? "reportReady" : "reportEmpty";
       } else reportMessage = ["REPORT_CATEGORY_LIMIT", "REPORT_ENTRY_LIMIT"].includes(result.code) ? "reportLimit" : "reportError";
     } catch {
-      if (opened === book) reportMessage = "reportError";
+      if (opened === book && revision === reportRevision) reportMessage = "reportError";
     } finally {
-      for (const button of [reportDownloadCsv, reportDownloadXlsx, reportDownloadPdf]) button.disabled = false;
-      render();
+      if (revision === reportRevision) {
+        reportController = undefined;
+        render();
+      }
     }
   });
   reportForm.addEventListener("input", () => {
-    report = undefined;
+    invalidateReport();
     reportMessage = undefined;
     render();
   });
@@ -1073,7 +1088,7 @@ export function createJournal(locale) {
         fields.secondAmount.value = "";
         fields.mixed.checked = false;
         fields.attendanceRecord.checked = false;
-        report = undefined;
+        invalidateReport();
         reportMessage = undefined;
         message = "ready";
         await refresh(opened);
@@ -1167,7 +1182,7 @@ export function createJournal(locale) {
       if (response.ok) {
         importMessage = result.alreadyApplied ? "importAlready" : "importDone";
         pendingImport = undefined;
-        report = undefined;
+        invalidateReport();
         reportMessage = undefined;
         await Promise.all([refresh(opened).catch(() => {}), refreshImportHistory(opened)]);
       } else if (result.code === "IMPORT_PREVIEW_EXPIRED") importMessage = "importExpired";
