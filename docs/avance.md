@@ -322,3 +322,5 @@ Guía cd2361e publicada en versión e435b37c-5dcf-4c08-9784-cf8fa1cc20a9. Hito 1
 Hito 14 en prueba. Los casos cubren zona horaria local, atrasos, importes netos de abonos, exclusión de movimientos futuros, fondos reservados y falta de datos. En SQLite local con 5000 movimientos, 10000 líneas de pago y 1000 obligaciones, la consulta optimizada tomó 8,60 ms de mediana. Este tiempo de base de datos es independiente del CPU del Worker.
 
 26 diciembre · Monitor 138eff9, versión 78bacc16-5c78-4b9b-8462-26044b4ae729. Verificados SHA y 18 archivos, diez lecturas autenticadas de horizontes 7, 30 y 90 días, sin diferencias de saldo. Se abrió una comprobación del selector de espacios al detectar que ignoraba nextCursor. Pruebas nuevas con 123 espacios, ID repetido entre familias, página repetida y fallo parcial de red.
+
+Monitor antes de optimizar · 22:23:25–31 UTC, diez lecturas aisladas, 22.320 filas D1, cero escrituras o errores. Mediana CPU 3,099 ms. Máximo y p95 9,670 ms, por encima del objetivo interno de 7 ms. Se adelantan las rutas financieras específicas, conservando su autenticación, y se reutilizan hasta 32 formateadores de fecha sin datos de usuario.

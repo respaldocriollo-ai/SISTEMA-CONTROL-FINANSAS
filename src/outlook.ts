@@ -1,8 +1,16 @@
 import type { Database } from "./database.ts";
 import { authenticatedUser } from "./identity/routes.ts";
 
+// Only cache immutable formatters. Do not retain account data or financial responses.
+const dateFormats = new Map<string, Intl.DateTimeFormat>();
 export function outlookRange(now: Date, timeZone: string, days: number) {
-  const today = new Intl.DateTimeFormat("sv-SE",{timeZone,year:"numeric",month:"2-digit",day:"2-digit"}).format(now);
+  let format = dateFormats.get(timeZone);
+  if (!format) {
+    format = new Intl.DateTimeFormat("sv-SE",{timeZone,year:"numeric",month:"2-digit",day:"2-digit"});
+    if (dateFormats.size >= 32) dateFormats.clear();
+    dateFormats.set(timeZone,format);
+  }
+  const today = format.format(now);
   // Add calendar days to a plain date, independent of daylight saving in the book's zone.
   const through = new Date(Date.parse(today)+days*86_400_000).toISOString().slice(0,10);
   return {today,through};

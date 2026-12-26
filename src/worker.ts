@@ -68,20 +68,6 @@ export default {
           const report = await cashCutReportRoute(request, env.DB, new Headers(headers));
           if (report) return report;
         }
-        const response = await identityRoute(request, { DB: env.DB, TOTP_KEY: env.TOTP_KEY, PASSWORD_EXECUTOR: env.PASSWORD_EXECUTOR }, new Headers(headers));
-        if (response) return response;
-        const device = await deviceManagement(request, env.DB, new Headers(headers));
-        if (device) return device;
-        const invitation = await invitationsRoute(request, { DB: env.DB, TOTP_KEY: env.TOTP_KEY, PASSWORD_EXECUTOR: env.PASSWORD_EXECUTOR }, new Headers(headers));
-        if (invitation) return invitation;
-        const legalEntities = await legalEntitiesRoute(request, env.DB, new Headers(headers));
-        if (legalEntities) return legalEntities;
-        const books = await booksRoute(request, env.DB, new Headers(headers));
-        if (books) return books;
-        const legalEntityHistory = await bookLegalEntityHistoryRoute(request, env.DB, new Headers(headers));
-        if (legalEntityHistory) return legalEntityHistory;
-        const templates = await categoryTemplatesRoute(request, env.DB, new Headers(headers));
-        if (templates) return templates;
         if (path.endsWith("/outlook")) {
           const outlook = await outlookRoute(request, env.DB, new Headers(headers));
           if (outlook) return outlook;
@@ -98,6 +84,20 @@ export default {
           const budget = await budgetRoute(request, env.DB, new Headers(headers));
           if (budget) return budget;
         }
+        const response = await identityRoute(request, { DB: env.DB, TOTP_KEY: env.TOTP_KEY, PASSWORD_EXECUTOR: env.PASSWORD_EXECUTOR }, new Headers(headers));
+        if (response) return response;
+        const device = await deviceManagement(request, env.DB, new Headers(headers));
+        if (device) return device;
+        const invitation = await invitationsRoute(request, { DB: env.DB, TOTP_KEY: env.TOTP_KEY, PASSWORD_EXECUTOR: env.PASSWORD_EXECUTOR }, new Headers(headers));
+        if (invitation) return invitation;
+        const legalEntities = await legalEntitiesRoute(request, env.DB, new Headers(headers));
+        if (legalEntities) return legalEntities;
+        const books = await booksRoute(request, env.DB, new Headers(headers));
+        if (books) return books;
+        const legalEntityHistory = await bookLegalEntityHistoryRoute(request, env.DB, new Headers(headers));
+        if (legalEntityHistory) return legalEntityHistory;
+        const templates = await categoryTemplatesRoute(request, env.DB, new Headers(headers));
+        if (templates) return templates;
         const agenda = await agendaRoute(request, env.DB, new Headers(headers));
         if (agenda) return agenda;
         const catalog = await catalogRoute(request, env.DB, new Headers(headers));
