@@ -1,3 +1,5 @@
+import {plansRoute, plansQuery} from "../src/plans.ts";
+import {ledgerOperationsRoute} from "../src/ledger-operations.ts";
 import {budgetRoute, budgetQuery} from "../src/budgets.ts";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -51,7 +53,11 @@ async function fixture() {
       method, headers:{origin,"content-type":"application/json","idempotency-key":key,
         cookie:"__Host-finansas_session="+user.repeat(64)},body:JSON.stringify(body),
     });
-    const response = await (resource.startsWith("entries") || resource==="report" ? journalRoute : resource==="budgets" ? budgetRoute : agendaRoute)(req,db,new Headers());
+    const route = resource==="plans" ? plansRoute :
+      resource==="transfers" ? ledgerOperationsRoute :
+      resource.startsWith("entries") || resource==="report" ? journalRoute :
+      resource==="budgets" ? budgetRoute : agendaRoute;
+    const response = await route(req,db,new Headers());
     assert.ok(response);
     return {status:response.status,body:await response.json()};
   }
@@ -187,4 +193,75 @@ test("budget alerts remain separate from spending without limits",async()=>{
   assert.equal(summary.uncovered,900n);
   assert.equal(summary.exceeded,1);
   assert.equal(summary.rows[0].difference,250n);
+});
+
+test("account plans isolate family books, exclude cashiers and enforce immutable revisions", async () => {
+  const {sql,call}=await fixture();
+  try {
+    const plan={kind:"saving",name:"Education",targetMinor:"50000",dueDate:"2028-02-29",valueMinor:null,valuedOn:null};
+    const body={currency:"USD",accountId:"cash",revision:0,plan};
+    assert.equal((await call("plans","GET",undefined,"x")).status,401);
+    assert.equal((await call("plans","GET",undefined,"c")).status,404);
+    sql.exec("INSERT INTO cashier_grants VALUES ('g','home','one','c','a',1,NULL)");
+    assert.equal((await call("plans","GET",undefined,"c")).status,404);
+    assert.equal((await call("plans","POST",body,"b")).status,404);
+    assert.equal((await call("plans","POST",body,"a","k","one","https://other.test")).status,403);
+    assert.equal((await call("plans","POST",body,"a","k","two")).status,409);
+    assert.equal((await call("plans","POST",{...body,accountId:"expense"})).status,409);
+    assert.equal((await call("plans","POST",{...body,currency:"PEN"})).status,400);
+    for (const patch of [{kind:"loan"},{name:"  "},{targetMinor:10},{targetMinor:"0"},{targetMinor:"1000000000001"},
+      {dueDate:"2027-02-29"},{valueMinor:"500",valuedOn:"2025-01-01"},
+      {kind:"investment",valueMinor:"100"},{kind:"investment",valuedOn:"2024-01-01"},
+      {kind:"investment",valueMinor:"0",valuedOn:"9999-01-01"}]) {
+      assert.equal((await call("plans","POST",{...body,plan:{...plan,...patch}})).status,400);
+    }
+    assert.equal((await call("plans","POST",body)).status,201);
+    assert.equal((await call("plans","POST",body)).status,409);
+    assert.deepEqual((await call("plans","GET",undefined,"b")).body.accounts[0].plan,plan);
+    assert.deepEqual((await call("plans","GET",undefined,"a","k","two")).body.accounts,[]);
+    sql.exec("UPDATE ledger_accounts SET archived_at=1 WHERE id='cash'");
+    assert.equal((await call("plans","POST",{...body,revision:1})).status,409);
+    assert.equal((await call("plans")).body.accounts[0].archivedAt,1);
+    assert.equal((await call("plans","POST",{...body,revision:1,plan:null})).status,201);
+    assert.deepEqual((await call("plans")).body.accounts,[]);
+    assert.equal((await call("plans","POST",{...body,revision:2,plan:null})).status,409);
+    assert.throws(()=>sql.exec("UPDATE account_plans SET name='Y'"),/IMMUTABLE/);
+    assert.throws(()=>sql.exec("DELETE FROM account_plans"),/IMMUTABLE/);
+    assert.equal(sql.prepare("SELECT COUNT(*) n FROM account_plans WHERE actor_id='a'").get()?.n,2);
+  } finally {sql.close();}
+});
+
+test("investment observations never post cash, transfers and reversals change actual balances only once",async()=>{
+  const {sql,call}=await fixture();
+  try {
+    sql.exec("INSERT INTO ledger_accounts(family_id,book_id,id,name,kind) VALUES ('home','one','source','Source','cash')");
+    const plan={kind:"investment",name:"Seed",targetMinor:"20000",dueDate:null,valueMinor:"12000",valuedOn:"2024-01-05"};
+    const body={currency:"USD",accountId:"cash",revision:0,plan};
+    assert.equal((await call("plans","POST",body)).status,201);
+    assert.equal((await call("plans")).body.accounts[0].balanceMinor,"0");
+    const deposit={currency:"USD",fromAccountId:"source",toAccountId:"cash",effectiveDate:"2024-01-01",amountMinor:"10000",lateReason:"Historical"};
+    const withdrawal={...deposit,fromAccountId:"cash",toAccountId:"source",amountMinor:"2000"};
+    assert.equal((await call("transfers","POST",deposit)).status,201);
+    assert.equal((await call("transfers","POST",withdrawal,"a","k2")).status,201);
+    const expense={kind:"expense",amountMinor:"450",currency:"USD",effectiveDate:"2024-01-02",
+      lateReason:"Historical test",cashAccountId:"cash",categoryAccountId:"expense"};
+    const posted=await call("entries","POST",expense);
+    assert.equal(posted.status,201);
+    assert.equal((await call("plans")).body.accounts[0].balanceMinor,"7550");
+    const reversed=await call("entries/"+posted.body.entry.id+"/reverse","POST",
+      {reason:"Correction",effectiveDate:"2024-01-03"},"a","k3");
+    assert.equal(reversed.status,201);
+    const accounts=(await call("plans")).body.accounts;
+    assert.equal(accounts[0].balanceMinor,"8000");
+    assert.equal(accounts[1].balanceMinor,"-8000");
+    assert.deepEqual(accounts[0].plan,plan);
+    assert.equal((await call("plans","POST",{...body,revision:1,plan:{...plan,valueMinor:"0"}})).status,201);
+    assert.equal((await call("plans")).body.accounts[0].plan.valueMinor,"0");
+    assert.equal((await call("plans")).body.accounts[0].balanceMinor,"8000");
+    const report=(await call("report?from=2024-01-01&to=2024-01-31")).body;
+    assert.deepEqual([report.incomeMinor,report.expenseMinor],["0","0"]);
+    const explain=sql.prepare("EXPLAIN QUERY PLAN "+plansQuery).all("home","one","home","one");
+    assert.match(JSON.stringify(explain),/SEARCH r USING COVERING INDEX sqlite_autoindex_account_plans/);
+    assert.deepEqual(sql.prepare("PRAGMA foreign_key_check").all(),[]);
+  } finally {sql.close();}
 });

@@ -308,3 +308,5 @@ Los apuntes anteriores a D13 son evidencia histórica. D13 sustituye las propues
 Hito 17 probado en Chromium local con D1 aislada, incluidos 1024 × 768 y 1440 × 900, teclado, ES/EN y tres temas. Al reabrir presupuesto podía verse una tarjeta anterior durante la consulta. Se invalidan datos y lecturas en vuelo al actualizar con el panel cerrado, también en calendario. Se repitió la prueba de exceso de 2,34 y retiro del límite con éxito.
 
 Piloto de49328, 10 lecturas autenticadas por módulo. Calendario 21:59:41–51 UTC, mediana CPU 4,481 ms, máximo 6,300 ms y 1340 filas leídas. Presupuestos 21:59:52–59 UTC, mediana 2,609 ms, máximo 6,874 ms y 2630 filas. Sin errores en la muestra.
+
+26 diciembre. Publicado 7af7e33, versión 6ee22815-11cc-448e-b9f6-3f711a93b50c. SHA, manifest, doce archivos y rutas privadas comprobados. Hito 12 con 0028 ensayado en copia de 924 movimientos, integridad y claves foráneas correctas. Pruebas locales HTTP, Chromium y 46 casos de Node aprobados.

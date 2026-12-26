@@ -1,3 +1,4 @@
+import { createSavings } from "./savings.js";
 import { createBudgets } from "./budgets.js";
 import { createAgenda } from "./agenda.js";
 import { createExpenseAnalysis, supplierTotals, validateProjectReport } from "./expense-analysis.js";
@@ -291,6 +292,7 @@ export function createJournal(locale) {
   const importConfirmButton = document.querySelector("#import-confirm-button");
   const fields = form.elements;
   const budgets = createBudgets(locale, parseAmount, formatAmount, route);
+  const savings = createSavings(locale, parseAmount, formatAmount, route);
   const agenda = createAgenda(locale, formatAmount, route, date => {
     reportPanel.open = true;
     reportForm.elements.from.value = date;
@@ -438,6 +440,7 @@ export function createJournal(locale) {
 
   function render() {
     budgets.render();
+    savings.render();
     agenda.render();
     cashActivity.render();
     cashCut.render();
@@ -685,7 +688,7 @@ export function createJournal(locale) {
 
   async function refresh(opened, append = false) {
     if (opened?.role === "cashier") return;
-    if (!append) { agenda.refresh(); budgets.refresh(); }
+    if (!append) { agenda.refresh(); budgets.refresh(); savings.refresh(); }
     const cursor = append ? next : null;
     if (append && !cursor) return;
     more.disabled = true;
@@ -710,6 +713,7 @@ export function createJournal(locale) {
     const localDate = book && dayInZone(book.timeZone);
     agenda.open(book, localDate);
     budgets.open(book, localDate);
+    savings.open(book, localDate);
     cashActivity.open();
     cashCut.open();
     message = undefined;
@@ -826,6 +830,7 @@ export function createJournal(locale) {
       if (response.ok) {
         transferPending = undefined;
         transferMessage = "transferSaved";
+        savings.refresh();
         transferForm.reset();
         transferForm.elements.date.value = dayInZone(book.timeZone);
         if (accounts.filter(account => account.kind === "cash").length > 1) transferForm.elements.toAccount.selectedIndex = 1;
@@ -879,6 +884,7 @@ export function createJournal(locale) {
         reconciliationPending = undefined;
         reconciliationSnapshot = result.reconciliation;
         reconciliationMessage = "reconciliationSaved";
+        savings.refresh();
         await refreshReconciliations(accountId, opened);
       } else reconciliationMessage = "reconciliationError";
     } catch {

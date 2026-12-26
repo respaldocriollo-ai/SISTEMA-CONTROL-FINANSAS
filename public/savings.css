@@ -1,0 +1,22 @@
+#savings { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+#savings form { margin-block: .5rem 1rem; gap: .65rem; }
+#savings form label { min-width: 0; }
+#savings form label[hidden] { display: none; }
+#savings form p { margin: 0; color: var(--muted); }
+#savings select, #savings input { width: 100%; }
+#savings details > summary { color: var(--accent); }
+#savings .goal-cards {
+  display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,18rem),1fr));
+  gap: 1rem; margin-block: .65rem; align-items: start;
+}
+#savings article {
+  min-width: 0; padding: .9rem; border: 1px solid var(--line);
+  border-radius: .6rem; background: var(--panel);
+}
+#savings article h4 { margin: 0; font-size: 1.15rem; }
+#savings article p { margin: .35rem 0 .55rem; }
+#savings article progress { display: block; width: 100%; accent-color: var(--accent); margin-block: .6rem; }
+#savings article progress + strong { display: block; color: var(--accent); }
+#savings article aside { margin-block: .8rem; padding: .65rem; border-left: .2rem solid var(--outline); background: var(--well); }
+#savings article > button { margin-top: .5rem; color: inherit; background: transparent; }
+#savings .past-due { color: #ffd0aa; font-weight: 650; }

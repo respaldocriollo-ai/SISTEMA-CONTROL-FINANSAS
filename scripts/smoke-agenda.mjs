@@ -1,3 +1,4 @@
+import {checkSavings} from "./check-savings.mjs";
 import {checkNavigation} from "./check-navigation.mjs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -73,6 +74,7 @@ try {
   await card.getByText("Quitar límite",{exact:true}).click();
   await card.locator("strong").filter({hasText:/Sin límite/}).waitFor();
   console.log("Budget over, available, removal and mobile layout verified");
+  await checkSavings(page,today);
   await page.locator("#calendar-report").waitFor();
   await page.click("#supplier-list button:first-child");
   await page.fill("#supplier-list input","Nuevo proveedor");

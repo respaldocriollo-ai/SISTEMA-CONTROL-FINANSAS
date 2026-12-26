@@ -44,3 +44,6 @@ Cada control se entrega con estado vacío, carga, éxito, error, permisos y prue
 - public/navigation.js enlaza cada data-target con el id de destino visible, observa los permisos del espacio, gestiona el foco y conserva preferencias visuales finansas.ui.* sin datos financieros.
 - public/journal.js muestra en #overview el período de 30 días y el neto recibido de summary. Se oculta para caja y mientras se cambia de libro.
 - scripts/check-navigation.mjs se ejecuta en smoke-agenda. Comprueba Escape, foco, temas, idioma, movimiento reducido, anchos de 320 a 1440 y zoom del 200 %.
+
+## Metas e inversiones
+#savings → public/savings.js → src/plans.ts → account_plans (0028), saldos desde journal_postings. journal.js actualiza tras movimientos, transferencias, importaciones y conciliaciones. Pruebas en tests/agenda.test.ts y scripts/check-savings.mjs.

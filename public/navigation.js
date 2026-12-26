@@ -1,7 +1,7 @@
 const groups = [
   ["home", ["workspace-title","entry","entries"]],
   ["records", ["money-calendar","cash-activity","transfer-panel","closure-panel","reconciliation-panel","suppliers-panel"]],
-  ["analysis", ["report-panel","cash-cut","consolidation","budgets","notice-panel"]],
+  ["analysis", ["report-panel","cash-cut","consolidation","budgets","savings","notice-panel"]],
   ["manage", ["manage-panel","catalog-panel","invite-panel","history-import-panel","family-devices","devices-panel"]],
   ["support", ["workspace-help","install-panel","logout-button"]],
 ];
@@ -14,7 +14,7 @@ const text = {
     entry:"Registrar movimiento", entries:"Últimos movimientos", "money-calendar":"Calendario",
     "cash-activity":"Atenciones", "transfer-panel":"Transferencias", "closure-panel":"Cierre de caja",
     "reconciliation-panel":"Conciliación", "suppliers-panel":"Proveedores", "report-panel":"Informe por rubro",
-    "cash-cut":"Cortes por caja", consolidation:"Resumen y monitor", budgets:"Presupuesto mensual",
+    "cash-cut":"Cortes por caja", consolidation:"Resumen y monitor", budgets:"Presupuesto mensual", savings:"Metas e inversiones",
     "notice-panel":"Avisos", "manage-panel":"Administrar espacio", "catalog-panel":"Cuentas y rubros",
     "invite-panel":"Invitar", "history-import-panel":"Importar historial", "family-devices":"Dispositivos familiares",
     "devices-panel":"Mis dispositivos", "workspace-help":"Ayuda", "install-panel":"Instalar acceso",
@@ -27,7 +27,7 @@ const text = {
     entries:"Recent transactions", "money-calendar":"Calendar", "cash-activity":"Visits", "transfer-panel":"Transfers",
     "closure-panel":"Cash close", "reconciliation-panel":"Reconciliation", "suppliers-panel":"Suppliers",
     "report-panel":"Category report", "cash-cut":"Cash reports", consolidation:"Summary and monitor",
-    budgets:"Monthly budget", "notice-panel":"Notices", "manage-panel":"Manage space", "catalog-panel":"Accounts and categories",
+    budgets:"Monthly budget", savings:"Goals and investments", "notice-panel":"Notices", "manage-panel":"Manage space", "catalog-panel":"Accounts and categories",
     "invite-panel":"Invite", "history-import-panel":"Import history", "family-devices":"Family devices",
     "devices-panel":"My devices", "workspace-help":"Help", "install-panel":"Install shortcut", "logout-button":"Go to sign out",
   },
