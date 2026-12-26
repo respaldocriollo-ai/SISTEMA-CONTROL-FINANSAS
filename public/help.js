@@ -1,5 +1,16 @@
 const topics = {
   es: {
+    guide:"Iniciar recorrido", next:"Siguiente", back:"Anterior", finish:"Finalizar", exit:"Salir de la guía",
+    project:["Crear un proyecto",[
+      "En la familia activa escribe el nombre que prefieras para tu proyecto.",
+      "Revisa la moneda antes de crear el proyecto. Será la misma para todos los usuarios y quedará fija.",
+      "Si corresponde, elige el titular jurídico. Pulsa Crear proyecto cuando estés listo.",
+    ]],
+    savings:["Seguir una meta o inversión",[
+      "Usa una cuenta exclusiva para cada meta. El saldo cuenta desde el primer movimiento de la cuenta.",
+      "Si administras el espacio, crea la meta con su importe y fecha opcional. Usa transferencias para aportar o retirar dinero.",
+      "La valoración manual de una inversión se muestra aparte. No cambia el saldo ni genera ingresos.",
+    ]],
     title: "Ayuda", open: "Ir a esta sección", unavailable: "La sección no está disponible para este espacio. Revisa los permisos o la configuración de la caja.",
     entry: ["Registrar un cobro o egreso", [
       "Elige la caja, el rubro y el método de pago. Para un pago mixto, indica el segundo método y su importe.",
@@ -48,6 +59,17 @@ const topics = {
     ]],
   },
   en: {
+    guide:"Start tour", next:"Next", back:"Previous", finish:"Finish", exit:"Exit tour",
+    project:["Create a project",[
+      "Enter a project name within the active family.",
+      "Review the currency before creating the project. It stays fixed for everyone in this project.",
+      "Select a legal entity if applicable. Press Create project when ready.",
+    ]],
+    savings:["Track a goal or investment",[
+      "Use a dedicated account for each goal. Its balance includes all posted movements since the account was opened.",
+      "Managers can create a goal with an amount and optional date. Use transfers to contribute or withdraw funds.",
+      "A manual investment valuation is shown separately. It does not change the balance or generate income.",
+    ]],
     title: "Help", open: "Open this section", unavailable: "This section is unavailable for this space. Check your permissions or cash account setup.",
     entry: ["Record income or an expense", [
       "Choose the cash account, category and payment method. For a split payment, specify the second method and its amount.",
@@ -98,6 +120,7 @@ const topics = {
 };
 
 const destinations = {
+  project:"#manage-panel", savings:"#savings",
   entry: "#entry", activity: "#cash-activity", close: "#closure-panel",
   budgets: "#budgets", suppliers: "#suppliers-panel", calendar: "#money-calendar", small: "#report-panel", cut: "#cash-cut", invite: "#invite-panel", consolidated: "#consolidation",
 };
@@ -109,19 +132,68 @@ export function createHelp(locale) {
   let role;
   let kind;
   let renderedKey;
+  const guide = document.createElement("aside");
+  guide.id = "guided-tour";
+  guide.tabIndex = -1;
+  guide.setAttribute("aria-labelledby","tour-heading");
+  function stop() {
+    guide.remove();
+    guide.replaceChildren();
+  }
+  function start(target, source, title, steps, words) {
+    stop();
+    if (!target || target.closest("[hidden]")) {
+      status.textContent = words.unavailable;
+      return;
+    }
+    status.textContent = "";
+    if (target.tagName==="DETAILS") {
+      target.open = true;
+      target.querySelector("summary").after(guide);
+    } else target.before(guide);
+    const exit = () => { stop(); source.focus(); };
+    guide.onkeydown = event => {
+      if (event.key==="Escape") { event.preventDefault(); exit(); }
+    };
+    function step(index) {
+      const heading = document.createElement("strong");
+      heading.id = "tour-heading";
+      heading.textContent = title+" · "+(index+1)+" / "+steps.length;
+      const description = document.createElement("div");
+      description.textContent = steps[index];
+      description.id = "tour-description";
+      guide.setAttribute("aria-describedby",description.id);
+      guide.replaceChildren(heading,description);
+      function action(label,fn) {
+        const control = document.createElement("button");
+        control.type = "button";
+        control.textContent = label;
+        control.onclick = fn;
+        guide.append(control);
+      }
+      if (index) action(words.back,()=>step(index-1));
+      if (index+1<steps.length) action(words.next,()=>step(index+1));
+      else action(words.finish,exit);
+      action(words.exit,exit);
+      guide.focus({preventScroll:true});
+      guide.scrollIntoView({block:"start"});
+    }
+    step(0);
+  }
 
   function render() {
     const words = topics[locale()];
     const nextKey = [locale(), role, kind].join(":");
     if (renderedKey === nextKey) return;
+    stop();
     renderedKey = nextKey;
     panel.hidden = !role;
     panel.querySelector("summary").textContent = words.title;
     status.textContent = "";
     const keys = role === "cashier" ? ["entry", "activity", "close", "cut"] :
       ["owner", "administrator"].includes(role) ?
-        ["entry", "activity", "close", "cut", ...(role === "owner" && kind === "project" ? ["invite"] : []), "budgets", "calendar", "suppliers", "small", "consolidated"] :
-        ["budgets", "calendar", "small", "consolidated"];
+        ["project", "entry", "activity", "close", "cut", ...(role === "owner" && kind === "project" ? ["invite"] : []), "budgets", "savings", "calendar", "suppliers", "small", "consolidated"] :
+        ["budgets", "savings", "calendar", "small", "consolidated"];
     list.replaceChildren(...keys.map(key => {
       const [title, steps] = words[key];
       const section = document.createElement("details");
@@ -146,7 +218,11 @@ export function createHelp(locale) {
           target.querySelector("summary").focus();
         } else target.querySelector("input, select, button")?.focus();
       });
-      section.append(summary, instructions, button);
+      const walk = document.createElement("button");
+      walk.type = "button";
+      walk.textContent = words.guide;
+      walk.addEventListener("click",()=>start(document.querySelector(destinations[key]),walk,title,steps,words));
+      section.append(summary, instructions, button, walk);
       return section;
     }));
   }
@@ -154,6 +230,7 @@ export function createHelp(locale) {
   return {
     render,
     open(book) {
+      stop();
       role = book?.role;
       kind = book?.kind;
       if (!role) panel.open = false;

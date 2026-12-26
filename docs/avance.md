@@ -15,17 +15,17 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 | 09 | Diario, calendario, notas y proveedores desde la UI | Aceptado (15925b8) |
 | 10 | Dashboard y consolidación conciliados con datos de prueba | Aceptado (USD y PEN verificados en el piloto) |
 | 11 | Préstamos, tarjetas, inventario y cuentas por cobrar/pagar conciliados | Pendiente |
-| 12 | Inversiones, presupuestos y metas con balances verificados | En curso |
+| 12 | Inversiones, presupuestos y metas con balances verificados | Aceptado (piloto sintético) |
 | 13 | Reportes por fecha, PDF, XLSX e importación histórica reconciliados con formato local y agrupación por moneda nativa | En curso |
 | 14 | Monitor con alertas explicables e historial insuficiente | En curso |
 | 15 | Telegram e integración de facturación con permisos y reintentos probados | Pendiente |
 | 16 | Icono original, manifest, instalación y ayuda por plataforma | En curso |
 | 17 | Temas, navegación plegable y verificación en móvil, tablet horizontal y PC | Aceptado (Chromium local) |
-| 18 | Ayuda contextual y recorridos guiados probados | En curso |
+| 18 | Ayuda contextual y recorridos guiados probados | Aceptado (Chromium local) |
 | 19 | Piloto sintético, validación fiscal Ecuador, cuota Free, migración y rollback | Pendiente |
 | 20 | Publicación autorizada en Worker/dominio propios y verificación | Pendiente |
 
-**Corte registrado:** 7 de 20 hitos aceptados (35 %), 9 en curso y 4 pendientes. Hitos aceptados: 01 (documentación), 03 (base local), 05 (cuenta sintética y restauración), 06 (identidad), 09 (diario y calendario) , 10 (dashboard y consolidación) y 17 (navegación y temas). Las condiciones de publicación final siguen en 19–20.
+**Corte registrado:** 9 de 20 hitos aceptados (45 %), 7 en curso y 4 pendientes. Hitos aceptados: 01 (documentación), 03 (base local), 05 (cuenta sintética y restauración), 06 (identidad), 09 (diario y calendario), 10 (dashboard y consolidación), 12 (presupuestos, metas e inversiones), 17 (navegación y temas) y 18 (ayuda guiada). Las condiciones de publicación final siguen en 19–20.
 
 ## 26 de diciembre · presupuestos y proveedores
 
@@ -310,3 +310,7 @@ Hito 17 probado en Chromium local con D1 aislada, incluidos 1024 × 768 y 1440 �
 Piloto de49328, 10 lecturas autenticadas por módulo. Calendario 21:59:41–51 UTC, mediana CPU 4,481 ms, máximo 6,300 ms y 1340 filas leídas. Presupuestos 21:59:52–59 UTC, mediana 2,609 ms, máximo 6,874 ms y 2630 filas. Sin errores en la muestra.
 
 26 diciembre. Publicado 7af7e33, versión 6ee22815-11cc-448e-b9f6-3f711a93b50c. SHA, manifest, doce archivos y rutas privadas comprobados. Hito 12 con 0028 ensayado en copia de 924 movimientos, integridad y claves foráneas correctas. Pruebas locales HTTP, Chromium y 46 casos de Node aprobados.
+
+26 diciembre · Hito 12. Publicado 09e1fe2, versión 30a65409-8fc7-4891-a1bb-d52cb9823f35 con D1 0028. Al instante de publicar, health aún indicó la versión previa. Se repitió la prueba tras propagación con SHA correcto y 14 archivos idénticos a Git. En el piloto sintético se creó una meta, se rechazó una revisión vieja, se guardó valoración y se retiró el plan sin modificar el saldo. Sesión cerrada.
+
+26 diciembre · Hito 18. Chromium y D1 local verificaron avance, retroceso, Escape, retorno de foco y finalización del recorrido. Incluye guías para proyectos y metas. Hito 16 sigue abierto para instalación nativa real. Manifest, iconos y eventos simulados verificados. El comprobador de despliegue espera hasta cinco reintentos solo cuando el SHA aún no coincide y la salud y D1 están correctas.

@@ -13,6 +13,20 @@ async function get(path) {
   return fetch(new URL(path, url), { redirect: "error", signal: AbortSignal.timeout(10_000) });
 }
 
+// During propagation an edge can still serve the previous healthy release.
+// Wait only for a version mismatch. Never mask a dependency or HTTP failure.
+for (let attempt = 0; ; attempt++) {
+  const health = await get("/api/v1/health");
+  assert.equal(health.status, 200);
+  assert.equal(health.headers.get("cache-control"), "no-store");
+  const state = await health.json();
+  assert.deepEqual(state, { status: "ok", version: state.version, dependencies: { d1: "ok" } });
+  if (state.version === expectedSha) break;
+  if (attempt >= 5) assert.equal(state.version, expectedSha, "Unexpected deployed version");
+  console.log("Esperando la propagación de la versión del piloto.");
+  await new Promise(resolve=>setTimeout(resolve, 3000));
+}
+
 const home = await get("/");
 assert.equal(home.status, 200);
 const html = await home.text();
@@ -77,10 +91,6 @@ assert.equal(icon.status, 200);
 const app = await get("/app.js");
 assert.equal(app.status, 200);
 assert.match(await app.text(), /beforeinstallprompt/);
-const health = await get("/api/v1/health");
-assert.equal(health.status, 200);
-assert.equal(health.headers.get("cache-control"), "no-store");
-assert.deepEqual(await health.json(), { status: "ok", version: expectedSha, dependencies: { d1: "ok" } });
 const privateRoute = await get("/api/v1/books");
 assert.equal(privateRoute.status, 401);
 assert.equal((await privateRoute.json()).code, "AUTH_REQUIRED");

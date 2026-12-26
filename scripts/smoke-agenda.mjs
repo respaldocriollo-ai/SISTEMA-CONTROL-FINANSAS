@@ -1,3 +1,4 @@
+import {checkInstall} from "./check-install.mjs";
 import {checkSavings} from "./check-savings.mjs";
 import {checkNavigation} from "./check-navigation.mjs";
 import assert from "node:assert/strict";
@@ -29,6 +30,23 @@ try {
   await page.locator("#entry [name=cash]").selectOption({ label: "Efectivo" });
   await page.locator("#entry [name=category]").selectOption({ label: "Gastos" });
   await checkNavigation(page);
+  await checkInstall(page);
+  await page.click("#workspace-help > summary");
+  const topic = page.locator("#workspace-help-topics details").filter({hasText:"Registrar un cobro o egreso"});
+  await topic.locator("summary").click();
+  const walk = topic.getByText("Iniciar recorrido",{exact:true});
+  await walk.click();
+  const tour = page.locator("#guided-tour");
+  await tour.getByText("Siguiente",{exact:true}).click();
+  assert.ok((await tour.innerText()).includes("2 / 2"));
+  await tour.getByText("Anterior",{exact:true}).click();
+  await page.keyboard.press("Escape");
+  assert.ok(await tour.isHidden());
+  assert.ok(await walk.evaluate(el=>el===document.activeElement));
+  await walk.click();
+  await tour.getByText("Siguiente",{exact:true}).click();
+  await tour.getByText("Finalizar",{exact:true}).click();
+  assert.ok(await tour.isHidden());
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Guayaquil" }).format(new Date());
   await page.click('#suppliers-panel summary');
   await page.fill('#supplier-add input','Papel y tinta');

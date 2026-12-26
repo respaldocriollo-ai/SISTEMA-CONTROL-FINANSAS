@@ -47,3 +47,6 @@ Cada control se entrega con estado vacío, carga, éxito, error, permisos y prue
 
 ## Metas e inversiones
 #savings → public/savings.js → src/plans.ts → account_plans (0028), saldos desde journal_postings. journal.js actualiza tras movimientos, transferencias, importaciones y conciliaciones. Pruebas en tests/agenda.test.ts y scripts/check-savings.mjs.
+
+## Guía contextual
+public/help.js filtra temas por rol y espacio. Iniciar recorrido coloca #guided-tour en el destino, sin enviar formularios. Anterior y Siguiente navegan. Finalizar, Salir y Escape devuelven el foco. Cambiar idioma o proyecto desmonta la guía. scripts/smoke-agenda.mjs comprueba el recorrido de registro y scripts/check-install.mjs prueba manifest, dimensiones reales, URL estable y eventos simulados de instalación y cancelación.
