@@ -27,6 +27,16 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 
 **Corte registrado:** 14 de 20 hitos aceptados (70 %), 4 en curso y 2 pendientes. Hitos aceptados: 01 (documentación), 03 (base local), 05 (cuenta sintética y restauración), 06 (identidad), 07 (familias y accesos), 08 (diario y conciliación), 09 (diario y calendario), 10 (dashboard y consolidación), 12 (presupuestos, metas e inversiones), 13 (informes e importación), 14 (monitor), 16 (instalación), 17 (navegación y temas) y 18 (ayuda guiada). Las condiciones de publicación final siguen en 19–20.
 
+## Prioridad de diseño · Revisión visual pendiente
+
+**El propietario considera que el dashboard del piloto es demasiado oscuro y que los colores chillones cansan la vista.** El hito 10 acredita la conciliación de cifras. La presentación visual sigue pendiente de aprobación antes de la publicación final (hito 20). Revisar el conjunto desde el acceso hasta los informes, incluidos formularios, gráficos y tablas.
+
+- **Paleta y lectura.** Probar una base más luminosa, superficies neutras y acentos moderados. Usar letra grande de trazo firme y contraste mínimo de 4,5 a 1 para texto normal. Evitar grises débiles. Diferenciar ingresos, gastos y alertas también con signos y etiquetas.
+- **Dashboard.** Dar prioridad al saldo, ingresos y gastos del período. Mostrar con claridad el proyecto activo. Separar las acciones frecuentes de las secundarias para evitar que todos los botones compitan con las cifras.
+- **Botones.** Revisar ubicación, tamaño táctil y etiquetas. Probar respuesta al pulsar, foco de teclado, carga y confirmación. Usar animaciones breves y discretas sin desplazar controles.
+- **Menú.** Agrupar por tarea, permitir desplegar y replegar con transiciones suaves, mantener visible la sección activa y respetar la preferencia de movimiento reducido.
+- **Validación.** Comparar capturas antes y después con los mismos datos sintéticos en móvil, tablet horizontal y PC. Comprobar lectura al 200 % y recorrer con teclado y tacto el registro de un gasto y la consulta de un corte. Presentar la propuesta al propietario para revisión visual.
+
 ## Punto de reanudación · 26 de diciembre de 2026
 
 **Piloto publicado.** Aplicación `e93b41e`, versión Cloudflare `46959a45-c22f-4edf-ab66-4086b72ebc3f`, D1 hasta `0030_inventory.sql`. El historial de Git en `arquitectura-piloto` incluye después pruebas y documentación. Para comprobar los archivos públicos usa el SHA del código publicado. El SHA del último documento puede ser distinto.
