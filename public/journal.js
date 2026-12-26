@@ -1,5 +1,6 @@
 import { createFinancePreview } from "./finance-preview.js";
 import {loadAccountPages} from "./book-pages.js";
+import { createInventory } from "./inventory.js";
 import { createOutlook } from "./outlook.js";
 import { createObligations } from "./obligations.js";
 import { createSavings } from "./savings.js";
@@ -297,6 +298,7 @@ export function createJournal(locale) {
   const fields = form.elements;
   const budgets = createBudgets(locale, parseAmount, formatAmount, route);
   const financePreview = createFinancePreview(locale,parseAmount,formatAmount);
+  const inventory = createInventory(locale, route);
   const outlook = createOutlook(locale, formatAmount, route);
   const savings = createSavings(locale, parseAmount, formatAmount, route, () => outlook.refresh());
   const obligations = createObligations(locale, parseAmount, formatAmount, route, () => outlook.refresh());
@@ -449,6 +451,7 @@ export function createJournal(locale) {
     budgets.render();
     savings.render();
     outlook.render();
+    inventory.render();
     financePreview.render();
     obligations.render();
     agenda.render();
@@ -725,6 +728,7 @@ export function createJournal(locale) {
     budgets.open(book, localDate);
     savings.open(book, localDate);
     outlook.open(book);
+    inventory.open(book, localDate);
     financePreview.open(book,localDate);
     obligations.open(book, localDate);
     cashActivity.open();

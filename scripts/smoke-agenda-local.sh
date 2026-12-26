@@ -25,6 +25,7 @@ for attempt in {1..40}; do
       node scripts/smoke-currencies.mjs
     else
       node scripts/smoke-agenda.mjs
+      if [[ "${FINANSAS_CHECK_STANDALONE:-}" == 1 ]]; then node scripts/check-standalone.cjs; fi
     fi
     exit 0
   fi

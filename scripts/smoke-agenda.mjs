@@ -1,5 +1,6 @@
 import {checkFinancePreview} from "./check-finance-preview.mjs";
 import {checkTeam,checkFamily} from "./check-team.mjs";
+import {checkInventory} from "./check-inventory.mjs";
 import {execFileSync} from "node:child_process";
 import {checkOutlook} from "./check-outlook.mjs";
 import {checkObligations} from "./check-obligations.mjs";
@@ -104,6 +105,7 @@ try {
   await checkSavings(page,today);
   await checkObligations(page,today);
   await checkOutlook(page,today);
+  await checkInventory(page,today);
   await checkFinancePreview(page,today);
   await page.locator("#calendar-report").waitFor();
   await page.click("#supplier-list button:first-child");

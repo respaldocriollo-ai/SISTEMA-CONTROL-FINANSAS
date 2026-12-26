@@ -65,3 +65,6 @@ public/help.js filtra temas por rol y espacio. Iniciar recorrido coloca #guided-
 
 ### Simulador de financiación
 #finance-preview → public/finance-preview.js → public/finance-model.js. Préstamo recibido, otorgado y tarjeta propia con capital, comisión e intereses en enteros exactos. Escenario efímero sin registro en el diario. Ver docs/diseno-deuda.md, tests/finance.test.ts y scripts/check-finance-preview.mjs.
+
+### Inventario
+#inventory → public/inventory.js → src/inventory.ts → D1 0030 inventory_items, inventory_history e inventory_movements. GET inventory, POST de producto, PATCH por revisión, GET y POST /{id}/movements. Titular y administrador gestionan, lector consulta y caja queda excluida. El saldo se expresa en milésimas enteras. Exportaciones CSV, PDF y XLSX desde la instantánea completa de hasta 1000 artículos. Pruebas en tests/inventory.test.ts, scripts/check-inventory.mjs y scripts/check-inventory-file.py.

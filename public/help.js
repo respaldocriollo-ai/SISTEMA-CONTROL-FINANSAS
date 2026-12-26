@@ -18,6 +18,11 @@ const topics = {
       "Revisa la moneda antes de crear el proyecto. Será la misma para todos los usuarios y quedará fija.",
       "Si corresponde, elige el titular jurídico. Pulsa Crear proyecto cuando estés listo.",
     ]],
+    inventory:["Llevar las existencias",[
+      "Busca por código o nombre y revisa los artículos en el mínimo o por debajo. El CSV incluye también los que están fuera del filtro.",
+      "Para administrar un producto define su unidad y mínimo. La unidad queda fija al registrar el primer movimiento.",
+      "Registra entradas, salidas o la diferencia del ajuste con fecha y motivo. Las cantidades admiten tres decimales. Registra por separado el pago o cobro en el diario.",
+    ]],
     outlook:["Calcular si alcanza para pagar",[
       "Elige un horizonte. Se incluyen las deudas vencidas, las de hoy y las de los días siguientes en la moneda del proyecto.",
       "Del saldo registrado se apartan los saldos positivos reservados en planes y los de cuentas archivadas. Los saldos negativos reducen el disponible.",
@@ -99,6 +104,11 @@ const topics = {
       "Review the currency before creating the project. It stays fixed for everyone in this project.",
       "Select a legal entity if applicable. Press Create project when ready.",
     ]],
+    inventory:["Manage stock",[
+      "Search by code or name and check items at or below the minimum. CSV includes items outside the current filter.",
+      "Managers can define the unit and minimum. The unit stays fixed after the first movement.",
+      "Record receipts, issues or adjustment differences with a date and reason. Use up to three decimals. Record payments separately in the journal.",
+    ]],
     outlook:["Check payment capacity",[
       "Choose a horizon. Overdue amounts, payments due today and upcoming payments are included in the project currency.",
       "Positive balances in reserved and archived accounts are set aside. Negative balances reduce available funds.",
@@ -164,7 +174,7 @@ const topics = {
 };
 
 const destinations = {
-  project:"#manage-panel",family:"#new-family",team:"#cashier-access",finance:"#finance-preview", savings:"#savings", obligations:"#obligations", outlook:"#outlook",
+  project:"#manage-panel",family:"#new-family",team:"#cashier-access",finance:"#finance-preview", savings:"#savings", obligations:"#obligations", outlook:"#outlook", inventory:"#inventory",
   entry: "#entry", activity: "#cash-activity", close: "#closure-panel",
   budgets: "#budgets", suppliers: "#suppliers-panel", calendar: "#money-calendar", small: "#report-panel", cut: "#cash-cut", invite: "#invite-panel", consolidated: "#consolidation",
 };
@@ -236,8 +246,8 @@ export function createHelp(locale) {
     status.textContent = "";
     const keys = role === "cashier" ? ["entry", "activity", "close", "cut"] :
       ["owner", "administrator"].includes(role) ?
-        [...(role==="owner"?["family"]:[]), "project", "entry", "activity", "close", "cut", ...(role === "owner" && kind === "project" ? ["invite","team"] : []), "budgets", "savings", "obligations", "outlook", "finance", "calendar", "suppliers", "small", "consolidated"] :
-        ["budgets", "savings", "obligations", "outlook", "finance", "calendar", "small", "consolidated"];
+        [...(role==="owner"?["family"]:[]), "project", "entry", "activity", "close", "cut", ...(role === "owner" && kind === "project" ? ["invite","team"] : []), "budgets", "savings", "obligations", "outlook", "finance", "inventory", "calendar", "suppliers", "small", "consolidated"] :
+        ["budgets", "savings", "obligations", "outlook", "finance", "inventory", "calendar", "small", "consolidated"];
     list.replaceChildren(...keys.map(key => {
       const [title, steps] = words[key];
       const section = document.createElement("details");

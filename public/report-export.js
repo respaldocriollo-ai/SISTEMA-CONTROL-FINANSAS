@@ -196,7 +196,7 @@ function spreadsheetFile(rows, columns, currency, extraSheets = [], firstSheet =
   const sheetRels = paths.map((path, index) =>
     `<Relationship Id="rId${index + 1}" Type="${relationsNs}/worksheet" Target="${path}"/>`).join("");
   const workbookRels = `${xmlHeader}<Relationships xmlns="${packageNs}">${sheetRels}<Relationship Id="rId${paths.length + 1}" Type="${relationsNs}/styles" Target="styles.xml"/></Relationships>`;
-  const digits = currency ? currencyDigits(currency) : 2;
+  const digits = currency ? currencyDigits(currency) : firstSheet.decimalPlaces ?? 2;
   const decimalFormat = "#,##0" + (digits ? "." + "0".repeat(digits) : "");
   const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="${decimalFormat}"/></numFmts><fonts count="3"><font><sz val="11"/><color rgb="FF18332D"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="12"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><color rgb="FF18332D"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF236B57"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment wrapText="1" vertical="center"/></xf><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
   return zip([
@@ -238,6 +238,15 @@ const winAnsiExtras = new Map([
   [0x2013, 0x96], [0x2014, 0x97], [0x02DC, 0x98], [0x2122, 0x99], [0x0161, 0x9A], [0x203A, 0x9B],
   [0x0153, 0x9C], [0x017E, 0x9E], [0x0178, 0x9F],
 ]);
+
+// Preserve the identity of characters outside the built-in PDF font.
+export function printablePdfText(value) {
+  return Array.from(String(value).normalize("NFC"), character => {
+    const point = character.codePointAt(0);
+    return point >= 0x20 && point <= 0x7E || point >= 0xA0 && point <= 0xFF || winAnsiExtras.has(point)
+      ? character : "[U+" + point.toString(16).toUpperCase().padStart(4, "0") + "]";
+  }).join("");
+}
 
 function pdfString(text) {
   let hex = "";
@@ -361,7 +370,7 @@ export function downloadPdf(report, words) {
   save(buildPdf(report, words), reportFilename(report, words, "pdf"));
 }
 
-function tableRows(table, header = false) {
+function tableRows(table, header = false, styleDecimals = false) {
   return table.map((cells, index) => {
     const row = index + 1;
     const content = cells.map((value, column) => {
@@ -370,7 +379,7 @@ function tableRows(table, header = false) {
       const amount = typeof value === "object" ? value.decimal : null;
       if (amount !== null && /^-?\d+(?:\.\d+)?$/.test(amount) &&
           amount.replace(/[^0-9]/g, "").replace(/^0+/, "").replace(/0+$/, "").length <= 15) {
-        return `<c r="${ref}"><v>${amount}</v></c>`;
+        return `<c r="${ref}"${styleDecimals ? ' s="2"' : ""}><v>${amount}</v></c>`;
       }
       return `<c r="${ref}"${header && index === 0 ? ' s="1"' : ""} t="inlineStr"><is><t xml:space="preserve">${xml(amount ?? value)}</t></is></c>`;
     }).join("");
@@ -378,7 +387,8 @@ function tableRows(table, header = false) {
   }).join("");
 }
 
-export function buildTableXlsx(table, { columns = 5, widths = [], name, freeze = false, summary, details } = {}) {
+export function buildTableXlsx(table, { columns = 5, widths = [], name, freeze = false, summary, details, decimalPlaces } = {}) {
+  if (decimalPlaces !== undefined && (!Number.isInteger(decimalPlaces) || decimalPlaces < 0 || decimalPlaces > 12)) throw new RangeError("Invalid decimal places");
   const columnXml = widths.length
     ? Array.from({ length: columns }, (_, index) =>
       `<col min="${index + 1}" max="${index + 1}" width="${widths[index] ?? 20}" customWidth="1"/>`).join("")
@@ -391,15 +401,17 @@ export function buildTableXlsx(table, { columns = 5, widths = [], name, freeze =
     extra.push({ name: details.name, rows: tableRows(details.rows, true), columns: detailColumnXml, freeze: true,
       filter: `A1:${columnName(details.rows[0]?.length ?? 1)}${details.rows.length}` });
   }
-  return spreadsheetFile(tableRows(table, freeze), columnXml, undefined, extra, {
+  return spreadsheetFile(tableRows(table, freeze, decimalPlaces !== undefined), columnXml, undefined, extra, {
+    decimalPlaces,
     ...(name ? { name } : {}), freeze,
     filter: freeze ? "A1:" + columnName(columns) + table.length : undefined,
   });
 }
 
-export function buildTablePdf(title, table, { repeat = [], groups = [] } = {}) {
+export function buildTablePdf(title, table, { repeat = [], groups = [], lineWidth = 82 } = {}) {
+  if (!Number.isInteger(lineWidth) || lineWidth < 1) throw new RangeError("Invalid line width");
   const linesFor = row => wrap(row.map(value => typeof value === "object" ? value.decimal : value)
-    .join("  |  ")).map(text => ({ text, size: 10 }));
+    .join("  |  "),lineWidth).map(text => ({ text, size: 10 }));
   const titleLine = [{ text: title, size: 16 }];
   const repeatedHeader = [...titleLine, ...repeat.flatMap(linesFor)];
   const pages = [titleLine.slice()];

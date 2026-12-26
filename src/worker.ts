@@ -1,4 +1,5 @@
 import { familyRoute } from "./families.ts";
+import { inventoryRoute } from "./inventory.ts";
 import { outlookRoute } from "./outlook.ts";
 import { obligationsRoute } from "./obligations.ts";
 import { plansRoute } from "./plans.ts";
@@ -100,6 +101,10 @@ export default {
         if (legalEntityHistory) return legalEntityHistory;
         const templates = await categoryTemplatesRoute(request, env.DB, new Headers(headers));
         if (templates) return templates;
+        if (path.includes("/inventory")) {
+          const inventory = await inventoryRoute(request, env.DB, new Headers(headers));
+          if (inventory) return inventory;
+        }
         const agenda = await agendaRoute(request, env.DB, new Headers(headers));
         if (agenda) return agenda;
         const catalog = await catalogRoute(request, env.DB, new Headers(headers));

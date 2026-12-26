@@ -112,7 +112,7 @@ assert.equal(privateCategoryTemplates.status, 401);
 assert.equal((await privateCategoryTemplates.json()).code, "AUTH_REQUIRED");
 assert.match(html, /id="money-calendar"/);
 assert.match(html, /id="suppliers-panel"/);
-for (const resource of ["cashiers", "outlook", "obligations", "plans", "budgets", "calendar", "suppliers", "notes"]) {
+for (const resource of ["cashiers", "inventory", "outlook", "obligations", "plans", "budgets", "calendar", "suppliers", "notes"]) {
   const blocked = await get("/api/v1/books/synthetic-home/"+resource+"?familyId=synthetic-family&month=2026-01");
   assert.equal(blocked.status,401);
 }
@@ -122,7 +122,7 @@ const privateMonitor = await get("/api/v1/reports/summary?monitor=1&familyId=syn
 assert.equal(privateMonitor.status, 401);
 assert.equal((await privateMonitor.json()).code, "AUTH_REQUIRED");
 // Compare against the deployed commit even if the checkout has newer documentation.
-const files = ["index.html", "manifest.webmanifest", "icon.png", "icon-512.png", ...["family.js","finance-preview.js","finance-preview.css","finance-model.js","cashier-access.js", "book-pages.js", "outlook.js", "outlook.css", "obligations.js", "obligations.css", "savings.js", "savings.css", "app.js", "navigation.js", "report-export.js", "expense-analysis.js", "budgets.js", "agenda.js", "monitor.js", "cash-cut.js", "consolidation.js", "journal.js", "help.js", "styles.css"]];
+const files = ["index.html", "manifest.webmanifest", "icon.png", "icon-512.png", ...["family.js","finance-preview.js","finance-preview.css","finance-model.js","cashier-access.js", "inventory.js", "inventory.css", "book-pages.js", "outlook.js", "outlook.css", "obligations.js", "obligations.css", "savings.js", "savings.css", "app.js", "navigation.js", "report-export.js", "expense-analysis.js", "budgets.js", "agenda.js", "monitor.js", "cash-cut.js", "consolidation.js", "journal.js", "help.js", "styles.css"]];
 const pending = new Map(files.map(asset=>[asset,execFileSync("git",["show",expectedSha+":public/"+asset])]));
 // The release may propagate to the static asset network after the Worker becomes healthy.
 for (let attempt=0; pending.size && attempt<5; attempt++) {
