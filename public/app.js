@@ -1,4 +1,5 @@
-import {loadBookPages} from "./book-pages.js";
+import {createCashierAccess} from "./cashier-access.js";
+import {loadBookPages,loadAccountPages} from "./book-pages.js";
 import { createNavigation } from "./navigation.js";
 import { createHelp } from "./help.js";
 import { createConsolidation } from "./consolidation.js";
@@ -117,6 +118,7 @@ const inviteLinkRow = document.querySelector("#invite-link-row");
 const inviteScope = document.querySelector("#invite-account-scope");
 const inviteAccounts = document.querySelector("#invite-accounts");
 const consolidation = createConsolidation(() => locale.value);
+const cashierAccess = createCashierAccess(() => locale.value);
 const help = createHelp(() => locale.value);
 const journal = createJournal(() => locale.value);
 const management = createManagement({
@@ -126,6 +128,7 @@ const management = createManagement({
 function selectBook(book) {
   selectedBook = book;
   help.open(book);
+  cashierAccess.open(book);
   consolidation.open(book);
   inviteError = false;
   invitePanel.hidden = book?.role !== "owner";
@@ -164,6 +167,7 @@ function render() {
   renderNavigation(locale.value);
   consolidation.render();
   help.render();
+  cashierAccess.render();
   const copy = messages[locale.value];
   document.documentElement.lang = locale.value;
   document.querySelector("#locale-label").textContent = copy.label;
@@ -383,9 +387,7 @@ inviteForm.elements.role.addEventListener("change", async () => {
   if (!book || role !== "cashier") return;
   try {
     const path = "/api/v1/books/" + encodeURIComponent(book.id) + "/accounts?familyId=" + encodeURIComponent(book.familyId);
-    const response = await fetch(path);
-    if (!response.ok) throw new Error();
-    const { accounts } = await response.json();
+    const { accounts } = await loadAccountPages(path);
     if (book !== selectedBook || inviteForm.elements.role.value !== role) return;
     for (const account of accounts.filter(account => ["cash", "income", "expense"].includes(account.kind))) {
       const label = document.createElement("label");

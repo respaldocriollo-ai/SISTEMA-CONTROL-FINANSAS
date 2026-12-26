@@ -21,3 +21,24 @@ export async function loadBookPages(request = fetch) {
   } while (cursor);
   return result;
 }
+
+export async function loadAccountPages(path,request=fetch) {
+  const accounts=[];
+  const ids=new Set();
+  let after="";
+  do {
+    const response=await request(path+(after?"&after="+encodeURIComponent(after):""));
+    if (!response.ok) throw Error("ACCOUNT_PAGE_FAILED");
+    const data=await response.json();
+    if (!Array.isArray(data.accounts) || data.accounts.length>100) throw Error("ACCOUNT_PAGE_INVALID");
+    for (const account of data.accounts) {
+      if(!account.id || ids.has(account.id)) throw Error("ACCOUNT_KEY_INVALID");
+      ids.add(account.id);
+      accounts.push(account);
+    }
+    if (!data.nextCursor) break;
+    if (data.nextCursor!==data.accounts.at(-1)?.id || data.nextCursor<=after) throw Error("ACCOUNT_CURSOR_INVALID");
+    after=data.nextCursor;
+  } while(after);
+  return {accounts};
+}

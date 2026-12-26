@@ -1,0 +1,30 @@
+import assert from "node:assert/strict";
+export async function checkTeam(page) {
+  assert.equal(new URL(page.url()).hostname,"127.0.0.1");
+  const team=page.locator("#cashier-access");
+  assert.ok(await team.isHidden());
+  await page.selectOption("#books","synthetic-family:synthetic-shop");
+  await team.locator("summary").click();
+  await team.locator("[name=username]").fill("caja-piloto");
+  await team.locator('[value="shop-cash"]').check();
+  await team.locator("form button").click();
+  await team.getByText(/Elige una caja y un rubro/).waitFor();
+  await team.locator('[value="shop-income"]').check();
+  await team.locator("form button").click();
+  const user=team.locator("li").filter({hasText:"caja-piloto"});
+  await user.waitFor();
+  assert.match(await user.innerText(),/Efectivo de caja/);
+  assert.match(await user.innerText(),/Ingresos de caja/);
+  assert.doesNotMatch(await user.innerText(),/Gastos de caja/);
+  await user.getByText("Retirar acceso").click();
+  await user.getByText("Cancelar").click();
+  assert.ok(await user.isVisible());
+  await user.getByText("Retirar acceso").click();
+  await user.getByText("Retirar acceso").click();
+  await team.getByText("Acceso retirado.").waitFor();
+  assert.ok(await user.isHidden());
+  await page.selectOption("#books","synthetic-family:synthetic-home");
+  assert.ok(await team.isHidden());
+  assert.doesNotMatch(await team.textContent(),/caja-piloto/);
+  console.log("Owner grant, scope, confirmation, cancellation, revocation and book switch verified.");
+}

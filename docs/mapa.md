@@ -56,3 +56,6 @@ public/help.js filtra temas por rol y espacio. Iniciar recorrido coloca #guided-
 
 ### Capacidad de pago
 #outlook → public/outlook.js → src/outlook.ts → pagos, transferencias, planes y obligaciones. Cambio de plan o de obligación, movimiento, transferencia e importación invalidan la vista. tests/outlook.test.ts y scripts/check-outlook.mjs cubren fechas, saldos y estados del panel.
+
+### Accesos de caja
+#cashier-access → public/cashier-access.js → src/cashiers.ts. GET y POST /api/v1/books/{book}/cashiers con familyId y DELETE sobre /{grantId}. Solo propietario del proyecto. GET lista 25 concesiones por página con usuario, fecha, cuentas y rubros, sin saldos. Un nuevo alcance requiere revocar y volver a conceder. El selector, invitaciones y diario usan public/book-pages.js. scripts/check-team.mjs y scripts/smoke-auth.ts verifican permisos y revocación.

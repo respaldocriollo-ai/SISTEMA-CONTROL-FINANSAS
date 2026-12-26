@@ -26,3 +26,18 @@ test("rejects duplicate books, stalled pagination and partial failures",async()=
     assert.equal(count,2);
   }
 });
+
+test("all account pages stay scoped to the original book and family",async()=>{
+  const {loadAccountPages} = await import("../public/book-pages.js" as string);
+  const path="/api/v1/books/shop/accounts?familyId=family";
+  const accounts=Array.from({length:205},(_,i)=>({id:String(i).padStart(3,"0")}));
+  let cursor=0;
+  const response=await loadAccountPages(path,async(url:string)=>{
+    assert.equal(url,path+(cursor?"&after="+accounts[cursor-1].id:""));
+    const page=accounts.slice(cursor,cursor+100);
+    cursor+=100;
+    return Response.json({accounts:page,nextCursor:cursor<accounts.length?page.at(-1)!.id:null});
+  });
+  assert.deepEqual(response.accounts,accounts);
+  await assert.rejects(loadAccountPages(path,async()=>Response.json({accounts:[],nextCursor:"again"})),/CURSOR/);
+});

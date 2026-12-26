@@ -1,3 +1,4 @@
+import {checkTeam} from "./check-team.mjs";
 import {execFileSync} from "node:child_process";
 import {checkOutlook} from "./check-outlook.mjs";
 import {checkObligations} from "./check-obligations.mjs";
@@ -159,6 +160,7 @@ try {
   assert.ok(await page.isHidden("#small-expenses"));
   assert.equal(await page.inputValue("#small-limit"),"");
   console.log("Outdated requests cannot restore exports after interval changes.");
+  await checkTeam(page);
   assert.deepEqual(errors, []);
   console.log("Mobile report detail rendered and CSV, XLSX, PDF downloaded without page errors or viewport overflow.");
 } finally { await browser.close(); }

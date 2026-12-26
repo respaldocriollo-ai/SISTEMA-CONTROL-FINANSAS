@@ -16,13 +16,30 @@ export async function cashiersRoute(request: Request, db: Database, headers: Hea
   if (!user) return error("AUTH_REQUIRED", 401);
   const familyId = url.searchParams.get("familyId") ?? "";
   if (!idPattern.test(familyId)) return error("INVALID_INPUT", 400);
-  if (request.method !== (grantId ? "DELETE" : "POST")) return error("METHOD_NOT_ALLOWED", 405);
-  if (request.headers.get("origin") !== url.origin) return error("ORIGIN_REQUIRED", 403);
+  const list = request.method==="GET" && !grantId;
+  if (!list && request.method !== (grantId ? "DELETE" : "POST")) return error("METHOD_NOT_ALLOWED", 405);
+  if (!list && request.headers.get("origin") !== url.origin) return error("ORIGIN_REQUIRED", 403);
 
   const owner = await db.prepare(`SELECT 1 FROM books JOIN family_memberships ON books.family_id = family_memberships.family_id
     WHERE books.family_id = ? AND books.id = ? AND books.archived_at IS NULL AND books.kind = 'project'
     AND user_id = ? AND role = 'owner' AND revoked_at IS NULL`).bind(familyId, bookId, user.id).first();
   if (!owner) return error("NOT_FOUND", 404);
+
+  if (list) {
+    const after = url.searchParams.get("after") ?? "";
+    if (after && !idPattern.test(after)) return error("INVALID_INPUT",400);
+    const {results} = await db.prepare(`SELECT g.id,u.username,g.created_at AS createdAt,
+      (SELECT json_group_array(json_object('id',l.id,'name',l.name,'kind',l.kind,'archivedAt',l.archived_at))
+        FROM cashier_accounts a JOIN ledger_accounts l ON l.family_id=a.family_id AND l.book_id=a.book_id
+        AND l.id=a.account_id WHERE a.grant_id=g.id AND a.family_id=g.family_id AND a.book_id=g.book_id) AS scope
+      FROM cashier_grants g JOIN users u ON u.id=g.user_id
+      WHERE g.family_id=? AND g.book_id=? AND g.revoked_at IS NULL AND g.id>?
+      ORDER BY g.id LIMIT 26`).bind(familyId,bookId,after)
+      .all<{id:string;username:string;createdAt:number;scope:string}>();
+    const rows = results.slice(0,25);
+    return json({grants:rows.map(({scope,...grant})=>({...grant,accounts:JSON.parse(scope)})),
+      nextCursor:results.length>25 ? rows.at(-1)?.id : null});
+  }
 
   const now = Date.now();
   if (grantId) {

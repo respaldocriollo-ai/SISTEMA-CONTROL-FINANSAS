@@ -428,6 +428,16 @@ const grantRoute = "books/synthetic-shop/cashiers?familyId=synthetic-family";
 const granted = await apiPost(grantRoute, { username: "caja-piloto", accountIds: ["shop-cash", "shop-expense"] }, session);
 assert.equal(granted.status, 201, JSON.stringify(await granted.clone().json()));
 const { grant } = await granted.json();
+const listGrants = async () => {
+  const response = await fetch(origin+"/api/v1/"+grantRoute,{headers:{cookie:session}});
+  assert.equal(response.status,200);
+  return (await response.json()).grants as {id:string;username:string;accounts:{id:string}[]}[];
+};
+const grantedScope=(await listGrants()).find(item=>item.id===grant.id);
+assert.equal(grantedScope?.username,"caja-piloto");
+assert.deepEqual(grantedScope.accounts.map(item=>item.id).sort(),["shop-cash","shop-expense"]);
+assert.equal((await directRead(grantRoute)).status,404);
+assert.equal((await fetch(booksUrl+"/synthetic-home/cashiers"+scope,{headers:{cookie:session}})).status,404);
 const cashierCode = await totpAt(Uint8Array.from(Buffer.from(totpHex, "hex")), Math.floor(Date.now() / 30_000));
 const cashierLogin = await post("login", { username: "caja-piloto", password, code: cashierCode, trust: true, deviceName: "Teléfono de caja" });
 assert.equal(cashierLogin.status, 200, JSON.stringify(await cashierLogin.clone().json()));
@@ -702,6 +712,7 @@ const revoked = await fetch(origin + "/api/v1/books/synthetic-shop/cashiers/" + 
   method: "DELETE", headers: { origin, cookie: session },
 });
 assert.equal(revoked.status, 200);
+assert.ok(!(await listGrants()).some(item=>item.id===grant.id));
 assert.equal((await capture("shop-expense", "expense")).status, 401);
 assert.deepEqual((await (await fetch(booksUrl, { headers: { cookie: cashierReplacement } })).json()).books, []);
 assert.equal((await fetch(origin + "/api/v1/" + cashCutReportPath,

@@ -11,13 +11,13 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 | 05 | Pruebas aisladas, cuenta estable y ensayo de copia/restauración | Aceptado (piloto sintético y respaldo restaurado) |
 | 06 | Invitaciones, acceso, TOTP, confianza y recuperación probados | Aceptado (piloto sintético) |
 | 07 | Familias, proyectos con nombre editable y roles con pruebas de aislamiento de empleados entre proyectos y familias | En curso |
-| 08 | Registro de ingresos, gastos y transferencias con conciliación, rubros editables y una moneda por proyecto | En curso |
+| 08 | Registro de ingresos, gastos y transferencias con conciliación, rubros editables y una moneda por proyecto | Aceptado (HTTP y matriz local) |
 | 09 | Diario, calendario, notas y proveedores desde la UI | Aceptado (15925b8) |
 | 10 | Dashboard y consolidación conciliados con datos de prueba | Aceptado (USD y PEN verificados en el piloto) |
 | 11 | Préstamos, tarjetas, inventario y cuentas por cobrar/pagar conciliados | En curso |
 | 12 | Inversiones, presupuestos y metas con balances verificados | Aceptado (piloto sintético) |
-| 13 | Reportes por fecha, PDF, XLSX e importación histórica reconciliados con formato local y agrupación por moneda nativa | En curso |
-| 14 | Monitor con alertas explicables e historial insuficiente | En curso |
+| 13 | Reportes por fecha, PDF, XLSX e importación histórica reconciliados con formato local y agrupación por moneda nativa | Aceptado (537 descargas verificadas) |
+| 14 | Monitor con alertas explicables e historial insuficiente | Aceptado (piloto y Chromium local) |
 | 15 | Telegram e integración de facturación con permisos y reintentos probados | Pendiente |
 | 16 | Icono original, manifest, instalación y ayuda por plataforma | En curso |
 | 17 | Temas, navegación plegable y verificación en móvil, tablet horizontal y PC | Aceptado (Chromium local) |
@@ -25,7 +25,7 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 | 19 | Piloto sintético, validación fiscal Ecuador, cuota Free, migración y rollback | Pendiente |
 | 20 | Publicación autorizada en Worker/dominio propios y verificación | Pendiente |
 
-**Corte registrado:** 9 de 20 hitos aceptados (45 %), 8 en curso y 3 pendientes. Hitos aceptados: 01 (documentación), 03 (base local), 05 (cuenta sintética y restauración), 06 (identidad), 09 (diario y calendario), 10 (dashboard y consolidación), 12 (presupuestos, metas e inversiones), 17 (navegación y temas) y 18 (ayuda guiada). Las condiciones de publicación final siguen en 19–20.
+**Corte registrado:** 12 de 20 hitos aceptados (60 %), 5 en curso y 3 pendientes. Hitos aceptados: 01 (documentación), 03 (base local), 05 (cuenta sintética y restauración), 06 (identidad), 08 (diario y conciliación), 09 (diario y calendario), 10 (dashboard y consolidación), 12 (presupuestos, metas e inversiones), 13 (informes e importación), 14 (monitor), 17 (navegación y temas) y 18 (ayuda guiada). Las condiciones de publicación final siguen en 19–20.
 
 ## 26 de diciembre · presupuestos y proveedores
 
@@ -324,3 +324,9 @@ Hito 14 en prueba. Los casos cubren zona horaria local, atrasos, importes netos 
 26 diciembre · Monitor 138eff9, versión 78bacc16-5c78-4b9b-8462-26044b4ae729. Verificados SHA y 18 archivos, diez lecturas autenticadas de horizontes 7, 30 y 90 días, sin diferencias de saldo. Se abrió una comprobación del selector de espacios al detectar que ignoraba nextCursor. Pruebas nuevas con 123 espacios, ID repetido entre familias, página repetida y fallo parcial de red.
 
 Monitor antes de optimizar · 22:23:25–31 UTC, diez lecturas aisladas, 22.320 filas D1, cero escrituras o errores. Mediana CPU 3,099 ms. Máximo y p95 9,670 ms, por encima del objetivo interno de 7 ms. Se adelantan las rutas financieras específicas, conservando su autenticación, y se reutilizan hasta 32 formateadores de fecha sin datos de usuario.
+
+26 diciembre · e84100a, versión 401cd432-5bc4-4dcb-9031-0132beb0fa4c. Diez lecturas aisladas de capacidad 22:29:39–45 UTC. Mediana CPU 2,941 ms, p95 y máximo 5,534 ms sin errores. Hito 14 aceptado con alertas de cobertura, fondos reservados, concentración, gastos hormiga, historial insuficiente y reintento tras 503.
+
+Hitos 08 y 13 aceptados con pruebas de moneda única, rubros, transferencias, conciliación, rechazo de importes en otra moneda e importación CSV de 12,34 con reintento sin doble asiento (scripts/smoke-auth.ts). En Chromium local se crearon 179 proyectos con tres cuentas/rubros por proyecto. En cada moneda se guardaron ingreso y gasto, alternando ES/EN y 375, 1024 y 1440 px. Las 537 descargas coincidieron en totales y detalle con lectores externos. Para repetir, usar FINANSAS_CURRENCIES=179 FINANSAS_MATRIX_DIR=directorio_privado bash scripts/smoke-agenda-local.sh y python scripts/check-currency-exports.py directorio_privado 179. Catálogo de referencia del repositorio, sin promesa de vigencia monetaria en cada país.
+
+07 en curso. Comprobaciones de permisos de caja en interfaz y HTTP. Prueba del propietario concede dos permisos específicos sin el tercero, cancela y confirma la revocación, cambia a hogar y comprueba que no queden datos. El lector y el asistente no pueden administrar. Resta alta de familias desde pantalla.

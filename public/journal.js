@@ -1,3 +1,4 @@
+import {loadAccountPages} from "./book-pages.js";
 import { createOutlook } from "./outlook.js";
 import { createObligations } from "./obligations.js";
 import { createSavings } from "./savings.js";
@@ -764,7 +765,7 @@ export function createJournal(locale) {
     reportForm.elements.to.value = to;
     closureForm.elements.date.value = to;
     try {
-      const data = await get("accounts");
+      const data = await loadAccountPages(route("accounts"));
       if (opened !== book) return;
       accounts = data.accounts;
       const cash = accounts.filter(account => account.kind === "cash");
