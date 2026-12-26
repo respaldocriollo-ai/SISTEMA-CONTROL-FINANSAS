@@ -27,6 +27,14 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 
 **Corte registrado:** 5 de 20 hitos aceptados (25 %), 8 en curso y 7 pendientes. Hitos aceptados: 01 (documentación), 03 (base local), 05 (cuenta sintética y restauración), 06 (identidad) y 10 (dashboard y consolidación). Las condiciones de publicación final siguen en 19–20.
 
+## 26 de diciembre · cortes de caja (ec3bc2e)
+
+Cloudflare confirmó la muestra sintética del 21 de diciembre de 2026, 00:46:50–00:46:55 UTC, versión f692a03a. En 12 solicitudes de hasta 31 días se registraron cero errores, CPU mediana 3,948 ms y máxima 8,168 ms. D1 informó 36 consultas, 3.638 filas leídas y cero escrituras. Los cuatro tramos de hasta 93 días habían alcanzado 12,147 ms. Reducir el pico implica más solicitudes por año.
+
+El navegador usa ahora tramos de hasta 31 días y dos consultas simultáneas. Si la API responde ATTENDANCE_REPORT_LIMIT, subdivide solo el tramo afectado hasta un día. Si persiste el exceso, cambian los datos de identificación del informe o falla un permiso, se cancela la exportación. Pruebas locales de año bisiesto, división, cancelación y permisos aprobadas. Pasaron 30 pruebas, TypeScript y empaquetado en seco con XDG_CONFIG_HOME configurado.
+
+Pendiente para 04 y 13: publicar el cambio y medir de nuevo con varias atenciones diarias. La muestra anterior contenía una por día y no acredita capacidad con alta densidad. Avance global sin cambios, 5/20.
+
 ## Corte del 21 de diciembre · piloto
 
 - Con la versión publicada, la consulta anual dividida en cuatro tramos devolvió 366 fechas y 366 atenciones únicas. Se verificó el XLSX abierto, incluidos los importes de efectivo y transferencia por atención. Se generó también el PDF A4 de 75 páginas. Los datos vinieron de Cloudflare y la exportación usó el módulo de la app en Node. Chromium remoto detuvo la navegación por el certificado de su entorno.
