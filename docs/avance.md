@@ -12,7 +12,7 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 | 06 | Invitaciones, acceso, TOTP, confianza y recuperación probados | Aceptado (piloto sintético) |
 | 07 | Familias, proyectos con nombre editable y roles con pruebas de aislamiento de empleados entre proyectos y familias | En curso |
 | 08 | Registro de ingresos, gastos y transferencias con conciliación, rubros editables y una moneda por proyecto | En curso |
-| 09 | Diario, calendario, notas y proveedores desde la UI | En curso |
+| 09 | Diario, calendario, notas y proveedores desde la UI | Aceptado (15925b8) |
 | 10 | Dashboard y consolidación conciliados con datos de prueba | Aceptado (USD y PEN verificados en el piloto) |
 | 11 | Préstamos, tarjetas, inventario y cuentas por cobrar/pagar conciliados | Pendiente |
 | 12 | Inversiones, presupuestos y metas con balances verificados | Pendiente |
@@ -25,7 +25,15 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 | 19 | Piloto sintético, validación fiscal Ecuador, cuota Free, migración y rollback | Pendiente |
 | 20 | Publicación autorizada en Worker/dominio propios y verificación | Pendiente |
 
-**Corte registrado:** 5 de 20 hitos aceptados (25 %), 9 en curso y 6 pendientes. Hitos aceptados: 01 (documentación), 03 (base local), 05 (cuenta sintética y restauración), 06 (identidad) y 10 (dashboard y consolidación). Las condiciones de publicación final siguen en 19–20.
+**Corte registrado:** 6 de 20 hitos aceptados (30 %), 8 en curso y 6 pendientes. Hitos aceptados: 01 (documentación), 03 (base local), 05 (cuenta sintética y restauración), 06 (identidad), 09 (diario y calendario) y 10 (dashboard y consolidación). Las condiciones de publicación final siguen en 19–20.
+
+## 26 de diciembre · calendario y proveedores
+
+Hito 09 aceptado con 15925b8 y Worker c7965321-3694-4e5c-afe0-2d0fd635123d. Se exportó D1 fuera del repositorio con permisos 600. Se restauró en memoria y se aplicó 0026 comprobando integridad, claves foráneas, recuento y suma de 924 asientos. Tras aplicarla al piloto no quedaron migraciones pendientes. Se verificaron SHA, ocho recursos, rechazo anónimo y sesión sintética con TOTP.
+
+Chromium local con D1 nueva verificó proveedor, gasto, comprobación diaria, recordatorio atendido, cambios de mes, renombre, archivo, informe y descargas con el nombre original. Anchos probados de 360 a 1440 px. HTTP local confirmó el aislamiento de caja. La prueba remota creó una anotación sintética dos veces con la misma clave y confirmó una sola fila. Se completó y se archivó un proveedor de prueba sin movimientos contables.
+
+Incidencia CAL-01. A las 21:42 UTC el primer POST /notes posterior a publicar devolvió 404, sin requestId capturado por el lanzador. Tras verificar SHA y rutas se repitió con la misma clave y pasó. Causa exacta sin confirmar. Se conserva el caso para vigilarlo tras el próximo despliegue. La referencia prematura a la fecha en smoke-auth se corrigió antes de publicar y el recorrido completo pasó.
 
 ## 26 de diciembre · publicación y continuidad
 

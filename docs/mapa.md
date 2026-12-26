@@ -24,7 +24,8 @@ Permisos se comprueban en el servidor. El mapa distingue rutas ya implementadas 
 | Caja / Guardar y consultar cierre individual | GET/POST /books/:id/cash-closure con `accountId` | efectivo esperado, contado y métodos netos; cierre inmutable por cuenta y fecha |
 | Caja / Atenciones / Corregir conteo | GET/POST /books/:id/cash-activity | conteos por caja y fecha con revisión y acceso según la concesión |
 | Caja / Reportes / PDF / Excel / Compartir | GET /books/:id/cash-cut-report | día, semana, mes o fechas libres; elegir días cerrados o marcados; conteo manual separado de ingresos individuales marcados; PDF con detalle por visita y métodos; Excel con hojas resumen, detalle diario y atenciones con importes numéricos por método; alcance limitado por caja y tramo |
-| Calendario / Añadir nota | GET /books/:id/calendar, POST /books/:id/notes | fecha local, texto, recordatorio o vencimiento; no alterar caja |
+| Calendario / Añadir nota / Atender | GET calendar, POST notes, PATCH notes/:id | public/agenda.js y src/agenda.ts. Notas y recordatorios no alteran caja. |
+| Proveedores / Renombrar / Archivar | GET y POST suppliers, PATCH suppliers/:id | public/agenda.js, src/agenda.ts y src/journal-routes.ts. El gasto conserva la referencia y el nombre histórico. |
 | Cuentas / Tarjeta / Préstamo / Inversión | GET /books/:id/accounts, POST /books/:id/obligations | tipo, importe, cuenta vinculada, vencimiento; reglas de partidas |
 | Reportes / Descargar PDF | GET /reports/statement | fecha inclusiva, libros, totales, página; exportación coherente |
 | Monitor / Ver cálculo | GET /reports/risks | regla, periodo, umbral, evidencia y suficiencia |

@@ -102,3 +102,12 @@ La interfaz pide hasta 14 días por consulta, con dos solicitudes simultáneas c
 `GET /api/v1/reports/summary?familyId=…&from=…&to=…&monitor=1` añade la lista `concentration` al contrato existente. Cada alerta contiene `currency`, `source` (nombre del espacio) e `incomeMinor` (texto entero). Requiere al menos dos espacios en esa moneda, ingresos totales positivos y ningún subtotal de ingreso negativo. El umbral se comprueba como 100 × ingreso mayor ≥ 80 × ingreso total. Se compara el período inmediatamente anterior de la misma duración únicamente a petición del usuario. Los ingresos y gastos son flujos netos de reversos.
 
 En el informe por rubro se cotejan las sumas de cada rubro, los tipos de movimiento, los pagos y los totales antes de habilitar la descarga. Cambiar fechas o espacio invalida solicitudes anteriores. El filtro temporal de gastos hormiga incluye compras de importe menor o igual al máximo introducido y resta reversos de ese tamaño cuya fecha efectiva cae en el período. El análisis se muestra en pantalla y no cambia el archivo contable.
+
+### Agenda y proveedores (0026)
+
+En /api/v1/books/:bookId se requiere familyId y libro activo. Lectura para miembros de familia, escritura para owner y administrator con origen verificado. El acceso de caja no concede estos permisos.
+
+- GET calendar con month AAAA-MM agrupa por fecha efectiva, sin transferencias, neto de reversos. Devuelve anotaciones del mes y los diez recordatorios o vencimientos abiertos más antiguos del libro.
+- POST notes con idempotency-key, date, kind (note, due, reminder) y body de 1 a 500 caracteres. Límite 200 por mes. PATCH notes/:id con completed=true conserva la primera fecha y autor de finalización. No registra pagos.
+- GET suppliers y POST suppliers con name. Hasta 500 por libro, incluidos archivados. PATCH suppliers/:id con revision y name o archived. 409 en conflictos. Cada versión registra actor y fecha.
+- POST entries permite supplierId opcional para egresos familiares. Se guarda el nombre en el asiento. El reverso conserva el mismo nombre aun después del archivo. Los registros anteriores a 0026 no necesitan proveedor.
