@@ -53,11 +53,17 @@ export async function checkProjectInvitation(page) {
       assert.equal(await employee.inputValue("#books"), "synthetic-family:synthetic-shop");
       assert.ok(await employee.isHidden("#invite-panel"));
       assert.ok(await employee.isHidden("#cashier-access"));
+      await employee.locator("#entry").waitFor();
+      assert.equal(await employee.inputValue("#entry [name=kind]"),"income");
+      assert.equal(await employee.locator("#entry [name=kind] option:enabled").count(),1);
+      assert.equal(await employee.inputValue("#entry [name=category]"),"shop-income");
       await employee.click("#companion-toggle");
       const panel = employee.locator("#companion-panel");
       await panel.waitFor();
       const topics = await panel.textContent();
       assert.match(topics, /Registrar atenciones/);
+      assert.match(topics, /Registrar un ingreso/);
+      assert.doesNotMatch(topics,/Registrar un egreso|Registrar un cobro o egreso/);
       assert.doesNotMatch(topics, /Dar acceso a una asistente|Crear un proyecto/);
     } finally { await employee.close(); }
     await manager.uncheck('#invite-accounts [value="shop-income"]');

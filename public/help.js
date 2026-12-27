@@ -238,6 +238,13 @@ export function createHelp(locale) {
   let role;
   let kind;
   let renderedKey;
+  let rights;
+  document.querySelector("#entry").addEventListener("cashier-capabilities",event=>{
+    if(role!=="cashier") return;
+    rights=event.detail;
+    renderedKey=undefined;
+    render();
+  });
   const guide = document.createElement("aside");
   guide.id = "guided-tour";
   guide.tabIndex = -1;
@@ -292,7 +299,13 @@ export function createHelp(locale) {
 
   const updateCompanion = companion(locale,destinations,start);
   function render() {
-    const words = topics[locale()];
+    const words = {...topics[locale()]};
+    const es=locale()==="es";
+    if (role==="cashier" && rights && rights.income!==rights.expense) {
+      const title=rights.income?(es?"Registrar un ingreso":"Record income"):(es?"Registrar un egreso":"Record an expense");
+      words.entry=[title,words.entry[1]];
+      if(!rights.income) words.activity=[words.activity[0],words.activity[1].slice(0,2)];
+    }
     const nextKey = [locale(), role, kind].join(":");
     if (renderedKey === nextKey) return;
     stop();
@@ -300,7 +313,8 @@ export function createHelp(locale) {
     panel.hidden = !role;
     panel.querySelector("summary").textContent = words.title;
     status.textContent = "";
-    const keys = role === "cashier" ? ["entry", "activity", "close", "cut"] :
+    const keys = role === "cashier" ? (rights?.cash ?
+      [...(rights.income||rights.expense?["entry"]:[]),"activity","close","cut"] : []) :
       ["owner", "administrator"].includes(role) ?
         [...(role==="owner"?["family"]:[]), "project", "entry", "activity", "close", "cut", ...(kind === "project" ? ["invite","team"] : []), "budgets", "savings", "obligations", "outlook", "contracts", "finance", "inventory", "calendar", "suppliers", "small", "consolidated"] :
         ["budgets", "savings", "obligations", "outlook", "contracts", "finance", "inventory", "calendar", "small", "consolidated"];
@@ -350,6 +364,7 @@ export function createHelp(locale) {
     open(book) {
       renderedKey = undefined;
       stop();
+      rights = null;
       role = book?.role;
       kind = book?.kind;
       if (!role) panel.open = false;

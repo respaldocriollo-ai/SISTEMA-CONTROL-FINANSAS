@@ -797,6 +797,11 @@ export function createJournal(locale) {
       const data = await loadAccountPages(route("accounts"));
       if (opened !== book) return;
       accounts = data.accounts;
+      const types=new Set(accounts.map(account=>account.kind));
+      for (const option of fields.kind.options) {
+        option.hidden=option.disabled=!types.has(option.value);
+      }
+      if (!types.has(fields.kind.value)) fields.kind.value=types.has("income")?"income":"expense";
       const cash = accounts.filter(account => account.kind === "cash");
       cashActivity.open(opened, cash, to);
       cashCut.open(opened, cash, to);
@@ -809,6 +814,11 @@ export function createJournal(locale) {
       selectItems(reconciliationForm.elements.account, cash);
       if (cash.length > 1) transferForm.elements.toAccount.selectedIndex = 1;
       fillCategories();
+      if(opened.role==="cashier") {
+        form.dispatchEvent(new CustomEvent("cashier-capabilities",{
+          detail:{income:types.has("income"),expense:types.has("expense"),cash:cash.length>0}
+        }));
+      }
       transferForm.elements.date.value = to;
       reconciliationForm.elements.periodEnd.value = to;
       reconciliationForm.elements.periodStart.value = from;
