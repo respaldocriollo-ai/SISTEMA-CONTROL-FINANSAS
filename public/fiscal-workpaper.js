@@ -4,6 +4,8 @@ import {buildTablePdf,buildTableXlsx,decimalAmount,save} from "./report-export.j
 import {currencyDigits} from "./currency-catalog.js";
 
 const fields=["incomeMinor","expenseMinor","netMinor","issuedMinor","creditedMinor","voidedMinor","documentNetMinor","collectedMinor","refundedMinor"];
+const taxFields=["issuedBaseMinor","issuedTaxMinor","creditedBaseMinor","creditedTaxMinor","voidedBaseMinor","voidedTaxMinor",
+  "documentBaseNetMinor","documentTaxNetMinor"];
 const settlementMethods=["cash","transfer","deposit","credit_card","debit_card","card","other","unclassified"];
 const text={
   es:{
@@ -17,13 +19,17 @@ const text={
     RUC_REQUIRED:"Registra un RUC de 13 dígitos en Titulares jurídicos.",FISCAL_CAPACITY:"El volumen supera el límite de revisión. No se generaron cifras parciales.",
     FISCAL_SCOPE_CHANGED:"Hay comprobantes cuya asignación cambió. Revisa el historial del titular antes de continuar.",
     FISCAL_SETTLEMENT_CHANGED:"El desglose de cobros o devoluciones no coincide con sus importes. Revisa los comprobantes antes de exportar.",
+    FISCAL_DOCUMENT_CHANGED:"La base o el impuesto consignado no coincide con el comprobante. Revisa los documentos antes de continuar.",
     total:"Total",ready:"Revisión lista",status:"Estado",active:"Activo",books:"Proyectos",period:"Período",
     exportRefresh:"La autorización o las cifras cambiaron. Se retiró la revisión anterior; vuelve a prepararla antes de exportar.",
     rechecking:"Comprobando de nuevo autorización y cifras…",includeSettlement:"Incluir desglose por método de cobros y devoluciones documentales",
     settlementTitle:"Cobros y devoluciones documentales por método",settlementType:"Movimiento",method:"Método",amount:"Importe",
     settlementCaution:"El total por moneda ya incluye los proyectos; no sumes ambas filas de detalle.",
     collections:"Cobro",refunds:"Devolución",methodNames:{cash:"Efectivo",transfer:"Transferencia",deposit:"Depósito",
-      credit_card:"Tarjeta de crédito",debit_card:"Tarjeta de débito",card:"Tarjeta",other:"Otro",unclassified:"Sin desglose (registro antiguo)"}
+      credit_card:"Tarjeta de crédito",debit_card:"Tarjeta de débito",card:"Tarjeta",other:"Otro",unclassified:"Sin desglose (registro antiguo)"},
+    taxTitle:"Bases e impuestos consignados en documentos",taxNote:"Importes transcritos de documentos importados; no calcula impuestos ni determina tarifas u obligaciones del SRI. El total por moneda incluye los proyectos; no sumes ambas filas de detalle.",
+    taxLabels:["Base emitida","Impuesto emitido","Base en créditos","Impuesto en créditos","Base anulada","Impuesto anulado","Base documental neta","Impuesto documental neto"],
+    unavailable:"No disponible en documentos antiguos"
   },
   en:{
     title:"Ecuador · Monthly review by RUC",entity:"Legal entity",month:"Month",run:"Prepare review",download:"Download Excel",pdfDownload:"Download PDF",
@@ -36,13 +42,17 @@ const text={
     RUC_REQUIRED:"Enter a 13-digit RUC under Legal entities.",FISCAL_CAPACITY:"The review limit was exceeded. No partial figures were generated.",
     FISCAL_SCOPE_CHANGED:"Some documents have changed assignments. Review the legal entity history before continuing.",
     FISCAL_SETTLEMENT_CHANGED:"A collection or refund method split does not match its amount. Review the documents before exporting.",
+    FISCAL_DOCUMENT_CHANGED:"A stated base or tax amount does not match its document. Review the documents before continuing.",
     total:"Total",ready:"Review ready",status:"Status",active:"Active",books:"Projects",period:"Period",
     exportRefresh:"The authorization or figures changed. The old review was cleared; prepare it again before exporting.",
     rechecking:"Rechecking authorization and figures…",includeSettlement:"Include document collections and refunds by payment method",
     settlementTitle:"Document collections and refunds by method",settlementType:"Movement",method:"Method",amount:"Amount",
     settlementCaution:"The currency total already includes the project rows; do not add both levels together.",
     collections:"Collection",refunds:"Refund",methodNames:{cash:"Cash",transfer:"Transfer",deposit:"Deposit",
-      credit_card:"Credit card",debit_card:"Debit card",card:"Card",other:"Other",unclassified:"Unclassified (legacy record)"}
+      credit_card:"Credit card",debit_card:"Debit card",card:"Card",other:"Other",unclassified:"Unclassified (legacy record)"},
+    taxTitle:"Document stated bases and taxes",taxNote:"Values copied from imported documents; this does not calculate taxes or determine SRI rates or obligations. Currency totals include the projects; do not add both detail levels.",
+    taxLabels:["Issued base","Issued tax","Credit base","Credit tax","Voided base","Voided tax","Net document base","Net document tax"],
+    unavailable:"Unavailable in older documents"
   }
 };
 
@@ -66,6 +76,20 @@ export function checkFiscal(data,entity,month) {
     ensure(total===BigInt(row[totalKey]));
     return settlementMethods.map(method=>({method,amountMinor:String(values.get(method)??0n)}));
   };
+  const readTax=row=>{
+    if(row.taxBreakdown===undefined || row.taxBreakdown===null) return null;
+    const tax=row.taxBreakdown;
+    ensure(tax && typeof tax==="object");
+    for(const key of taxFields.slice(0,6)) ensure(typeof tax[key]==="string" && /^(0|[1-9]\d*)$/.test(tax[key]));
+    for(const key of taxFields.slice(6)) ensure(typeof tax[key]==="string" && /^-?(0|[1-9]\d*)$/.test(tax[key]));
+    ensure(BigInt(tax.issuedBaseMinor)+BigInt(tax.issuedTaxMinor)===BigInt(row.issuedMinor));
+    ensure(BigInt(tax.creditedBaseMinor)+BigInt(tax.creditedTaxMinor)===BigInt(row.creditedMinor));
+    ensure(BigInt(tax.voidedBaseMinor)+BigInt(tax.voidedTaxMinor)===BigInt(row.voidedMinor));
+    ensure(BigInt(tax.issuedBaseMinor)-BigInt(tax.creditedBaseMinor)-BigInt(tax.voidedBaseMinor)===BigInt(tax.documentBaseNetMinor));
+    ensure(BigInt(tax.issuedTaxMinor)-BigInt(tax.creditedTaxMinor)-BigInt(tax.voidedTaxMinor)===BigInt(tax.documentTaxNetMinor));
+    ensure(BigInt(tax.documentBaseNetMinor)+BigInt(tax.documentTaxNetMinor)===BigInt(row.documentNetMinor));
+    return tax;
+  };
   const verify=row=>{
     ensure(Number.isSafeInteger(row.invoiceCount) && row.invoiceCount>=0 && currencyDigits(row.currency)!==undefined);
     for(const key of fields) ensure(typeof row[key]==="string" && /^-?\d+$/.test(row[key]));
@@ -78,12 +102,23 @@ export function checkFiscal(data,entity,month) {
     ids.add(row.bookId);
     const collected=readSettlement(row,"collectionsByMethod","collectedMinor");
     const refunded=readSettlement(row,"refundsByMethod","refundedMinor");
-    const group=sums.get(row.currency)??{bookCount:0,invoiceCount:0,collectionsByMethod:new Map(),refundsByMethod:new Map()};
+    const tax=readTax(row);
+    const group=sums.get(row.currency)??{bookCount:0,invoiceCount:0,collectionsByMethod:new Map(),refundsByMethod:new Map(),taxBreakdown:null};
+    const first=group.bookCount===0;
     group.bookCount++;
     group.invoiceCount+=row.invoiceCount;
     for(const key of fields) group[key]=(group[key]??0n)+BigInt(row[key]);
     for(const entry of collected) group.collectionsByMethod.set(entry.method,(group.collectionsByMethod.get(entry.method)??0n)+BigInt(entry.amountMinor));
     for(const entry of refunded) group.refundsByMethod.set(entry.method,(group.refundsByMethod.get(entry.method)??0n)+BigInt(entry.amountMinor));
+    if(first) group.taxBreakdown=tax ? {...tax}:null;
+    else if(!tax || !group.taxBreakdown) group.taxBreakdown=null;
+    else {
+      for(const key of taxFields) group.taxBreakdown[key]=String(BigInt(group.taxBreakdown[key])+BigInt(tax[key]));
+    }
+    if(group.taxBreakdown){
+      group.taxBreakdown.documentBaseNetMinor=String(BigInt(group.taxBreakdown.issuedBaseMinor)-BigInt(group.taxBreakdown.creditedBaseMinor)-BigInt(group.taxBreakdown.voidedBaseMinor));
+      group.taxBreakdown.documentTaxNetMinor=String(BigInt(group.taxBreakdown.issuedTaxMinor)-BigInt(group.taxBreakdown.creditedTaxMinor)-BigInt(group.taxBreakdown.voidedTaxMinor));
+    }
     sums.set(row.currency,group);
   }
   for(const row of data.totals){
@@ -95,6 +130,9 @@ export function checkFiscal(data,entity,month) {
       const values=readSettlement(row,key,totalKey);
       for(const entry of values) ensure((group[key].get(entry.method)??0n)===BigInt(entry.amountMinor));
     }
+    const tax=readTax(row);
+    ensure((group.taxBreakdown===null && tax===null) || (group.taxBreakdown && tax &&
+      taxFields.every(key=>group.taxBreakdown[key]===tax[key])));
     sums.delete(row.currency);
   }
   ensure(sums.size===0);
@@ -111,6 +149,25 @@ function paymentRows(row,w,subject){
     }
   }
   return rows;
+}
+
+function taxTableRows(rows,w){
+  if(!rows.some(row=>Object.hasOwn(row,"taxBreakdown"))) return null;
+  return [[w.project,w.currency,...w.taxLabels],...rows.map(row=>row.taxBreakdown
+    ? [row.bookName??w.total,row.currency,...taxFields.map(key=>({decimal:decimalAmount(row.taxBreakdown[key],row.currency)}))]
+    : [row.bookName??w.total,row.currency,w.unavailable,...taxFields.map(()=>"")])];
+}
+
+function taxPdfRows(rows,w){
+  if(!rows.some(row=>Object.hasOwn(row,"taxBreakdown"))) return null;
+  const out=[[w.project,w.currency,w.status,w.amount]];
+  for(const row of rows){
+    const name=row.bookName??w.total;
+    if(!row.taxBreakdown){out.push([name,row.currency,w.unavailable]);continue;}
+    for(const key of taxFields) out.push([name,row.currency,w.taxLabels[taxFields.indexOf(key)],
+      decimalAmount(row.taxBreakdown[key],row.currency)]);
+  }
+  return out;
 }
 
 function rows(data,w,documents){
@@ -138,6 +195,8 @@ export function fiscalFile(data,entity,month,locale,includeSettlement=false){
     for(const row of data.totals) notes.push(...paymentRows(row,w,w.total));
     for(const row of data.projects) notes.push(...paymentRows(row,w,row.bookName));
   }
+  const documentTaxes=taxTableRows([...data.totals,...data.projects],w);
+  if(documentTaxes) notes.push([], [w.taxTitle],[w.taxNote],...documentTaxes);
   return buildTableXlsx(rows(data,w,false),{name:w.source,columns:6,widths:[38,18,15,22,22,22],freeze:true,
     summary:{name:w.summary,rows:notes},details:{name:w.docs,rows:rows(data,w,true),widths:[38,18,15,18,22,22,22,22,22,22]}});
 }
@@ -165,6 +224,8 @@ export function fiscalPdf(data,entity,month,locale,includeSettlement=false){
       ...data.totals.flatMap(row=>paymentRows(row,w,w.total)),
       ...data.projects.flatMap(row=>paymentRows(row,w,row.bookName))]);
   }
+  const documentTaxes=taxPdfRows([...data.totals,...data.projects],w);
+  if(documentTaxes) groups.push([[w.taxTitle],[w.taxNote],...documentTaxes]);
   const repeated=header.slice(0,5);
   return buildTablePdf(w.title,header,{repeat:repeated,groups,lineWidth:78});
 }
@@ -259,23 +320,25 @@ export function createFiscalPanel(api){
       }
       table(w.source,rows(result,w,false));
       table(w.docs,rows(result,w,true));
+      const documentTaxes=taxTableRows([...result.totals,...result.projects],w);
+      if(documentTaxes){body.append(node("h4",w.taxTitle),node("p",w.taxNote),table(w.taxTitle,documentTaxes));}
       report={result,holder,period};
       status.textContent=w.ready;
       download.hidden=pdf.hidden=false;
     }catch(error){
       if(turn===version){
         clear();
-        status.textContent=["RUC_REQUIRED","FISCAL_CAPACITY","FISCAL_SCOPE_CHANGED","FISCAL_SETTLEMENT_CHANGED"].includes(error.message)?w[error.message]:w.error;
+        status.textContent=["RUC_REQUIRED","FISCAL_CAPACITY","FISCAL_SCOPE_CHANGED","FISCAL_SETTLEMENT_CHANGED","FISCAL_DOCUMENT_CHANGED"].includes(error.message)?w[error.message]:w.error;
       }
     }finally{if(turn===version) run.disabled=false;}
   });
   const signature=data=>JSON.stringify({month:data.month,reviewRequired:data.reviewRequired,
     holder:[data.holder.id,data.holder.name,data.holder.country,data.holder.taxIdentifier,data.holder.archived],
     projects:data.projects.map(row=>[row.bookId,row.bookName,row.archived,row.currency,row.invoiceCount,...fields.map(key=>row[key]),
-      JSON.stringify(row.collectionsByMethod??null),JSON.stringify(row.refundsByMethod??null)])
+      JSON.stringify(row.collectionsByMethod??null),JSON.stringify(row.refundsByMethod??null),JSON.stringify(row.taxBreakdown??null)])
       .sort((a,b)=>String(a[0]).localeCompare(String(b[0]))),
     totals:data.totals.map(row=>[row.currency,row.bookCount,row.invoiceCount,...fields.map(key=>row[key]),
-      JSON.stringify(row.collectionsByMethod??null),JSON.stringify(row.refundsByMethod??null)])
+      JSON.stringify(row.collectionsByMethod??null),JSON.stringify(row.refundsByMethod??null),JSON.stringify(row.taxBreakdown??null)])
       .sort((a,b)=>String(a[0]).localeCompare(String(b[0]))),warnings:[...(data.warnings??[])].sort()});
   async function exportCurrent(format){
     const current=report;

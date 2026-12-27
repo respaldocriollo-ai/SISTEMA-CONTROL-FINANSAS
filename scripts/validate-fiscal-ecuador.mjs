@@ -15,6 +15,7 @@ const origin="https://fiscal-validation.local";
 const fields=["incomeMinor","expenseMinor","netMinor","issuedMinor","creditedMinor","voidedMinor",
   "documentNetMinor","collectedMinor","refundedMinor"];
 const settlementMethods=["cash","transfer","deposit","credit_card","debit_card","card","other","unclassified"];
+const taxAmounts=["issuedBaseMinor","issuedTaxMinor","creditedBaseMinor","creditedTaxMinor","voidedBaseMinor","voidedTaxMinor"];
 const inPeriod=date=>date>="2024-02-01" && date<="2024-02-29";
 const sum=(items,select)=>items.reduce((total,item)=>total+select(item),0n);
 
@@ -56,20 +57,23 @@ function independentlyExpected(project){
   const invoiceRows=(project.id==="one"?invoiceFacts:[]).slice().sort((a,b)=>
     a.invoiceId.localeCompare(b.invoiceId)||a.version-b.version);
   const residual=new Map();
-  const docs={invoiceCount:0n,issuedMinor:0n,creditedMinor:0n,voidedMinor:0n,collectedMinor:0n,refundedMinor:0n};
+  const docs={invoiceCount:0n,issuedMinor:0n,creditedMinor:0n,voidedMinor:0n,collectedMinor:0n,refundedMinor:0n,
+    issuedBaseMinor:0n,issuedTaxMinor:0n,creditedBaseMinor:0n,creditedTaxMinor:0n,voidedBaseMinor:0n,voidedTaxMinor:0n};
   const methods={collectionsByMethod:new Map(settlementMethods.map(method=>[method,0n])),
     refundsByMethod:new Map(settlementMethods.map(method=>[method,0n]))};
   for(const row of invoiceRows){
-    const current=residual.get(row.invoiceId)??0n;
+    const current=residual.get(row.invoiceId)??{amount:0n,base:0n,tax:0n};
     const amount=BigInt(row.amountMinor??"0");
     if(row.kind==="issued"){
-      residual.set(row.invoiceId,current+amount);
-      if(inPeriod(row.date)){docs.invoiceCount++;docs.issuedMinor+=amount;}
+      const base=BigInt(row.baseMinor),tax=BigInt(row.taxMinor);
+      residual.set(row.invoiceId,{amount:current.amount+amount,base:current.base+base,tax:current.tax+tax});
+      if(inPeriod(row.date)){docs.invoiceCount++;docs.issuedMinor+=amount;docs.issuedBaseMinor+=base;docs.issuedTaxMinor+=tax;}
     }else if(row.kind==="credit"){
-      residual.set(row.invoiceId,current-amount);
-      if(inPeriod(row.date)) docs.creditedMinor+=amount;
+      const base=BigInt(row.baseMinor),tax=BigInt(row.taxMinor);
+      residual.set(row.invoiceId,{amount:current.amount-amount,base:current.base-base,tax:current.tax-tax});
+      if(inPeriod(row.date)){docs.creditedMinor+=amount;docs.creditedBaseMinor+=base;docs.creditedTaxMinor+=tax;}
     }else if(row.kind==="voided"){
-      if(inPeriod(row.date)) docs.voidedMinor+=current;
+      if(inPeriod(row.date)){docs.voidedMinor+=current.amount;docs.voidedBaseMinor+=current.base;docs.voidedTaxMinor+=current.tax;}
     }else if(row.kind==="paid" && inPeriod(row.date)){
       docs.collectedMinor+=amount;
       for(const line of row.lines??[]) methods.collectionsByMethod.set(line.method,methods.collectionsByMethod.get(line.method)+BigInt(line.amountMinor));
@@ -89,6 +93,9 @@ function independentlyExpected(project){
     collectedMinor:String(docs.collectedMinor),refundedMinor:String(docs.refundedMinor),
     collectionsByMethod:settlementMethods.map(method=>({method,amountMinor:String(methods.collectionsByMethod.get(method))})),
     refundsByMethod:settlementMethods.map(method=>({method,amountMinor:String(methods.refundsByMethod.get(method))})),
+    taxBreakdown:Object.fromEntries([...taxAmounts.map(key=>[key,String(docs[key])]),
+      ["documentBaseNetMinor",String(docs.issuedBaseMinor-docs.creditedBaseMinor-docs.voidedBaseMinor)],
+      ["documentTaxNetMinor",String(docs.issuedTaxMinor-docs.creditedTaxMinor-docs.voidedTaxMinor)]]),
   };
 }
 
@@ -107,6 +114,10 @@ function independentTotals(projectRows){
       for(const entry of row[key]) amounts.set(entry.method,amounts.get(entry.method)+BigInt(entry.amountMinor));
       current[key]=settlementMethods.map(method=>({method,amountMinor:String(amounts.get(method))}));
     }
+    if(!current.taxBreakdown) current.taxBreakdown=Object.fromEntries(taxAmounts.map(key=>[key,"0"]));
+    for(const key of taxAmounts) current.taxBreakdown[key]=String(BigInt(current.taxBreakdown[key])+BigInt(row.taxBreakdown[key]));
+    current.taxBreakdown.documentBaseNetMinor=String(BigInt(current.taxBreakdown.issuedBaseMinor)-BigInt(current.taxBreakdown.creditedBaseMinor)-BigInt(current.taxBreakdown.voidedBaseMinor));
+    current.taxBreakdown.documentTaxNetMinor=String(BigInt(current.taxBreakdown.issuedTaxMinor)-BigInt(current.taxBreakdown.creditedTaxMinor)-BigInt(current.taxBreakdown.voidedTaxMinor));
     groups.set(row.currency,current);
   }
   return [...groups.values()].map(row=>Object.fromEntries(Object.entries(row).map(([key,value])=>
@@ -175,6 +186,7 @@ function assertExpectedReport(actual,expected){
     assert.ok(got,"missing project "+want.bookId);
     for(const key of ["currency","bookName","archived","invoiceCount",...fields])
       assert.equal(got[key],want[key],`${want.bookId}.${key}`);
+    assert.deepEqual(got.taxBreakdown,want.taxBreakdown,`${want.bookId}.taxBreakdown`);
     assert.deepEqual(got.collectionsByMethod,want.collectionsByMethod,`${want.bookId}.collectionsByMethod`);
     assert.deepEqual(got.refundsByMethod,want.refundsByMethod,`${want.bookId}.refundsByMethod`);
   }
@@ -242,9 +254,10 @@ export async function runFiscalValidation(){
       taxIdentifier:"synthetic-format-only-not-verified",projects:expected.length,
       currencies:result.body.totals.map(row=>row.currency),
       totals:result.body.totals.map(row=>Object.fromEntries(["currency","bookCount","invoiceCount",...fields,
-        "collectionsByMethod","refundsByMethod"].map(key=>[key,row[key]]))),
+        "collectionsByMethod","refundsByMethod","taxBreakdown"].map(key=>[key,row[key]]))),
       checks:["independent integer reducer per project and currency","journal/document separation","credit and residual void handling",
         "collection/refund method sums reconciled by currency",
+        "document bases and stated taxes reconcile by event date and currency",
         "payment/refund flows by event date","client validator detects tampered totals","wrong issuer RUC rejected without echo",
         "malformed RUC has no totals","reassigned project blocks report","invoice intake does not post journal entries"],
       anomalies,

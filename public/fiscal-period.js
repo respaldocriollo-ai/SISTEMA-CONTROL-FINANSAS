@@ -1,6 +1,9 @@
 import {buildTablePdf,buildTableXlsx,decimalAmount,save} from "./report-export.js";
 
 const fields=["incomeMinor","expenseMinor","netMinor","issuedMinor","creditedMinor","voidedMinor","documentNetMinor","collectedMinor","refundedMinor"];
+const taxFields=["issuedBaseMinor","issuedTaxMinor","creditedBaseMinor","creditedTaxMinor","voidedBaseMinor","voidedTaxMinor",
+  "documentBaseNetMinor","documentTaxNetMinor"];
+const taxAmounts=taxFields.slice(0,6);
 const settlementMethods=["cash","transfer","deposit","credit_card","debit_card","card","other","unclassified"];
 const copy={
   es:{
@@ -12,12 +15,15 @@ const copy={
     rechecking:"Verificando acceso y cifras de",loading:"Consultando",error:"No se pudo comprobar el período completo. Revisa el titular y vuelve a consultar.",
     invalid:"Se requiere un RUC de 13 dígitos.",empty:"Este titular no tiene proyectos.",ready:"Revisión del período lista",
     FISCAL_SETTLEMENT_CHANGED:"El desglose de cobros o devoluciones no coincide con sus importes; revisa los comprobantes.",
+    FISCAL_DOCUMENT_CHANGED:"La base o el impuesto consignado no coincide con el comprobante; revisa los documentos antes de continuar.",
     summary:"Resumen",months:"Meses",projects:"Proyectos",currency:"Moneda",entity:"Titular",status:"Estado",
     project:"Proyecto",active:"Activo",archived:"Archivado",count:"Emisiones",
     labels:["Ingresos","Gastos","Resultado del diario","Emitido","Notas de crédito","Anulado","Neto documental","Cobros","Reembolsos"],
     includeSettlement:"Incluir desglose por método de cobros y devoluciones documentales",settlementTitle:"Cobros y devoluciones documentales por método",
     settlementType:"Movimiento",method:"Método",amount:"Importe",collections:"Cobro",refunds:"Devolución",
     settlementCaution:"El total por moneda ya incluye los proyectos; no sumes ambas filas de detalle.",
+    taxTitle:"Bases e impuestos consignados en documentos",taxNote:"Importes copiados de comprobantes importados; no calcula impuestos ni determina tarifas u obligaciones del SRI. El total por moneda incluye los proyectos; no sumes ambas filas de detalle.",
+    taxLabels:["Base emitida","Impuesto emitido","Base en créditos","Impuesto en créditos","Base anulada","Impuesto anulado","Base documental neta","Impuesto documental neto"],unavailable:"No disponible en documentos antiguos",
     methodNames:{cash:"Efectivo",transfer:"Transferencia",deposit:"Depósito",credit_card:"Tarjeta de crédito",
       debit_card:"Tarjeta de débito",card:"Tarjeta",other:"Otro",unclassified:"Sin desglose (registro antiguo)"}
   },
@@ -30,12 +36,15 @@ const copy={
     rechecking:"Checking access and figures for",loading:"Loading",error:"Could not verify the entire period. Check the legal entity and try again.",
     invalid:"A 13-digit RUC is required.",empty:"This entity has no projects.",ready:"Period review ready",
     FISCAL_SETTLEMENT_CHANGED:"A collection or refund method split does not match its amount; review the documents.",
+    FISCAL_DOCUMENT_CHANGED:"A stated base or tax amount does not match its document; review the documents before continuing.",
     summary:"Summary",months:"Months",projects:"Projects",currency:"Currency",entity:"Legal entity",status:"Status",
     project:"Project",active:"Active",archived:"Archived",count:"Issued invoices",
     labels:["Income","Expenses","Journal result","Issued","Credit notes","Voided","Net documents","Collections","Refunds"],
     includeSettlement:"Include document collections and refunds by payment method",settlementTitle:"Document collections and refunds by method",
     settlementType:"Movement",method:"Method",amount:"Amount",collections:"Collection",refunds:"Refund",
     settlementCaution:"The currency total already includes the project rows; do not add both levels together.",
+    taxTitle:"Document stated bases and taxes",taxNote:"Values copied from imported documents; this does not calculate taxes or determine SRI rates or obligations. Currency totals include the projects; do not add both detail levels.",
+    taxLabels:["Issued base","Issued tax","Credit base","Credit tax","Voided base","Voided tax","Net document base","Net document tax"],unavailable:"Unavailable in older documents",
     methodNames:{cash:"Cash",transfer:"Transfer",deposit:"Deposit",credit_card:"Credit card",debit_card:"Debit card",
       card:"Card",other:"Other",unclassified:"Unclassified (legacy record)"}
   }
@@ -71,6 +80,14 @@ function merge(groups,key,source,meta){
     const previous=new Map((row[key]??[]).map(entry=>[entry.method,BigInt(entry.amountMinor)]));
     for(const entry of sourceValues) previous.set(entry.method,(previous.get(entry.method)??0n)+BigInt(entry.amountMinor));
     row[key]=settlementMethods.map(method=>({method,amountMinor:String(previous.get(method)??0n)}));
+  }
+  const tax=source.taxBreakdown??null;
+  if(!Object.hasOwn(row,"taxBreakdown")) row.taxBreakdown=tax?{...tax}:null;
+  else if(!tax || !row.taxBreakdown) row.taxBreakdown=null;
+  else {
+    for(const field of taxAmounts) row.taxBreakdown[field]=String(BigInt(row.taxBreakdown[field])+BigInt(tax[field]));
+    row.taxBreakdown.documentBaseNetMinor=String(BigInt(row.taxBreakdown.issuedBaseMinor)-BigInt(row.taxBreakdown.creditedBaseMinor)-BigInt(row.taxBreakdown.voidedBaseMinor));
+    row.taxBreakdown.documentTaxNetMinor=String(BigInt(row.taxBreakdown.issuedTaxMinor)-BigInt(row.taxBreakdown.creditedTaxMinor)-BigInt(row.taxBreakdown.voidedTaxMinor));
   }
   groups.set(key,row);
 }
@@ -124,6 +141,25 @@ function paymentRows(row,w,subject){
   return rows;
 }
 
+function taxRows(rows,w,subject){
+  if(!rows.some(row=>Object.hasOwn(row,"taxBreakdown"))) return null;
+  return [[subject,w.currency,...w.taxLabels],...rows.map(row=>row.taxBreakdown
+    ? [row.month??row.bookName??w.total,row.currency,...taxFields.map(key=>({decimal:decimalAmount(row.taxBreakdown[key],row.currency)}))]
+    : [row.month??row.bookName??w.total,row.currency,w.unavailable,...taxFields.map(()=>"")])];
+}
+
+function taxPdfRows(rows,w){
+  if(!rows.some(row=>Object.hasOwn(row,"taxBreakdown"))) return null;
+  const out=[[w.project,w.currency,w.status,w.amount]];
+  for(const row of rows){
+    const name=row.month??row.bookName??w.total;
+    if(!row.taxBreakdown){out.push([name,row.currency,w.unavailable]);continue;}
+    for(const key of taxFields) out.push([name,row.currency,w.taxLabels[taxFields.indexOf(key)],
+      decimalAmount(row.taxBreakdown[key],row.currency)]);
+  }
+  return out;
+}
+
 const range=months=>months.length===1?months[0]:months[0]+" – "+months.at(-1);
 export function fiscalPeriodFile(map,entity,month,period,locale,checkFiscal,format="xlsx",includeSettlement=false){
   const data=groupFiscalPeriod(map,entity,month,period,checkFiscal);
@@ -142,6 +178,8 @@ export function fiscalPeriodFile(map,entity,month,period,locale,checkFiscal,form
     for(const row of data.totals) summary.push(...paymentRows(row,w,w.total));
     for(const row of data.projects) summary.push(...paymentRows(row,w,row.bookName));
   }
+  const documentTaxes=taxRows([...data.totals,...data.monthly,...data.projects],w,w.project);
+  if(documentTaxes) summary.push([],[w.taxTitle],[w.taxNote],...documentTaxes);
   if(format==="pdf"){
     const header=summary.slice(0,6);
     function section(title,row,details){
@@ -156,6 +194,8 @@ export function fiscalPeriodFile(map,entity,month,period,locale,checkFiscal,form
     if(includeSettlement) groups.push([[w.settlementTitle],[w.settlementCaution],[w.total,w.currency,w.settlementType,w.method,w.amount],
       ...data.totals.flatMap(row=>paymentRows(row,w,w.total)),
       ...data.projects.flatMap(row=>paymentRows(row,w,row.bookName))]);
+    const documentTaxes=taxPdfRows([...data.totals,...data.monthly,...data.projects],w);
+    if(documentTaxes) groups.push([[w.taxTitle],[w.taxNote],...documentTaxes]);
     return buildTablePdf(w.title,header,{repeat:header,groups,lineWidth:76});
   }
   ensure(format==="xlsx");
@@ -268,11 +308,13 @@ export function createFiscalPeriod(anchor,api,checkFiscal){
       }
       const [monthly,projects]=tables(data,w);
       body.append(table(w.months,monthly),table(w.projects,projects));
+      const documentTaxes=taxRows([...data.totals,...data.monthly,...data.projects],w,w.project);
+      if(documentTaxes) body.append(node("h4",w.taxTitle),node("p",w.taxNote),table(w.taxTitle,documentTaxes));
       report={map,ref,kind,months};
       status.textContent=w.ready;
       pdf.hidden=download.hidden=false;
     }catch(error){
-      if(turn===version){clear();status.textContent=error?.message==="FISCAL_SETTLEMENT_CHANGED"?w.FISCAL_SETTLEMENT_CHANGED:w.error;}
+      if(turn===version){clear();status.textContent=w[error?.message]??w.error;}
     }finally{if(turn===version) run.disabled=false;}
   };
   for(const [control,format] of [[download,"xlsx"],[pdf,"pdf"]]) control.onclick=async()=>{
@@ -287,7 +329,7 @@ export function createFiscalPeriod(anchor,api,checkFiscal){
       save(file,"EC-"+months[0]+(months.length>1?"_"+months.at(-1):"")+"."+format);
       status.textContent=w.ready;
     }catch(error){
-      if(turn===version){clear();status.textContent=error?.message==="FISCAL_SETTLEMENT_CHANGED"?w.FISCAL_SETTLEMENT_CHANGED:w.error;}
+      if(turn===version){clear();status.textContent=w[error?.message]??w.error;}
     }finally{
       if(turn===version) run.disabled=pdf.disabled=download.disabled=false;
     }

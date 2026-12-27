@@ -12,6 +12,10 @@ const sample={month,holder,reviewRequired:true,projects:[
   {...common,bookId:"a",bookName:"=1+1",archived:false},
   {...common,bookId:"b",bookName:"Archive",currency:"JPY",archived:true}
 ],totals:[{...common,bookCount:1},{...common,bookCount:1,currency:"JPY"}]};
+const taxBreakdown={issuedBaseMinor:"600",issuedTaxMinor:"100",creditedBaseMinor:"100",creditedTaxMinor:"20",
+  voidedBaseMinor:"0",voidedTaxMinor:"0",documentBaseNetMinor:"500",documentTaxNetMinor:"80"};
+const taxedSample={...sample,projects:sample.projects.map(row=>({...row,taxBreakdown})),
+  totals:sample.totals.map(row=>({...row,taxBreakdown}))};
 
 test("fiscal review exports distinct document and book worksheets without executing project names",async()=>{
   for(const locale of ["es","en"]){
@@ -60,6 +64,28 @@ test("optional workpaper method detail reconciles collection and refund values i
   }
 });
 
+test("document base and stated tax appear in both exports with unavailable legacy data and a clear scope note",async()=>{
+  for(const locale of ["es","en"]){
+    const xlsx=Buffer.from(await fiscalFile(taxedSample,holder,month,locale).arrayBuffer());
+    const pdf=Buffer.from(await fiscalPdf(taxedSample,holder,month,locale).arrayBuffer());
+    const contains=(text:string)=>pdf.includes(Buffer.from(text).toString("hex"));
+    for(const marker of [locale==="es"?"Bases e impuestos consignados en documentos":"Document stated bases and taxes",
+      locale==="es"?"Base emitida":"Issued base",locale==="es"?"Impuesto documental neto":"Net document tax",
+      locale==="es"?"calcula impuestos":"does not calculate taxes","5.00","0.80"]){
+      assert.ok(xlsx.includes(marker),marker);
+      assert.ok(contains(marker),marker);
+    }
+    assert.equal(xlsx.includes("Unavailable in older documents"),false);
+    const legacy={...taxedSample,projects:[{...taxedSample.projects[0],taxBreakdown:null},taxedSample.projects[1]],
+      totals:[{...taxedSample.totals[0],taxBreakdown:null},taxedSample.totals[1]]};
+    const oldXlsx=Buffer.from(await fiscalFile(legacy,holder,month,locale).arrayBuffer());
+    const oldPdf=Buffer.from(await fiscalPdf(legacy,holder,month,locale).arrayBuffer());
+    const unavailable=locale==="es"?"No disponible en documentos antiguos":"Unavailable in older documents";
+    assert.ok(oldXlsx.includes(unavailable));
+    assert.ok(oldPdf.includes(Buffer.from(unavailable).toString("hex")));
+  }
+});
+
 test("review refuses a reused report after scope or date changes and detects total discrepancies",()=>{
   assert.throws(()=>checkFiscal(sample,holder,"2024-03"));
   assert.throws(()=>checkFiscal(sample,{...holder,id:"another"},month));
@@ -71,4 +97,7 @@ test("review refuses a reused report after scope or date changes and detects tot
     assert.throws(()=>fiscalFile({...sample,...patch},holder,month,"es"));
     assert.throws(()=>fiscalPdf({...sample,...patch},holder,month,"es"));
   }
+  const invalidTax={...taxedSample,projects:[{...taxedSample.projects[0],taxBreakdown:{...taxBreakdown,issuedTaxMinor:"99"}},taxedSample.projects[1]]};
+  assert.throws(()=>fiscalFile(invalidTax,holder,month,"es"));
+  assert.throws(()=>fiscalPdf(invalidTax,holder,month,"es"));
 });

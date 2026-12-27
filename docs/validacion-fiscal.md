@@ -21,6 +21,14 @@ Los eventos documentales del proyecto USD incluyen una factura emitida en enero,
 
 Los cobros y devoluciones documentales se concilian además por método y moneda. El caso sintético espera USD 2.000 en efectivo y USD 9.000 por transferencia cobrados; el reembolso USD 1.000 queda registrado como efectivo. Estos importes provienen de las líneas de cada evento. Un evento antiguo sin líneas conserva el total como `unclassified`; si hay líneas pero no suman el importe del evento, el endpoint rechaza el papel con 409.
 
+## Bases e impuestos que declaran los documentos
+
+El papel muestra, por proyecto y moneda, los importes de base e impuesto que vienen en los eventos importados: emitidos, notas de crédito, anulaciones y neto documental. No aplica una tarifa, no reconstruye bases faltantes y no afirma que el comprobante sea correcto para el SRI. Las anulaciones descuentan la base y el impuesto residuales después de créditos anteriores, siguiendo la misma secuencia de versiones que se usa para el valor documental. Las cifras se mantienen separadas del diario.
+
+Los eventos nuevos deben incluir base e impuesto y ambos deben sumar el total del documento. Si un documento histórico no contiene ninguno de los dos campos, el papel conserva el resto del informe y muestra esos datos como no disponibles; no los reemplaza con cero. Si solo falta uno o la suma no coincide, se detiene la revisión con `FISCAL_DOCUMENT_CHANGED`. La validación sintética contrasta también los importes de base e impuesto con un reductor independiente por fecha y moneda. El PDF y Excel mensual muestran la misma sección con la aclaración de que son valores copiados de documentos y no un cálculo tributario.
+
+En este escenario de febrero, para USD se esperan 21.000 de base emitida y 4.000 de impuesto emitido; 11.500 de base y 1.500 de impuesto en créditos; 4.000 de base y 1.000 de impuesto anulados. El saldo documental queda en 5.500 de base y 1.500 de impuesto (valores en unidades menores). El diario permanece en USD 23.000 de resultado y no se suma al neto documental.
+
 ## Comprobaciones y anomalías
 
 - Compara cada proyecto y total por moneda con un reductor en JavaScript independiente de la consulta SQL y de `checkFiscal`.
@@ -30,5 +38,6 @@ Los cobros y devoluciones documentales se concilian además por método y moneda
 - Bloquea el informe cuando se cambia la asignación de un proyecto después de importar documentos bajo el titular anterior.
 - Verifica las advertencias internas y la ausencia de conversión entre monedas.
 - Comprueba que el desglose de cobros y devoluciones por método suma exactamente a los agregados documentales por moneda.
+- Reconcilia bases e impuestos declarados contra el total de cada evento y contra sus créditos/anulaciones, por fecha y moneda.
 
 Los estados 422 y 409 demuestran las barreras internas del sistema para estos casos sintéticos. No prueban la interpretación de una normativa tributaria, la validez documental, la exactitud de una presentación ni la aceptación del SRI.

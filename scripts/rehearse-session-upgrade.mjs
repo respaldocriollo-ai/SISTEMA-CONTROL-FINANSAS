@@ -11,7 +11,14 @@ import {encryptTotp,passwordVerifier,totpAt} from "../src/identity/crypto.ts";
 import {trustExpiresAt} from "../src/identity/device-trust.ts";
 
 const root=fileURLToPath(new URL("../",import.meta.url));
-const previous="1a737a505cdf31f4bf7084daac2cfa6a6adf315c";
+const bases=new Map([
+  ["1a737a5","1a737a505cdf31f4bf7084daac2cfa6a6adf315c"],
+  ["00d7758","00d77589a9c6a58a471bb72f20f6e3caacda09ea"],
+]);
+const args=process.argv.slice(2);
+const base=args.length===0?"1a737a5":args.length===2 && args[0]==="--base"?args[1]:null;
+const previous=bases.get(base);
+const renewal=base==="00d7758";
 const temp=mkdtempSync("/tmp/finansas-session-");
 const host="127.0.0.1", port=19941, origin="http://"+host+":"+port;
 const wrangler=join(root,"node_modules/wrangler/bin/wrangler.js");
@@ -22,6 +29,11 @@ const random=()=>randomBytes(32).toString("hex");
 const key=random();
 const actor=(id,username)=>({id,username,password:random(),secret:randomBytes(20)});
 const owner=actor("a","synthetic.owner"),manager=actor("b","synthetic.manager");
+const reader=actor("c","synthetic.reader");
+const expired={id:crypto.randomUUID(),session:random(),device:random()};
+const expiredCookie="__Host-finansas_device="+expired.device;
+const expiredSession="__Host-finansas_session="+expired.session;
+const digest=value=>createHash("sha256").update(value).digest("hex");
 const dir=stage=>join(temp,stage);
 const write=(name,value)=>writeFileSync(dir(name),value,{mode:0o600});
 let stage="inicio",worker,version;
@@ -43,7 +55,7 @@ function collect(){
   mkdirSync(dir("old"));
   const source=spawnSync("git",["archive","--format=tar",previous,"src","shared","migrations"],
     {cwd:root,env,maxBuffer:12*1024*1024,timeout:15000});
-  check(source.status===0,"git archive 1a737a5");
+  check(source.status===0,"git archive "+base);
   check(spawnSync("tar",["-xf","-"],{cwd:dir("old"),env,input:source.stdout,timeout:15000}).status===0,"archivo anterior");
   const fingerprint=createHash("sha256");
   for(const folder of ["src","shared","migrations"]){
@@ -85,16 +97,25 @@ function configure(name,tag){
 
 async function seed(sql){
   const now=Date.now();
-  const rows=await Promise.all([owner,manager].map(async user=>`
+  const rows=await Promise.all((renewal?[owner,manager,reader]:[owner,manager]).map(async user=>`
     INSERT INTO users VALUES ('${user.id}','${user.username}','${await passwordVerifier(user.password)}',NULL);
     INSERT INTO totp_credentials VALUES ('${user.id}','${await encryptTotp(user.secret,key,user.id)}','1',${now},NULL);`));
+  const retiredAt=now-60000;
+  const registered=new Date(retiredAt);
+  registered.setUTCMonth(registered.getUTCMonth()-6);
+  const extra=renewal?`
+    INSERT INTO family_memberships VALUES ('home','c','reader',NULL);
+    INSERT INTO trusted_devices(token_hash,user_id,created_at,expires_at,public_id,label) VALUES
+      ('${digest(expired.device)}','c',${registered.getTime()},${retiredAt},'${expired.id}','Expired tablet');
+    INSERT INTO sessions(token_hash,user_id,created_at,expires_at,device_hash) VALUES
+      ('${digest(expired.session)}','c',${retiredAt-60000},${retiredAt-60000+43200000},'${digest(expired.device)}');`:"";
   write("schema.sql",sql+"\n"+rows.join("\n")+`
     INSERT INTO families VALUES ('home','Demo'),('away','Other');
     INSERT INTO family_memberships VALUES ('home','a','owner',NULL),('home','b','administrator',NULL);
     INSERT INTO books(family_id,id,kind,name,currency,time_zone) VALUES
       ('home','one','project','Local shop','USD','UTC'),('away','one','project','Hidden shop','USD','UTC');
     INSERT INTO ledger_accounts(family_id,book_id,id,name,kind) VALUES
-      ('home','one','cash','Till','cash'),('home','one','income','Sales','income'),('home','one','expense','Bills','expense');`);
+      ('home','one','cash','Till','cash'),('home','one','income','Sales','income'),('home','one','expense','Bills','expense');`+extra);
   const result=spawnSync(process.execPath,[wrangler,"d1","execute","DB","--local","--file=schema.sql"],
     {cwd:temp,env,timeout:90000,stdio:"ignore"});
   check(result.status===0,"inicialización D1");
@@ -148,9 +169,9 @@ async function api(path,cookie="",{method="GET",body,status=200,idempotency}={})
   return data;
 }
 
-async function login(user){
+async function login(user,cookie=""){
   const code=await totpAt(user.secret,Math.floor(Date.now()/30000));
-  const result=await api("auth/login","",{method:"POST",body:{username:user.username,password:user.password,code,trust:true,deviceName:"Tablet demo"}});
+  const result=await api("auth/login",cookie,{method:"POST",body:{username:user.username,password:user.password,code,trust:true,deviceName:"Tablet demo"}});
   check(result.device && result.device.length>64,"confianza no emitida");
   return result;
 }
@@ -192,18 +213,44 @@ async function device(cookie,original){
   if(original)check(row.id===original.id && row.expiresAt===original.expiresAt,"confianza renovada por reinicio");
   return row;
 }
-async function blocked(sessions,deviceCookie){
+async function blocked(sessions,deviceCookie,user=manager){
   for(const cookie of sessions){
     for(const path of ["auth/me","books",summary])await api(path,cookie,{status:401});
   }
   const rejected=await api("auth/login",deviceCookie,{method:"POST",status:403,
-    body:{username:manager.username,password:manager.password}});
+    body:{username:user.username,password:user.password}});
   check(rejected.code==="DEVICE_REVOKED","bloqueo persistente");
+}
+
+async function expiredAccess(){
+  await access(reader,expiredSession,"reader");
+  const {devices}=await api("auth/devices",expiredSession);
+  check(devices.length===1 && devices[0].id===expired.id && devices[0].current && devices[0].trustExpired,
+    "equipo vencido con sesión vigente");
+  const response=await api("auth/login",expiredCookie,{method:"POST",status:401,
+    body:{username:reader.username,password:reader.password}});
+  check(response.code==="TOTP_REQUIRED","acceso sin autenticador con confianza vencida");
+}
+
+async function renew(supervisor){
+  await expiredAccess();
+  // Retain a second browser tab's session on the old credential for the block.
+  const fresh=await login(reader,expiredCookie);
+  check(fresh.device!==expiredCookie,"credencial sin rotar");
+  await access(reader,fresh.session,"reader");
+  const {devices}=await api("auth/devices",fresh.session);
+  check(devices.length===2 && devices.some(d=>d.current && d.id!==expired.id && !d.trustExpired)
+    && devices.some(d=>d.id===expired.id && d.trustExpired && !d.current),"equipos tras renovar");
+  await api("device-management/"+expired.id+"?familyId=home",supervisor,{method:"DELETE"});
+  await blocked([expiredSession],expiredCookie,reader);
+  const row=await device(fresh.session);
+  await balance(fresh.session,true);
+  return {fresh,row};
 }
 
 async function run(){
   stage="preparación";
-  check(process.argv.length===2,"no admite argumentos");
+  check(previous,"uso: --base 1a737a5 o --base 00d7758");
   await freePort();
   const {sql,current}=collect();
   configure("old",previous);
@@ -213,10 +260,11 @@ async function run(){
   const a=await login(owner),b=await login(manager);
   await access(owner,a.session,"owner");
   await access(manager,b.session,"administrator");
+  if(renewal)await expiredAccess();
   const owned=await device(a.session),lost=await device(b.session);
   const income=await post(a.session,"income","12345");
   await balance(b.session,false);
-  console.log("A · inicio con autenticador, dos roles, confianza e ingreso comprobados");
+  console.log("A · inicio con autenticador, roles, confianza e ingreso comprobados");
   await stop();
   stage="B actualización";
   await start("new",current);
@@ -235,6 +283,9 @@ async function run(){
   await balance(b.session,true);
   await api("device-management/"+lost.id+"?familyId=home",a.session,{method:"DELETE"});
   await blocked([b.session,newManager],b.device);
+  const renewed=renewal?await renew(a.session):null;
+  if(renewed)console.log("B · renovación con autenticador, bloqueo de la sesión del equipo vencido y aislamiento del nuevo");
+  let additional;
   console.log("B · sesión y confianza conservadas, egreso y bloqueo de ambas sesiones comprobados");
   await stop();
   for(const [name,tag,title] of [["old",previous,"A retorno"],["new",current,"B segundo arranque"]]){
@@ -247,10 +298,25 @@ async function run(){
     check(await post(a.session,"expense","2379")===expense,"reintento de egreso");
     await balance(newOwner,true);
     await blocked([b.session,newManager],b.device);
+    if(renewed){
+      await blocked([expiredSession],expiredCookie,reader);
+      await access(reader,renewed.fresh.session,"reader");
+      await device(renewed.fresh.session,renewed.row);
+      if(name==="old")additional=await trustedLogin(reader,renewed.fresh);
+      await access(reader,additional,"reader");
+      await device(additional,renewed.row);
+      await balance(additional,true);
+      if(name==="new"){
+        await api("device-management/"+renewed.row.id+"?familyId=home",a.session,{method:"DELETE"});
+        await blocked([renewed.fresh.session,additional],renewed.fresh.device,reader);
+        await balance(a.session,true);
+        console.log("B · revocación de la confianza renovada y de las dos sesiones abiertas entre versiones");
+      }
+    }
     console.log(title+" · acceso válido, saldo íntegro, sin duplicados ni reactivación del equipo perdido");
     await stop();
   }
-  console.log("OK D1 local única · 1a737a5 → copia actual → 1a737a5 → copia actual");
+  console.log("OK D1 local única · "+base+" → copia actual → "+base+" → copia actual");
 }
 
 try{await run();}

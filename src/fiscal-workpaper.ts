@@ -39,6 +39,21 @@ export const fiscalWorkpaperSql=`WITH actor AS MATERIALIZED (${authenticatedUser
 ), history AS MATERIALIZED (
   SELECT e.book_id,e.event_id,e.invoice_id,e.version,e.event,json_extract(e.event,'$.date') AS event_date,
     json_extract(e.event,'$.kind') AS action,CAST(json_extract(e.event,'$.amountMinor') AS INTEGER) AS amount,
+    CASE WHEN json_type(e.event,'$.baseMinor')='text' AND json_extract(e.event,'$.baseMinor') GLOB '[0-9]*'
+      AND json_extract(e.event,'$.baseMinor') NOT GLOB '*[^0-9]*' AND length(json_extract(e.event,'$.baseMinor'))<=13
+      THEN CAST(json_extract(e.event,'$.baseMinor') AS INTEGER) END AS base_amount,
+    CASE WHEN json_type(e.event,'$.taxMinor')='text' AND json_extract(e.event,'$.taxMinor') GLOB '[0-9]*'
+      AND json_extract(e.event,'$.taxMinor') NOT GLOB '*[^0-9]*' AND length(json_extract(e.event,'$.taxMinor'))<=13
+      THEN CAST(json_extract(e.event,'$.taxMinor') AS INTEGER) END AS tax_amount,
+    CASE WHEN json_extract(e.event,'$.kind') NOT IN ('issued','credit') THEN 1
+      WHEN json_type(e.event,'$.baseMinor')='text' AND json_type(e.event,'$.taxMinor')='text'
+        AND json_extract(e.event,'$.baseMinor') GLOB '[0-9]*' AND json_extract(e.event,'$.baseMinor') NOT GLOB '*[^0-9]*'
+        AND json_extract(e.event,'$.taxMinor') GLOB '[0-9]*' AND json_extract(e.event,'$.taxMinor') NOT GLOB '*[^0-9]*'
+        AND length(json_extract(e.event,'$.baseMinor'))<=13 AND length(json_extract(e.event,'$.taxMinor'))<=13
+        AND CAST(json_extract(e.event,'$.baseMinor') AS INTEGER)+CAST(json_extract(e.event,'$.taxMinor') AS INTEGER)=CAST(json_extract(e.event,'$.amountMinor') AS INTEGER)
+      THEN 1 ELSE 0 END AS tax_available,
+    (json_extract(e.event,'$.kind') IN ('issued','credit') AND json_type(e.event,'$.baseMinor') IS NULL
+      AND json_type(e.event,'$.taxMinor') IS NULL) AS tax_legacy_missing,
     (p.id IS NULL OR b.assignment_id IS NOT p.assignment_id OR b.issuer_tax_id IS NOT h.tax_identifier
       OR b.currency IS NOT p.currency OR json_extract(e.event,'$.issuerTaxId') IS NOT h.tax_identifier
       OR json_extract(e.event,'$.currency') IS NOT p.currency) AS mismatch
@@ -50,9 +65,15 @@ export const fiscalWorkpaperSql=`WITH actor AS MATERIALIZED (${authenticatedUser
 ), commercial AS (
   -- A void cancels only the residual document after prior credits. Future
   -- payments and later corrections must never rewrite a previous month's flows.
-  SELECT book_id,event_date,action,amount,
+  SELECT book_id,event_date,action,amount,base_amount,tax_amount,tax_available,
     SUM(CASE action WHEN 'issued' THEN amount WHEN 'credit' THEN -amount ELSE 0 END)
-    OVER (PARTITION BY book_id,invoice_id ORDER BY version ROWS UNBOUNDED PRECEDING) AS residual
+    OVER (PARTITION BY book_id,invoice_id ORDER BY version ROWS UNBOUNDED PRECEDING) AS residual,
+    SUM(CASE action WHEN 'issued' THEN base_amount WHEN 'credit' THEN -base_amount ELSE 0 END)
+    OVER (PARTITION BY book_id,invoice_id ORDER BY version ROWS UNBOUNDED PRECEDING) AS residual_base,
+    SUM(CASE action WHEN 'issued' THEN tax_amount WHEN 'credit' THEN -tax_amount ELSE 0 END)
+    OVER (PARTITION BY book_id,invoice_id ORDER BY version ROWS UNBOUNDED PRECEDING) AS residual_tax,
+    MIN(CASE WHEN action IN ('issued','credit') THEN tax_available ELSE 1 END)
+    OVER (PARTITION BY book_id,invoice_id ORDER BY version ROWS UNBOUNDED PRECEDING) AS tax_history_available
   FROM history
 ), documents AS (
   SELECT book_id,SUM(action='issued') AS issued_count,
@@ -61,6 +82,17 @@ export const fiscalWorkpaperSql=`WITH actor AS MATERIALIZED (${authenticatedUser
     SUM(CASE WHEN action='voided' THEN residual ELSE 0 END) AS voided,
     SUM(CASE WHEN action='paid' THEN amount ELSE 0 END) AS collected,
     SUM(CASE WHEN action='refunded' THEN amount ELSE 0 END) AS refunded
+  FROM commercial WHERE event_date BETWEEN ? AND ? GROUP BY book_id
+), tax_documents AS (
+  SELECT book_id,
+    SUM(CASE WHEN action='issued' THEN base_amount ELSE 0 END) AS issued_base,
+    SUM(CASE WHEN action='issued' THEN tax_amount ELSE 0 END) AS issued_tax,
+    SUM(CASE WHEN action='credit' THEN base_amount ELSE 0 END) AS credited_base,
+    SUM(CASE WHEN action='credit' THEN tax_amount ELSE 0 END) AS credited_tax,
+    SUM(CASE WHEN action='voided' THEN residual_base ELSE 0 END) AS voided_base,
+    SUM(CASE WHEN action='voided' THEN residual_tax ELSE 0 END) AS voided_tax,
+    MIN(CASE WHEN action IN ('issued','credit') THEN tax_available
+      WHEN action='voided' THEN tax_history_available ELSE 1 END) AS available
   FROM commercial WHERE event_date BETWEEN ? AND ? GROUP BY book_id
 ), settlement_events AS MATERIALIZED (
   SELECT book_id,event_id,action,amount,event,json_type(event,'$.lines') AS lines_type
@@ -112,6 +144,7 @@ export const fiscalWorkpaperSql=`WITH actor AS MATERIALIZED (${authenticatedUser
 SELECT h.id IS NOT NULL AS authorized,h.name AS holderName,h.tax_identifier AS taxIdentifier,h.country,h.archived_at IS NOT NULL AS holderArchived,
   (SELECT COUNT(*) FROM projects)>100 OR (SELECT COUNT(*) FROM lines)>20000 OR (SELECT COUNT(*) FROM history)>5000 AS overflow,
   EXISTS (SELECT 1 FROM history WHERE mismatch) OR EXISTS (SELECT 1 FROM lines WHERE mismatch) AS mismatch,
+  EXISTS (SELECT 1 FROM history WHERE action IN ('issued','credit') AND tax_available=0 AND tax_legacy_missing=0) AS taxMismatch,
   EXISTS (SELECT 1 FROM settlement_validation WHERE lines_type IS NOT NULL AND
     (lines_type<>'array' OR line_count NOT BETWEEN 1 AND 10 OR bad_line<>0 OR line_total<>amount OR distinct_methods<>line_count)) AS settlementMismatch,
   p.id AS bookId,p.name AS bookName,p.currency,p.archived_at IS NOT NULL AS archived,
@@ -119,23 +152,46 @@ SELECT h.id IS NOT NULL AS authorized,h.name AS holderName,h.tax_identifier AS t
   COALESCE(d.issued_count,0) AS invoiceCount,CAST(COALESCE(d.issued,0) AS TEXT) AS issuedMinor,
   CAST(COALESCE(d.credited,0) AS TEXT) AS creditedMinor,CAST(COALESCE(d.voided,0) AS TEXT) AS voidedMinor,
   CAST(COALESCE(d.collected,0) AS TEXT) AS collectedMinor,CAST(COALESCE(d.refunded,0) AS TEXT) AS refundedMinor,
-  COALESCE(s.collections_json,'[]') AS collectionsJson,COALESCE(s.refunds_json,'[]') AS refundsJson
+  COALESCE(s.collections_json,'[]') AS collectionsJson,COALESCE(s.refunds_json,'[]') AS refundsJson,
+  COALESCE(td.available,1) AS taxBreakdownAvailable,
+  CAST(COALESCE(td.issued_base,0) AS TEXT) AS issuedBaseMinor,CAST(COALESCE(td.issued_tax,0) AS TEXT) AS issuedTaxMinor,
+  CAST(COALESCE(td.credited_base,0) AS TEXT) AS creditedBaseMinor,CAST(COALESCE(td.credited_tax,0) AS TEXT) AS creditedTaxMinor,
+  CAST(COALESCE(td.voided_base,0) AS TEXT) AS voidedBaseMinor,CAST(COALESCE(td.voided_tax,0) AS TEXT) AS voidedTaxMinor
 FROM actor LEFT JOIN holder h ON 1 LEFT JOIN projects p ON 1
-LEFT JOIN ledger l ON l.book_id=p.id LEFT JOIN documents d ON d.book_id=p.id LEFT JOIN settlement_reports s ON s.book_id=p.id
+LEFT JOIN ledger l ON l.book_id=p.id LEFT JOIN documents d ON d.book_id=p.id LEFT JOIN tax_documents td ON td.book_id=p.id
+LEFT JOIN settlement_reports s ON s.book_id=p.id
 ORDER BY p.currency,p.name COLLATE NOCASE,p.id`;
 
 const amounts=["incomeMinor","expenseMinor","issuedMinor","creditedMinor","voidedMinor","collectedMinor","refundedMinor"] as const;
+const taxAmounts=["issuedBaseMinor","issuedTaxMinor","creditedBaseMinor","creditedTaxMinor","voidedBaseMinor","voidedTaxMinor"] as const;
 type Values=Record<typeof amounts[number],string>;
 type Row=Values & {
   authorized:number;
-  holderName:string;country:string;taxIdentifier:string|null;holderArchived:number;overflow:number;mismatch:number;settlementMismatch:number;
+  holderName:string;country:string;taxIdentifier:string|null;holderArchived:number;overflow:number;mismatch:number;settlementMismatch:number;taxMismatch:number;
   bookId:string|null;bookName:string;currency:string;archived:number;invoiceCount:number;
   collectionsJson:string;refundsJson:string;
-};
+  taxBreakdownAvailable:number;
+} & Record<typeof taxAmounts[number],string>;
 type Total=Values & {currency:string;bookCount:number;invoiceCount:number};
 type MethodAmount={method:string;amountMinor:string};
 type SettlementValues={collectionsByMethod:MethodAmount[];refundsByMethod:MethodAmount[]};
-type ReportTotal=Total & SettlementValues;
+type TaxBreakdown=Record<typeof taxAmounts[number],string> & {documentBaseNetMinor:string;documentTaxNetMinor:string};
+type TaxValues={taxBreakdown:TaxBreakdown|null};
+type ReportTotal=Total & SettlementValues & TaxValues;
+function taxBreakdown(row:Row):TaxBreakdown|null {
+  if(!row.taxBreakdownAvailable) return null;
+  const values=Object.fromEntries(taxAmounts.map(key=>[key,row[key]])) as Record<typeof taxAmounts[number],string>;
+  const issue=BigInt(values.issuedBaseMinor)+BigInt(values.issuedTaxMinor);
+  const credit=BigInt(values.creditedBaseMinor)+BigInt(values.creditedTaxMinor);
+  const voided=BigInt(values.voidedBaseMinor)+BigInt(values.voidedTaxMinor);
+  if(issue!==BigInt(row.issuedMinor) || credit!==BigInt(row.creditedMinor) || voided!==BigInt(row.voidedMinor))
+    throw new Error("FISCAL_DOCUMENT_CHANGED");
+  const documentBaseNetMinor=String(BigInt(values.issuedBaseMinor)-BigInt(values.creditedBaseMinor)-BigInt(values.voidedBaseMinor));
+  const documentTaxNetMinor=String(BigInt(values.issuedTaxMinor)-BigInt(values.creditedTaxMinor)-BigInt(values.voidedTaxMinor));
+  if(BigInt(documentBaseNetMinor)+BigInt(documentTaxNetMinor)!==BigInt(row.issuedMinor)-BigInt(row.creditedMinor)-BigInt(row.voidedMinor))
+    throw new Error("FISCAL_DOCUMENT_CHANGED");
+  return {...values,documentBaseNetMinor,documentTaxNetMinor};
+}
 function nets(values:Values) {
   return {netMinor:String(BigInt(values.incomeMinor)-BigInt(values.expenseMinor)),
     documentNetMinor:String(BigInt(values.issuedMinor)-BigInt(values.creditedMinor)-BigInt(values.voidedMinor))};
@@ -186,17 +242,18 @@ export async function fiscalWorkpaperRoute(request:Request,db:Database,headers:H
   const [,family,entity]=match;
   const [year,number]=month.split("-").map(Number);
   const period=[month+"-01",new Date(Date.UTC(year,number,0)).toISOString().slice(0,10)];
-  const {results}=await db.prepare(fiscalWorkpaperSql).bind(session,Date.now(),family,entity,...period,...period,...period,...period).all<Row>();
+  const {results}=await db.prepare(fiscalWorkpaperSql).bind(session,Date.now(),family,entity,...period,...period,...period,...period,...period).all<Row>();
   // Empty actor means the account or session is no longer live. The outer
   // join retains a single null scope for a live actor without report access.
   if(!results.length) return error("AUTH_REQUIRED",401);
   if(!results[0].authorized) return error("NOT_FOUND",404);
-  const {country,holderName,taxIdentifier,holderArchived,overflow,mismatch,settlementMismatch}=results[0];
+  const {country,holderName,taxIdentifier,holderArchived,overflow,mismatch,settlementMismatch,taxMismatch}=results[0];
   if(country!=="EC") return error("ECUADOR_ONLY",422);
   if(!taxIdentifier || !/^\d{13}$/.test(taxIdentifier)) return error("RUC_REQUIRED",422);
   if(overflow) return error("FISCAL_CAPACITY",422);
   if(mismatch) return error("FISCAL_SCOPE_CHANGED",409);
   if(settlementMismatch) return error("FISCAL_SETTLEMENT_CHANGED",409);
+  if(taxMismatch) return error("FISCAL_DOCUMENT_CHANGED",409);
   const totals=new Map<string,ReportTotal>();
   const projects=[];
   for(const row of results){
@@ -204,16 +261,24 @@ export async function fiscalWorkpaperRoute(request:Request,db:Database,headers:H
     if(!bookId) continue;
     const fields=Object.fromEntries(amounts.map(key=>[key,row[key]])) as Values;
     const settlement=settlementValues(row);
-    projects.push({bookId,bookName,archived:Boolean(archived),currency,invoiceCount,...fields,...nets(fields),...settlement});
+    const tax=taxBreakdown(row);
+    projects.push({bookId,bookName,archived:Boolean(archived),currency,invoiceCount,...fields,...nets(fields),...settlement,taxBreakdown:tax});
     const total=totals.get(currency);
     if(!total) totals.set(currency,{currency,bookCount:1,invoiceCount,...fields,
       collectionsByMethod:settlement.collectionsByMethod.map(entry=>({...entry})),
-      refundsByMethod:settlement.refundsByMethod.map(entry=>({...entry}))});
+      refundsByMethod:settlement.refundsByMethod.map(entry=>({...entry})),
+      taxBreakdown:tax ? {...tax}:null});
     else {
       total.bookCount++;
       total.invoiceCount+=invoiceCount;
       for(const key of amounts) total[key]=String(BigInt(total[key])+BigInt(row[key]));
       mergeSettlement(total,settlement);
+      if(!tax || !total.taxBreakdown) total.taxBreakdown=null;
+      else for(const key of taxAmounts) total.taxBreakdown[key]=String(BigInt(total.taxBreakdown[key])+BigInt(tax[key]));
+      if(total.taxBreakdown){
+        total.taxBreakdown.documentBaseNetMinor=String(BigInt(total.taxBreakdown.issuedBaseMinor)-BigInt(total.taxBreakdown.creditedBaseMinor)-BigInt(total.taxBreakdown.voidedBaseMinor));
+        total.taxBreakdown.documentTaxNetMinor=String(BigInt(total.taxBreakdown.issuedTaxMinor)-BigInt(total.taxBreakdown.creditedTaxMinor)-BigInt(total.taxBreakdown.voidedTaxMinor));
+      }
     }
   }
   const warnings=["UNVERIFIED_RUC","INTERNAL_REVIEW_ONLY","INBOX_SEPARATE"];

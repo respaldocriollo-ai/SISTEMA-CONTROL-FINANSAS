@@ -14,7 +14,7 @@ test("two synthetic Ecuador RUC scopes reconcile twelve 2024 months and leap-day
     ["holder-a","xlsx"],["holder-a","pdf"],["holder-b","xlsx"],["holder-b","pdf"],
   ]);
   assert.ok(result.annualReports.every(row=>row.bytes>500));
-  assert.equal(result.checks.length,8);
+  assert.equal(result.checks.length,9);
 });
 
 test("annual reports retain mixed collections, credit notes and currency separation per RUC",async()=>{
@@ -29,12 +29,18 @@ test("annual reports retain mixed collections, credit notes and currency separat
   assert.deepEqual([aUsd.invoiceCount,aUsd.incomeMinor,aUsd.expenseMinor,aUsd.netMinor,
     aUsd.issuedMinor,aUsd.creditedMinor,aUsd.voidedMinor,aUsd.documentNetMinor,aUsd.collectedMinor,aUsd.refundedMinor],
     [12,"127800","31950","95850","127800","13560","9960","104280","48780","412"]);
+  assert.deepEqual(aUsd.taxBreakdown,{issuedBaseMinor:"115800",issuedTaxMinor:"12000",creditedBaseMinor:"12360",creditedTaxMinor:"1200",
+    voidedBaseMinor:"9060",voidedTaxMinor:"900",documentBaseNetMinor:"94380",documentTaxNetMinor:"9900"});
   assert.deepEqual([aMxn.invoiceCount,aMxn.incomeMinor,aMxn.expenseMinor,aMxn.netMinor,
     aMxn.issuedMinor,aMxn.creditedMinor,aMxn.voidedMinor,aMxn.documentNetMinor,aMxn.collectedMinor,aMxn.refundedMinor],
     [12,"307800","61950","245850","367800","61560","25960","280280","120780","1012"]);
+  assert.deepEqual(aMxn.taxBreakdown,{issuedBaseMinor:"331800",issuedTaxMinor:"36000",creditedBaseMinor:"55560",creditedTaxMinor:"6000",
+    voidedBaseMinor:"23460",voidedTaxMinor:"2500",documentBaseNetMinor:"252780",documentTaxNetMinor:"27500"});
   assert.deepEqual([bUsd.invoiceCount,bUsd.incomeMinor,bUsd.expenseMinor,bUsd.netMinor,
     bUsd.issuedMinor,bUsd.creditedMinor,bUsd.voidedMinor,bUsd.documentNetMinor,bUsd.collectedMinor,bUsd.refundedMinor],
     [12,"151800","49950","101850","255600","24780","20280","210540","86340","736"]);
+  assert.deepEqual(bUsd.taxBreakdown,{issuedBaseMinor:"231600",issuedTaxMinor:"24000",creditedBaseMinor:"22380",creditedTaxMinor:"2400",
+    voidedBaseMinor:"18480",voidedTaxMinor:"1800",documentBaseNetMinor:"190740",documentTaxNetMinor:"19800"});
   assert.deepEqual(aUsd.collectionsByMethod.map(row=>[row.method,row.amountMinor]).slice(0,2),[["cash","12192"],["transfer","36588"]]);
   assert.deepEqual(aUsd.refundsByMethod.map(row=>[row.method,row.amountMinor]).slice(0,2),[["cash","103"],["transfer","309"]]);
   assert.notEqual(aUsd.netMinor,aUsd.documentNetMinor,"ledger and document values stay separate");

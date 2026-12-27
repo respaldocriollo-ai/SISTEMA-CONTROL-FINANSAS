@@ -5,6 +5,8 @@ const {fiscalMonths,groupFiscalPeriod,fiscalPeriodFile}=await import("../public/
 const entity={country:"EC",id:"synthetic",name:"Equipo",taxIdentifier:"0000000000001",archived:false};
 const values={invoiceCount:1,incomeMinor:"1200",expenseMinor:"50",netMinor:"1150",
   issuedMinor:"1200",creditedMinor:"100",voidedMinor:"50",documentNetMinor:"1050",collectedMinor:"900",refundedMinor:"0",
+  taxBreakdown:{issuedBaseMinor:"1100",issuedTaxMinor:"100",creditedBaseMinor:"90",creditedTaxMinor:"10",
+    voidedBaseMinor:"45",voidedTaxMinor:"5",documentBaseNetMinor:"965",documentTaxNetMinor:"85"},
   collectionsByMethod:[{method:"cash",amountMinor:"600"},{method:"transfer",amountMinor:"300"}],
   refundsByMethod:[{method:"cash",amountMinor:"0"}]};
 const projects=[
@@ -16,6 +18,8 @@ const projects=[
 const totals=[
   {currency:"USD",bookCount:2,invoiceCount:2,incomeMinor:"2400",expenseMinor:"100",netMinor:"2300",
     issuedMinor:"2400",creditedMinor:"200",voidedMinor:"100",documentNetMinor:"2100",collectedMinor:"1800",refundedMinor:"0",
+    taxBreakdown:{issuedBaseMinor:"2200",issuedTaxMinor:"200",creditedBaseMinor:"180",creditedTaxMinor:"20",
+      voidedBaseMinor:"90",voidedTaxMinor:"10",documentBaseNetMinor:"1930",documentTaxNetMinor:"170"},
     collectionsByMethod:[{method:"cash",amountMinor:"1200"},{method:"transfer",amountMinor:"600"}],refundsByMethod:[{method:"cash",amountMinor:"0"}]},
   {currency:"JPY",bookCount:1,...values,collectionsByMethod:[{method:"deposit",amountMinor:"900"}],
     refundsByMethod:[{method:"transfer",amountMinor:"0"}]}
@@ -49,6 +53,9 @@ test("each project counts once, currencies and journal/document nets remain sepa
       ["USD",2,n*2,String(2300*n),String(2100*n)]);
     const archived=data.projects.find((row:typeof projects[number])=>row.bookId==="two"); assert.equal(archived.archived,true);
     assert.equal(archived.netMinor,String(1150*n));
+    assert.equal(usd.taxBreakdown.documentBaseNetMinor,String(1930*n));
+    assert.equal(usd.taxBreakdown.documentTaxNetMinor,String(170*n));
+    assert.equal(data.monthly.find((row:typeof data.monthly[number])=>row.currency==="USD").taxBreakdown.documentBaseNetMinor,"1930");
   }
 });
 
@@ -101,6 +108,25 @@ test("optional period export reconciles method splits by currency for annual tot
       assert.ok(raw.includes(Buffer.from(marker).toString("hex")),marker);
     const defaultBytes=Buffer.from(await fiscalPeriodFile(map,entity,"2024-02","year",lang,checkFiscal,"xlsx").arrayBuffer());
     assert.equal(defaultBytes.includes(lang==="es"?"Cobros y devoluciones documentales por método":"Document collections and refunds by method"),false);
+  }
+});
+
+test("annual period exports include reconciled source tax figures and preserve unavailable legacy periods",async()=>{
+  for(const lang of ["es","en"]){
+    const map=fixture("year");
+    const xlsx=Buffer.from(await fiscalPeriodFile(map,entity,"2024-02","year",lang,checkFiscal,"xlsx").arrayBuffer());
+    const pdf=Buffer.from(await fiscalPeriodFile(map,entity,"2024-02","year",lang,checkFiscal,"pdf").arrayBuffer());
+    const raw=pdf.toString("latin1");
+    for(const marker of [lang==="es"?"Bases e impuestos consignados en documentos":"Document stated bases and taxes",
+      lang==="es"?"Base documental neta":"Net document base",lang==="es"?"calcula impuestos":"does not calculate taxes","231.60","20.40"]){
+      assert.ok(xlsx.includes(marker),marker);
+      assert.ok(raw.includes(Buffer.from(marker).toString("hex")),marker);
+    }
+    const legacy=fixture("year");
+    (legacy.get("2024-03")!.projects[0] as unknown as {taxBreakdown:typeof values.taxBreakdown|null}).taxBreakdown=null;
+    (legacy.get("2024-03")!.totals[0] as unknown as {taxBreakdown:typeof values.taxBreakdown|null}).taxBreakdown=null;
+    const unavailable=lang==="es"?"No disponible en documentos antiguos":"Unavailable in older documents";
+    assert.ok(Buffer.from(await fiscalPeriodFile(legacy,entity,"2024-02","year",lang,checkFiscal).arrayBuffer()).includes(unavailable));
   }
 });
 

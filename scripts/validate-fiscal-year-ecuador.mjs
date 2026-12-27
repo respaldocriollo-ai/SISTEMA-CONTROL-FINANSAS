@@ -17,6 +17,7 @@ const origin="https://fiscal-year-validation.local";
 const period="year";
 const fields=["incomeMinor","expenseMinor","netMinor","issuedMinor","creditedMinor","voidedMinor",
   "documentNetMinor","collectedMinor","refundedMinor"];
+const taxAmounts=["issuedBaseMinor","issuedTaxMinor","creditedBaseMinor","creditedTaxMinor","voidedBaseMinor","voidedTaxMinor"];
 const settlementMethods=["cash","transfer","deposit","credit_card","debit_card","card","other","unclassified"];
 const monthName=number=>String(number).padStart(2,"0");
 const months=Array.from({length:12},(_,index)=>`2024-${monthName(index+1)}`);
@@ -78,7 +79,8 @@ function buildFacts(){
         const refunded={...common,eventId:`${invoiceId}-refunded`,kind:"refunded",version:5,date:dateIn(month,27),
           paymentId:`${invoiceId}-payment`,refundId:`${invoiceId}-refund-note`,amountMinor:String(refund),
           lines:[{method:"cash",amountMinor:String(refundCash)},{method:"transfer",amountMinor:String(refundTransfer)}]};
-        rows.push({bookId:project.id,month,kind:"voided",amountMinor:String(amount-credit),date:dateIn(month,26),event:voided},
+        rows.push({bookId:project.id,month,kind:"voided",amountMinor:String(amount-credit),baseMinor:String(amount-project.taxMinor-(credit-project.creditTaxMinor)),
+            taxMinor:String(project.taxMinor-project.creditTaxMinor),date:dateIn(month,26),event:voided},
           {bookId:project.id,month,kind:"refunded",amountMinor:String(refund),date:dateIn(month,27),event:refunded});
       }
       rows.push({bookId:project.id,month,kind:"tender-check",amountMinor:String(cash+transfer),date:paidDate,
@@ -102,6 +104,12 @@ function independentMonthly(project,month){
   const voidedMinor=sum(documents.filter(row=>row.kind==="voided"),row=>BigInt(row.amountMinor));
   const collectedMinor=sum(documents.filter(row=>row.kind==="paid"),row=>BigInt(row.amountMinor));
   const refundedMinor=sum(documents.filter(row=>row.kind==="refunded"),row=>BigInt(row.amountMinor));
+  const issuedBaseMinor=sum(documents.filter(row=>row.kind==="issued"),row=>BigInt(row.event.baseMinor));
+  const issuedTaxMinor=sum(documents.filter(row=>row.kind==="issued"),row=>BigInt(row.event.taxMinor));
+  const creditedBaseMinor=sum(documents.filter(row=>row.kind==="credit"),row=>BigInt(row.event.baseMinor));
+  const creditedTaxMinor=sum(documents.filter(row=>row.kind==="credit"),row=>BigInt(row.event.taxMinor));
+  const voidedBaseMinor=sum(documents.filter(row=>row.kind==="voided"),row=>BigInt(row.baseMinor));
+  const voidedTaxMinor=sum(documents.filter(row=>row.kind==="voided"),row=>BigInt(row.taxMinor));
   const methodTotal=(kind,method)=>sum(documents.filter(row=>row.kind===kind && row.event?.lines),row=>
     row.event.lines.filter(line=>line.method===method).reduce((total,line)=>total+BigInt(line.amountMinor),0n));
   const collectionsByMethod=settlementMethods.map(method=>({method,amountMinor:String(methodTotal("paid",method))}));
@@ -110,7 +118,11 @@ function independentMonthly(project,month){
     incomeMinor:String(incomeMinor),expenseMinor:String(expenseMinor),netMinor:String(incomeMinor-expenseMinor),
     issuedMinor:String(issuedMinor),creditedMinor:String(creditedMinor),voidedMinor:String(voidedMinor),
     documentNetMinor:String(issuedMinor-creditedMinor-voidedMinor),collectedMinor:String(collectedMinor),refundedMinor:String(refundedMinor),
-    collectionsByMethod,refundsByMethod};
+    collectionsByMethod,refundsByMethod,taxBreakdown:Object.fromEntries([
+      ...[["issuedBaseMinor",issuedBaseMinor],["issuedTaxMinor",issuedTaxMinor],["creditedBaseMinor",creditedBaseMinor],
+        ["creditedTaxMinor",creditedTaxMinor],["voidedBaseMinor",voidedBaseMinor],["voidedTaxMinor",voidedTaxMinor]].map(([key,value])=>[key,String(value)]),
+      ["documentBaseNetMinor",String(issuedBaseMinor-creditedBaseMinor-voidedBaseMinor)],
+      ["documentTaxNetMinor",String(issuedTaxMinor-creditedTaxMinor-voidedTaxMinor)]] )};
 }
 
 function independentAnnual(projectRows){
@@ -128,6 +140,10 @@ function independentAnnual(projectRows){
       for(const entry of project[key]) amounts.set(entry.method,(amounts.get(entry.method)??0n)+BigInt(entry.amountMinor));
       row[key]=settlementMethods.map(method=>({method,amountMinor:amounts.get(method).toString()}));
     }
+    if(!row.taxBreakdown) row.taxBreakdown=Object.fromEntries(taxAmounts.map(key=>[key,"0"]));
+    for(const key of taxAmounts) row.taxBreakdown[key]=String(BigInt(row.taxBreakdown[key])+BigInt(project.taxBreakdown[key]));
+    row.taxBreakdown.documentBaseNetMinor=String(BigInt(row.taxBreakdown.issuedBaseMinor)-BigInt(row.taxBreakdown.creditedBaseMinor)-BigInt(row.taxBreakdown.voidedBaseMinor));
+    row.taxBreakdown.documentTaxNetMinor=String(BigInt(row.taxBreakdown.issuedTaxMinor)-BigInt(row.taxBreakdown.creditedTaxMinor)-BigInt(row.taxBreakdown.voidedTaxMinor));
     totals.set(project.currency,row);
   }
   return [...totals.values()].map(row=>Object.fromEntries(Object.entries(row).map(([key,value])=>
@@ -207,6 +223,7 @@ function assertMonthly(actual,expected,entity,month){
     assert.ok(got,`${entity.id} missing ${want.bookId} in ${month}`);
     for(const key of ["bookName","currency","archived","invoiceCount",...fields])
       assert.equal(got[key],want[key],`${entity.id} ${month} ${want.bookId}.${key}`);
+    assert.deepEqual(got.taxBreakdown,want.taxBreakdown,`${entity.id} ${month} ${want.bookId}.taxBreakdown`);
     assert.deepEqual(got.collectionsByMethod,want.collectionsByMethod,`${entity.id} ${month} ${want.bookId} collections by method`);
     assert.deepEqual(got.refundsByMethod,want.refundsByMethod,`${entity.id} ${month} ${want.bookId} refunds by method`);
   }
@@ -224,6 +241,7 @@ function assertAnnual(grouped,expectedProjects,expectedTotals,entity){
     assert.ok(got,`${entity.id} annual project ${want.bookId}`);
     for(const key of ["bookName","currency","archived","invoiceCount",...fields])
       assert.equal(got[key],want[key],`${entity.id} annual ${want.bookId}.${key}`);
+    assert.deepEqual(got.taxBreakdown,want.taxBreakdown,`${entity.id} annual ${want.bookId}.taxBreakdown`);
     assert.deepEqual(got.collectionsByMethod,want.collectionsByMethod,`${entity.id} annual ${want.bookId} collections by method`);
     assert.deepEqual(got.refundsByMethod,want.refundsByMethod,`${entity.id} annual ${want.bookId} refunds by method`);
   }
@@ -265,6 +283,9 @@ export async function runFiscalYearValidation(){
         const rows=months.flatMap(month=>expectedMonthly.get(month)).filter(row=>row.bookId===project.id);
         const total={...rows[0],invoiceCount:rows.reduce((n,row)=>n+row.invoiceCount,0)};
         for(const key of fields) total[key]=String(sum(rows,row=>BigInt(row[key])));
+        total.taxBreakdown=Object.fromEntries([...taxAmounts.map(key=>[key,String(sum(rows,row=>BigInt(row.taxBreakdown[key])))]),
+          ["documentBaseNetMinor",String(sum(rows,row=>BigInt(row.taxBreakdown.documentBaseNetMinor)))],
+          ["documentTaxNetMinor",String(sum(rows,row=>BigInt(row.taxBreakdown.documentTaxNetMinor)))]]);
         for(const key of ["collectionsByMethod","refundsByMethod"]){
           const amounts=new Map(settlementMethods.map(method=>[method,0n]));
           for(const row of rows) for(const entry of row[key]) amounts.set(entry.method,amounts.get(entry.method)+BigInt(entry.amountMinor));
@@ -286,6 +307,11 @@ export async function runFiscalYearValidation(){
         }
         for(const total of expectedTotals) for(const key of fields){
           const marker=decimalAmount(total[key],total.currency);
+          if(format==="pdf") assert.ok(pdfHas(bytes,marker),`${holder.id} annual PDF missing ${total.currency} ${key}=${marker}`);
+          else assert.ok(bytes.includes(`<v>${marker}</v>`),`${holder.id} annual XLSX missing ${total.currency} ${key}=${marker}`);
+        }
+        for(const total of expectedTotals) for(const key of [...taxAmounts,"documentBaseNetMinor","documentTaxNetMinor"]){
+          const marker=decimalAmount(total.taxBreakdown[key],total.currency);
           if(format==="pdf") assert.ok(pdfHas(bytes,marker),`${holder.id} annual PDF missing ${total.currency} ${key}=${marker}`);
           else assert.ok(bytes.includes(`<v>${marker}</v>`),`${holder.id} annual XLSX missing ${total.currency} ${key}=${marker}`);
         }
@@ -343,6 +369,9 @@ export async function runFiscalYearValidation(){
           const rows=months.flatMap(month=>monthlyExpected.get(holder.id).get(month)).filter(row=>row.bookId===project.id);
           const total={...rows[0],invoiceCount:rows.reduce((n,row)=>n+row.invoiceCount,0)};
           for(const key of fields) total[key]=String(sum(rows,row=>BigInt(row[key])));
+          total.taxBreakdown=Object.fromEntries([...taxAmounts.map(key=>[key,String(sum(rows,row=>BigInt(row.taxBreakdown[key])))]),
+            ["documentBaseNetMinor",String(sum(rows,row=>BigInt(row.taxBreakdown.documentBaseNetMinor)))],
+            ["documentTaxNetMinor",String(sum(rows,row=>BigInt(row.taxBreakdown.documentTaxNetMinor)))]]);
           for(const key of ["collectionsByMethod","refundsByMethod"]){
             const amounts=new Map(settlementMethods.map(method=>[method,0n]));
             for(const row of rows) for(const entry of row[key]) amounts.set(entry.method,amounts.get(entry.method)+BigInt(entry.amountMinor));
@@ -351,6 +380,7 @@ export async function runFiscalYearValidation(){
           return total;
         }))})),
       checks:["twelve monthly endpoints per holder","independent BigInt monthly and annual reduction","leap-day journal and credit event",
+        "source-stated bases and taxes reconcile across monthly and annual exports",
         "mixed cash/transfer payment and refund lines reconcile to their totals","credit notes and refunds remain separate from journal net",
         "currencies never convert or combine","each generated annual PDF/XLSX contains only one RUC","cross-RUC import anomaly rejected"],
       officialValidity:"NOT_CHECKED — synthetic 13-digit values only; no SRI call, legal determination, tax calculation, or filing",

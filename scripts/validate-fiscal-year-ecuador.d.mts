@@ -15,6 +15,16 @@ export interface FiscalYearTotal {
   documentNetMinor: string;
   collectedMinor: string;
   refundedMinor: string;
+  taxBreakdown: {
+    issuedBaseMinor: string;
+    issuedTaxMinor: string;
+    creditedBaseMinor: string;
+    creditedTaxMinor: string;
+    voidedBaseMinor: string;
+    voidedTaxMinor: string;
+    documentBaseNetMinor: string;
+    documentTaxNetMinor: string;
+  };
   collectionsByMethod: Array<{method: string; amountMinor: string}>;
   refundsByMethod: Array<{method: string; amountMinor: string}>;
 }

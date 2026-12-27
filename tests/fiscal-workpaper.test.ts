@@ -116,6 +116,8 @@ test("document events have their own date, credits reduce the subsequent cancell
     assert.equal(changes(),before);
     assert.equal(jan.invoiceCount,1);
     assert.equal(jan.issuedMinor,"11500");
+    assert.deepEqual(jan.taxBreakdown,{issuedBaseMinor:"10000",issuedTaxMinor:"1500",creditedBaseMinor:"0",creditedTaxMinor:"0",
+      voidedBaseMinor:"0",voidedTaxMinor:"0",documentBaseNetMinor:"10000",documentTaxNetMinor:"1500"});
     assert.equal(jan.netMinor,"0");
     assert.equal(feb.creditedMinor,"5750");
     assert.equal(feb.voidedMinor,"5750");
@@ -123,11 +125,50 @@ test("document events have their own date, credits reduce the subsequent cancell
     assert.deepEqual(feb.collectionsByMethod.map((row:{method:string;amountMinor:string})=>[row.method,row.amountMinor] as const)
       .filter(([,amount]:readonly [string,string])=>amount!=="0"),[["transfer","6000"]]);
     assert.equal(feb.documentNetMinor,"-11500");
+    assert.deepEqual(feb.taxBreakdown,{issuedBaseMinor:"0",issuedTaxMinor:"0",creditedBaseMinor:"5000",creditedTaxMinor:"750",
+      voidedBaseMinor:"5000",voidedTaxMinor:"750",documentBaseNetMinor:"-10000",documentTaxNetMinor:"-1500"});
     assert.equal(feb.netMinor,"0");
     assert.equal(mar.refundedMinor,"6000");
     assert.deepEqual(mar.refundsByMethod.map((row:{method:string;amountMinor:string})=>[row.method,row.amountMinor] as const)
       .filter(([,amount]:readonly [string,string])=>amount!=="0"),[["transfer","6000"]]);
     assert.equal(mar.documentNetMinor,"0");
+  }finally{sql.close();}
+});
+
+test("document base and tax reconcile by event date; old missing values stay unavailable and malformed values fail closed",async()=>{
+  const {sql,read,post}=await setup();
+  try{
+    const source={establishment:"001",pointOfSale:"002"};
+    const common={...source,issuerTaxId,currency:"USD",date:"2024-05-01"};
+    const body={...source,events:[{...common,eventId:"tax-issue",invoiceId:"tax-doc",kind:"issued",version:1,
+      number:"001-002-0001",baseMinor:"17000",taxMinor:"3000",amountMinor:"20000",dueDate:"2024-05-31"}]};
+    const preview=await post("invoice-inbox/preview",body,"tax-preview");
+    await post("invoice-inbox",{...body,previewHash:preview.previewHash},"tax-issue");
+    const current=(await read("2024-05")).totals[0];
+    assert.deepEqual(current.taxBreakdown,{issuedBaseMinor:"17000",issuedTaxMinor:"3000",creditedBaseMinor:"0",creditedTaxMinor:"0",
+      voidedBaseMinor:"0",voidedTaxMinor:"0",documentBaseNetMinor:"17000",documentTaxNetMinor:"3000"});
+
+    const batch=sql.prepare("SELECT id FROM invoice_inbox_batches WHERE idempotency_key='tax-issue'").get() as {id:string};
+    const addHistorical=sql.prepare(`INSERT INTO invoice_inbox_events
+      (family_id,book_id,legal_entity_id,batch_id,received_at,event_id,invoice_id,version,establishment,point_of_sale,event,projection)
+      VALUES('home','one','ec',?,1,?,?,1,'001','002',?,NULL)`);
+    addHistorical.run(batch.id,"legacy-tax","legacy-tax",JSON.stringify({...common,eventId:"legacy-tax",invoiceId:"legacy-tax",
+      kind:"issued",version:1,number:"001-002-0003",amountMinor:"500",dueDate:"2024-05-31"}));
+    const old=(await read("2024-05")).projects.find((row:{bookId:string})=>row.bookId==="one");
+    assert.ok(old);
+    assert.equal(old.taxBreakdown,null,"older document without both source fields is visibly unavailable");
+
+    addHistorical.run(batch.id,"partial-tax","partial-tax",JSON.stringify({...common,eventId:"partial-tax",invoiceId:"partial-tax",
+      kind:"issued",version:1,number:"001-002-0004",baseMinor:"100",amountMinor:"100",dueDate:"2024-05-31"}));
+    const partial=await read("2024-05");
+    assert.equal(partial.status,409,"a document with only one of the source fields fails closed");
+    assert.equal(partial.code,"FISCAL_DOCUMENT_CHANGED");
+
+    addHistorical.run(batch.id,"bad-tax","bad-tax",JSON.stringify({...common,eventId:"bad-tax",invoiceId:"bad-tax",
+      kind:"issued",version:1,number:"001-002-0005",baseMinor:"17000",taxMinor:"2999",amountMinor:"20000",dueDate:"2024-05-31"}));
+    const rejected=await read("2024-05");
+    assert.equal(rejected.status,409);
+    assert.equal(rejected.code,"FISCAL_DOCUMENT_CHANGED");
   }finally{sql.close();}
 });
 
