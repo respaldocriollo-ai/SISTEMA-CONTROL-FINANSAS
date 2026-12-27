@@ -37,3 +37,14 @@ jobs:
           done
           cat wrangler-smoke.log
           exit 1
+      - name: Verify browser workflows against temporary local D1
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CHROMIUM_PATH="$(command -v google-chrome)"
+          test -x "$CHROMIUM_PATH"
+          npm run smoke:browser
+          npm run smoke:finance
+          npm run smoke:connector
+          npm run smoke:telegram

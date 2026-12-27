@@ -13,12 +13,17 @@
     "build": "wrangler deploy --dry-run --outdir dist",
     "db:local": "wrangler d1 migrations apply DB --local",
     "seed:local": "node scripts/seed-local.ts",
+    "smoke:browser": "bash scripts/smoke-agenda-local.sh",
+    "smoke:finance": "FINANSAS_FINANCE_TEST=1 bash scripts/smoke-agenda-local.sh",
+    "smoke:connector": "node scripts/smoke-connector-local.mjs",
+    "smoke:telegram": "node scripts/smoke-telegram-local.mjs",
     "smoke:auth": "node scripts/smoke-auth.ts",
     "predev": "node scripts/prepare-assets.mjs",
     "prebuild": "node scripts/prepare-assets.mjs"
   },
   "devDependencies": {
     "@types/node": "24.19.5",
+    "playwright-core": "1.62.1",
     "typescript": "5.9.3",
     "wrangler": "4.176.0"
   },
