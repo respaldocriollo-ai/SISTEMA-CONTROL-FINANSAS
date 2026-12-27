@@ -47,3 +47,29 @@ Avisos y contratos no tuvieron el recuento de solicitudes esperado y se excluyen
 ## Revisión de equivalencia
 
 Se compararon 144 resultados con la versión 604cb44 sobre el respaldo restaurado de 0043. Para cada mes de enero de 2024 a diciembre de 2026 se contrastaron informe por rubro, estado de cuenta, calendario y corte de caja de la cuenta sintética. Se ignoró solo la hora de generación del corte. Fechas, desgloses y saldos coincidieron, incluidos los meses sin actividad. La medición no representa a clientes reales.
+
+## Medición tras optimizar las lecturas · 27 de diciembre, 06:31–06:34 UTC
+
+Worker 27e7e1a, versión b534cb10-c044-4804-827c-b9f2f0c6beae. Se verificaron el SHA, el manifiesto, 58 archivos, el rechazo anónimo y la separación de caja. El tercer recorrido de financiación verificó el desembolso, cuota, reverso, resultado, corte, aislamiento y revocación de sesión.
+
+| Lectura sintética | Solicitudes | p95 ms | Máximo ms | Filas leídas D1 |
+|---|---:|---:|---:|---:|
+| Rubros | 10 | 5,752 | 5,752 | 20.560 |
+| Calendario | 10 | 1,775 | 1,775 | 4.040 |
+| Extracto | 10 | 3,929 | 3,929 | 44.660 |
+| Resumen | 10 | 3,197 | 3,197 | 3.770 |
+| Balance de comprobación | 10 | 2,535 | 2,535 | 28.060 |
+| Consolidado | 10 | 3,674 | 3,674 | 830 |
+| Alertas | 10 | 2,751 | 2,751 | 350 |
+| Contratos | 10 | 2,759 | 2,759 | 40 |
+| Eventos de financiación | 10 | 4,170 | 4,170 | 150 |
+| Extracto de préstamo | 10 | 3,816 | 3,816 | 230 |
+| Cuotas | 10 | 3,161 | 3,161 | 270 |
+| Informe con préstamo | 10 | 3,210 | 3,210 | 920 |
+| Calendario con préstamo | 10 | 2,181 | 2,181 | 790 |
+| Corte anual de 366 atenciones | 27 | 4,905 | 5,071 | 8.289 |
+| Cortes de 1, 7, 14 y 31 días, seis atenciones al día | 6 | 4,334 | 4,334 | 5.515 |
+
+Las 163 solicitudes medidas cumplieron el objetivo de lectura en las muestras, sin errores ni escrituras. En contratos y cortes densos los primeros contadores de D1 estaban incompletos. Se comprobó de nuevo con un segundo de margen previo y dos posteriores, conservando todas las solicitudes de esos grupos y el mismo máximo. Se emplearon ventanas aisladas de una versión, fuera del inicio y cierre de sesión. No se extrapola a otras versiones, al coste de escrituras ni a una garantía de capacidad. El extracto requiere vigilar especialmente la cuota de filas leídas.
+
+Los ensayos locales incluyen 5.000 movimientos, 10.000 líneas de pago, 1.000 obligaciones, 1.002 eventos, 5.001 atenciones en 21 lotes, comparación de 251 atenciones contra el cálculo anterior y rechazo de una fila con once pagos. La comparación de resultados y los ensayos de volumen son independientes de la medición remota.

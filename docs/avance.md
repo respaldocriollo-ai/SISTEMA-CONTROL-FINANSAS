@@ -7,14 +7,14 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 | 01 | Documentación inicial de producto, arquitectura, mapa y seguimiento | Aceptado al registrar esta entrega |
 | 02 | Decisiones del piloto, límites verificados y contratos detallados | En curso |
 | 03 | Base PWA, Worker, migraciones y comprobaciones CI locales | Aceptado (base local) |
-| 04 | Diagnóstico, códigos de error, auditoría y presupuesto de CPU | En curso |
+| 04 | Diagnóstico, códigos de error, auditoría y presupuesto de CPU | Aceptado (lecturas sintéticas 27e7e1a) |
 | 05 | Pruebas aisladas, cuenta estable y ensayo de copia/restauración | Aceptado (piloto sintético y respaldo restaurado) |
 | 06 | Invitaciones, acceso, TOTP, confianza y recuperación probados | Aceptado (piloto sintético) |
 | 07 | Familias, proyectos con nombre editable y roles con pruebas de aislamiento de empleados entre proyectos y familias | Aceptado (HTTP y Chromium local) |
 | 08 | Registro de ingresos, gastos y transferencias con conciliación, rubros editables y una moneda por proyecto | Aceptado (HTTP y matriz local) |
 | 09 | Diario, calendario, notas y proveedores desde la UI | Aceptado (15925b8) |
 | 10 | Dashboard y consolidación conciliados con datos de prueba | Aceptado (USD y PEN verificados en el piloto) |
-| 11 | Préstamos, tarjetas, inventario y cuentas por cobrar/pagar conciliados | En curso |
+| 11 | Préstamos, tarjetas, inventario y cuentas por cobrar/pagar conciliados | Aceptado (pruebas locales y piloto 27e7e1a) |
 | 12 | Inversiones, presupuestos y metas con balances verificados | Aceptado (piloto sintético) |
 | 13 | Reportes por fecha, PDF, XLSX e importación histórica reconciliados con formato local y agrupación por moneda nativa | Aceptado (537 descargas verificadas) |
 | 14 | Monitor con alertas explicables e historial insuficiente | Aceptado (piloto y Chromium local) |
@@ -25,9 +25,13 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 | 19 | Piloto sintético, validación fiscal Ecuador, cuota Free, migración y rollback | Pendiente |
 | 20 | Publicación autorizada en Worker/dominio propios y verificación | Pendiente |
 
-**Corte registrado:** 14 de 20 hitos aceptados (70 %), 4 en curso y 2 pendientes. Hitos aceptados: 01 (documentación), 03 (base local), 05 (cuenta sintética y restauración), 06 (identidad), 07 (familias y accesos), 08 (diario y conciliación), 09 (diario y calendario), 10 (dashboard y consolidación), 12 (presupuestos, metas e inversiones), 13 (informes e importación), 14 (monitor), 16 (instalación), 17 (navegación y temas) y 18 (ayuda guiada). Las condiciones de publicación final siguen en 19–20.
+**Corte registrado:** 16 de 20 hitos aceptados (80 %), 2 en curso y 2 pendientes. Hitos aceptados: 01 (documentación), 03 (base local), 04 (diagnóstico y CPU), 05 (cuenta sintética y restauración), 06 (identidad), 07 (familias y accesos), 08 (diario y conciliación), 09 (diario y calendario), 10 (dashboard y consolidación), 11 (deuda e inventario), 12 (presupuestos, metas e inversiones), 13 (informes e importación), 14 (monitor), 16 (instalación), 17 (navegación y temas) y 18 (ayuda guiada). Las condiciones de publicación final siguen en 19–20.
 
 ## Trabajo en GitHub · 27 de diciembre de 2026
+
+### 06:36 UTC · Hitos 04 y 11
+
+[Capacidad de 27e7e1a](piloto-0043.md). Se completó la evidencia pendiente de CPU y lecturas en 15 grupos, incluido el año bisiesto y los cinco grupos de financiación. Los registros anteriores permanecen como antecedentes. Repetir tras cambios de consumo o volumen.
 
 ### Piloto autorizado a las 06:08 UTC
 

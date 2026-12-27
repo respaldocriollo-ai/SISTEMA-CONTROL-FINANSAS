@@ -168,6 +168,14 @@ test("paid professional attentions keep mixed methods linked, scoped and reversi
     assert.equal(boundaryReport.attendances.length, 251);
     assert.deepEqual(boundaryReport.attendances, legacyAttendances,
       "SQL packed JSON preserves mixed methods, reversal signs, fields and global ordering across a 250-row boundary");
+    const oversizedLines = Array.from({length: 11}, (_, index) =>
+      ({accountId: "doctor-a", method: "cash", amountMinor: index === 10 ? 130 : 127}));
+    addPackedBoundaryEntry.run("invalid-eleven-payments", today, Date.now() + 300,
+      "invalid-eleven-payments-key", "invalid-hash", JSON.stringify(oversizedLines));
+    const invalidPacking = await reportRequest();
+    assert.equal(invalidPacking?.status, 500);
+    assert.equal((await invalidPacking?.json()).code, "ATTENDANCE_DATA_INVALID",
+      "the packer must reject malformed legacy split data instead of truncating it");
 
     const bulk = sql.prepare(`INSERT INTO journal_entries
       (family_id, book_id, id, actor_id, effective_date, created_at, currency, amount_minor, kind,
@@ -177,6 +185,15 @@ test("paid professional attentions keep mixed methods linked, scoped and reversi
       bulk.run(`bulk-${index}`, today, Date.now() + index, `bulk-key-${index}`, "fixture-hash",
         JSON.stringify([{accountId: "doctor-a", method: "cash", amountMinor: 1}]));
     }
+    const largePackedRows = sql.prepare(attendanceReportBatchesSql).all(
+      "family", "book", "doctor-a", yesterday, today, "family", "book", "doctor-a", yesterday, today) as {
+        batch: number; rowCount: number; invalidRows: number; payloadBytes: number; payload: string;
+      }[];
+    assert.equal(largePackedRows.length, 21, "5001 rows are held in 21 bounded JSON cells");
+    assert.equal(largePackedRows.reduce((count, row) => count + row.rowCount, 0), 5001);
+    assert.equal(largePackedRows.reduce((count, row) => count + row.invalidRows, 0), 1);
+    assert.ok(largePackedRows.every((row, index) => row.batch === index &&
+      row.rowCount <= 250 && row.payloadBytes <= 1_900_000 && JSON.parse(row.payload).length === row.rowCount));
     const limited = await reportRequest();
     assert.equal(limited?.status, 422);
     assert.equal((await limited?.json()).code, "ATTENDANCE_REPORT_LIMIT");
