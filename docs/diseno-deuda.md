@@ -118,3 +118,7 @@ Dejar configurables antes de calcular automáticamente intereses el sistema de a
 El desglose opcional de un vencimiento se guarda en finance_schedule_details junto con su obligación mediante una operación D1 por lotes. El mismo identificador de solicitud y cuerpo devuelve el alta original. Cambiar el desglose exige una operación nueva. Para préstamos, capital + intereses + comisiones debe coincidir con la cuota. Para tarjeta, mínimo ≤ pago previsto ≤ saldo al corte. El monitor cuenta solo el pago previsto. El resto del estado de cuenta puede generar intereses. Una previsión sin desglose sigue siendo válida.
 
 No se han generado asientos por estas previsiones. No mezclar la estimación con un pago ya ocurrido. En caso de error se cancela la previsión y se crea otra. Las cifras originales quedan en el historial.
+
+## Plantillas del servidor
+
+`src/domain/financing.ts` genera apuntes de doble partida sin persistirlos. Usa cuentas de contrato separadas de las ordinarias y exige que rubros y caja correspondan a la misma familia, libro y moneda. `tests/financing-entry.test.ts` verifica desembolso, capital e intereses, comisiones, devolución, compra, pago y compensación mediante reverso. Las pruebas usan USD, JPY, KWD y CLF. Estas plantillas requieren comprobar autorización, saldo disponible, historial y referencia original antes de usarlas para insertar asientos. La revisión de saldos no forma parte de la plantilla.
