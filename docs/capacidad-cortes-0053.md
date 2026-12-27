@@ -31,3 +31,17 @@ Se conserva la optimización porque evita recorrer los datos de otras cuentas al
 - Ejecutar `python scripts/compare-cash-index.py` para repetir los tiempos. Ambos requieren el commit 2084d6b.
 - Ejecutar `node --test tests/cash-cut-index.test.ts` para comprobar que las tres búsquedas aplican los índices de rango. No necesita historial Git.
 - Para probar los archivos del año, usar el [validador de cortes](verificacion-anual-densa.md). A 24 y 48 atenciones diarias por caja se comprobaron 70 272 y 140 544 registros respectivamente en la línea base.
+
+## Repetición local del 27 de diciembre a las 18:34 UTC
+
+Con `python scripts/compare-cash-index.py`, la comparación emparejada contra 2084d6b produjo estos p95 de tiempo transcurrido en milisegundos. Las mediciones reflejan el entorno local de la prueba y varían con la carga simultánea.
+
+| Cajas | Actividades diarias por caja | Base | Actual |
+|---:|---:|---:|---:|
+| 1 | 6 | 18,258 | 19,418 |
+| 2 | 12 | 22,302 | 21,835 |
+| 4 | 24 | 34,789 | 35,425 |
+| 8 | 24 | 41,145 | 29,557 |
+| 8 | 48 | 72,831 | 48,585 |
+
+La ganancia más clara se concentra en ocho cajas. Controlar las pequeñas regresiones en una y cuatro cajas antes de asumir mejoras en cualquier volumen. Para CPU del Worker ver [el piloto](medicion-00d7758.md).

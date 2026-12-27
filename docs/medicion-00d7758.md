@@ -35,3 +35,9 @@ Worker `e0e2fd64-7ec7-441e-8f0d-fb03edd14c52`
 | 2026-12-27 16:46:44 | loan-report | 9 | 1.885 | 1.885 | 9 | 900 |
 | 2026-12-27 16:46:56 | loan-calendar | 9 | 1.543 | 1.543 | 9 | 711 |
 | 2026-12-27 16:49:10 | contracts | 9 | 3.292 | 3.292 | 27 | 36 |
+
+## Repetición independiente desde las 18:04 UTC
+
+Las ocho rutas de oficina y las ocho de libros tuvieron muestras verificadas. En una serie adicional de cuatro rutas falló la atribución del informe por rubro, con p95 observado de 7,146 ms en la ventana inconclusa. En préstamos quedaron inconclusos cuotas y calendario. La repetición verificó cuotas y el informe de préstamos, pero el calendario volvió a quedar inconcluso. Su muestra anterior válida se conserva en la tabla. Un lote inconcluso no permite atribuir sus métricas a las solicitudes de prueba.
+
+El corte anual repitió los 27 accesos, 108 consultas y 9090 filas, sin errores ni escrituras, con p50 3,519 ms, p95 6,725 ms y máximo 8,193 ms. La cercanía al objetivo de 7 ms aconseja medir la densidad prevista antes del lanzamiento.

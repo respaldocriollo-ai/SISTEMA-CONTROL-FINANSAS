@@ -7,7 +7,7 @@ Esta lista desglosa los cuatro hitos sin aceptar. No cambia el denominador de ve
 - [x] Acordar moneda única por espacio y separar monedas al consolidar. Ver [estructura](estructura.md).
 - [x] Separar la administración de la plataforma, la familia, el lector y la caja. Ver [alta independiente](invitaciones-plataforma.md).
 - [x] Documentar contratos y diagnóstico básico. Ver [plano](plano.md) y [mapa](mapa.md).
-- [x] Medir CPU y D1 en lectura, incluidas ráfagas de tres. Ver [mediciones](capacidad-0051.md).
+- [x] Medir CPU y D1 en lectura, incluidas ráfagas de tres. Ver [mediciones originales](capacidad-0051.md) y [actualización del piloto](medicion-00d7758.md).
 - [ ] Confirmar cuántas cajas, operaciones y descargas diarias cubrirá el lanzamiento y la cuota restante de la cuenta compartida.
 - [ ] Confirmar las obligaciones y titulares del primer uso real, la autorización de registros tardíos y el alcance del primer proveedor de facturación. Mantener los datos tributarios reales fuera de Git.
 
