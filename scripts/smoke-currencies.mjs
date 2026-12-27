@@ -112,6 +112,11 @@ try {
       await download.delete();
     }
     if(finance) await checkFinanceCurrency(page,{code,digits,locale});
+    if(process.env.FINANSAS_MATRIX_STATEMENTS==="1"){
+      assert.ok(finance);
+      const {checkCurrencyStatements}=await import("./check-currency-statements.mjs");
+      await checkCurrencyStatements(page,{code,digits,locale});
+    }
     const overflow=await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1 ? [] :
       Array.from(document.querySelectorAll("body *")).filter(node=>!node.closest(".table-scroll") && node.getBoundingClientRect().right>innerWidth+1)
         .slice(0,8).map(node=>[node.tagName,node.id,node.className,Math.round(node.getBoundingClientRect().right)]));
