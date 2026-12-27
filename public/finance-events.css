@@ -1,0 +1,9 @@
+#finance-events { margin-block: 1rem; border-top: 2px solid var(--line); padding-top: .8rem; }
+#finance-events h4, #finance-events h5 { margin-block: .7rem; font-size: 1.2rem; }
+#finance-events article { margin-block: .7rem; }
+#finance-events form { display: grid; align-items: end; max-width: none; grid-template-columns: repeat(auto-fit,minmax(min(100%,17rem),1fr)); }
+#finance-events form p { grid-column: 1/-1; }
+#finance-events :is(input, select, button) { min-width: 0; max-width: 100%; min-height: 44px; }
+#finance-events button { white-space: normal; margin: .2rem; }
+#finance-events [role=alert]:not(:empty) { border-inline-start: .25rem solid var(--warning); padding-inline-start: .75rem; font-weight: 650; }
+#finance-events [hidden] { display: none !important; }

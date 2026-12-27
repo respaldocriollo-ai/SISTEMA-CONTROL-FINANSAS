@@ -12,7 +12,7 @@ export async function checkFinanceContracts(page,today) {
   const before = await summary();
   const panel = page.locator("#finance-contracts");
   const toggle = panel.locator(":scope > summary");
-  const status = panel.locator("[role=status]");
+  const status = panel.locator(":scope > [role=status]");
   const form = panel.locator(".contract-create");
   const field = name=>form.locator('[name="'+name+'"]');
   const save = form.locator("button");
@@ -97,13 +97,13 @@ export async function checkFinanceContracts(page,today) {
   const installment=bills.locator("article").filter({hasText:"Contrato · Préstamo de prueba"});
   await installment.waitFor();
   assert.match(await installment.innerText(),/Capital.*10,00/);
-  await loan.locator("button").click();
+  await loan.locator("form button").click();
   await status.filter({hasText:"Hay vencimientos pendientes"}).waitFor();
   await installment.getByText("Cancelar obligación",{exact:true}).click();
   await installment.locator("textarea:visible").fill("Fin de prueba");
   await installment.locator("button:visible").click();
   await installment.waitFor({state:"hidden"});
-  await loan.locator("button").click();
+  await loan.locator("form button").click();
   await status.filter({hasText:"Contrato archivado."}).waitFor();
   await filters.selectOption("all");
   await card.waitFor();

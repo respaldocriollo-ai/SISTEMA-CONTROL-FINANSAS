@@ -1,5 +1,7 @@
 import { apiFetch as fetch } from "./diagnostic-log.js";
 
+import { createFinanceEvents } from "./finance-events.js";
+
 // Contracts describe agreed terms. Recording or archiving one never creates a posting.
 const copy = {
   es: {
@@ -45,7 +47,7 @@ function node(tag, text="") {
   return el;
 }
 
-export function createFinanceContracts(locale,parseAmount,formatAmount,route) {
+export function createFinanceContracts(locale,parseAmount,formatAmount,route,onChange=()=>{}) {
   const panel = document.getElementById("finance-contracts");
   const title = panel.querySelector("summary"), help = node("p"), tools = node("div"), message = node("p");
   const create = node("details"), list = node("div"), pages = node("div");
@@ -53,7 +55,8 @@ export function createFinanceContracts(locale,parseAmount,formatAmount,route) {
   list.className = "contract-list";
   message.setAttribute("role","status");
   message.tabIndex = -1;
-  panel.append(help,tools,message,create,list,pages);
+  const events = createFinanceEvents(locale,parseAmount,formatAmount,route,lock,onChange);
+  panel.append(help,tools,message,create,list,pages,events.element);
 
   let book, today, language, rows, pending, offset, request = 0, busy = false;
   const allowed = () => ["owner","administrator","reader"].includes(book?.role);
@@ -170,6 +173,14 @@ export function createFinanceContracts(locale,parseAmount,formatAmount,route) {
       if (card) article.append(node("p",w.cutDay+" "+row.cutDay+" · "+w.dueDay+" "+row.dueDay));
       if (row.archivedAt) article.append(node("p",w.archivedReason+" · "+row.archivedReason));
       else if (manager()) article.append(archiveForm(row));
+      if (rows.financeEventsEnabled===true) {
+        const show = node("button",locale()==="es"?"Movimientos":"Transactions");
+        show.type="button";
+        show.setAttribute("aria-controls",events.element.id);
+        show.setAttribute("aria-label",show.textContent+" · "+row.name);
+        show.addEventListener("click",()=>events.open(book,today,row,show));
+        article.append(show);
+      }
       list.append(article);
     }
     if (offset>0) button(pages,"prev",()=>load(Math.max(0,offset-50)));
@@ -178,11 +189,12 @@ export function createFinanceContracts(locale,parseAmount,formatAmount,route) {
 
   function lock(value) {
     busy = value;
-    for (const el of panel.querySelectorAll("button,input,select")) el.disabled = value;
+    for (const el of panel.querySelectorAll("button,input,select")) if(!events.element.contains(el)) el.disabled = value;
   }
   async function load(start,success) {
     if (!allowed() || busy) return;
     const id = ++request;
+    events.reset();
     rows = undefined;
     renderRows();
     create.hidden = true;
@@ -261,6 +273,7 @@ export function createFinanceContracts(locale,parseAmount,formatAmount,route) {
   return {
     open(next,localDate) {
       ++request;
+      events.reset();
       book = next;
       today = localDate;
       rows = pending = undefined;
@@ -278,6 +291,7 @@ export function createFinanceContracts(locale,parseAmount,formatAmount,route) {
     render() {
       if (language===locale()) return;
       language = locale();
+      events.translate();
       for (const el of panel.querySelectorAll("[data-contract-label]")) label(el,el.dataset.contractLabel);
       renderRows();
       lock(busy);
