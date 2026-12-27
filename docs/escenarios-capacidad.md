@@ -63,3 +63,15 @@ El 27 de diciembre se habilitó la consulta agregada de solo lectura con la sesi
 | Margen aritmético del segundo corte frente a Free | 94 773 | 1 906 309 | 96 674 | 99 900 |
 
 La métrica más utilizada en la segunda ventana fue D1 con 61,87 % de las filas leídas. Con un margen de planificación del 25 % quedan 656 309 filas antes del umbral de 3 750 000 en ese corte parcial. Son sumas adaptativas del API de analítica que incluyen al piloto. No sumar otra vez el piloto. Los recuentos de invocaciones pueden incluir eventos que se facturan de otra forma. Esto no comprueba la suscripción, almacenamiento, duración de objetos, consumo por llamada o capacidad futura. Para dimensionar el lanzamiento se necesitan los volúmenes diarios elegidos y una comparación con días completos representativos.
+
+### Sensibilidad a la actividad de caja
+
+Ejecutar `python3 scripts/estimate-capacity.py scripts/fixtures/volume-shared-example.json --latest`. El ejemplo añade doce cajas hipotéticas a la actividad ya observada hasta las 21:34 UTC del 27 de diciembre. Cada una registra 96 ingresos mixtos, dos reversos y un cierre, con 14 reintentos de ingreso, uno de reverso y uno de cierre. La parte de lectura usa la referencia publicada de 00d7758 para poder reproducir este cálculo. Las cifras del diario proceden del [ensayo con D1 local](amplificacion-diario.md). Se mantiene una reserva del 25 %.
+
+| Recurso | Proyección acumulada | Margen tras la reserva |
+|---|---:|---:|
+| Solicitudes | 6 943 | 68 057 |
+| Filas leídas | 3 360 193 | 389 807 |
+| Filas escritas | 22 190 | 52 810 |
+
+En journalPerBox, mixedIncome, reverse y close cuentan operaciones por caja. retryIncome, retryReverse y retryClose cuentan reintentos adicionales. No duplicar estos eventos en additionalPerBox. Usar additionalPerBox para incluir las consultas del corte, inicios de sesión y otras llamadas que el escenario no recoge. El cierre de un diario con más actividad puede leer muchas más filas que en la muestra de una sola venta. Esta proyección es una prueba de sensibilidad sobre una ventana incompleta. No acredita disponibilidad para el resto del día, número máximo de cajas, consumo del bot, límites de CPU o capacidad de producción.

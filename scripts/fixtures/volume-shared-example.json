@@ -1,0 +1,8 @@
+{
+  "boxes": 12,
+  "journalPerBox": {"mixedIncome":96,"retryIncome":14,"reverse":2,"retryReverse":1,"close":1,"retryClose":1},
+  "perBox": {"summary": 12, "statement": 2, "report": 2, "calendar": 3, "alerts": 6, "shifts": 2},
+  "shared": {"trial": 2, "consolidated": 4, "contracts": 4, "loan-calendar": 2},
+  "otherUsage": {"requests": 5227, "rowsRead": 3093691, "rowsWritten": 3326},
+  "reservePercent": 25
+}

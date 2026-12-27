@@ -30,3 +30,23 @@ Las dos primeras líneas JSON las emite el ensayo compartido. El objeto final co
 ## Límites
 
 Se mide la tanda completa porque las respuestas se solapan. Las promesas concurrentes usan una conexión SQLite local, sin simular varios nodos de Cloudflare. Los cambios lógicos no incluyen el mantenimiento de índices ni representan páginas físicas, consumo de CPU, lecturas, latencia de red o la métrica de filas facturables de D1. Los reintentos aún requieren autenticación y lecturas. No extrapolar el resultado a una jornada de operaciones puntuales, cierres previos o combinaciones de pago distintas. Para dimensionar el plan gratuito se necesitan mediciones separadas de las métricas del piloto.
+
+## Contadores de D1 en Miniflare
+
+Ejecutar `node scripts/bench-d1-journal.mjs` con Node 24 y dependencias instaladas. El ensayo prepara todas las migraciones mediante Wrangler local en una carpeta temporal, usa una sesión sintética y elimina la carpeta al salir. Ejecuta el Worker en el proceso de Node con el enlace D1 de Miniflare en loopback. No requiere configuración de cuenta.
+
+Con Miniflare 5.20261216.0, cada solicitud se ejecutó por separado, en este orden.
+
+| Solicitud | Sentencias | Filas leídas | Filas escritas |
+|---|---:|---:|---:|
+| Ingreso histórico de USD 10, 6 en efectivo y 4 por transferencia | 4 | 23 | 16 |
+| Reintento del ingreso | 3 | 5 | 0 |
+| Reverso del ingreso | 7 | 20 | 16 |
+| Reintento del reverso | 4 | 7 | 0 |
+| Cierre tardío de la caja con apertura y arqueo de USD 1 | 4 | 53 | 4 |
+| Reintento del cierre | 6 | 59 | 0 |
+| Total | 28 | 167 | 36 |
+
+Se suman `meta.rows_read` y `meta.rows_written` de cada sentencia, incluidos los controles de acceso, excluyendo preparación y comprobaciones finales. Para recuperar metadatos de las consultas de primera fila, el adaptador ejecuta la sentencia una sola vez mediante `all()` y devuelve el primer resultado. El ensayo falla si falta un contador, se repite una escritura, cambia el recibo o el saldo de caja no cuadra. Se verifican dos movimientos, cuatro pagos y un solo cierre.
+
+El mantenimiento de índices también consume escrituras. Para esta alta mixta D1 local informa 16 filas escritas frente a las cuatro inserciones lógicas de SQLite. Repetir el cierre consume más lecturas porque debe recuperar el recibo existente. El escenario usa un solo proyecto y un diario inicialmente vacío. El tamaño del historial, las consultas, las migraciones y la versión del emulador pueden cambiar el resultado. Las cifras no acreditan consumo remoto, facturación, CPU ni capacidad diaria disponible.

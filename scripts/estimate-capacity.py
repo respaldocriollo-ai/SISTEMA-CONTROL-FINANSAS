@@ -31,9 +31,27 @@ def rates(text):
     return costs
 
 
+# Local D1 metadata from scripts/bench-d1-journal.mjs, schema 0053.
+# A sensitivity model only. Actual reads depend on history and activity density.
+JOURNAL = {"mixedIncome": (23,16), "retryIncome": (5,0), "reverse": (20,16),
+           "retryReverse": (7,0), "close": (53,4), "retryClose": (59,0)}
+
+
+def journal_cost(counts):
+    if not isinstance(counts,dict) or set(counts)-set(JOURNAL):
+        raise ValueError("Revisar operaciones por caja")
+    result=dict.fromkeys(LIMITS,0)
+    for key,count in counts.items():
+        reads,writes=JOURNAL[key]
+        result["requests"]+=integer(count)
+        result["rowsRead"]+=reads*count
+        result["rowsWritten"]+=writes*count
+    return result
+
+
 def estimate(scenario, costs):
     required = {"boxes", "perBox", "shared", "otherUsage", "reservePercent"}
-    if not isinstance(scenario, dict) or set(scenario) - {"additionalPerBox"} != required:
+    if not isinstance(scenario, dict) or set(scenario) - {"additionalPerBox","journalPerBox"} != required:
         raise ValueError("Revisar campos del escenario")
     boxes = integer(scenario["boxes"])
     reserve = integer(scenario["reservePercent"])
@@ -46,6 +64,9 @@ def estimate(scenario, costs):
     if not isinstance(extra, dict) or set(extra) != set(LIMITS):
         raise ValueError("Indicar los tres consumos adicionales por caja")
     per_box = {key: integer(extra[key]) for key in LIMITS}
+    local = journal_cost(scenario.get("journalPerBox",{}))
+    for key in per_box:
+        per_box[key] += local[key]
     for key, amount in per_box.items():
         totals[key] += boxes * amount
     for key, factor in (("perBox", boxes), ("shared", 1)):
@@ -60,7 +81,7 @@ def estimate(scenario, costs):
             detail[route] = detail.get(route, 0) + n
             totals["requests"] += n
             totals["rowsRead"] += n * costs[route]
-    if not sum(detail.values()):
+    if not sum(detail.values()) and not local["requests"]:
         raise ValueError("Faltan solicitudes de lectura")
     budgets = {}
     for key, limit in LIMITS.items():
@@ -76,8 +97,9 @@ def estimate(scenario, costs):
         elif remaining < 0:
             ceilings[key] = 0
     ceiling = min(ceilings.values(), default=None)
-    field = "modeledBoxCeiling" if "additionalPerBox" in scenario else "readOnlyBoxCeilingAtFixedOtherUsage"
+    field = "modeledBoxCeiling" if "additionalPerBox" in scenario or local["requests"] else "readOnlyBoxCeilingAtFixedOtherUsage"
     return {"boxes": boxes, field: ceiling,
+            "localJournalModelPerBox":local,
             "limitingResources": sorted(k for k, v in ceilings.items() if v == ceiling),
             "perBoxIncrement": per_box, "routes": {k: {"calls": n, "rowsRead": n * costs[k]} for k,n in sorted(detail.items())},
             "daily": budgets, "withinScenario": all(b["remaining"] >= 0 for b in budgets.values())}

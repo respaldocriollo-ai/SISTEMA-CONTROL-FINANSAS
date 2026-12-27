@@ -53,6 +53,17 @@ class ScenarioTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 estimate({**self.data,"additionalPerBox":value},{"summary":10})
 
+    def test_journal_metadata(self):
+        self.data.update(perBox={},shared={},journalPerBox=dict.fromkeys(mod["JOURNAL"],1))
+        result=estimate(self.data,{})
+        self.assertEqual(result["localJournalModelPerBox"],{"requests":6,"rowsRead":167,"rowsWritten":36})
+        self.assertEqual(result["daily"]["rowsWritten"]["projected"],87)
+        self.assertEqual(result["daily"]["rowsRead"]["projected"],339)
+        self.assertEqual(result["daily"]["requests"]["projected"],13)
+        for item in [{"cash":1},{"mixedIncome":-1},{"close":True},None]:
+            with self.assertRaises(ValueError):
+                estimate({**self.data,"journalPerBox":item},{})
+
     def test_latest(self):
         costs=mod["rates"](mod["LATEST"].read_text())
         self.assertEqual(len(costs),21)
