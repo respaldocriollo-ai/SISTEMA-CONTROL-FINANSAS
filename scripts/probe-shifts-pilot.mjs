@@ -128,9 +128,10 @@ async function run(){
   };
   for(const name of selected){
     stage=name;
-    await delay(5100);
+    if(!local) await delay(11000);
     const start=at(),latency=[];
     for(let n=0;n<10;n++){
+      if(!local && n) await delay(500);
       const t=performance.now();
       const result=await api(paths[name]);
       latency.push(Math.round(performance.now()-t));
@@ -146,7 +147,7 @@ try{
     if(session){
       const previous=stage;
       stage="cierre de sesión";
-      await delay(5100);
+      if(!local) await delay(11000);
       await api("auth/logout",{});
       session=undefined;
       console.log(JSON.stringify({closed:true}));

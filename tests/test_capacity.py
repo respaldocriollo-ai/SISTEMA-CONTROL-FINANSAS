@@ -33,6 +33,12 @@ class CapacityTest(unittest.TestCase):
         closed = dict(closed=True)
         intervals=list(windows([sample,second,closed]))
         self.assertLess(intervals[0][3],intervals[1][2])
+        with self.assertRaises(ValueError):
+            list(windows([sample,second,closed],True))
+        delayed=dict(second,start="2026-12-27T06:13:44.000Z",end="2026-12-27T06:13:46.010Z")
+        wide=list(windows([sample,delayed,closed],True))
+        self.assertLess(wide[0][3],wide[1][2])
+        self.assertEqual(wide[0][3]-wide[0][2],dt.timedelta(seconds=11))
         for records in ([sample], [sample,dict(closed=False)], [dict(sample,count=5),closed],
                         [dict(sample,name="user/private"),closed], [sample,dict(second,name="trial"),closed],
                         [sample,dict(second,start="2026-12-27T06:13:33.000Z"),closed]):
@@ -45,6 +51,11 @@ class CapacityTest(unittest.TestCase):
         start, end, count = window(run)
         self.assertEqual((start.second, end.second, count), (20, 27, 10))
         self.assertEqual(end - start, dt.timedelta(seconds=7))
+        left,right,n=window(dict(run,isolationSeconds=12))
+        self.assertEqual((right-left,n),(dt.timedelta(seconds=20),count))
+        for invalid in [0, True, "12", 12.0]:
+            with self.assertRaises(ValueError):
+                window(dict(run,isolationSeconds=invalid))
         annual = {**run, "annual": True, "requestedDays":[366], "reportRequestCount":27,
                   "repetitions":1, "results":[dict(status=200,days=366,dayRows=366,pdfBytes=120,xlsxBytes=230)]}
         self.assertEqual(window(annual)[2],27)
@@ -79,6 +90,10 @@ class CapacityTest(unittest.TestCase):
         stats = {"rowsRead":1234,"rowsWritten":0,"writeQueries":0}
         metrics["d1"] = [{"sum":stats}]
         self.assertEqual(assess(metrics,10,"v1"),"verified_read_sample")
+        for queries,status in [(None,"pending"), (20,"pending"), (40.0,"pending"),
+                               (40,"verified_read_sample"), (41,"inconclusive")]:
+            stats["readQueries"]=queries
+            self.assertEqual(assess(metrics,10,"v1",cash_cut=True),status)
         stats["writeQueries"]=1
         self.assertEqual(assess(metrics,10,"v1"),"writes_observed")
         stats["writeQueries"]=0

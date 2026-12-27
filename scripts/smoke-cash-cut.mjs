@@ -136,7 +136,7 @@ async function main() {
   let reportFinishedAtUtc;
   let sessionRevoked = false;
   try {
-    if (split || repetitions > 1) await delay(5_000);
+    if (split || repetitions > 1) await delay(12_000);
     reportStartedAtUtc = new Date().toISOString();
     for (const days of reportWindows) {
       const from = new Date(Date.parse(to) - (days - 1) * 86_400_000).toISOString().slice(0, 10);
@@ -206,7 +206,7 @@ async function main() {
     }
     reportFinishedAtUtc = annual ? results[0].requestFinishedAtUtc : new Date().toISOString();
 
-    if (split || repetitions > 1) await delay(5_000);
+    if (split || repetitions > 1) await delay(12_000);
     if (deniedAccountId) {
       scopeCheckRequests++;
       const { response } = await requestReport({ origin: origin.origin, session, familyId, bookId,
@@ -220,7 +220,7 @@ async function main() {
 
   const fixtureCheck = requireVisits === "1" ? observedPaidVisit : undefined;
   console.log(JSON.stringify({ financialEntriesWritten: false, annual, uiRanges, authMethod, requestedDays, repetitions, reportRequestCount,
-    reportStartedAtUtc, reportFinishedAtUtc, scopeCheckRequests,
+    reportStartedAtUtc, reportFinishedAtUtc, scopeCheckRequests, isolationSeconds: split || repetitions > 1 ? 12 : 0,
     ...(scopeCheck === undefined ? {} : { deniedAccountHidden: scopeCheck }),
     paidVisitFixtureVerified: fixtureCheck, sessionRevoked, results }, null, 2));
   if (validationFailed || scopeCheck === false || fixtureCheck === false || !sessionRevoked) process.exitCode = 1;

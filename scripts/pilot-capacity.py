@@ -62,7 +62,13 @@ def smoke_window(run):
     start, end = [dt.datetime.fromisoformat(run[key]) for key in ("reportStartedAtUtc", "reportFinishedAtUtc")]
     if start.utcoffset() is None or end.utcoffset() is None or start >= end:
         raise ValueError
-    # The repeated smoke reserves five seconds before and after its read-only requests.
+    # Preserve the margins for archived runs without the isolation marker.
+    isolation = run.get("isolationSeconds", 5)
+    if type(isolation) is not int or isolation not in (5, 12):
+        raise ValueError
+    if isolation == 12:
+        return (start.replace(microsecond=0) - dt.timedelta(seconds=8),
+                end.replace(microsecond=0) + dt.timedelta(seconds=8), count)
     return (start.replace(microsecond=0) - dt.timedelta(seconds=1),
             end.replace(microsecond=0) + dt.timedelta(seconds=2), count)
 
@@ -82,7 +88,7 @@ def classify(metrics, expected):
     return "over_budget" if cpu > 10000 else "within_sample_budget"
 
 
-def assess_read_only(metrics, expected, version):
+def assess_read_only(metrics, expected, version, *, cash_cut=False):
     """Do not infer a passing read test from incomplete or mixed telemetry."""
     status = classify(metrics, expected)
     if status != "within_sample_budget":
@@ -104,6 +110,13 @@ def assess_read_only(metrics, expected, version):
     stats = database[0]["sum"]
     if stats.get("rowsWritten") != 0 or stats.get("writeQueries") != 0:
         return "writes_observed"
+    if cash_cut:
+        # One authenticated session lookup and three report queries per request.
+        queries = stats.get("readQueries")
+        if type(queries) is not int or queries < 4 * expected:
+            return "pending"
+        if queries > 4 * expected:
+            return "inconclusive"
     return "verified_read_sample"
 
 
@@ -187,7 +200,7 @@ def main():
         assessment = {"expectedRequests": expected, "sampleStatus": classify(accounts[0], expected),
                       "cpuBudgetMicroseconds": 10000}
     if args.verify_read_version:
-        assessment["readStatus"] = assess_read_only(accounts[0], expected, args.verify_read_version)
+        assessment["readStatus"] = assess_read_only(accounts[0], expected, args.verify_read_version, cash_cut=bool(args.smoke))
         assessment["p95TargetMicroseconds"] = 7000
     print(json.dumps({
         **assessment,

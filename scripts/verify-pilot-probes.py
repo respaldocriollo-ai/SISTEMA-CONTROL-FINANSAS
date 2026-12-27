@@ -16,7 +16,7 @@ minimum={"calendar":1,"statement":2,"trial":2,"alerts":3,"contracts":3,
          "shifts":1,"deliveries":2,"fiscal-profile":2,"filings":1,
          "filing-history":1,"match-daily":3}
 
-def windows(records):
+def windows(records, isolated=False):
     if not 2<=len(records)<=9 or records[-1]!={"closed":True}:
         raise ValueError("Missing logout or invalid sample size")
     previous=None
@@ -32,11 +32,13 @@ def windows(records):
         start,end=[dt.datetime.fromisoformat(sample[key]) for key in ("start","end")]
         if not all(x.utcoffset()==dt.timedelta(0) for x in (start,end)) or not start<end:
             raise ValueError("Expected UTC timestamps")
-        if previous and (start-previous).total_seconds()<5:
+        if previous and (start-previous).total_seconds()<(11 if isolated else 5):
             raise ValueError("Overlapping measurements")
         previous=end
-        # The probe reserves at least 5.1 seconds around each group of requests.
-        yield name,count,start.replace(microsecond=0)-dt.timedelta(seconds=2),end.replace(microsecond=0)+dt.timedelta(seconds=3)
+        # D1 and Workers can report the same request in different time buckets.
+        # Keep older samples on the original margins.
+        before,after=(5,5) if isolated else (2,3)
+        yield name,count,start.replace(microsecond=0)-dt.timedelta(seconds=before),end.replace(microsecond=0)+dt.timedelta(seconds=after)
 
 
 def require_complete_reads(name,count,result):
@@ -52,11 +54,12 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("samples",type=Path)
     parser.add_argument("version")
+    parser.add_argument("--isolated",action="store_true",help="Use only with the 11-second isolation protocol")
     args=parser.parse_args()
     if not re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}",args.version):
         parser.error("Expected a Worker version UUID")
     data=[json.loads(line) for line in args.samples.read_text().splitlines()]
-    checks=list(windows(data))
+    checks=list(windows(data,args.isolated))
     passed=True
     for name,count,start,end in checks:
         command=[sys.executable,str(Path(__file__).with_name("pilot-capacity.py")),

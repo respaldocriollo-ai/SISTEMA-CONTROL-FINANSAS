@@ -7,9 +7,13 @@ export async function checkPlatform(owner,fixture,step){
   assert.equal(new URL(origin).hostname,"127.0.0.1");
   const panel=owner.locator("#platform-panel");
   await panel.locator("summary").click();
-  const delay=step*30000-Date.now();
-  if(delay>=0) await new Promise(resolve=>setTimeout(resolve,delay+250));
-  await panel.locator("[name=code]").fill(await totpAt(Buffer.from(fixture.totpHex,"hex"),step+1));
+  async function freshCode(){
+    const delay=step*30000-Date.now();
+    if(delay>=0) await new Promise(resolve=>setTimeout(resolve,delay+250));
+    step=Math.max(step+1,Math.floor(Date.now()/30000));
+    await panel.locator("[name=code]").fill(await totpAt(Buffer.from(fixture.totpHex,"hex"),step));
+  }
+  await freshCode();
   await panel.locator("[type=submit]").click();
   const field=panel.locator("[name=invite]");
   await field.waitFor();
@@ -41,6 +45,26 @@ export async function checkPlatform(owner,fixture,step){
     assert.doesNotMatch(await owner.innerText("#books"),/Hogar independiente/);
     await panel.locator("summary").click();
     assert.equal(await panel.locator("li button").count(),0);
+    await freshCode();
+    await panel.locator("[type=submit]").click();
+    await field.waitFor();
+    const second=await field.inputValue();
+    assert.ok(second && second!==link);
+    await panel.locator("li button").waitFor();
+    await freshCode();
+    owner.once("dialog",dialog=>dialog.accept());
+    const [response]=await Promise.all([
+      owner.waitForResponse(r=>new URL(r.url()).pathname==="/api/v1/platform/invitations/revoke"),
+      panel.locator("li button").click()
+    ]);
+    assert.equal(response.status(),200);
+    await field.waitFor({state:"hidden"});
+    assert.equal(await field.inputValue(),"");
+    assert.equal(await panel.locator("li button").count(),0);
+    await owner.reload();
+    await panel.locator("summary").click();
+    assert.equal(await panel.locator("li button").count(),0);
+    console.log("Fresh MFA, revocation, link cleanup and persistence verified.");
     console.log("Independent household activation, separate books and consumed invitation verified.");
   }finally{await page.close();}
 }
