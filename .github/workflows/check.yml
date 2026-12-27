@@ -50,7 +50,7 @@ jobs:
         if: matrix.suite == 'finance'
         run: |
           npm run smoke:finance
-          npm run smoke:cash-race
+          FINANSAS_LOAD_BOXES=4 FINANSAS_LOAD_VISITS=24 npm run smoke:cash-race
           npm run smoke:connector
           npm run smoke:telegram
       - name: Concurrent access and permission changes

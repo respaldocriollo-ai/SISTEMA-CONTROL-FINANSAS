@@ -86,6 +86,7 @@ try {
   const ownerToken = randomBytes(32).toString("hex");
   const cashierToken = randomBytes(32).toString("hex");
   const now = Date.now();
+  const load = process.env.FINANSAS_LOAD_BOXES ? await (await import("./multi-cash-load.mjs")).cashLoadFixture(now,Number(process.env.FINANSAS_LOAD_BOXES),Number(process.env.FINANSAS_LOAD_VISITS??48)) : null;
   const ownerHash = await tokenHash(ownerToken);
   const cashierHash = await tokenHash(cashierToken);
   const seed = `
@@ -110,7 +111,7 @@ try {
       (${sqlText(ownerHash)},'cash-test-owner',${now},${now + 3_600_000},NULL),
       (${sqlText(cashierHash)},'cash-test-assistant',${now},${now + 3_600_000},NULL);
   `;
-  await runWrangler(["d1", "execute", "DB", "--local", "--persist-to", persist, "--command", seed], env,
+  await runWrangler(["d1", "execute", "DB", "--local", "--persist-to", persist, "--command", seed+(load?.seed??"")], env,
     "Synthetic D1 seed");
 
   const port = await availableLoopbackPort();
@@ -133,6 +134,7 @@ try {
   }
 
   const today = new Date().toISOString().slice(0, 10);
+  if(load) await load.run(origin, requestJson, today);
   const entryUrl = `${origin}/api/v1/books/cash-test-book/entries?familyId=cash-test-family`;
   const assistantCookie = `__Host-finansas_session=${cashierToken}`;
   const commonHeaders = {
