@@ -25,7 +25,9 @@ try {
   await page.getByRole("heading", { name: "Tus espacios" }).waitFor();
   await page.locator("#books").selectOption("synthetic-family:synthetic-home");
   const {currencyCatalog}=await import("../public/currency-catalog.js");
-  const count=Number(process.env.FINANSAS_CURRENCIES ?? "6");
+  const finance=process.env.FINANSAS_FINANCE_MATRIX==="1";
+  const count=Number(process.env.FINANSAS_CURRENCIES ?? (finance?"7":"6"));
+  const checkFinanceCurrency=finance?(await import("./check-finance-currencies.mjs")).checkFinanceCurrency:null;
   assert.ok(Number.isInteger(count) && count>=1 && count<=currencyCatalog.length);
   const priority=["USD","PEN","RUB","MXN","JPY","KWD","CLF"];
   const codes=[...new Set([...priority,...currencyCatalog.map(row=>row.code)])].slice(0,count);
@@ -109,6 +111,7 @@ try {
       if(process.env.FINANSAS_MATRIX_DIR) await download.saveAs(process.env.FINANSAS_MATRIX_DIR+"/"+code+"."+ext);
       await download.delete();
     }
+    if(finance) await checkFinanceCurrency(page,{code,digits,locale});
     const overflow=await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1 ? [] :
       Array.from(document.querySelectorAll("body *")).filter(node=>!node.closest(".table-scroll") && node.getBoundingClientRect().right>innerWidth+1)
         .slice(0,8).map(node=>[node.tagName,node.id,node.className,Math.round(node.getBoundingClientRect().right)]));
