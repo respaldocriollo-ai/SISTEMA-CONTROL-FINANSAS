@@ -1,6 +1,6 @@
 import type {Database} from "../database.ts";
 import {readJsonObject} from "../http.ts";
-import {authenticatedUser} from "../identity/routes.ts";
+import {authenticatedSessionHash,authenticatedUser} from "../identity/routes.ts";
 import {tokenHash} from "../identity/crypto.ts";
 import {InvoiceInputError,normalizeInvoiceEvent,projectInvoiceBatch,type InvoiceEvent,type InvoiceScope} from "./invoice.ts";
 
@@ -93,13 +93,30 @@ export async function invoiceInboxRoute(request:Request,db:Database,headers:Head
   // The manual terminal comes from separate manager controls. No event supplies authority.
   const scope:InvoiceScope={enabled:true,connectionId:"manual",familyId:family,legalEntityId:holder,
     bookId:book,issuerTaxId,establishment,pointOfSale,currency,today};
-  const batchKey=[family,book,user.id,key];
-  const existing=()=>db.prepare(`SELECT fingerprint,receipt FROM invoice_inbox_batches
-    WHERE family_id=? AND book_id=? AND actor_id=? AND idempotency_key=?`)
-    .bind(...batchKey).first<{fingerprint:string;receipt:string}>();
+  const session=preview?null:await authenticatedSessionHash(request);
+  // A receipt discloses invoice data. Check the current session, role and issuer
+  // in the same read, including when a competing request has just committed.
+  const existing=()=>db.prepare(`SELECT fingerprint,receipt FROM invoice_inbox_batches i
+    WHERE i.family_id=? AND i.book_id=? AND i.actor_id=? AND i.idempotency_key=?
+      AND EXISTS (SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id AND u.disabled_at IS NULL
+        JOIN family_memberships m ON m.family_id=i.family_id AND m.user_id=s.user_id
+        JOIN books b ON b.family_id=i.family_id AND b.id=i.book_id AND b.archived_at IS NULL
+        JOIN legal_entities l ON l.family_id=i.family_id AND l.id=b.legal_entity_id AND l.archived_at IS NULL
+        WHERE s.token_hash=? AND s.user_id=i.actor_id AND s.revoked_at IS NULL AND s.expires_at>unixepoch('subsec')*1000
+          AND m.revoked_at IS NULL AND m.role IN ('owner','administrator')
+          AND b.currency=i.currency AND l.id=i.legal_entity_id AND l.tax_identifier=i.issuer_tax_id
+          AND i.assignment_id=(SELECT id FROM book_legal_entity_events h
+            WHERE h.family_id=i.family_id AND h.book_id=i.book_id ORDER BY h.rowid DESC LIMIT 1))`)
+    .bind(family,book,user.id,key,session).first<{fingerprint:string;receipt:string}>();
   let fingerprint="";
   const replay=(prior:{fingerprint:string;receipt:string})=>prior.fingerprint===fingerprint
     ? json(JSON.parse(prior.receipt),201) : error("IDEMPOTENCY_CONFLICT",409);
+  // Retry only on a conflict: normal previews and first-time commits don't
+  // spend an extra read. The same key with a different fingerprint stays 409.
+  const resolveConflict=async(code:string)=>{
+    const prior=preview?null:await existing();
+    return prior?replay(prior):error(code,409);
+  };
   try {
     const normalized=events.map(event=>normalizeInvoiceEvent(scope,event));
     fingerprint=await tokenHash(JSON.stringify([family,book,holder,assignmentId,user.id,normalized.map(e=>JSON.stringify(e)).sort()]));
@@ -136,12 +153,12 @@ export async function invoiceInboxRoute(request:Request,db:Database,headers:Head
     }
     const {invoices}=projectInvoiceBatch(scope,[...history,...fresh]);
     if (fresh.length && await db.prepare(conflicts).bind(JSON.stringify(fresh),family,holder).first())
-      return error("INBOX_REFERENCE_CONFLICT",409);
+      return resolveConflict("INBOX_REFERENCE_CONFLICT");
     const versions=JSON.stringify([...heads]);
     const hash=await tokenHash(JSON.stringify([fingerprint,versions,invoices]));
     const receipt={reviewRequired:true,accepted:fresh.length,duplicates:events.length-fresh.length,invoices,previewHash:hash};
     if (preview) return json(receipt);
-    if (previewHash!==hash) return error("INBOX_PREVIEW_CHANGED",409);
+    if (previewHash!==hash) return resolveConflict("INBOX_PREVIEW_CHANGED");
 
     const now=Date.now(),batch=crypto.randomUUID();
     const audit=db.prepare(`INSERT INTO invoice_inbox_batches
@@ -167,8 +184,7 @@ export async function invoiceInboxRoute(request:Request,db:Database,headers:Head
   } catch (cause) {
     if (cause instanceof InvoiceInputError) return error(cause.code,cause.code.endsWith("_CONFLICT")?409:422);
     if (!preview && cause instanceof Error && /INBOX_(SCOPE_CHANGED|SOURCE_CONFLICT|VERSION_CONFLICT)|UNIQUE constraint failed/.test(cause.message)) {
-      const prior=await existing();
-      return prior ? replay(prior) : error("INBOX_CONFLICT",409);
+      return resolveConflict("INBOX_CONFLICT");
     }
     throw cause;
   }

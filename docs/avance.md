@@ -168,6 +168,7 @@ Sin incidencias abiertas. La revisión integral de cuotas queda en el hito 02.
 
 | ID | Estado | Detección UTC, impacto y resolución |
 |---|---|---|
+| REC-27 | Cerrada | 27 dic 06:07 UTC. Dos confirmaciones simultáneas idénticas de un lote de comprobantes podían devolver un conflicto en lugar de recuperar el recibo confirmado. Reproducido con dos peticiones HTTP locales. Se recupera el recibo tras revalidar la sesión, el permiso y la huella. Nueve pruebas HTTP correctas. |
 | FIN-27 | Cerrada | 27 dic. D1 contabilizaba escrituras de disparadores y el registro mostraba conflicto tras confirmarse. a9db6e0 comprueba la fila devuelta y fdbe71c reproduce la pérdida de respuesta. |
 | D1-27 | Cerrada | 27 dic. El cambio de titular excedía el límite de términos de una consulta compuesta. c0056ea usa EXISTS y pasó la integración HTTP local. |
 | BAL-27 | Cerrada | 27 dic. El balance recorría datos de otros libros antes de filtrar. ea0e40e limita las cinco ramas de consulta por índice y añade prueba de plan. |

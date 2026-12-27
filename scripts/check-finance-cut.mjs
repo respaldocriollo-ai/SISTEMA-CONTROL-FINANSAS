@@ -122,11 +122,17 @@ export async function checkFinanceCut(page, today) {
   assert.equal(report.financeMovements.some(event => event.id === privateEvent.id), false,
     "financing posted to another cash account stays out of this report");
   assert.deepEqual(new Set(report.financeMovements.map(event => event.id)), new Set([...loanCashIds, ...cardCashIds]));
-  assert.doesNotMatch(JSON.stringify(report), /NOTA_PRIVADA_CORTE|CONTRAPARTE_PRIVADA_CORTE|CONTRATO_PRIVADO_CORTE|MOTIVO_PRIVADO_CORTE|REFERENCIA_PRIVADA_CORTE/);
+  const reportJson = JSON.stringify(report);
+  assert.doesNotMatch(reportJson, /NOTA_PRIVADA_CORTE|CONTRAPARTE_PRIVADA_CORTE|CONTRATO_PRIVADO_CORTE|MOTIVO_PRIVADO_CORTE|REFERENCIA_PRIVADA_CORTE|Banco local|Caja a plazo|Compras a crédito/);
+  for (const contractId of [loan.id, card.id, privateContract.id]) assert.equal(reportJson.includes(contractId), false);
   assert.equal("contractId" in report.financeMovements[0], false);
   assert.ok(report.financeMovements.every(event => "principalMinor" in event), "the manager receives components for client validation");
 
   const byMethod = new Map();
+  const loanIdSet = new Set(loanCashIds);
+  const loanMovements = report.financeMovements.filter(event => loanIdSet.has(event.id));
+  assert.equal(loanMovements.reduce((sum, event) => sum + BigInt(event.signedMinor), 0n), 100000n,
+    "the surviving loan cash balance is exactly $1,000.00");
   for (const event of report.financeMovements) {
     byMethod.set(event.method, (byMethod.get(event.method) ?? 0n) + BigInt(event.signedMinor));
   }
@@ -158,7 +164,8 @@ export async function checkFinanceCut(page, today) {
   assert.match(workbook, /95\.00/);
   assert.match(workbook, /7\.00/);
   assert.match(workbook, /5\.34/);
-  assert.doesNotMatch(workbook, /NOTA_PRIVADA_CORTE|CONTRAPARTE_PRIVADA_CORTE|CONTRATO_PRIVADO_CORTE|MOTIVO_PRIVADO_CORTE|REFERENCIA_PRIVADA_CORTE|777\.00/);
+  assert.doesNotMatch(workbook, /NOTA_PRIVADA_CORTE|CONTRAPARTE_PRIVADA_CORTE|CONTRATO_PRIVADO_CORTE|MOTIVO_PRIVADO_CORTE|REFERENCIA_PRIVADA_CORTE|Banco local|Caja a plazo|Compras a crédito|777\.00/);
+  for (const contractId of [loan.id, card.id, privateContract.id]) assert.equal(countText(workbook, contractId), 0);
 
   const pdf = await download(page, "pdf");
   assert.ok(pdfHas(pdf, "Movimientos de financiamiento"));
@@ -171,7 +178,9 @@ export async function checkFinanceCut(page, today) {
   assert.equal(pdfCount(pdf, privateEvent.id), 0, "the other cash account's financing is absent from PDF");
   for (const value of ["1000.00 USD", "95.00 USD", "7.00 USD", "5.34 USD"]) assert.ok(pdfHas(pdf, value), value);
   for (const secret of ["NOTA_PRIVADA_CORTE", "CONTRAPARTE_PRIVADA_CORTE", "CONTRATO_PRIVADO_CORTE",
-    "MOTIVO_PRIVADO_CORTE", "REFERENCIA_PRIVADA_CORTE", "777.00"]) assert.equal(pdfHas(pdf, secret), false, secret);
+    "MOTIVO_PRIVADO_CORTE", "REFERENCIA_PRIVADA_CORTE", "Banco local", "Caja a plazo", "Compras a crédito", "777.00"])
+    assert.equal(pdfHas(pdf, secret), false, secret);
+  for (const contractId of [loan.id, card.id, privateContract.id]) assert.equal(pdfCount(pdf, contractId), 0);
 
   console.log("Verified scoped financing cash report, net-by-method, private fields, and real PDF/XLSX exports.");
 }
