@@ -5,7 +5,7 @@ import { createBackupCodes, decryptTotp, encryptTotp, matchingStep, passwordVeri
 
 const tokenPattern = /^[a-f0-9]{64}$/;
 const invitationRoutes = new Set([
-  "/api/v1/invitations", "/api/v1/invitations/enroll", "/api/v1/invitations/confirm",
+  "/api/v1/invitations/revoke", "/api/v1/invitations", "/api/v1/invitations/enroll", "/api/v1/invitations/confirm",
 ]);
 
 interface Enrollment {
@@ -26,9 +26,49 @@ export async function invitationsRoute(
   if (!invitationRoutes.has(url.pathname)) return;
   const json = (value: unknown, status = 200) => Response.json(value, { status, headers });
   const error = (code: string, status: number) => json({ code, requestId: headers.get("x-request-id") }, status);
-  if (request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);
-  if (request.headers.get("origin") !== url.origin) return error("ORIGIN_REQUIRED", 403);
+  const listing = request.method === "GET" && url.pathname === "/api/v1/invitations";
+  if (!listing && request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);
+  if (!listing && request.headers.get("origin") !== url.origin) return error("ORIGIN_REQUIRED", 403);
   const now = Date.now();
+
+  if (listing || url.pathname === "/api/v1/invitations/revoke") {
+    const actor = await authenticatedUser(request, env.DB);
+    if (!actor) return error("AUTH_REQUIRED", 401);
+    const body = listing ? null : await readJsonObject(request);
+    const familyId = listing ? url.searchParams.get("familyId") : body?.familyId;
+    const id = listing ? (url.searchParams.get("after") ?? "") : body?.id;
+    if (typeof familyId !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(familyId) ||
+        typeof id !== "string" || (listing ? id !== "" && !/^[a-f0-9]{48}$/.test(id) : !/^[a-f0-9]{32}$/.test(id))) {
+      return error("INVALID_INPUT", 400);
+    }
+    // Managers can also cancel a temporarily unusable invitation before its issuer
+    // or accounts become active again. The list never returns secrets or hashes.
+    const scope = `i.family_id=? AND i.revoked_at IS NULL AND i.consumed_at IS NULL
+      AND i.expires_at>unixepoch('subsec')*1000
+      AND EXISTS (SELECT 1 FROM family_memberships m JOIN users u ON u.id=m.user_id
+        WHERE m.family_id=i.family_id AND m.user_id=? AND m.revoked_at IS NULL AND u.disabled_at IS NULL
+        AND (m.role='owner' OR (m.role='administrator' AND i.cashier_book_id IS NOT NULL)))`;
+    if (listing) {
+      const before = id ? parseInt(id.slice(0,16),16) : Number.MAX_SAFE_INTEGER;
+      if (!Number.isSafeInteger(before)) return error("INVALID_INPUT",400);
+      const manager = await env.DB.prepare(`SELECT 1 FROM family_memberships WHERE family_id=? AND user_id=?
+        AND revoked_at IS NULL AND role IN ('owner','administrator')`).bind(familyId, actor.id).first();
+      if (!manager) return error("NOT_FOUND", 404);
+      const { results } = await env.DB.prepare(`SELECT i.management_id AS id,
+          CASE WHEN i.cashier_book_id IS NULL THEN i.role ELSE 'cashier' END AS role,
+          i.cashier_book_id AS bookId,b.name AS bookName,i.created_at AS createdAt,i.expires_at AS expiresAt
+        FROM invitations i LEFT JOIN books b ON b.family_id=i.family_id AND b.id=i.cashier_book_id
+        WHERE ${scope} AND (i.created_at,i.management_id)<(?,?)
+        ORDER BY i.created_at DESC,i.management_id DESC LIMIT 21`)
+        .bind(familyId, actor.id, before, id.slice(16)).all<{id:string;createdAt:number}>();
+      return json({ invitations: results.slice(0,20), nextCursor: results.length>20
+        ? results[19].createdAt.toString(16).padStart(16,"0") + results[19].id : null });
+    }
+    const revoked = await env.DB.prepare(`UPDATE invitations AS i SET revoked_at=?,revoked_by=?
+      WHERE i.management_id=? AND ${scope} RETURNING management_id`)
+      .bind(now,actor.id,id,familyId,actor.id).first();
+    return revoked ? json({ id, revoked:true }) : error("NOT_FOUND",404);
+  }
 
   if (url.pathname === "/api/v1/invitations") {
     const actor = await authenticatedUser(request, env.DB);
@@ -36,6 +76,7 @@ export async function invitationsRoute(
     const { familyId, role, bookId, accountIds } = await readJsonObject(request, 8192);
     if (typeof familyId !== "string" || familyId.length > 128 ||
         (role !== "administrator" && role !== "reader" && role !== "cashier")) return error("INVALID_INPUT", 400);
+    const managementId = crypto.randomUUID().replaceAll("-", "");
     const token = randomToken();
     const tokenDigest = await tokenHash(token);
     const expiresAt = invitationExpiry(now);
@@ -49,8 +90,8 @@ export async function invitationsRoute(
       const base = [familyId, bookId, scope] as const;
       const results = await env.DB.batch([
         env.DB.prepare(`INSERT INTO invitations
-          (token_hash, family_id, created_by, role, created_at, expires_at, cashier_book_id)
-          SELECT ?, books.family_id, issuer.user_id, 'reader', ?, ?, books.id FROM books
+          (management_id, token_hash, family_id, created_by, role, created_at, expires_at, cashier_book_id)
+          SELECT ?, ?, books.family_id, issuer.user_id, 'reader', ?, ?, books.id FROM books
           JOIN family_memberships issuer ON issuer.family_id = books.family_id
           WHERE books.family_id = ? AND books.id = ? AND books.kind = 'project' AND books.archived_at IS NULL
           AND issuer.user_id = ? AND issuer.role IN ('owner','administrator') AND issuer.revoked_at IS NULL
@@ -60,7 +101,7 @@ export async function invitationsRoute(
             AND id IN (SELECT value FROM json_each(?)) AND archived_at IS NULL AND kind = 'cash')
           AND EXISTS (SELECT 1 FROM ledger_accounts WHERE family_id = ? AND book_id = ?
             AND id IN (SELECT value FROM json_each(?)) AND archived_at IS NULL AND kind IN ('income','expense'))`)
-          .bind(tokenDigest, now, expiresAt, familyId, bookId, actor.id, ...base, unique.length, ...base, ...base),
+          .bind(managementId, tokenDigest, now, expiresAt, familyId, bookId, actor.id, ...base, unique.length, ...base, ...base),
         env.DB.prepare(`INSERT INTO invitation_accounts (invite_hash, family_id, book_id, account_id)
           SELECT token_hash, family_id, cashier_book_id, scope.value
           FROM invitations, json_each(?) scope WHERE token_hash = ?`).bind(scope, tokenDigest),
@@ -68,13 +109,13 @@ export async function invitationsRoute(
       if (results[0].meta.changes !== 1) return error("INVITATION_SCOPE_UNAVAILABLE", 422);
     } else {
       const created = await env.DB.prepare(`INSERT INTO invitations
-        (token_hash, family_id, created_by, role, created_at, expires_at)
-        SELECT ?, family_id, user_id, ?, ?, ? FROM family_memberships
+        (management_id, token_hash, family_id, created_by, role, created_at, expires_at)
+        SELECT ?, ?, family_id, user_id, ?, ?, ? FROM family_memberships
         WHERE family_id = ? AND user_id = ? AND role = 'owner' AND revoked_at IS NULL`)
-        .bind(tokenDigest, role, now, expiresAt, familyId, actor.id).run();
+        .bind(managementId, tokenDigest, role, now, expiresAt, familyId, actor.id).run();
       if (created.meta.changes !== 1) return error("NOT_FOUND", 404);
     }
-    return json({ path: "/#invitation=" + token, expiresAt }, 201);
+    return json({ id: managementId, path: "/#invitation=" + token, expiresAt }, 201);
   }
 
   if (!env.TOTP_KEY) return error("AUTH_UNAVAILABLE", 503);

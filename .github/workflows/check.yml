@@ -49,3 +49,8 @@ jobs:
           npm run smoke:platform
           npm run smoke:connector
           npm run smoke:telegram
+      - name: Verify simultaneous writes in isolated D1 instances
+        timeout-minutes: 8
+        run: |
+          npm run smoke:team-race
+          npm run smoke:cash-race

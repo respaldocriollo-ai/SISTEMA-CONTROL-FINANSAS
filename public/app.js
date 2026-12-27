@@ -1,3 +1,4 @@
+import {pendingInvitations} from "./pending-invitations.js";
 import {createPlatform} from "./platform.js";
 import {createTelegramProfile} from "./telegram-profile.js";
 import { apiFetch as fetch, showDiagnostics, clearDiagnostics } from "./diagnostic-log.js";
@@ -144,6 +145,7 @@ const inviteLink = document.querySelector("#invite-link");
 const inviteLinkRow = document.querySelector("#invite-link-row");
 const inviteScope = document.querySelector("#invite-account-scope");
 const inviteAccounts = document.querySelector("#invite-accounts");
+const pendingLinks=pendingInvitations(()=>locale.value,clearInviteLink);
 const inviteInstructions = document.createElement("p");
 inviteInstructions.id = "invite-instructions";
 inviteForm.elements.role.setAttribute("aria-describedby", inviteInstructions.id);
@@ -166,6 +168,7 @@ function selectBook(book) {
   consolidation.open(book);
   const canInviteStaff = book?.kind === "project" && ["owner", "administrator"].includes(book.role);
   invitePanel.hidden = book?.role !== "owner" && !canInviteStaff;
+  pendingLinks.reset(invitePanel.hidden?null:book.familyId);
   inviteForm.reset();
   for (const option of inviteForm.elements.role.options) {
     option.disabled = option.hidden = option.value === "cashier" ? !canInviteStaff : book?.role !== "owner";
@@ -198,6 +201,7 @@ const labels = {
 
 function render() {
   platformPanel.render();
+  pendingLinks.render();
   renderNavigation(locale.value);
   telegramProfile.render();
   consolidation.render();
@@ -442,6 +446,7 @@ logout.addEventListener("click", async () => {
 });
 
 function clearInviteLink() {
+  pendingLinks.forget();
   inviteLinkRow.hidden = true;
   inviteLink.value = "";
 }
@@ -526,9 +531,10 @@ inviteForm.addEventListener("submit", async event => {
       body: JSON.stringify({ familyId: book.familyId, role, bookId: book.id, accountIds }),
     });
     if (!response.ok) throw new Error();
-    const { path } = await response.json();
+    const { path, id } = await response.json();
     if (version !== inviteVersion) return;
     inviteLink.value = new URL(path, location.origin).href;
+    pendingLinks.created(id);
     inviteLinkRow.hidden = false;
     inviteLink.focus();
     inviteLink.select();

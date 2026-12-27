@@ -507,3 +507,10 @@ Ambas muestras pasaron la comprobación estricta de versión y ventana. No se ex
 ### 27 de diciembre · 12:33 UTC · Reanudación del piloto
 
 Relectura de los intervalos originales de 0050. Cloudflare completó los contadores de D1 del informe de préstamo (30 consultas, 920 filas) y de avisos (30 consultas, 1040 filas). Se cerraron los dos pendientes de telemetría. El p95 inicial de avisos de 8,335 ms permanece documentado junto a la repetición de 4,258 ms.
+
+### 27 de diciembre · 12:49 UTC · Invitaciones de equipo y concurrencia
+
+- En Invitar → Enlaces pendientes se pueden revisar y cancelar enlaces de cinco días hábiles. La lista incluye permiso, proyecto si corresponde, referencia abreviada, creación y vencimiento. Solo se muestra el secreto al emitirlo. La ayuda explica cómo cancelar. El propietario gestiona su familia y la administración familiar solo las invitaciones de caja. La API exige sesión, familia, origen de escritura y rol activo. Los datos de gestión permanecen separados del token.
+- 0051 cancela el alta incluso después de preparar el QR. Registra actor y hora y conserva el historial. Para retirar un acceso ya canjeado usar la gestión del permiso activo. GET /api/v1/invitations usa familyId y cursor after de 48 caracteres hexadecimales. Devuelve hasta 20 elementos, recientes primero. POST /api/v1/invitations/revoke recibe familyId e id de gestión.
+- npm run smoke:team-race comprueba en Wrangler local canje simultáneo, conflicto de usuario, revocación y denegación posterior. npm run smoke:cash-race prueba 16 envíos con una clave, 8 reintentos, 8 claves distintas, total de 9 operaciones, desglose por método y 16 cierres para un solo comprobante. La preparación inicial usaba BEGIN incompatible con D1 y se corrigió antes de integrar. Ambas pruebas quedan en CI.
+- Verificados check, 253 pruebas, navegador con descargas, plataforma, finanzas, facturación y Telegram simulados. El ensayo de actualización local conservó 4413 filas de 40 tablas. Una matriz de 179 monedas verificó los importes de 537 archivos de exportación.

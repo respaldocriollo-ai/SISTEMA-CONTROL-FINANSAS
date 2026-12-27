@@ -86,10 +86,37 @@ async function checkDelegation(owner,manager,username,fixture,loginStep) {
   console.log("Owner delegation, administrator recovery link and revocation verified.");
 }
 
+async function cancelPendingLink(page) {
+  const panel=page.locator("#pending-invitations");
+  await page.click("#invite-button");
+  const link=page.locator("#invite-link");
+  await link.waitFor();
+  await panel.locator("summary").click();
+  const recent=panel.locator("li").filter({has:page.locator("b")});
+  await recent.waitFor();
+  assert.ok(!(await panel.innerText()).includes("#invitation="));
+  await page.selectOption("#locale","en");
+  await recent.getByRole("button",{name:/Cancel link/}).waitFor();
+  page.once("dialog",dialog=>dialog.dismiss());
+  await recent.locator("button").click();
+  assert.equal(await link.isVisible(),true);
+  page.once("dialog",dialog=>dialog.accept());
+  await recent.locator("button").click();
+  await panel.getByText("Link cancelled.",{exact:true}).waitFor();
+  assert.equal(await link.inputValue(),"");
+  assert.equal(await link.isHidden(),true);
+  await panel.getByRole("button",{name:"Refresh"}).click();
+  await panel.getByText("No pending invitations.",{exact:true}).waitFor();
+  await page.selectOption("#locale","es");
+  await panel.locator("summary").click();
+  console.log("Pending team invitation, cancel confirmation, link erasure and refresh verified.");
+}
+
 export async function checkProjectInvitation(page,fixture,loginStep) {
   await page.selectOption("#books","synthetic-family:synthetic-home");
   await page.click("#invite-title");
   await page.selectOption("#invite-form select", "administrator");
+  await cancelPendingLink(page);
   const username="manager-"+crypto.randomUUID();
   const manager = await activateNewUser(page,username);
   try {

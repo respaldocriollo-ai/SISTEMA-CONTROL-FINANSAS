@@ -371,3 +371,8 @@ header label { flex-shrink: 1; }
 #activation-family label:has([type=checkbox]) { display: flex; align-items: start; gap: .55rem; }
 #activation-family [type=checkbox] { width: 1.2rem; height: 1.2rem; flex: none; }
 #platform-panel li { margin-block: .7rem; overflow-wrap: anywhere; }
+
+#pending-invitations ul { list-style:none; padding:0; }
+#pending-invitations li { display:grid; gap:.5rem; border-block-start:1px solid currentColor; padding-block:1rem; overflow-wrap:anywhere; }
+#pending-invitations li button { justify-self:start; }
+#pending-invitations b { text-decoration:underline; }

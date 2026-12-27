@@ -13,6 +13,8 @@
     "build": "wrangler deploy --dry-run --outdir dist",
     "db:local": "wrangler d1 migrations apply DB --local",
     "seed:local": "node scripts/seed-local.ts",
+    "smoke:team-race": "node scripts/smoke-team-race-local.mjs",
+    "smoke:cash-race": "node scripts/cash-cut-concurrency-local.mjs",
     "smoke:platform": "FINANSAS_PLATFORM_TEST=1 bash scripts/smoke-agenda-local.sh",
     "smoke:browser": "bash scripts/smoke-agenda-local.sh",
     "smoke:finance": "FINANSAS_FINANCE_TEST=1 bash scripts/smoke-agenda-local.sh",
