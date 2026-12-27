@@ -6,7 +6,7 @@ const activityTables = [
 ];
 
 export function bookHasActivity(alias:"book"|"books") {
-  return "EXISTS (" + activityTables.map(table=>
-    `SELECT 1 FROM ${table} activity WHERE activity.family_id=${alias}.family_id AND activity.book_id=${alias}.id`
-  ).join(" UNION ALL ") + ")";
+  return "(" + activityTables.map(table=>
+    `EXISTS (SELECT 1 FROM ${table} activity WHERE activity.family_id=${alias}.family_id AND activity.book_id=${alias}.id)`
+  ).join(" OR ") + ")";
 }
