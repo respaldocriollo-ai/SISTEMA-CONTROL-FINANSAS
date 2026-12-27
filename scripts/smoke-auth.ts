@@ -514,7 +514,7 @@ const captureScoped = (cookie: string, amountMinor: string) =>
 assert.equal((await captureScoped(directCookie, "150")).status, 201);
 assert.equal((await captureScoped(cashierSession, "250")).status, 201);
 const shift = await apiPost("books/synthetic-shop/cash-closure" + scope,
-  { date: yesterday, openingCashMinor: "1000", countedCashMinor: "850", lateReason: "Prueba de caja propia" }, directCookie);
+  { date: yesterday, openingCashMinor: "1000", countedCashMinor: "850", lateReason: "Prueba de caja propia", note:"Nota exclusiva del recibo" }, directCookie);
 assert.equal(shift.status, 201, JSON.stringify(await shift.clone().json()));
 const shiftReceipt = (await shift.json()).closure;
 assert.equal(shiftReceipt.cashNetMinor, "-150");
@@ -527,6 +527,19 @@ assert.equal((await captureScoped(directCookie, "15")).status, 201);
 const immutableShift = (await (await directRead("books/synthetic-shop/cash-closure" + scope + "&date=" + yesterday)).json()).closure;
 assert.equal(immutableShift.cashNetMinor, "-150");
 assert.equal(immutableShift.laterEntries, 1);
+const shiftPath="books/synthetic-shop/cash-closure"+scope+"&date="+yesterday;
+const managerShiftRead=(path:string)=>fetch(origin+"/api/v1/"+path,{headers:{cookie:session}});
+assert.equal((await directRead(shiftPath+"&shifts=1")).status,404);
+assert.equal((await cashierRead(shiftPath+"&shiftId="+shiftReceipt.id)).status,404);
+const staffShifts=await (await managerShiftRead(shiftPath+"&shifts=1")).json();
+assert.equal(staffShifts.shifts[0].id,shiftReceipt.id);
+assert.equal(staffShifts.shifts[0].late,true);
+const staffReceipt=await (await managerShiftRead(shiftPath+"&shiftId="+shiftReceipt.id)).json();
+assert.equal(staffReceipt.closure.note,"Nota exclusiva del recibo");
+assert.equal(staffReceipt.closure.laterEntries,1);
+const closingNotices=await (await managerShiftRead("books/synthetic-shop/notifications"+scope)).json();
+assert.ok(closingNotices.notifications.some((n:{kind:string;closureId:string})=>n.kind==="late_closure" && n.closureId===shiftReceipt.id));
+assert.ok(!JSON.stringify(closingNotices).includes("Nota exclusiva del recibo"));
 
 const cashierExpenseResponse = await captureScoped(cashierSession, "175");
 assert.equal(cashierExpenseResponse.status, 201);

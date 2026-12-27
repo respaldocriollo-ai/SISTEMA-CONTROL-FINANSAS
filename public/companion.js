@@ -76,6 +76,31 @@ const moneyQuestions=[
     en:["What does the calendar diamond mean?","That day has open due dates. Select the date to compare outstanding amounts and posted transactions. Completing a reminder does not pay an installment."],
   },
   {
+    key:"fiscalProfile",
+    es:["¿Qué pasa si desactivo el perfil fiscal?","Se conserva el historial y puedes seguir consultando la revisión mensual. Para gestionar declaraciones necesitas activar el perfil y revisar sus obligaciones."],
+    en:["What if I disable the tax profile?","History and monthly reviews remain available. To manage returns, enable the profile and review its obligations."],
+  },
+  {
+    key:"fiscalPeriod",
+    es:["¿Qué meses incluye un semestre?","El mes de referencia selecciona enero a junio o julio a diciembre del mismo año. Cada proyecto se cuenta una vez y cada moneda tiene su propio total."],
+    en:["Which months are in a half year?","The reference month selects January through June or July through December of the same year. Each project counts once and each currency has its own total."],
+  },
+  {
+    key:"filings",
+    es:["¿Marcar una declaración como pagada descuenta dinero?","Solo actualiza el control interno. Comprueba el pago real en el diario antes de registrar un egreso. Evita duplicar un pago ya registrado."],
+    en:["Does marking a return as paid deduct money?","It only updates the internal record. Check the actual payment in the journal before recording an expense. Avoid posting it twice."],
+  },
+  {
+    key:"deliveries",
+    es:["¿Por qué sigue pendiente un lote que ya guardé?","Guardar en la bandeja y marcar como importado son pasos distintos. Reabre las entregas y confirma el lote cuando todos los eventos coincidan."],
+    en:["Why is a saved batch still pending?","Saving to the inbox and marking it imported are separate steps. Reopen deliveries and confirm the batch when all events match."],
+  },
+  {
+    key:"matches",
+    es:["¿Por qué no aparece el asiento de un cobro mixto?","Busca el día del cobro. Comprueba el total y la parte de cada método. Revisa si el asiento ya está vinculado o revertido antes de registrar otro."],
+    en:["Why is my split payment entry missing?","Search by payment date. Check the total and the share for each method. Check whether the entry is already linked or reversed before posting another."],
+  },
+  {
     key:"fiscal",
     es:["¿Este Excel presenta mi declaración al SRI?","Es una revisión interna por titular y mes. Compara documentos y diario sin sumar ambos importes. Revisa el archivo con tu contador antes de declarar."],
     en:["Does this workbook file my SRI tax return?","It is an internal review by entity and month. Compare documents and journal without adding the amounts together. Review the file with your accountant before filing."],
@@ -164,7 +189,13 @@ export function companion(locale, destinations, start) {
   }
   function locate(node) {
     if (!workspace.contains(node) || root.contains(node)) return;
-    context = keys.find(key=>target(key)?.contains(node));
+    // A nested payment panel should take priority over its enclosing inbox.
+    context = undefined;
+    for(let current=node;current && current!==workspace;current=current.parentElement){
+      if(!current.id) continue;
+      context=keys.find(key=>destinations[key]==="#"+current.id);
+      if(context) break;
+    }
   }
   for (const type of ["focusin","click"]) workspace.addEventListener(type,event=>locate(event.target));
   workspace.addEventListener("invalid",event=>{

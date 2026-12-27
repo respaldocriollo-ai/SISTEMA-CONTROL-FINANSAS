@@ -1,3 +1,4 @@
+import {createShifts,closeMetadata} from "./shift-history.js";
 import {createLoanSchedule} from "./loan-schedule.js";
 import {createStatement} from "./account-statement.js";
 import {createTrialBalance} from "./trial-balance.js";
@@ -91,6 +92,7 @@ const copy = {
     own_card_accrual: "Tarjeta propia · sin movimiento de caja",
     cash: "Efectivo", card: "Tarjeta sin especificar", deposit: "Depósito bancario", credit_card: "Tarjeta de crédito", debit_card: "Tarjeta de débito", transfer: "Transferencia", other: "Otro",
     closureReport: "Generar reporte de este corte",
+    "closure-note-label":"Nota del cierre", late_closure:"Cierre tardío del", cash_activity:"Actividad de caja actualizada del", entry_after_close:"Movimiento posterior al cierre del",
     "closure-title": "Cierre de caja", "closure-account-label": "Caja", "closure-view": "Consultar cierre guardado",
     closureGeneral: "Proyecto completo", closureShift: "Mis capturas", internalCash: "Traslados netos de efectivo",
     closureMissing: "Todavía no hay cierre para esta selección.", closureLoaded: "Cierre guardado.", "closure-date-label": "Fecha de cierre", "opening-cash-label": "Efectivo inicial",
@@ -197,6 +199,7 @@ const copy = {
     own_card_accrual: "Own credit card · no cash movement",
     cash: "Cash", card: "Unspecified card", deposit: "Bank deposit", credit_card: "Credit card", debit_card: "Debit card", transfer: "Transfer", other: "Other",
     closureReport: "Generate report for this close",
+    "closure-note-label":"Closing note", late_closure:"Late close for", cash_activity:"Cash activity updated for", entry_after_close:"Transaction after close for",
     "closure-title": "Cash close", "closure-account-label": "Cash account", "closure-view": "View saved close",
     closureGeneral: "Entire project", closureShift: "My transactions", internalCash: "Net internal cash transfers",
     closureMissing: "There is no saved close for this selection.", closureLoaded: "Saved close.", "closure-date-label": "Closing date", "opening-cash-label": "Opening cash",
@@ -348,6 +351,7 @@ export function createJournal(locale) {
   });
   const more = document.querySelector("#more-entries");
   const closurePanel = document.querySelector("#closure-panel");
+  const shifts=createShifts(closurePanel,get,formatAmount,copy);
   const closureForm = document.querySelector("#closure-form");
   const closureReport = document.querySelector("#closure-report");
   let closureRequest = 0;
@@ -555,6 +559,7 @@ export function createJournal(locale) {
     const allCash = closureForm.elements.account.options[0];
     if (allCash) allCash.textContent = words[book?.role === "cashier" ? "closureShift" : "closureGeneral"];
     closurePanel.hidden = !book || !["owner", "administrator", "cashier"].includes(book.role);
+    shifts.render(book,locale(),book ? dayInZone(book.timeZone) : "");
     document.querySelector("#second-payment").hidden = !fields.mixed.checked;
     const attendanceRecord = fields.kind.value === "income";
     const cardWarning = document.querySelector("#card-warning");
@@ -627,6 +632,7 @@ export function createJournal(locale) {
       definition.textContent = display(value);
       return [term, definition];
     }) : []));
+    document.querySelector("#closure-receipt").append(...closeMetadata(closure,locale(),book?.timeZone));
     document.querySelector("#income-total").textContent = display(totals?.incomeMinor);
     document.querySelector("#expense-total").textContent = display(totals?.expenseMinor);
     showExpenses(report, locale());
@@ -759,7 +765,8 @@ export function createJournal(locale) {
       const timestamp = new Intl.DateTimeFormat(locale(),{dateStyle:"medium",timeStyle:"short",timeZone:book.timeZone})
         .format(new Date(notice.createdAt));
       element.textContent = [(words[notice.kind] || words.lateRecord)+" "+notice.effectiveDate,
-        notice.contractName,words.recordedOn+" "+timestamp,notice.reason].filter(Boolean).join(" · ");
+        notice.accountName,notice.contractName,words.recordedOn+" "+timestamp,notice.reason].filter(Boolean).join(" · ");
+      if(notice.kind==="late_closure" && manager) element.append(" ",shifts.action(notice));
       return element;
     }));
     more.hidden = !next;
@@ -1058,7 +1065,7 @@ export function createJournal(locale) {
     try {
       const response = await fetch(route("cash-closure", query), {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ date: values.get("date"), openingCashMinor, countedCashMinor, lateReason: values.get("reason") }),
+        body: JSON.stringify({ date: values.get("date"), openingCashMinor, countedCashMinor, lateReason: values.get("reason"), note:values.get("note") }),
       });
       const result = await response.json();
       if (!current()) return;

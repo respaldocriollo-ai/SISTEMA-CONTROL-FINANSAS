@@ -13,11 +13,34 @@ const topics = {
       "Selecciona de 1 a 366 días. El saldo inicial incorpora la actividad previa. Las transferencias mueven dinero entre cuentas sin crear ingresos.",
       "Revisa debe, haber y los saldos de cierre. Si coinciden puedes descargar Excel o PDF. La igualdad no descarta gastos omitidos.",
     ]],
+    deliveries:["Revisar entregas del facturador",[
+      "Comprueba que el conector esté activo para este proyecto. Actualiza las entregas pendientes y compara los códigos y los importes del lote.",
+      "Pulsa Revisar lote y confirma que quieres sustituir el archivo seleccionado. Comprueba la vista previa, marca la casilla de revisión y guarda en la bandeja.",
+      "Vuelve a Entregas del facturador y marca el lote como importado. Todos los eventos deben coincidir. Usa Descartar solo si quieres retirarlo de pendientes.",
+    ]],
+    matches:["Conciliar cobros y devoluciones",[
+      "Busca la fecha del cobro o de la devolución. Puede ser distinta de la fecha de emisión de la factura.",
+      "Compara los métodos, importes, cuentas, rubro y nota con el asiento real. Vincula solo si coinciden y confirma. No vuelvas a registrar un ingreso ya anotado.",
+      "Para corregir un vínculo, retíralo con un motivo. El saldo del diario se conserva. Descarga el Excel del día para revisar las líneas de pago y su estado.",
+    ]],
+    fiscalProfile:["Configurar el perfil fiscal de Ecuador",[
+      "Verifica el titular y el RUC. Consulta con tu contador el régimen y las obligaciones vigentes antes de activar el perfil.",
+      "Completa la fecha de vigencia, el régimen y la actividad. Marca las obligaciones revisadas y copia el enlace de www.sri.gob.ec sin parámetros.",
+      "Indica el motivo, confirma la revisión y guarda. Desactivar el perfil conserva el historial y la revisión mensual.",
+    ]],
+    fiscalPeriod:["Comparar meses, semestres y años",[
+      "Comprueba el titular. Selecciona mes, semestre o año y el mes de referencia. Marzo corresponde al primer semestre y octubre al segundo.",
+      "Prepara el período y espera a que se comprueben todos los meses. Compara los proyectos dentro de cada moneda. El informe no aplica conversiones.",
+      "Descarga el Excel. Revisa el diario y los documentos por separado para evitar duplicar ventas. El archivo es de uso interno.",
+    ]],
+    filings:["Registrar declaraciones y pagos",[
+      "Consulta el año del titular. Para registrar cambios necesitas un perfil fiscal activo y la obligación seleccionada.",
+      "Selecciona la obligación y el período. Comprueba el estado, la fecha y la referencia interna. Verifica los datos antes de guardar. El ATS no requiere importe.",
+      "Para registrar un pago utiliza el importe declarado en USD y una referencia distinta. Consulta el historial para ver los cambios. El registro no envía declaraciones al SRI ni mueve dinero.",
+    ]],
     inbox:["Revisar comprobantes",[
       "Selecciona el proyecto de su titular. Usa la plantilla CSV o un archivo JSON. Comprueba el establecimiento y punto de venta antes de importarlo.",
       "Revisa documentos y duplicados. La bandeja no crea un cobro ni presenta declaraciones.",
-      "Si el proyecto tiene un facturador conectado, revisa cada entrega. Guárdala en la bandeja y después márcala como importada. Descartar retira la entrega de pendientes.",
-      "En Conciliar cobros y devoluciones, busca el día del pago. Revisa rubro, cuenta y nota antes de confirmar el vínculo. Para corregirlo, quita el vínculo e indica el motivo.",
     ]],
     telegram:["Vincular mi Telegram",[
       "Si la integración está disponible, genera el enlace desde tu perfil. Ábrelo en tu chat privado con el bot y confirma aquí el código en cinco minutos.",
@@ -25,11 +48,9 @@ const topics = {
       "Consulta /ayuda en el chat cuando estén habilitados los comandos. Nunca envíes tu contraseña, códigos de autenticación ni información clínica.",
     ]],
     fiscal:["Preparar la revisión mensual por RUC",[
-      "Elige un titular. En Configuración fiscal de Ecuador puedes indicar el régimen, las obligaciones y la fuente del SRI que revisaste. Cada cambio exige fecha, motivo y confirmación.",
       "Elige el titular de Ecuador y el mes. Comprueba el RUC de 13 dígitos antes de pulsar Preparar revisión.",
       "Revisa los proyectos del titular. Compara el diario con los documentos importados por separado. Sumar ambas cifras podría duplicar una venta.",
       "Descarga el Excel y revisa cada moneda por separado con tu contador. Este informe interno no verifica el RUC, no calcula impuestos ni presenta declaraciones al SRI.",
-      "Para revisar varios meses, abre la revisión por período. En Declaraciones y pagos registra la fecha y la referencia de cada cambio. El estado pagado requiere el importe declarado y una referencia distinta.",
     ]],
     transactions:["Revisar movimientos de financiación",[
       "Comprueba la contraparte, el saldo por cobrar o pagar y el historial. La fecha efectiva puede ser anterior a la del registro.",
@@ -145,11 +166,34 @@ const topics = {
       "Select 1 to 366 days. Opening includes prior activity. Transfers move money between accounts without creating income.",
       "Review debits, credits and closing balances. Download Excel or PDF when balanced. Equal totals do not rule out missing expenses.",
     ]],
+    deliveries:["Review billing provider deliveries",[
+      "Check that the connector is active for this project. Refresh pending deliveries and compare the codes and amounts in the batch.",
+      "Choose Review batch and confirm replacement of the selected file. Check the preview, tick the review box and save to the inbox.",
+      "Return to Billing provider deliveries and mark the batch as imported. All events must match. Discard removes it from the pending list.",
+    ]],
+    matches:["Match payments and refunds",[
+      "Search by payment or refund date. This may differ from the invoice issue date.",
+      "Compare payment methods, amounts, accounts, category and note with the actual entry. Link and confirm only if they match. Do not record the same income again.",
+      "To correct a link, unlink it and enter a reason. The journal balance stays unchanged. Download the daily workbook to review payment lines and statuses.",
+    ]],
+    fiscalProfile:["Configure the Ecuador tax profile",[
+      "Verify the legal entity and RUC. Check the current tax regime and obligations with your accountant before enabling the profile.",
+      "Enter the effective date, regime and economic activity. Select the obligations you checked and paste the www.sri.gob.ec link without query parameters.",
+      "Give a reason, confirm the review and save. Disabling the profile preserves the history and monthly review.",
+    ]],
+    fiscalPeriod:["Compare months, half years and years",[
+      "Check the legal entity. Choose month, half year or year and select a reference month. March is in the first half and October is in the second.",
+      "Prepare the period and wait for all months to be checked. Compare projects within each currency. The report does not convert amounts.",
+      "Download the workbook. Review the journal and documents separately to avoid counting sales twice. This file is for internal use.",
+    ]],
+    filings:["Record returns and payments",[
+      "Review the year for this legal entity. Recording changes requires an active tax profile with the relevant obligation selected.",
+      "Choose the obligation and period. Check the status, date and internal reference. Verify the details before saving. ATS does not require an amount.",
+      "Record payments using the declared USD amount and a separate reference. Review history to track changes. This record does not file with the SRI or move money.",
+    ]],
     inbox:["Review invoices",[
       "Select the issuer’s project. Use the CSV template or a JSON file. Verify the establishment and point of sale before importing.",
       "Review documents and duplicates. Importing does not post a payment or file a tax return.",
-      "If a billing provider is connected, review each batch. Save it to the inbox and then mark it imported. Discard removes the delivery from pending.",
-      "In Match payments and refunds, search by payment date. Check the category, account and note before confirming. To correct a link, unlink it and enter a reason.",
     ]],
     telegram:["Link my Telegram",[
       "When available, create a link from your profile. Open it in your private bot chat and confirm the code here within five minutes.",
@@ -157,11 +201,9 @@ const topics = {
       "When commands are enabled use /help in chat. Never send passwords, authentication codes or patient details.",
     ]],
     fiscal:["Prepare a monthly review by RUC",[
-      "Select an entity. Ecuador tax settings let you record the regime, obligations and SRI source you reviewed. Each change requires a date, reason and confirmation.",
       "Choose the Ecuadorian entity and month. Check the 13-digit RUC before selecting Prepare review.",
       "Review the entity’s projects. Compare the journal with imported documents separately. Adding them could count a sale twice.",
       "Download Excel and review each currency separately with your accountant. This internal report does not verify the RUC, calculate taxes or file returns with the SRI.",
-      "For several months, open the period review. In Returns and payments record each change with its date and reference. Marking a return paid requires the declared amount and a different reference.",
     ]],
     transactions:["Review financing transactions",[
       "Check the counterparty, amount payable or receivable and history. The effective date can be earlier than the recording date.",
@@ -266,7 +308,11 @@ const topics = {
   },
 };
 
+const fiscalTopics=["fiscalProfile","fiscalPeriod","filings"];
+const invoiceTopics=["deliveries","matches"];
 const destinations = {
+  fiscalProfile:"#fiscal-profile", fiscalPeriod:"#fiscal-period", filings:"#fiscal-filings",
+  deliveries:"#invoice-deliveries", matches:"#invoice-matches",
   schedule:"#loan-schedule", statement:"#account-statement", fiscal:"#fiscal-workpaper", transactions:"#finance-events", balance:"#trial-balance", inbox:"#invoice-inbox", telegram:"#telegram-profile", trusted:"#devices-panel", install:"#install-panel", transfers:"#transfer-panel", reconcile:"#reconciliation-panel", csv:"#history-import-panel", catalog:"#catalog-panel", recover:"#family-devices",
   contracts:"#finance-contracts", project:"#manage-panel",family:"#new-family",team:"#cashier-access",finance:"#finance-preview", savings:"#savings", obligations:"#obligations", outlook:"#outlook", inventory:"#inventory",
   entry: "#entry", activity: "#cash-activity", close: "#closure-panel",
@@ -309,7 +355,12 @@ export function createHelp(locale) {
       target.open = true;
       target.querySelector("summary").after(guide);
     } else target.before(guide);
-    const exit = () => { stop(); source.focus(); };
+    guide.lang=locale();
+    const exit = () => {
+      stop();
+      if(source.isConnected) source.focus();
+      else target.querySelector("summary")?.focus();
+    };
     guide.onkeydown = event => {
       if (event.key==="Escape") { event.preventDefault(); exit(); }
     };
@@ -352,6 +403,12 @@ export function createHelp(locale) {
     // Fiscal choices are filtered to EC holders by the management panel itself.
     const fiscalPanel=document.querySelector(destinations.fiscal);
     const fiscal=manager && !!fiscalPanel?.querySelector("select[name=holder] option") && !fiscalPanel.closest("[hidden]");
+    const visible=key=>{
+      const section=document.querySelector(destinations[key]);
+      return !!section && !section.closest("[hidden]");
+    };
+    const localTax=fiscal ? fiscalTopics.filter(visible) : [];
+    const billing=manager && visible("inbox") ? invoiceTopics.filter(visible) : [];
     const events=document.querySelector(destinations.transactions);
     const transactions=(manager || role==="reader") && !!events && !events.closest("[hidden]") &&
       !!document.querySelector('#finance-contracts button[aria-controls="finance-events"]');
@@ -366,9 +423,11 @@ export function createHelp(locale) {
         "Review cash, balance and result before confirming. Do not duplicate the payment in the journal. A reversal requires a reason and restores the original installment balance.",
       ])];
     }
-    const nextKey = [locale(), role, kind, fiscal, transactions,words.canPostFinance].join(":");
+    const nextKey = [locale(), role, kind, fiscal, ...localTax, ...billing, transactions,words.canPostFinance].join(":");
     if (renderedKey === nextKey) return;
-    stop();
+    // Opening the inbox loads its subpanels. Keep the introductory tour alive
+    // while their availability changes, but never across profile or locale changes.
+    if(!manager || guide.lang!==locale() || guide.parentElement?.id!=="invoice-inbox" || !visible("inbox")) stop();
     renderedKey = nextKey;
     panel.hidden = !role;
     panel.querySelector("summary").textContent = words.title;
@@ -378,11 +437,11 @@ export function createHelp(locale) {
       ["owner", "administrator"].includes(role) ?
         [...(role==="owner"?["family"]:[]), "project", "entry", "activity", "close", "cut", ...(kind === "project" ? ["invite","team"] : []), "budgets", "savings", "obligations", "outlook", "contracts", "finance", "inventory", "calendar", "suppliers", "small", "consolidated"] :
         ["budgets", "savings", "obligations", "outlook", "contracts", "finance", "inventory", "calendar", "small", "consolidated"];
-    if(fiscal) keys.unshift("fiscal");
+    if(fiscal) keys.unshift("fiscal",...localTax);
     if(transactions) keys.unshift("transactions");
     if (role && role!=="cashier") keys.push("balance","statement","schedule");
     if (role) keys.push("trusted","install","telegram");
-    if (["owner","administrator"].includes(role)) keys.unshift("inbox","catalog","transfers","reconcile","csv");
+    if (["owner","administrator"].includes(role)) keys.unshift("inbox",...billing,"catalog","transfers","reconcile","csv");
     if (manager) {
       keys.push("recover");
       const hint = role==="owner" ?
@@ -405,7 +464,7 @@ export function createHelp(locale) {
       button.textContent = words.open;
       button.addEventListener("click", () => {
         const target = document.querySelector(destinations[key]);
-        if (target.closest("[hidden]")) {
+        if (!target || target.closest("[hidden]")) {
           status.textContent = words.unavailable;
           return;
         }
@@ -430,7 +489,8 @@ export function createHelp(locale) {
   // These panels are created after help and change asynchronously within a workspace.
   queueMicrotask(()=>{
     const observer=new MutationObserver(()=>{if(role) render();});
-    for(const selector of [destinations.fiscal,"#manage-panel","#finance-contracts"]) {
+    const conditional=["fiscal",...fiscalTopics,"inbox",...invoiceTopics].map(key=>destinations[key]);
+    for(const selector of [...conditional,"#manage-panel","#finance-contracts","#journal"]) {
       const section=document.querySelector(selector);
       if(section) observer.observe(section,{attributes:true,attributeFilter:["hidden"]});
     }

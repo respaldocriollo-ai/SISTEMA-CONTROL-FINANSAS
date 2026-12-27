@@ -123,6 +123,8 @@ export async function checkProjectInvitation(page,fixture,loginStep) {
       assert.match(topics, /Registrar un ingreso/);
       assert.doesNotMatch(topics,/Registrar un egreso|Registrar un cobro o egreso/);
       assert.doesNotMatch(topics, /Dar acceso a una asistente|Crear un proyecto/);
+      await employee.click("#companion-toggle");
+      await checkLateShift(employee,manager);
     } finally { await employee.close(); }
     await manager.uncheck('#invite-accounts [value="shop-income"]');
     assert.ok(await manager.isHidden("#invite-link"));
@@ -185,4 +187,44 @@ export async function checkFamily(page) {
   assert.deepEqual(excess,[]);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   console.log("New household confirmed with independent currency, no previous cash accounts or project controls.");
+}
+
+async function checkLateShift(employee,manager){
+  const form=employee.locator("#closure-form");
+  await employee.click("#closure-title");
+  assert.ok(await employee.locator("#shift-history").isHidden());
+  const field=name=>form.locator('[name="'+name+'"]');
+  await field("account").selectOption({value:""});
+  await field("date").fill("2024-02-29");
+  await field("opening").fill("15");
+  await field("counted").fill("15");
+  await field("note").fill("Nota interna de turno");
+  const submit=async status=>{
+    const pending=employee.waitForResponse(r=>r.url().includes("/cash-closure?") && r.request().method()==="POST");
+    await employee.click("#closure-button");
+    assert.equal((await pending).status(),status);
+  };
+  await submit(422);
+  await field("reason").fill("Cierre de ensayo tardío");
+  await submit(201);
+  await employee.locator("#closure-receipt").getByText("Nota interna de turno").waitFor();
+  await manager.uncheck('#invite-accounts [value="shop-income"]');
+  const feed=manager.waitForResponse(r=>r.url().includes("/notifications?") && r.url().includes("synthetic-shop"));
+  await manager.selectOption("#books","synthetic-family:synthetic-home");
+  await manager.selectOption("#books","synthetic-family:synthetic-shop");
+  const response=await feed;
+  assert.equal(response.status(),200);
+  assert.doesNotMatch(await response.text(),/Nota interna de turno/);
+  const row=manager.locator("#notices li").filter({hasText:"Cierre de ensayo tardío"}).first();
+  await manager.click("#notice-title");
+  await row.getByRole("button").click();
+  const shifts=manager.locator("#shift-history");
+  await shifts.getByText("Nota interna de turno").waitFor();
+  await shifts.getByRole("button",{name:"Volver al listado"}).click();
+  await shifts.locator("article").getByText("Cierre tardío",{exact:false}).first().waitFor();
+  await shifts.locator("article button").first().click();
+  await shifts.getByText("Nota interna de turno").waitFor();
+  await shifts.locator("input").fill("2024-03-01");
+  assert.equal(await shifts.locator("dl").count(),0);
+  console.log("Late employee shift, private note, manager notice and history verified.");
 }

@@ -7,6 +7,7 @@ interface CashClosure {
   date: string;
   closedAt: number;
   closedBy: string;
+  closedByUsername: string | null;
   currency: string;
   openingCashMinor: string;
   countedCashMinor: string;
@@ -80,24 +81,66 @@ export async function cashClosuresRoute(request: Request, db: Database, headers:
   if (!book) return error("NOT_FOUND", 404);
   const accountId = url.searchParams.get("accountId");
   if (accountId !== null && !/^[a-zA-Z0-9_-]{1,128}$/.test(accountId)) return error("INVALID_INPUT", 400);
+  const shiftId = url.searchParams.get("shiftId");
+  const shifts = url.searchParams.get("shifts");
+  if (["accountId","shiftId","shifts","date","offset","familyId"].some(k=>url.searchParams.getAll(k).length>1) ||
+      (url.searchParams.has("offset") && shifts===null)) return error("INVALID_INPUT",400);
+  const managerScope = `EXISTS (SELECT 1 FROM books b JOIN family_memberships m ON m.family_id=b.family_id
+    WHERE b.family_id=? AND b.id=? AND b.archived_at IS NULL AND m.user_id=? AND m.revoked_at IS NULL
+      AND m.role IN ('owner','administrator'))`;
+  const managerArgs = [familyId,bookId,user.id];
+  const manager = book.grantId===null;
+  let grantId = book.grantId;
+  if (shiftId!==null || shifts!==null) {
+    if (!manager) return error("NOT_FOUND",404);
+    if (request.method!=="GET") return error("METHOD_NOT_ALLOWED",405);
+    const date = url.searchParams.get("date");
+    if (!validDate(date) || accountId!==null || (shifts!==null && shiftId!==null)) return error("INVALID_INPUT",400);
+    if (shifts!==null) {
+      const offset=url.searchParams.get("offset")??"0";
+      if (shifts!=="1" || !/^(0|[1-9]\d{0,8})$/.test(offset)) return error("INVALID_INPUT",400);
+      const {results}=await db.prepare(`SELECT s.id,s.effective_date AS date,u.username AS closedByUsername,
+        s.closed_at AS closedAt,s.late_reason IS NOT NULL AS late
+        FROM cashier_shift_closures s JOIN users u ON u.id=s.closed_by
+        WHERE s.family_id=? AND s.book_id=? AND s.effective_date=? AND ${managerScope}
+        ORDER BY s.closed_at DESC,s.id DESC LIMIT 21 OFFSET ?`)
+        .bind(familyId,bookId,date,...managerArgs,Number(offset)).all<{late:number}>();
+      return json({date,shifts:results.slice(0,20).map(row=>({...row,late:Boolean(row.late)})),
+        nextOffset:results.length>20?Number(offset)+20:null});
+    }
+    if (!shiftId || !/^[\w-]{1,128}$/.test(shiftId)) return error("INVALID_INPUT",400);
+    const shift=await db.prepare(`SELECT grant_id FROM cashier_shift_closures
+      WHERE id=? AND family_id=? AND book_id=? AND effective_date=? AND ${managerScope}`)
+      .bind(shiftId,familyId,bookId,date,...managerArgs).first<{grant_id:string}>();
+    if (!shift) return error("CASH_CLOSURE_NOT_FOUND",404);
+    grantId=shift.grant_id;
+  }
+  const historicalAccount=manager && request.method==="GET";
   const accountScope = `EXISTS (SELECT 1 FROM ledger_accounts a
     WHERE a.family_id = ? AND a.book_id = ? AND a.id = ? AND a.kind = 'cash'
-      AND a.archived_at IS NULL AND (? IS NULL OR EXISTS (
+      ${historicalAccount ? "" : "AND a.archived_at IS NULL"} AND (? IS NULL OR EXISTS (
         SELECT 1 FROM cashier_accounts s WHERE s.family_id = a.family_id AND s.book_id = a.book_id
           AND s.account_id = a.id AND s.grant_id = ?)))`;
   const accountArgs = [familyId, bookId, accountId, book.grantId, book.grantId];
   if (accountId && !(await db.prepare(`SELECT 1 AS allowed WHERE ${accountScope}`).bind(...accountArgs).first())) {
     return error("NOT_FOUND", 404);
   }
-  const table = accountId ? "cash_account_closures" : book.grantId ? "cashier_shift_closures" : "cash_closures";
-  const keyFields = accountId ? "family_id, book_id, account_id, effective_date" : book.grantId ? "grant_id, effective_date" : "family_id, book_id, effective_date";
-  const resultFields = fields + (accountId
+  const table = accountId ? "cash_account_closures" : grantId ? "cashier_shift_closures" : "cash_closures";
+  const keyFields = accountId ? "family_id, book_id, account_id, effective_date" : grantId ? "grant_id, effective_date" : "family_id, book_id, effective_date";
+  const resultFields = fields + (manager ?
+    ", (SELECT u.username FROM users u WHERE u.id=closed_by) AS closedByUsername" :
+    ", NULL AS closedByUsername") + (accountId
     ? ", account_id AS accountId, CAST(internal_cash_net_minor AS TEXT) AS internalCashNetMinor"
     : ", '0' AS internalCashNetMinor");
-  const accountOrGrant = accountId ?? book.grantId;
+  const accountOrGrant = accountId ?? grantId;
+  const canRead = manager ? managerScope : `EXISTS (SELECT 1 FROM cashier_grants g JOIN books b
+    ON b.family_id=g.family_id AND b.id=g.book_id AND b.archived_at IS NULL
+    WHERE g.family_id=? AND g.book_id=? AND g.user_id=? AND g.id=? AND g.revoked_at IS NULL)`;
   const get = (date: string) => db.prepare(`SELECT ${resultFields} FROM ${table}
-    WHERE family_id = ? AND book_id = ? AND effective_date = ? ${accountId ? "AND account_id = ?" : book.grantId ? "AND grant_id = ?" : ""}`)
-    .bind(familyId, bookId, date, ...(accountOrGrant ? [accountOrGrant] : [])).first<CashClosure>();
+    WHERE family_id = ? AND book_id = ? AND effective_date = ? ${accountId ? "AND account_id = ?" : grantId ? "AND grant_id = ?" : ""}
+      AND ${canRead} ${accountId ? "AND " + accountScope : ""}`)
+    .bind(familyId, bookId, date, ...(accountOrGrant ? [accountOrGrant] : []),
+      ...managerArgs, ...(manager ? [] : [grantId]), ...(accountId ? accountArgs : [])).first<CashClosure>();
   const lateEntries = async (closure: CashClosure) => {
     if (accountId) {
       const result = await db.prepare(`SELECT (
@@ -116,7 +159,7 @@ export async function cashClosuresRoute(request: Request, db: Database, headers:
         familyId, bookId, closure.date, closure.closedAt, accountId).first<{count: number}>();
       return result?.count ?? 0;
     }
-    const financeLate = book.grantId ? `+ (SELECT COUNT(*) FROM finance_events event
+    const financeLate = grantId ? `+ (SELECT COUNT(*) FROM finance_events event
       WHERE event.family_id = ? AND event.book_id = ? AND event.effective_date = ? AND event.recorded_at >= ?
         AND event.cash_account_id IS NOT NULL AND EXISTS (SELECT 1 FROM cashier_accounts scope WHERE scope.family_id = event.family_id
           AND scope.book_id = event.book_id AND scope.account_id = event.cash_account_id AND scope.grant_id = ?))` :
@@ -126,8 +169,8 @@ export async function cashClosuresRoute(request: Request, db: Database, headers:
       SELECT COUNT(*) FROM journal_entries
       WHERE family_id = ? AND book_id = ? AND effective_date = ? AND created_at > ?
       AND (? IS NULL OR cashier_grant_id = ?)) ${financeLate} AS count`)
-      .bind(familyId, bookId, closure.date, closure.closedAt, book.grantId, book.grantId,
-        familyId, bookId, closure.date, closure.closedAt, ...(book.grantId ? [book.grantId] : [])).first<{ count: number }>();
+      .bind(familyId, bookId, closure.date, closure.closedAt, grantId, grantId,
+        familyId, bookId, closure.date, closure.closedAt, ...(grantId ? [grantId] : [])).first<{ count: number }>();
     return result?.count ?? 0;
   };
 

@@ -190,3 +190,62 @@ export async function checkFinanceGuide(page,{ecuador,enabled}) {
   await page.selectOption("#locale","es");
   console.log("Contextual finance, calendar and Ecuador tours verified.");
 }
+
+// Local fixture: select an owner of an assigned EC project or a restricted reader.
+export async function checkBillingGuide(page,manager=true){
+  assert.equal(new URL(page.url()).hostname,"127.0.0.1");
+  const topics=[
+    ["fiscalProfile","fiscal-profile","Configurar el perfil fiscal","Configure the Ecuador tax profile"],
+    ["fiscalPeriod","fiscal-period","Comparar meses","Compare months"],
+    ["filings","fiscal-filings","Registrar declaraciones","Record returns"],
+    ["deliveries","invoice-deliveries","Revisar entregas","Review billing provider"],
+    ["matches","invoice-matches","Conciliar cobros","Match payments"]
+  ];
+  const trigger=page.locator("#companion-toggle"),box=page.locator("#companion-panel");
+  const list=page.locator("#workspace-help-topics");
+  for(const lang of ["es","en"]){
+    await page.selectOption("#locale",lang);
+    const titles=topics.map(row=>row[lang==="es"?2:3]);
+    const inbox=page.locator("#invoice-inbox");
+    if(manager && !await inbox.evaluate(el=>el.open)){
+      await trigger.click();
+      await box.getByText(lang==="es"?"Recorridos disponibles":"Available tours",{exact:true}).click();
+      await box.getByRole("button",{name:lang==="es"?"Revisar comprobantes":"Review invoices",exact:true}).click();
+      await page.locator("#invoice-deliveries:not([hidden])").waitFor({state:"attached"});
+      await inbox.locator(":scope > #guided-tour").waitFor();
+      await page.keyboard.press("Escape");
+    }
+    if(manager) for(const title of titles) await list.locator("summary").filter({hasText:title}).waitFor({state:"attached"});
+    await trigger.click();
+    for(const [key] of topics){
+      assert.equal(await box.locator('[data-companion-topic="'+key+'"]').count(),manager?1:0,key);
+    }
+    if(!manager) for(const title of titles) assert.ok(!(await list.textContent()).includes(title));
+    await page.keyboard.press("Escape");
+    if(!manager) continue;
+    for(const [key,id,es,en] of topics){
+      const title=lang==="es"?es:en;
+      await trigger.click();
+      await box.getByText(lang==="es"?"Preguntas frecuentes":"Frequently asked questions",{exact:true}).click();
+      const question=box.locator('[data-companion-topic="'+key+'"]');
+      await question.locator("summary").click();
+      await question.locator("button").click();
+      const target=page.locator("#"+id);
+      const guide=target.locator(":scope > #guided-tour");
+      await guide.waitFor();
+      assert.ok((await guide.locator("#tour-heading").innerText()).startsWith(title));
+      await guide.getByRole("button",{name:lang==="es"?"Siguiente":"Next",exact:true}).click();
+      assert.match(await guide.locator("#tour-heading").innerText(),/2 \/ 3/);
+      await page.keyboard.press("Escape");
+      await target.locator(":scope > summary").focus();
+      await trigger.click();
+      assert.ok((await box.locator(":scope > strong").innerText()).startsWith(title),id);
+      await page.keyboard.press("Escape");
+      await target.locator(":scope > summary").click();
+    }
+    await inbox.locator(":scope > summary").click();
+    await list.locator("summary").filter({hasText:titles[3]}).waitFor({state:"detached"});
+  }
+  await page.selectOption("#locale","es");
+  console.log("Ecuador and billing guide scope checked",manager?"manager":"reader");
+}

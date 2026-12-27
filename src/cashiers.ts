@@ -46,9 +46,9 @@ export async function cashiersRoute(request: Request, db: Database, headers: Hea
     const revoked = await db.prepare(`UPDATE cashier_grants SET revoked_at = ? WHERE id = ?
       AND family_id = ? AND book_id = ? AND revoked_at IS NULL
       AND EXISTS (SELECT 1 FROM family_memberships WHERE family_id = cashier_grants.family_id
-        AND user_id = ? AND role IN ('owner','administrator') AND revoked_at IS NULL)`)
-      .bind(now, grantId, familyId, bookId, user.id).run();
-    return revoked.meta.changes === 1 ? json({ status: "revoked" }) : error("NOT_FOUND", 404);
+        AND user_id = ? AND role IN ('owner','administrator') AND revoked_at IS NULL) RETURNING id`)
+      .bind(now, grantId, familyId, bookId, user.id).first();
+    return revoked ? json({ status: "revoked" }) : error("NOT_FOUND", 404);
   }
 
   const input = await readJsonObject(request, 8192);

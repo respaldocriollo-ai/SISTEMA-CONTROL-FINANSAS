@@ -2,6 +2,7 @@
 // names and aliases here are fixed by the application, never taken from a URL.
 const activityTables = [
   "journal_entries", "journal_transfers", "cash_closures", "cashier_shift_closures",
+  "cash_account_closures", "cash_activity",
   "account_reconciliations", "finance_events", "invoice_inbox_batches", "inventory_movements",
 ];
 
