@@ -252,3 +252,18 @@ test("Telegram keeps replay protection bounded without dropping unexpired receip
   assert.equal(fresh.state?.recent.length,1);
   assert.equal(fresh.action?.kind,"summary");
 });
+
+test("Telegram guidance advertises only commands enabled for this profile in both languages",()=>{
+  for(const language of ["es","en"] as const) {
+    const help=(context:TelegramContext)=>step("/help",null,100,{...context,link:{...link,language}}).reply!;
+    const expense=language==="es"?"/gasto":"/expense";
+    const summary=language==="es"?"/resumen":"/summary";
+    const cashier=help(access({role:"cashier",grantId:"active"}));
+    assert.ok(cashier.includes(expense) && !cashier.includes(summary));
+    const reader=help(access({role:"reader"}));
+    assert.ok(reader.includes(summary) && !reader.includes(expense));
+    const disabled=help(access({canExpense:false,canReport:false}));
+    assert.ok(!disabled.includes(expense) && !disabled.includes(summary));
+    assert.ok(help(ctx).includes(expense) && help(ctx).includes(summary));
+  }
+});

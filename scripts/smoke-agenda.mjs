@@ -1,3 +1,4 @@
+import {checkTelegramProfile} from "./check-telegram-profile.mjs";
 import {checkFinanceContracts} from "./check-finance-contracts.mjs";
 import {checkCompanion} from "./check-companion.mjs";
 import {checkImportRefresh} from "./check-import-refresh.mjs";
@@ -40,6 +41,9 @@ try {
   await page.locator("#entry [name=category]").selectOption({ label: "Gastos" });
   await checkNavigation(page);
   await checkInstall(page);
+  await checkTelegramProfile(page);
+  await page.locator("#entry [name=cash]").selectOption({label:"Efectivo"});
+  await page.locator("#entry [name=category]").selectOption({label:"Gastos"});
   await checkCompanion(page);
   await page.click("#workspace-help > summary");
   const topic = page.locator("#workspace-help-topics details").filter({hasText:"Registrar un cobro o egreso"});

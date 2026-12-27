@@ -11,6 +11,7 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/companion.css">
+  <link rel="stylesheet" href="/telegram-profile.css">
   <link rel="stylesheet" href="/savings.css">
   <link rel="stylesheet" href="/obligations.css">
   <link rel="stylesheet" href="/outlook.css">
@@ -238,6 +239,50 @@
         <label id="device-recovery-row" hidden><span id="device-recovery-label">Copia el enlace de un solo uso</span><input id="device-recovery-link" readonly></label>
         <ul id="family-device-list"></ul>
         <p id="family-device-status" role="status"></p>
+      </details>
+      <details id="telegram-profile">
+        <summary data-tg="title">Mi Telegram</summary>
+        <p data-tg="scope"></p>
+        <p data-tg="pilot"></p>
+        <p role="status" tabindex="-1" aria-atomic="true"></p>
+        <p data-tg="disabled" hidden></p>
+        <div class="telegram-steps" hidden>
+          <p data-tg="private"></p>
+          <button type="button" data-tg="chat" hidden></button>
+          <p data-tg="resume" hidden></p>
+          <p id="telegram-expiry"></p>
+          <form autocomplete="off">
+            <label><span data-tg="code"></span>
+              <input name="code" inputmode="numeric" autocomplete="off" pattern="[0-9]{8}" required
+                     aria-describedby="telegram-expiry" spellcheck="false">
+            </label>
+            <button type="submit" data-tg="confirm"></button>
+          </form>
+        </div>
+        <section class="telegram-space" aria-labelledby="telegram-space-title" hidden>
+          <h3 id="telegram-space-title" data-tg="permissions"></h3>
+          <p id="telegram-space-name"></p>
+          <p id="telegram-space-status" role="status"></p>
+          <form autocomplete="off" hidden>
+            <fieldset>
+              <legend data-tg="access"></legend>
+              <label><span data-tg="alias"></span>
+                <input name="alias" required pattern="[a-z0-9_\-]{1,32}" autocapitalize="none" spellcheck="false"
+                       aria-describedby="telegram-alias-help" autocomplete="off">
+              </label>
+              <p id="telegram-alias-help" data-tg="format"></p>
+              <label class="checkbox"><input type="checkbox" name="expense"><span data-tg="expense"></span></label>
+              <label class="checkbox"><input type="checkbox" name="report"><span data-tg="report"></span></label>
+              <button type="submit" data-tg="save"></button>
+            </fieldset>
+          </form>
+        </section>
+        <div class="telegram-actions">
+          <button type="button" data-tg="start" hidden></button>
+          <button type="button" data-tg="cancel" hidden></button>
+          <button type="button" data-tg="revoke" hidden></button>
+          <button type="button" data-tg="reload"></button>
+        </div>
       </details>
       <details id="devices-panel">
         <summary id="devices-title">Dispositivos de confianza</summary>

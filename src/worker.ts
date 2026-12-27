@@ -1,3 +1,5 @@
+import { telegramPermissionRoute } from "./integrations/telegram-permissions.ts";
+import { telegramLinkRoute, type TelegramLinkConfiguration } from "./integrations/telegram-link.ts";
 import { financeContractsRoute } from "./finance-contracts.ts";
 import { familyRoute } from "./families.ts";
 import { inventoryRoute } from "./inventory.ts";
@@ -27,7 +29,7 @@ import { diagnosticEvent } from "./diagnostics.ts";
 import type { Database } from "./database.ts";
 import { identityRoute } from "./identity/routes.ts";
 
-interface Environment {
+interface Environment extends TelegramLinkConfiguration {
   APP_VERSION?: string;
   DB?: Database;
   TOTP_KEY?: string;
@@ -68,6 +70,14 @@ export default {
 
     if (env.DB) {
       try {
+        if (path.endsWith("/telegram") && env.TELEGRAM_ENABLED==="true") {
+          const permission=await telegramPermissionRoute(request,env.DB,new Headers(headers));
+          if (permission) return permission;
+        }
+        if (path.startsWith("/api/v1/telegram/")) {
+          const telegram = await telegramLinkRoute(request, env.DB, new Headers(headers), env);
+          if (telegram) return telegram;
+        }
         if (path.endsWith("/cash-cut-report")) {
           const report = await cashCutReportRoute(request, env.DB, new Headers(headers));
           if (report) return report;

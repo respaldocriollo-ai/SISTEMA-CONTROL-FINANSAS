@@ -184,21 +184,7 @@ export async function journalRoute(request: Request, db: Database, headers: Head
         Date.parse(to) - Date.parse(from) > 366 * 86_400_000) return error("INVALID_DATE_RANGE", 400);
 
     if (resource === "summary") {
-      const totals = await db.prepare(`SELECT
-        CAST(COALESCE(SUM(CASE
-          WHEN original.id IS NOT NULL AND original.kind = 'income' THEN -entry.amount_minor
-          WHEN original.id IS NULL AND entry.kind = 'income' THEN entry.amount_minor ELSE 0 END),0) AS TEXT) AS incomeMinor,
-        CAST(COALESCE(SUM(CASE
-          WHEN original.id IS NOT NULL AND original.kind = 'expense' THEN -entry.amount_minor
-          WHEN original.id IS NULL AND entry.kind = 'expense' THEN entry.amount_minor ELSE 0 END),0) AS TEXT) AS expenseMinor
-        FROM journal_entries entry LEFT JOIN journal_entries original
-          ON original.family_id = entry.family_id AND original.book_id = entry.book_id
-          AND original.id = entry.reversal_of_entry_id
-        WHERE entry.family_id = ? AND entry.book_id = ? AND entry.effective_date BETWEEN ? AND ?`)
-        .bind(familyId, bookId, from, to).first<{ incomeMinor: string; expenseMinor: string }>();
-      const { incomeMinor = "0", expenseMinor = "0" } = totals ?? {};
-      return json({ from, to, currency: book.currency, incomeMinor, expenseMinor,
-        netMinor: String(BigInt(incomeMinor) - BigInt(expenseMinor)) });
+      return json(await journalSummary(db,familyId,bookId,book.currency,from,to));
     }
 
     if (resource === "report") {
@@ -290,6 +276,19 @@ export async function journalRoute(request: Request, db: Database, headers: Head
   const key = request.headers.get("idempotency-key") ?? "";
   if (!idPattern.test(key)) return error("IDEMPOTENCY_KEY_REQUIRED", 400);
   const body = await readJsonObject(request, 8192);
+  return postJournalEntry(db,headers,user,familyId,bookId,book,key,body);
+}
+
+type LinkedExpense = {linkId:string;scopeVersion:number;stateRevision:number;expiresAt:number;chatId:number};
+
+// Internal callers supply an authenticated actor, never a synthetic web session.
+// The channel guard is evaluated in the same SQLite statement as the posting.
+export async function postJournalEntry(db:Database,headers:Headers,user:{id:string},familyId:string,
+  bookId:string,book:Book,key:string,body:Record<string,unknown>,telegram?:LinkedExpense) {
+  const json = (value: unknown, status = 200) => Response.json(value, { status, headers });
+  const error = (code: string, status: number) => json({ code, requestId: headers.get("x-request-id") }, status);
+  if (telegram && (body.kind!=="expense" || body.attendanceRecord || body.supplierId || body.lateReason ||
+      !Array.isArray(body.payments) || body.payments.length!==1 || !idPattern.test(key))) return error("INVALID_INPUT",400);
   const { kind, effectiveDate, currency, amountMinor, cashAccountId, categoryAccountId } = body;
   const supplierId = body.supplierId ?? null;
   if (supplierId !== null && (typeof supplierId !== "string" || !idPattern.test(supplierId) ||
@@ -363,11 +362,24 @@ export async function journalRoute(request: Request, db: Database, headers: Head
           AND account.id = json_extract(line.value, '$.accountId') AND account.kind = 'cash' AND account.archived_at IS NULL
           AND (? IS NULL OR EXISTS (SELECT 1 FROM cashier_accounts scope
             WHERE scope.grant_id = ? AND scope.account_id = account.id))))
+      ${telegram ? `AND EXISTS (
+        SELECT 1 FROM telegram_links t JOIN users u ON u.id=t.user_id AND u.disabled_at IS NULL
+        JOIN telegram_state s ON s.link_id=t.id AND s.revision=? AND s.pending_json IS NOT NULL
+        JOIN telegram_book_permissions p ON p.link_id=t.id AND p.family_id=books.family_id AND p.book_id=books.id
+        WHERE t.id=? AND t.user_id=? AND t.chat_id=? AND t.scope_version=? AND t.revoked_at IS NULL
+          AND t.linked_at IS NOT NULL AND (t.expires_at IS NULL OR t.expires_at>unixepoch('subsec')*1000)
+          AND ? > unixepoch('subsec')*1000 AND p.expense=1 AND p.grant_id IS ? AND p.role=?
+          AND json_extract(s.pending_json,'$.idempotencyKey')=?
+          AND (p.role='cashier' OR EXISTS(SELECT 1 FROM family_memberships m WHERE m.family_id=p.family_id
+            AND m.user_id=t.user_id AND m.role=p.role AND m.revoked_at IS NULL))
+      )` : ""}
     ON CONFLICT(family_id, book_id, actor_id, idempotency_key) DO NOTHING
     RETURNING id, supplier_name AS supplierName`)
     .bind(id, user.id, effectiveDate, createdAt, Number(amountMinor), kind, note, effectiveDate < today ? reason : null, key, hash, encodedPayments, book.role === "cashier" ? book.grantId : null, Number(attendanceRecord), supplierId, supplierId,
       familyId, bookId, currency, user.id, user.id, book.grantId, cashAccountId, categoryAccountId, kind, JSON.stringify(split),
-      book.role === "cashier" ? book.grantId : null, book.role === "cashier" ? book.grantId : null).first<{ id: string; supplierName: string | null }>();
+      book.role === "cashier" ? book.grantId : null, book.role === "cashier" ? book.grantId : null,
+      ...(telegram?[telegram.stateRevision,telegram.linkId,user.id,telegram.chatId,telegram.scopeVersion,
+        telegram.expiresAt,book.grantId,book.role,key]:[])).first<{ id: string; supplierName: string | null }>();
 
   if (entry) return json({ entry: receipt({ id, effectiveDate, createdAt, currency, amountMinor, kind,
     cashAccountId, categoryAccountId, note, supplierId, supplierName: entry.supplierName, lateReason: effectiveDate < today ? reason : null,
@@ -375,4 +387,21 @@ export async function journalRoute(request: Request, db: Database, headers: Head
     reversalOfEntryId: null, reversalReason: null, reversedByEntryId: null }) }, 201);
   const concurrent = await existing();
   return concurrent ? replay(concurrent) : error("INVALID_ACCOUNTS_OR_SCOPE", 422);
+}
+
+export async function journalSummary(db:Database,familyId:string,bookId:string,currency:string,from:string,to:string) {
+      const totals = await db.prepare(`SELECT
+        CAST(COALESCE(SUM(CASE
+          WHEN original.id IS NOT NULL AND original.kind = 'income' THEN -entry.amount_minor
+          WHEN original.id IS NULL AND entry.kind = 'income' THEN entry.amount_minor ELSE 0 END),0) AS TEXT) AS incomeMinor,
+        CAST(COALESCE(SUM(CASE
+          WHEN original.id IS NOT NULL AND original.kind = 'expense' THEN -entry.amount_minor
+          WHEN original.id IS NULL AND entry.kind = 'expense' THEN entry.amount_minor ELSE 0 END),0) AS TEXT) AS expenseMinor
+        FROM journal_entries entry LEFT JOIN journal_entries original
+          ON original.family_id = entry.family_id AND original.book_id = entry.book_id
+          AND original.id = entry.reversal_of_entry_id
+        WHERE entry.family_id = ? AND entry.book_id = ? AND entry.effective_date BETWEEN ? AND ?`)
+        .bind(familyId, bookId, from, to).first<{ incomeMinor: string; expenseMinor: string }>();
+      const { incomeMinor = "0", expenseMinor = "0" } = totals ?? {};
+  return {from,to,currency,incomeMinor,expenseMinor,netMinor:String(BigInt(incomeMinor)-BigInt(expenseMinor))};
 }

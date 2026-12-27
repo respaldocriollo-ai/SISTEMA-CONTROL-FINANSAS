@@ -3,7 +3,7 @@ const groups = [
   ["records", ["money-calendar","cash-activity","transfer-panel","closure-panel","reconciliation-panel","suppliers-panel","inventory"]],
   ["analysis", ["report-panel","cash-cut","consolidation","budgets","savings","obligations","finance-contracts","finance-preview","outlook","notice-panel"]],
   ["manage", ["manage-panel","catalog-panel","invite-panel","cashier-access","new-family","history-import-panel","family-devices","devices-panel"]],
-  ["support", ["workspace-help","install-panel","diagnostic-log","logout-button"]],
+  ["support", ["workspace-help","telegram-profile","install-panel","diagnostic-log","logout-button"]],
 ];
 
 const navIcons = {
@@ -36,7 +36,7 @@ const text = {
     "cash-cut":"Cortes por caja", consolidation:"Resumen y monitor", budgets:"Presupuesto mensual", savings:"Metas e inversiones", obligations:"Por cobrar y pagar", outlook:"Capacidad de pago", "finance-contracts":"Contratos de financiación", "finance-preview":"Simular préstamos y tarjetas", inventory:"Inventario", "cashier-access":"Accesos de caja", "new-family":"Crear otra familia",
     "notice-panel":"Avisos", "manage-panel":"Administrar espacio", "catalog-panel":"Cuentas y rubros",
     "invite-panel":"Invitar", "history-import-panel":"Importar historial", "family-devices":"Dispositivos familiares",
-    "devices-panel":"Mis dispositivos", "workspace-help":"Ayuda", "install-panel":"Instalar acceso",
+    "devices-panel":"Mis dispositivos", "workspace-help":"Ayuda", "telegram-profile":"Mi Telegram", "install-panel":"Instalar acceso",
     "logout-button":"Ir al cierre de sesión",
   },
   en: {
@@ -48,7 +48,7 @@ const text = {
     "report-panel":"Category report", "cash-cut":"Cash reports", consolidation:"Summary and monitor",
     budgets:"Monthly budget", savings:"Goals and investments", obligations:"Receivables and payables", outlook:"Payment capacity", "finance-contracts":"Financing contracts", "finance-preview":"Simulate loans and cards", inventory:"Inventory", "cashier-access":"Cashier access", "new-family":"Create another family", "notice-panel":"Notices", "manage-panel":"Manage space", "catalog-panel":"Accounts and categories",
     "invite-panel":"Invite", "history-import-panel":"Import history", "family-devices":"Family devices",
-    "devices-panel":"My devices", "workspace-help":"Help", "install-panel":"Install shortcut", "logout-button":"Go to sign out",
+    "devices-panel":"My devices", "workspace-help":"Help", "telegram-profile":"My Telegram", "install-panel":"Install shortcut", "logout-button":"Go to sign out",
   },
 };
 

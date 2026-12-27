@@ -61,7 +61,9 @@ const methods = new Map<string,Method>([
 ]);
 const labels = {
   es:{
-    help:"/proyectos [página]\n/cuentas proyecto [página]\n/rubros proyecto [página]\n/gasto proyecto cuenta rubro importe método [nota]\nMétodos: efectivo, transferencia, depósito, crédito, débito, otro\n/resumen proyecto hoy|semana|mes\n/resumen proyecto AAAA-MM-DD AAAA-MM-DD\n/confirmar número · /cancelar",
+    help:"/proyectos [página]",
+    expenses:"/cuentas proyecto [página]\n/rubros proyecto [página]\n/gasto proyecto cuenta rubro importe método [nota]\nMétodos: efectivo, transferencia, depósito, crédito, débito, otro\n/confirmar número · /cancelar",
+    reports:"/resumen proyecto hoy|semana|mes\n/resumen proyecto AAAA-MM-DD AAAA-MM-DD",
     invalid:"Revisa el comando. Consulta /ayuda.", denied:"Operación no disponible para este acceso.",
     expired:"El borrador caducó o dejó de ser válido. Crea otro con /gasto.", cancelled:"Borrador descartado.",
     draft:"Gasto pendiente de confirmación", confirm:"/confirmar", cancel:"/cancelar",
@@ -69,7 +71,9 @@ const labels = {
     cash:"Efectivo", transfer:"Transferencia", deposit:"Depósito", credit_card:"Crédito", debit_card:"Débito", other:"Otro",
   },
   en:{
-    help:"/projects [page]\n/accounts project [page]\n/categories project [page]\n/expense project account category amount method [note]\nMethods: cash, transfer, deposit, credit_card, debit_card, other\n/summary project today|week|month\n/summary project YYYY-MM-DD YYYY-MM-DD\n/confirm number · /cancel",
+    help:"/projects [page]",
+    expenses:"/accounts project [page]\n/categories project [page]\n/expense project account category amount method [note]\nMethods: cash, transfer, deposit, credit_card, debit_card, other\n/confirm number · /cancel",
+    reports:"/summary project today|week|month\n/summary project YYYY-MM-DD YYYY-MM-DD",
     invalid:"Check the command. See /help.", denied:"Operation unavailable for this access.",
     expired:"Draft expired or no longer valid. Create another with /expense.", cancelled:"Draft discarded.",
     draft:"Expense awaiting confirmation", confirm:"/confirm", cancel:"/cancel",
@@ -239,7 +243,14 @@ export function telegramStep(ctx:TelegramContext,previous:TelegramState|null,upd
   const reject = (code:"invalid"|"denied"|"expired"):TelegramStep=>({state,code,reply:w[code]});
   const proposal = (action:TelegramAction):TelegramStep=>({state,code:"proposal",action});
 
-  if (["/ayuda","/help","/start"].includes(command)) return {state,code:"help",reply:w.help};
+  if (["/ayuda","/help","/start"].includes(command)) {
+    const visibleBooks=projects(ctx,link);
+    const help=[w.help];
+    if (visibleBooks.some(expenseAllowed)) help.push(w.expenses);
+    if (visibleBooks.some(reportAllowed)) help.push(w.reports);
+    if(!visibleBooks.length) help.push(w.empty);
+    return {state,code:"help",reply:help.join("\n")};
+  }
   if (["/cancelar","/cancel"].includes(command)) {
     if (args.length) return reject("invalid");
     delete state.draft;

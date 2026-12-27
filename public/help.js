@@ -1,6 +1,11 @@
 import {companion} from "./companion.js";
 const topics = {
   es: {
+    telegram:["Vincular mi Telegram",[
+      "Si la integración está disponible, genera el enlace desde tu perfil. Ábrelo en tu chat privado con el bot y confirma aquí el código en cinco minutos.",
+      "Elige un alias para cada espacio y habilita solo las operaciones necesarias. Puedes retirar los permisos o desvincular Telegram en cualquier momento.",
+      "Consulta /ayuda en el chat cuando estén habilitados los comandos. Nunca envíes tu contraseña, códigos de autenticación ni información clínica.",
+    ]],
     contracts:["Identificar préstamos y tarjetas",[
       "Registra el contrato con un alias. Evita anotar números completos de tarjeta o códigos de seguridad.",
       "El capital o cupo pactado no es el saldo actual. Crear o archivar el contrato no mueve dinero ni registra vencimientos.",
@@ -99,6 +104,11 @@ const topics = {
     ]],
   },
   en: {
+    telegram:["Link my Telegram",[
+      "When available, create a link from your profile. Open it in your private bot chat and confirm the code here within five minutes.",
+      "Choose a workspace alias and enable only the actions you need. You can remove permissions or unlink Telegram at any time.",
+      "When commands are enabled use /help in chat. Never send passwords, authentication codes or patient details.",
+    ]],
     contracts:["Identify loans and cards",[
       "Use an alias. Avoid full card numbers and security codes.",
       "The agreed principal or credit limit is not the current balance. Creating or archiving a contract does not move money or schedule payments.",
@@ -199,7 +209,7 @@ const topics = {
 };
 
 const destinations = {
-  trusted:"#devices-panel", install:"#install-panel", transfers:"#transfer-panel", reconcile:"#reconciliation-panel", csv:"#history-import-panel", catalog:"#catalog-panel", recover:"#family-devices",
+  telegram:"#telegram-profile", trusted:"#devices-panel", install:"#install-panel", transfers:"#transfer-panel", reconcile:"#reconciliation-panel", csv:"#history-import-panel", catalog:"#catalog-panel", recover:"#family-devices",
   contracts:"#finance-contracts", project:"#manage-panel",family:"#new-family",team:"#cashier-access",finance:"#finance-preview", savings:"#savings", obligations:"#obligations", outlook:"#outlook", inventory:"#inventory",
   entry: "#entry", activity: "#cash-activity", close: "#closure-panel",
   budgets: "#budgets", suppliers: "#suppliers-panel", calendar: "#money-calendar", small: "#report-panel", cut: "#cash-cut", invite: "#invite-panel", consolidated: "#consolidation",
@@ -278,7 +288,7 @@ export function createHelp(locale) {
       ["owner", "administrator"].includes(role) ?
         [...(role==="owner"?["family"]:[]), "project", "entry", "activity", "close", "cut", ...(kind === "project" ? ["invite","team"] : []), "budgets", "savings", "obligations", "outlook", "contracts", "finance", "inventory", "calendar", "suppliers", "small", "consolidated"] :
         ["budgets", "savings", "obligations", "outlook", "contracts", "finance", "inventory", "calendar", "small", "consolidated"];
-    if (role) keys.push("trusted","install");
+    if (role) keys.push("trusted","install","telegram");
     if (["owner","administrator"].includes(role)) keys.unshift("catalog","transfers","reconcile","csv");
     if (role==="owner") keys.push("recover");
     updateCompanion(words,keys,role);

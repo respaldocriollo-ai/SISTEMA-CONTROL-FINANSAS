@@ -1,0 +1,18 @@
+#telegram-profile { overflow-wrap: anywhere; }
+#telegram-profile [role=status], #telegram-expiry { font-weight: 650; }
+#telegram-profile [data-tg=pilot] { color: var(--muted); }
+#telegram-profile .telegram-steps { background: var(--raised); padding: .8rem; border-radius: .65rem; margin-bottom: .85rem; }
+#telegram-profile .telegram-steps > :first-child { margin-top: 0; }
+#telegram-profile form { margin: .65rem 0 0; }
+#telegram-profile label { min-width: 0; }
+#telegram-profile input { width: 100%; font-variant-numeric: tabular-nums; letter-spacing: .18em; }
+#telegram-profile .telegram-actions { display: flex; flex-wrap: wrap; gap: .65rem; }
+#telegram-profile [data-tg=reload], #telegram-profile [data-tg=cancel] { background: var(--well); color: var(--accent); }
+#telegram-profile [data-tg=revoke] { background: var(--well); color: var(--warning); border-color: currentColor; }
+#telegram-profile .telegram-space { border-top: 1px solid var(--line); margin-block: .8rem; }
+#telegram-profile .telegram-space :is(h3,p) { margin-block: .4rem; }
+#telegram-profile .telegram-space fieldset { border: 1px solid var(--line); border-radius: .65rem; padding: .75rem; margin: 0; }
+#telegram-profile .telegram-space input { letter-spacing: normal; }
+#telegram-profile input[type="checkbox"] { width: 1.2rem; flex-shrink: 0; }
+#telegram-profile input:read-only:not([type="checkbox"]) { background: var(--raised); }
+#telegram-profile .telegram-space button { margin-top: .5rem; }

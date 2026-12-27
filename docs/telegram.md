@@ -1,6 +1,14 @@
 # Telegram · motor local del hito 15
 
-El módulo `src/integrations/telegram.ts` interpreta comandos de un chat privado ya vinculado. Produce texto o una propuesta de trabajo. Está aislado de la red, las credenciales y la base de datos. Todavía no hay bot conectado, vinculación en el perfil, rutas HTTP, mensajes enviados ni gastos registrados desde Telegram.
+El módulo `src/integrations/telegram.ts` interpreta comandos de un chat privado ya vinculado. Produce texto o una propuesta de trabajo. El motor está aislado de la red. El adaptador HTTP, la persistencia en D1 y Mi Telegram se prueban con mensajes sintéticos. No hay conexión real habilitada ni constancia de entregas a terceros.
+
+## Estado en la rama de trabajo
+
+- 0035 guarda retos y vínculos. Desde Mi Telegram, abrir el chat privado del bot y escribir en la web el código de ocho dígitos recibido en el chat. Cada solicitud caduca en cinco minutos, se bloquea a los cinco intentos y se limita la frecuencia. El código no sustituye al autenticador.
+- 0036 guarda permisos individuales por espacio. Solo se activan mediante selección explícita. El alias del espacio queda reservado al guardarlo. Los alias técnicos de caja y rubro usan identificadores estables. Retirar acceso de caja anula los permisos correspondientes. El perfil de caja carece de resúmenes y el lector carece de gastos.
+- 0037 guarda el estado de conversación y la propuesta en curso con control de revisión. El reintento de la misma confirmación recupera un resultado perdido mediante la clave del diario. Los cambios de alcance invalidan la propuesta. Se limita a 500 filas de contexto por vínculo y se rechazan contextos mayores, sin truncarlos.
+- Las opciones TELEGRAM_ENABLED y TELEGRAM_COMMANDS_ENABLED están desactivadas por defecto. La primera requiere identidad del bot y secreto de webhook en configuración privada. La segunda permite procesar comandos financieros. No activar en el piloto sin comprobar derechos, entrega, tratamiento de datos y CPU. No imprimir enlaces ni códigos en registros. Las respuestas se devuelven en el cuerpo del webhook, sin petición externa desde el Worker. Esto no permite confirmar recepción efectiva en Telegram.
+- En pruebas se simulan solicitudes privadas, respuestas repetidas, interrupción después del asiento, revocación durante la escritura, permisos y cambio de sesión. Los estados vencidos dejan de ser válidos al caducar y se eliminan en lotes de hasta ocho al entrar nuevas operaciones. Sin tráfico, los datos conservados necesitan una tarea de limpieza periódica. Quedan la verificación real del proveedor y la medición de capacidad. No se publican las migraciones por esta anotación.
 
 ## Uso previsto
 
@@ -37,7 +45,7 @@ La vista previa incluye espacio, cuenta, rubro, fecha, moneda, importe, método 
 
 La vigencia máxima de cada evento o propuesta es de cinco minutos desde el mensaje de origen, limitada también por la caducidad del vínculo. Cruzar medianoche en la zona horaria del espacio invalida el gasto. La semana comienza el lunes y el mes comienza el día 1. Ambos resúmenes terminan hoy. Los intervalos explícitos admiten como máximo 366 días, sin fechas futuras.
 
-## Integración pendiente
+## Reglas de integración y verificación pendiente
 
 1. Desde el perfil autenticado, iniciar una vinculación con código de un solo uso y vigencia corta. Exigir aceptación explícita del usuario, persistir una identidad de vínculo nueva y permitir revocarla. Telegram no recupera acceso ni reemplaza al autenticador.
 2. En el futuro webhook, comprobar en el servidor el secreto de Telegram antes de procesar el cuerpo. Aplicar límites de tamaño y frecuencia. Derivar `webhookVerified` exclusivamente de esa validación. No registrar texto, contraseñas, códigos, tokens ni payloads. El motor solo admite texto privado directo sin edición ni reenvío, con el mismo identificador en chat y remitente.

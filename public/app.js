@@ -1,3 +1,4 @@
+import {createTelegramProfile} from "./telegram-profile.js";
 import { apiFetch as fetch, showDiagnostics, clearDiagnostics } from "./diagnostic-log.js";
 import {createFamilyPanel} from "./family.js";
 import {createCashierAccess} from "./cashier-access.js";
@@ -94,6 +95,7 @@ const messages = {
 
 const locale = document.querySelector("#locale");
 const renderNavigation = createNavigation();
+const telegramProfile = createTelegramProfile(()=>locale.value);
 const retry = document.querySelector("#retry");
 const status = document.querySelector("#status");
 let state = "pending";
@@ -101,9 +103,13 @@ let accessMessage;
 const access = document.querySelector("#access");
 const activation = createActivation({
   locale: () => locale.value,
-  enter: completedMode => refreshSession(completedMode === "invitation"),
+  enter: completedMode => {
+    telegramProfile.sessionChanged();
+    return refreshSession(completedMode === "invitation");
+  },
   back: () => showSignedOut(),
   hide: () => {
+    telegramProfile.reset();
     access.hidden = true;
     workspace.hidden = true;
   },
@@ -142,6 +148,7 @@ const management = createManagement({
 });
 function selectBook(book) {
   selectedBook = book;
+  telegramProfile.selectBook(book);
   help.open(book);
   cashierAccess.open(book);
   familyPanel.open(book);
@@ -180,6 +187,7 @@ const labels = {
 
 function render() {
   renderNavigation(locale.value);
+  telegramProfile.render();
   consolidation.render();
   help.render();
   showDiagnostics(locale.value);
@@ -282,6 +290,7 @@ let workspaceVersion = 0;
 const retryBooks = document.querySelector("#retry-books");
 retryBooks.addEventListener("click",()=>showWorkspace());
 function showSignedOut() {
+  telegramProfile.reset();
   clearDiagnostics();
   ++workspaceVersion;
   retryBooks.hidden = true;
@@ -295,6 +304,7 @@ function showSignedOut() {
 }
 
 async function showWorkspace(selectedKey) {
+  telegramProfile.selectBook();
   const version = ++workspaceVersion;
   retryBooks.hidden = true;
   accessMessage = undefined;
@@ -381,6 +391,7 @@ login.addEventListener("submit", async event => {
     });
     if (response.ok) {
       login.reset();
+      telegramProfile.sessionChanged();
       await showWorkspace();
     } else {
       const { code } = await response.json();
@@ -399,10 +410,12 @@ login.addEventListener("submit", async event => {
 
 logout.addEventListener("click", async () => {
   logout.disabled = true;
+  telegramProfile.reset();
   accessMessage = undefined;
   try {
     const response = await fetch("/api/v1/auth/logout", { method: "POST" });
     if (!response.ok) throw new Error();
+    telegramProfile.sessionChanged();
     showSignedOut();
   } catch {
     accessMessage = "accessError";

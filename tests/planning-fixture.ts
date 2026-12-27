@@ -13,7 +13,7 @@ import { journalRoute } from "../src/journal-routes.ts";
 import type { Database, Statement } from "../src/database.ts";
 import { tokenHash } from "../src/identity/crypto.ts";
 
-function adapter(sql: DatabaseSync): Database {
+export function adapter(sql: DatabaseSync): Database {
   return {
     prepare(query) {
       const statement = sql.prepare(query);
