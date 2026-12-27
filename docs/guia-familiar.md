@@ -18,6 +18,16 @@ En Elegir personaje hay ocho opciones. Mover permite elegir una de cuatro esquin
 
 La ayuda usa reglas locales y textos revisables en español e inglés. No transmite formularios a modelos externos ni registra movimientos por el usuario. Un aviso orienta sobre campos inválidos. La API vuelve a validar los permisos y los datos aunque la ayuda esté oculta.
 
+## Financiamiento, vencimientos y revisión mensual
+
+- **Contrato y simulación.** El contrato guarda las condiciones del préstamo o tarjeta. La simulación permite probar importes sin registrarlos. Abrir una de estas dos secciones y pulsar el personaje muestra el recorrido correspondiente.
+- **Movimientos.** Cuando el espacio tiene esta función activa, abre el contrato y pulsa Movimientos. Desde allí la guía explica el historial y la diferencia entre capital, intereses y comisiones. Con permiso para registrar operaciones en un contrato activo también explica cómo aplicar un abono a una cuota. Un pago confirmado ya afecta a las cuentas. No lo registres de nuevo en el diario.
+- **Por cobrar y pagar.** Comprueba el saldo de cada vencimiento. Si quedan 110 y abonas 95, quedan 15. Si la cuota distingue capital, intereses y comisiones, también debes respetar lo pendiente en cada concepto. Un reverso con motivo restablece el importe del vencimiento original.
+- **Calendario.** El rombo señala vencimientos abiertos, el punto indica movimientos y el lápiz cuenta anotaciones. Selecciona una fecha para consultar lo pendiente y lo registrado. Marcar una tarea como atendida no paga la cuota.
+- **Ecuador.** La guía de revisión mensual solo aparece si gestionas un espacio con la sección disponible y al menos un titular de Ecuador. Selecciona titular y mes. Verifica el RUC de 13 dígitos y compara diario y comprobantes por separado para no duplicar ventas. Descarga el Excel y revisa cada moneda con tu contador. El archivo no valida el RUC ante el SRI, no calcula impuestos ni presenta declaraciones.
+
+El acceso de caja no incluye estos recorridos. Las preguntas se muestran en español o inglés sin copiar identificadores, importes del usuario ni información tributaria a las preferencias.
+
 ## Mapa para mantenimiento
 
 | Pieza | Responsabilidad | Prueba |

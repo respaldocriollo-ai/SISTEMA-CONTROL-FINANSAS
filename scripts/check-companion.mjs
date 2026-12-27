@@ -30,6 +30,9 @@ export async function checkCompanion(page) {
   await faq.click();
   assert.equal(await box.locator("[data-companion-topic=activity]").count(),2);
   assert.equal(await box.locator("[data-companion-topic=cut]").count(),2);
+  for(const key of ["calendar","obligations","finance","contracts"])
+    assert.equal(await box.locator("[data-companion-topic="+key+"]").count(),1);
+  assert.equal(await box.locator("[data-companion-topic=transactions]").count(),0);
   const question = box.getByText("¿Qué incluyo al contar el efectivo?",{exact:true});
   await question.click();
   await box.getByText(/Cuenta los billetes/).waitFor();
@@ -106,4 +109,62 @@ export async function checkCompanion(page) {
   await page.keyboard.press("Escape");
   await page.selectOption("#locale","es");
   console.log("Companion avatars, positions, tours, validation, restoration and locale verified.");
+}
+
+// Run against a synthetic owner workspace with at least one active contract.
+// The local driver supplies the EC holder and feature flag combination.
+export async function checkFinanceGuide(page,{ecuador,enabled}) {
+  assert.equal(new URL(page.url()).hostname,"127.0.0.1");
+  const box=page.locator("#companion-panel"),trigger=page.locator("#companion-toggle");
+  const topic=key=>box.locator("[data-companion-topic="+key+"]");
+  const contracts=page.locator("#finance-contracts");
+  const fiscal=page.locator("#fiscal-workpaper");
+  const open=async()=>{
+    await trigger.click();
+    await box.getByText("Preguntas frecuentes",{exact:true}).click();
+  };
+  await page.selectOption("#locale","es");
+  if(ecuador) await fiscal.locator("select[name=holder] option").first().waitFor({state:"attached"});
+  await open();
+  assert.equal(await topic("fiscal").count(),ecuador?1:0);
+  assert.equal(await topic("transactions").count(),0);
+  await topic("calendar").locator("summary").click();
+  await topic("calendar").locator("button").click();
+  await page.locator("#money-calendar #guided-tour").waitFor();
+  await page.keyboard.press("Escape");
+  if(!await contracts.evaluate(el=>el.open)) await contracts.locator(":scope > summary").click();
+  await contracts.locator(".contract-list article").first().waitFor();
+  const transactions=contracts.locator('[aria-controls="finance-events"]');
+  assert.equal((await transactions.count())>0,enabled);
+  if(enabled) {
+    await transactions.first().click();
+    await page.locator("#finance-events > .contract-tools ~ .contract-tools button").first().waitFor();
+    await open();
+    await box.getByText("Revisar movimientos de financiación",{exact:true}).first().waitFor();
+    assert.equal(await topic("transactions").count(),2);
+    const partial=topic("transactions").filter({hasText:"abono parcial"});
+    await partial.locator("summary").click();
+    await partial.locator("button").click();
+    await page.locator("#finance-contracts #guided-tour").waitFor();
+    await page.keyboard.press("Escape");
+    await page.locator("#finance-events").getByText("Cerrar movimientos",{exact:true}).click();
+  }
+  await open();
+  assert.equal(await topic("transactions").count(),0);
+  if(ecuador) {
+    await topic("fiscal").locator("summary").click();
+    await topic("fiscal").locator("button").click();
+    await fiscal.locator("#guided-tour").waitFor();
+    await fiscal.getByRole("button",{name:"Siguiente"}).click();
+    await fiscal.getByRole("button",{name:"Siguiente"}).click();
+    assert.match(await fiscal.locator("#tour-description").innerText(),/no calcula impuestos/);
+  }
+  await page.keyboard.press("Escape");
+  await page.selectOption("#locale","en");
+  await trigger.click();
+  assert.equal(await topic("fiscal").count(),ecuador?1:0);
+  assert.match(await topic("obligations").locator("summary").textContent(),/left to pay/);
+  await page.keyboard.press("Escape");
+  await page.selectOption("#locale","es");
+  console.log("Contextual finance, calendar and Ecuador tours verified.");
 }

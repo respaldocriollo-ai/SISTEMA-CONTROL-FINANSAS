@@ -44,6 +44,44 @@ const cashierQuestions = [
   },
 ];
 
+const moneyQuestions=[
+  {
+    key:"contracts",
+    es:["¿Por qué el contrato no cambia mi caja?","El contrato guarda las condiciones pactadas. El capital y el cupo son límites. Un vencimiento solo programa lo pendiente."],
+    en:["Why didn’t the contract change cash?","The contract stores agreed terms. Principal and credit limit are ceilings. An installment only schedules an amount due."],
+  },
+  {
+    key:"finance",
+    es:["¿La simulación afecta a mi saldo?","Puedes probar una compra o una cuota sin modificar tus cuentas. El escenario se borra al cambiar de espacio."],
+    en:["Does a simulation affect my balance?","You can try a purchase or installment without changing your accounts. Switching workspaces clears the scenario."],
+  },
+  {
+    key:"transactions",
+    es:["¿El pago de la tarjeta vuelve a contar como gasto?","La compra ya contó como gasto. El pago reduce la deuda y la caja. Revisa los intereses y las comisiones por separado."],
+    en:["Does a card payment count as another expense?","The purchase was already an expense. Payment reduces debt and cash. Check interest and fees separately."],
+  },
+  {
+    key:"transactions", write:true,
+    es:["¿Cómo hago un abono parcial?","Selecciona Pago o Cobro. Si aparecen cuotas, elige solo una. Por ejemplo, un abono de 95 sobre una cuota de 110 deja 15 pendientes. Revisa el desglose y confirma una sola vez."],
+    en:["How do I make a partial payment?","Select Payment or Collection. If installments appear, choose just one. A payment of 95 on an installment of 110 leaves 15 outstanding. Review the breakdown and confirm only once."],
+  },
+  {
+    key:"obligations",
+    es:["¿Cómo compruebo cuánto falta pagar?","Filtra las obligaciones pendientes por pagar. Revisa el vencimiento y el saldo actual. Una cuota prevista y el saldo total del contrato pueden ser diferentes."],
+    en:["How do I check how much is left to pay?","Filter open payables. Check the due date and remaining balance. A planned installment may differ from the total contract balance."],
+  },
+  {
+    key:"calendar",
+    es:["¿Qué significa el rombo del calendario?","Ese día tiene vencimientos abiertos. Pulsa la fecha para distinguir lo pendiente de los movimientos registrados. Marcar un recordatorio como atendido no paga la cuota."],
+    en:["What does the calendar diamond mean?","That day has open due dates. Select the date to compare outstanding amounts and posted transactions. Completing a reminder does not pay an installment."],
+  },
+  {
+    key:"fiscal",
+    es:["¿Este Excel presenta mi declaración al SRI?","Es una revisión interna por titular y mes. Compara documentos y diario sin sumar ambos importes. Revisa el archivo con tu contador antes de declarar."],
+    en:["Does this workbook file my SRI tax return?","It is an internal review by entity and month. Compare documents and journal without adding the amounts together. Review the file with your accountant before filing."],
+  },
+];
+
 function element(tag, text) {
   return Object.assign(document.createElement(tag), {textContent:text ?? ""});
 }
@@ -170,7 +208,10 @@ export function companion(locale, destinations, start) {
     if (invalid && (!invalid.isConnected || invalid.closest("[hidden]") || invalid.disabled ||
       (!issue && invalid.validity.valid))) issue=invalid=null;
     if (invalid) {
-      panel.append(element("p",issue ? explanations[issue][locale()==="es"?0:1] : t[invalid.inputMode==="decimal"?14:invalid.type==="date"?15:13]),
+      const fieldHelp=invalid.closest("#finance-events") ?
+        (locale()==="es"?"Revisa la fecha, los importes y la selección de cuenta. En fechas anteriores o reversos escribe el motivo.":"Check date, amounts and account selection. Include a reason for earlier dates or reversals.") :
+        t[invalid.closest("#entry") && invalid.inputMode==="decimal"?14:invalid.closest("#entry") && invalid.type==="date"?15:13];
+      panel.append(element("p",issue ? explanations[issue][locale()==="es"?0:1] : fieldHelp),
         button(t[22],()=>{
           const field = invalid;
           close(false);
@@ -199,7 +240,11 @@ export function companion(locale, destinations, start) {
       faq.append(item);
     }
     const income = document.querySelector('#entry [name=kind] option[value="income"]:enabled');
-    for(const question of cashierQuestions) {
+    const questions=[...cashierQuestions,...moneyQuestions];
+    // Put the current task first, preserving the order within a topic.
+    questions.sort((a,b)=>Number(b.key===current)-Number(a.key===current));
+    for(const question of questions) {
+      if(question.write && !words.canPostFinance) continue;
       if (!allowed.includes(question.key) || (question.income && !income)) continue;
       const [q,a] = question[locale()];
       const item=element("details");
@@ -254,6 +299,8 @@ export function companion(locale, destinations, start) {
   }
   return (copy,topics,access)=>{
     words=copy;keys=topics;role=access;issue=invalid=context=null;
+    // A panel may finish loading after focus has reached its heading.
+    if(role) locate(document.activeElement);
     root.hidden=!role || Boolean(preference("hidden",2));
     reset.textContent=text()[5];
     reset.hidden=!root.hidden;

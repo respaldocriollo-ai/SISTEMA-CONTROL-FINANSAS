@@ -14,8 +14,17 @@ const topics = {
       "Elige un alias para cada espacio y habilita solo las operaciones necesarias. Puedes retirar los permisos o desvincular Telegram en cualquier momento.",
       "Consulta /ayuda en el chat cuando estén habilitados los comandos. Nunca envíes tu contraseña, códigos de autenticación ni información clínica.",
     ]],
+    fiscal:["Preparar la revisión mensual por RUC",[
+      "Elige el titular de Ecuador y el mes. Comprueba el RUC de 13 dígitos antes de pulsar Preparar revisión.",
+      "Revisa los proyectos del titular. Compara el diario con los documentos importados por separado. Sumar ambas cifras podría duplicar una venta.",
+      "Descarga el Excel y revisa cada moneda por separado con tu contador. Este informe interno no verifica el RUC, no calcula impuestos ni presenta declaraciones al SRI.",
+    ]],
+    transactions:["Revisar movimientos de financiación",[
+      "Comprueba la contraparte, el saldo por cobrar o pagar y el historial. La fecha efectiva puede ser anterior a la del registro.",
+      "Un desembolso cambia la caja y el capital. Los intereses y las comisiones afectan al resultado. Una compra con tarjeta se reconoce al comprar, una sola vez.",
+    ]],
     contracts:["Identificar préstamos y tarjetas",[
-      "Registra el contrato con un alias. Evita anotar números completos de tarjeta o códigos de seguridad.",
+      "Identifica cada contrato por su nombre y contraparte. Evita anotar números completos de tarjeta o códigos de seguridad.",
       "El capital o cupo pactado no es el saldo actual. Crear o archivar el contrato no mueve dinero ni registra vencimientos.",
     ]],
     trusted: ["Revisar mis dispositivos", ["Identifica cada dispositivo por su nombre. Si ya no lo controlas, retira su acceso.", "Comprueba el listado después del cambio. Si perdiste el autenticador, pide ayuda al titular familiar."]],
@@ -57,7 +66,7 @@ const topics = {
       "Consulta los saldos pendientes del espacio. Filtra por dirección o estado para revisar cada vencimiento.",
       "Para facturas u otros conceptos, quien administra puede vincular un cobro o gasto ya registrado. Busca la fecha real del pago. No vuelvas a registrar el movimiento.",
       "Para una cuota puedes desglosar capital, intereses y comisiones. Para una tarjeta indica saldo al corte y mínimo. Solo el pago previsto afecta la previsión.",
-      "Cada vínculo aplica el movimiento completo. Un reverso restituye el importe pendiente. Los préstamos y tarjetas solo permiten prever vencimientos.",
+      "Programar una cuota no registra el pago. Comprueba el contrato y el saldo pendiente antes de registrar un abono.",
     ]],
     savings:["Seguir una meta o inversión",[
       "Usa una cuenta exclusiva para cada meta. El saldo cuenta desde el primer movimiento de la cuenta.",
@@ -94,7 +103,7 @@ const topics = {
     calendar: ["Consultar el calendario financiero", [
       "Elige un mes y pulsa una fecha para revisar su flujo. Ver movimientos del día abre el informe de esa fecha.",
       "Con permiso de edición puedes guardar una nota, recordatorio o vencimiento. Los pendientes más antiguos aparecen al principio.",
-      "Marcar como atendido no registra un pago. Si pagaste, registra también el egreso en el diario.",
+      "El rombo indica vencimientos abiertos, el punto indica movimientos y el lápiz cuenta anotaciones. Marcar un recordatorio como atendido no registra un pago.",
     ]],
     suppliers: ["Gestionar proveedores", [
       "Añade el proveedor en el espacio correspondiente y selecciónalo en el formulario de egreso.",
@@ -125,8 +134,17 @@ const topics = {
       "Choose a workspace alias and enable only the actions you need. You can remove permissions or unlink Telegram at any time.",
       "When commands are enabled use /help in chat. Never send passwords, authentication codes or patient details.",
     ]],
+    fiscal:["Prepare a monthly review by RUC",[
+      "Choose the Ecuadorian entity and month. Check the 13-digit RUC before selecting Prepare review.",
+      "Review the entity’s projects. Compare the journal with imported documents separately. Adding them could count a sale twice.",
+      "Download Excel and review each currency separately with your accountant. This internal report does not verify the RUC, calculate taxes or file returns with the SRI.",
+    ]],
+    transactions:["Review financing transactions",[
+      "Check the counterparty, amount payable or receivable and history. The effective date can be earlier than the recording date.",
+      "A disbursement changes cash and principal. Interest and fees affect net result. A card purchase counts as an expense once, at purchase.",
+    ]],
     contracts:["Identify loans and cards",[
-      "Use an alias. Avoid full card numbers and security codes.",
+      "Check each contract by name and counterparty. Avoid full card numbers and security codes.",
       "The agreed principal or credit limit is not the current balance. Creating or archiving a contract does not move money or schedule payments.",
     ]],
     trusted: ["Review my devices", ["Identify each device by name. Revoke access for devices you no longer control.", "Check the list afterwards. If you lost your authenticator, ask the family owner for help."]],
@@ -168,7 +186,7 @@ const topics = {
       "Review the outstanding amounts for this space. Filter by direction or status to inspect due dates.",
       "For invoices and other items managers can link a recorded income or expense. Search by the actual payment date. Do not record it twice.",
       "Split a loan installment into principal, interest and fees. For cards enter the statement balance and minimum. Only the planned payment affects the forecast.",
-      "Each link applies the entire entry. A reversal restores the outstanding amount. Loans and cards are forecasts only.",
+      "Scheduling an installment does not post a payment. Check its contract and outstanding balance before recording a payment.",
     ]],
     savings:["Track a goal or investment",[
       "Use a dedicated account for each goal. Its balance includes all posted movements since the account was opened.",
@@ -205,7 +223,7 @@ const topics = {
     calendar: ["Review the financial calendar", [
       "Choose a month and a date. View daily transactions opens that day's report.",
       "With edit access you can add a note, reminder or due date. The earliest pending dates appear first.",
-      "Marking a reminder as handled does not post a payment. Record paid expenses in the journal.",
+      "The diamond marks open due dates, the dot marks transactions and the pencil counts notes. Completing a reminder does not post a payment.",
     ]],
     suppliers: ["Manage suppliers", [
       "Add a supplier in the right space, then select it when recording an expense.",
@@ -225,7 +243,7 @@ const topics = {
 };
 
 const destinations = {
-  balance:"#trial-balance", inbox:"#invoice-inbox", telegram:"#telegram-profile", trusted:"#devices-panel", install:"#install-panel", transfers:"#transfer-panel", reconcile:"#reconciliation-panel", csv:"#history-import-panel", catalog:"#catalog-panel", recover:"#family-devices",
+  fiscal:"#fiscal-workpaper", transactions:"#finance-events", balance:"#trial-balance", inbox:"#invoice-inbox", telegram:"#telegram-profile", trusted:"#devices-panel", install:"#install-panel", transfers:"#transfer-panel", reconcile:"#reconciliation-panel", csv:"#history-import-panel", catalog:"#catalog-panel", recover:"#family-devices",
   contracts:"#finance-contracts", project:"#manage-panel",family:"#new-family",team:"#cashier-access",finance:"#finance-preview", savings:"#savings", obligations:"#obligations", outlook:"#outlook", inventory:"#inventory",
   entry: "#entry", activity: "#cash-activity", close: "#closure-panel",
   budgets: "#budgets", suppliers: "#suppliers-panel", calendar: "#money-calendar", small: "#report-panel", cut: "#cash-cut", invite: "#invite-panel", consolidated: "#consolidation",
@@ -306,7 +324,25 @@ export function createHelp(locale) {
       words.entry=[title,words.entry[1]];
       if(!rights.income) words.activity=[words.activity[0],words.activity[1].slice(0,2)];
     }
-    const nextKey = [locale(), role, kind].join(":");
+    const manager=["owner","administrator"].includes(role);
+    // Fiscal choices are filtered to EC holders by the management panel itself.
+    const fiscalPanel=document.querySelector(destinations.fiscal);
+    const fiscal=manager && !!fiscalPanel?.querySelector("select[name=holder] option") && !fiscalPanel.closest("[hidden]");
+    const events=document.querySelector(destinations.transactions);
+    const transactions=(manager || role==="reader") && !!events && !events.closest("[hidden]") &&
+      !!document.querySelector('#finance-contracts button[aria-controls="finance-events"]');
+    words.canPostFinance=transactions && manager && !!events.querySelector(":scope > .contract-tools ~ .contract-tools button");
+    if (words.canPostFinance) {
+      const [title,steps]=words.transactions;
+      words.transactions=[title,steps.concat(es?[
+        "En Pago o Cobro selecciona un vencimiento abierto si aparece. Puedes abonar una parte. Respeta el saldo y los límites de capital, intereses y comisiones de la cuota.",
+        "Revisa caja, saldo y resultado antes de confirmar. No dupliques el pago en el diario. Un reverso requiere motivo y restituye el importe al vencimiento original.",
+      ]:[
+        "For a payment or collection choose one open installment if prompted. Partial payments must respect the remaining balance and principal, interest and fee limits.",
+        "Review cash, balance and result before confirming. Do not duplicate the payment in the journal. A reversal requires a reason and restores the original installment balance.",
+      ])];
+    }
+    const nextKey = [locale(), role, kind, fiscal, transactions,words.canPostFinance].join(":");
     if (renderedKey === nextKey) return;
     stop();
     renderedKey = nextKey;
@@ -318,6 +354,8 @@ export function createHelp(locale) {
       ["owner", "administrator"].includes(role) ?
         [...(role==="owner"?["family"]:[]), "project", "entry", "activity", "close", "cut", ...(kind === "project" ? ["invite","team"] : []), "budgets", "savings", "obligations", "outlook", "contracts", "finance", "inventory", "calendar", "suppliers", "small", "consolidated"] :
         ["budgets", "savings", "obligations", "outlook", "contracts", "finance", "inventory", "calendar", "small", "consolidated"];
+    if(fiscal) keys.unshift("fiscal");
+    if(transactions) keys.unshift("transactions");
     if (role && role!=="cashier") keys.push("balance");
     if (role) keys.push("trusted","install","telegram");
     if (["owner","administrator"].includes(role)) keys.unshift("inbox","catalog","transfers","reconcile","csv");
@@ -359,6 +397,20 @@ export function createHelp(locale) {
     }));
   }
 
+  // These panels are created after help and change asynchronously within a workspace.
+  queueMicrotask(()=>{
+    const observer=new MutationObserver(()=>{if(role) render();});
+    for(const selector of [destinations.fiscal,"#manage-panel","#finance-contracts"]) {
+      const section=document.querySelector(selector);
+      if(section) observer.observe(section,{attributes:true,attributeFilter:["hidden"]});
+    }
+    for(const selector of ["#fiscal-workpaper select[name=holder]","#finance-contracts .contract-list"]) {
+      const section=document.querySelector(selector);
+      if(section) observer.observe(section,{childList:true});
+    }
+    const events=document.querySelector(destinations.transactions);
+    if(events) observer.observe(events,{childList:true,subtree:true,attributes:true,attributeFilter:["hidden"]});
+  });
   return {
     render,
     open(book) {
