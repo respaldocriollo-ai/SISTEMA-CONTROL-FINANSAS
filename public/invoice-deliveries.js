@@ -7,6 +7,8 @@ const labels={
       "Vuelve a Entregas del facturador y elige Marcar como importado. Si ya estaban todos los eventos, basta con ese paso.",
       "En Conciliar cobros y devoluciones busca el día del pago. Comprueba el importe y los métodos antes de vincularlo con el diario."],
     retry:"Un reenvío idéntico no crea otro pendiente. Si falta una versión, importa primero los antecedentes y pide al proveedor que reenvíe el lote rechazado. Actualizar solo consulta los pendientes.",
+    continuation:"Continúa una factura ya importada. Un reenvío puede omitir antecedentes idénticos. Revisa los eventos nuevos antes de guardar.",
+    verified:"Este es el lote revisado en la bandeja.",version:"Versión",
     discardWarning:"Se retirará de pendientes. No borra documentos ni revierte pagos. Un reenvío idéntico no lo recuperará.",
     confirmWarning:"Se retirará solo si todos los eventos coinciden con la bandeja. No se concilian cobros aquí.",
     resolved:"Importación verificada. Lote retirado de pendientes.",removed:"Lote descartado. Los documentos y pagos no cambiaron.",
@@ -24,6 +26,8 @@ const labels={
       "Return to Billing provider deliveries and choose Mark imported. If all events are already in the inbox, this step is enough.",
       "In Match payments and refunds, find the payment date. Check the amount and methods before linking the payment to a journal entry."],
     retry:"An identical retry does not add another pending batch. If a version is missing, import earlier events first and ask the provider to resend the rejected batch. Refresh only checks pending deliveries.",
+    continuation:"Continues a previously imported invoice. Identical earlier events may be omitted from a retry. Review new events before saving.",
+    verified:"This is the batch reviewed in the inbox.",version:"Version",
     discardWarning:"Remove this batch from pending. This does not delete documents or reverse payments. An identical retry will not restore it.",
     confirmWarning:"The batch will be removed only if every event matches the inbox. Payments are not matched here.",
     resolved:"Import verified. Batch removed from pending.",removed:"Batch discarded. Documents and payments are unchanged.",
@@ -42,14 +46,25 @@ function button(key,w,onclick){
   el.dataset.delivery=key;
   return el;
 }
-export function createDeliveries(panel,locale,route,formatAmount,preview){
+// A sequence starting above 1 implies prior imported history, not necessarily a retransmission.
+export function continuesInvoice(events){
+  const starts=new Map();
+  for(const event of events){
+    if(event.invoiceId && Number.isSafeInteger(event.version))
+      starts.set(event.invoiceId,Math.min(starts.get(event.invoiceId)??Infinity,event.version));
+  }
+  return [...starts.values()].some(version=>version>1);
+}
+
+export function createDeliveries(panel,locale,route,formatAmount,preview,resolved=()=>{}){
   const box=node("details"),heading=node("summary"),guide=node("p"),status=node("p"),body=node("div"),decision=node("div");
   box.id="invoice-deliveries";
   status.setAttribute("role","status");
   const help=node("details");
   box.append(heading,guide,help,status,decision,body);
   panel.querySelector("form").before(box);
-  let task,source,scope,language,w;
+  let task,source,scope,language,w,reviewedId;
+  status.tabIndex=-1;
   function clear(){
     task?.abort();
     task=null;
@@ -72,8 +87,12 @@ export function createDeliveries(panel,locale,route,formatAmount,preview){
     details.append(node("summary",w.details));
     const dates=new Intl.DateTimeFormat(language,{dateStyle:"medium",timeZone:"UTC"});
     for(const e of row.events) details.append(node("p",[dates.format(new Date(e.date)),w[e.kind],
+      Number.isSafeInteger(e.version)?w.version+" "+e.version:"",
       e.amountMinor?formatAmount(e.amountMinor,language,scope.currency):""].filter(Boolean).join(" · ")));
-    return [node("h4",w.batch+" "+index),node("p",w.received+" · "+received.format(row.receivedAt)+" · "+received.resolvedOptions().timeZone),
+    return [node("h4",w.batch+" "+index),
+      ...(reviewedId && row.id===reviewedId?[node("strong",w.verified)]:[]),
+      ...(continuesInvoice(row.events)?[node("p",w.continuation)]:[]),
+      node("p",w.received+" · "+received.format(row.receivedAt)+" · "+received.resolvedOptions().timeZone),
       node("p",[...counts].map(([kind,count])=>w[kind]+" × "+count).join(" · ")),details];
   }
   function ask(row,action,offset,index,origin){
@@ -103,6 +122,10 @@ export function createDeliveries(panel,locale,route,formatAmount,preview){
           throw Error();
         }
         if(result.id!==row.id || result.action!==action) throw Error();
+        if(reviewedId===row.id){
+          reviewedId=undefined;
+          resolved(row.id);
+        }
         await load(0,action==="confirmed"?w.resolved:w.removed);
       }catch(error){
         if(request!==task) return;
@@ -110,14 +133,21 @@ export function createDeliveries(panel,locale,route,formatAmount,preview){
         guide.hidden=help.hidden=false;
         status.textContent=["missing","conflict","access","limited"].includes(error.message)?w[error.message]:w.error;
         body.append(button("refresh",w,()=>load(offset)));
+        if(box.open)status.focus();
       }
     });
     decision.replaceChildren(node("h4",w[action]),...summary(row,index),
       node("p",action==="review"?w.replace:action==="confirmed"?w.confirmWarning:w.discardWarning));
+    decision.lastElementChild.id="delivery-consequence";
+    for(const control of [confirm,cancel]){
+      control.setAttribute("aria-label",control.textContent+" · "+w[action]+" · "+w.batch+" "+index);
+      control.setAttribute("aria-describedby","delivery-consequence");
+    }
     decision.append(confirm,cancel);
     cancel.focus();
   }
   async function load(offset,done=""){
+    const navigating=body.contains(document.activeElement);
     clear();
     if(!box.open || box.hidden || !panel.open) return;
     const request=task=new AbortController();
@@ -157,10 +187,15 @@ export function createDeliveries(panel,locale,route,formatAmount,preview){
       status.textContent=[done,reason].filter(Boolean).join(" ");
     }
     body.append(button("refresh",w,()=>load(offset)));
+    if(box.open&&document.activeElement===document.body){
+      if(done||status.textContent)status.focus();
+      else if(navigating)body.querySelector("button")?.focus();
+    }
   }
   box.ontoggle=()=>load(0);
-  return (book,data)=>{
-    if(source===data && scope===book && language===locale()) return;
+  return (book,data,reviewed)=>{
+    if(source===data && scope===book && language===locale() && reviewedId===reviewed) return;
+    reviewedId=reviewed;
     clear();
     box.open=false;
     language=locale();

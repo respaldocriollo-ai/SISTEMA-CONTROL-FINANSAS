@@ -1,4 +1,4 @@
-import {createDeliveries} from "./invoice-deliveries.js";
+import {createDeliveries,continuesInvoice} from "./invoice-deliveries.js";
 import {invoiceCsvTemplate,parseInvoiceCsv,invoiceCsvError,invoiceCsvIssues,invoiceCsvReport} from "./invoice-csv.js";
 import {save as saveFile} from "./report-export.js";
 import {createMatches} from "./invoice-matches.js";
@@ -9,13 +9,15 @@ const copy = {
   es:{
     issues:"Filas por corregir", exportIssues:"Descargar incidencias CSV", issueHelp:"Primer error por fila. Corrige el archivo y vuelve a revisarlo. No se envió ninguna fila.",
     title:"Bandeja de comprobantes",
-    intro:"Importa documentos de venta para revisión. Esta bandeja no crea asientos ni vencimientos. No conecta con tu facturador ni transmite o valida documentos ante el SRI.",
+    intro:"Importa documentos de venta para revisión. Esta bandeja no crea asientos ni vencimientos. Las entregas de un conector activo se revisan por separado. La bandeja no transmite ni valida documentos ante el SRI.",
     ready:"Emisor del proyecto", setup:"Selecciona un proyecto con un titular activo y una identificación tributaria. Puedes asignarlo en Administrar espacio.",
     manage:"Administrar espacio", instructions:"Usa la plantilla CSV o el formato JSON interno v1, con la historia de cada factura desde su emisión. El lote admite de 1 a 20 eventos y hasta 48 KiB con sus códigos. Los importes son enteros en unidades menores de la moneda. Excluye nombres de clientes, notas y credenciales.",
     privacy:"Al revisar, Finansas verifica los eventos del archivo en su servidor. Solo se guardan al confirmar.",
     establishment:"Establecimiento", pointOfSale:"Punto de emisión", file:"Archivo JSON o CSV", csv:"Plantilla CSV", sample:"Ejemplo JSON",
     sampleHelp:"Sustituye los datos de ejemplo por los del emisor asignado. Escribe los dos códigos por separado para comprobarlos contra el archivo.",
-    preview:"Revisar archivo", save:"Guardar en bandeja", cancel:"Descartar vista previa", reload:"Actualizar bandeja",
+    deliveryContinuation:"La vista previa incluye el historial anterior. El recuento solo cubre los eventos presentados en esta revisión.",
+    returnHelp:"Vuelve a las entregas y busca el lote señalado como revisado, incluso en páginas posteriores. Verifica sus datos antes de marcarlo como importado.",
+    returnDelivery:"Volver a las entregas",preview:"Revisar archivo", save:"Guardar en bandeja", cancel:"Descartar vista previa", reload:"Actualizar bandeja",
     pending:"Pendientes de revisión", empty:"No hay comprobantes en la bandeja.", before:"Vista previa sin guardar",
     reviewed:"He revisado el emisor, el punto de emisión y los importes.", accepted:"Eventos nuevos", duplicates:"Repetidos",
     issued:"Emitida", adjusted:"Ajustada", credited:"Acreditada totalmente", voided:"Anulada",
@@ -37,13 +39,15 @@ const copy = {
   en:{
     issues:"Rows to correct", exportIssues:"Download CSV issues", issueHelp:"First error per row. Correct the file and review again. No rows were sent.",
     title:"Invoice inbox",
-    intro:"Import sales documents for review. This inbox does not create journal entries or obligations. It does not contact your billing provider or submit or validate documents with the SRI.",
+    intro:"Import sales documents for review. This inbox does not create journal entries or obligations. Review deliveries from an active connector separately. The inbox does not submit or validate documents with the SRI.",
     ready:"Project issuer", setup:"Select a project with an active legal entity and a tax ID. You can assign one in Manage workspace.",
     manage:"Manage workspace", instructions:"Use the CSV template or internal v1 JSON format with each invoice’s complete history starting at issue. Include 1–20 events and up to 48 KiB including the codes. Amounts are integers in minor currency units. Exclude customer names, notes and credentials.",
     privacy:"When you review a file, Finansas checks the events on its server. Only confirmation saves them.",
     establishment:"Establishment", pointOfSale:"Point of sale", file:"JSON or CSV file", csv:"CSV template", sample:"JSON example",
     sampleHelp:"Replace the example data with the assigned issuer’s details. Enter both codes separately to check them against the file.",
-    preview:"Review file", save:"Save to inbox", cancel:"Discard preview", reload:"Refresh inbox",
+    deliveryContinuation:"The preview includes earlier history. Counts cover only the events submitted for this review.",
+    returnHelp:"Return to deliveries and look for the batch marked as reviewed, including on later pages. Check its details before marking it imported.",
+    returnDelivery:"Return to deliveries",preview:"Review file", save:"Save to inbox", cancel:"Discard preview", reload:"Refresh inbox",
     pending:"Awaiting review", empty:"Your invoice inbox is empty.", before:"Unsaved preview",
     reviewed:"I have checked the issuer, point of sale and amounts.", accepted:"New events", duplicates:"Duplicates",
     issued:"Issued", adjusted:"Adjusted", credited:"Fully credited", voided:"Voided",
@@ -143,13 +147,33 @@ export function createInvoiceInbox(locale,formatAmount,route) {
   const reviewed = find("[name=reviewed]");
   const portfolio=createPortfolio(panel,locale,route,formatAmount);
   const matches=createMatches(panel,locale,route,formatAmount);
-  let book,today,data,offset,pending,message,language,current;
+  let book,today,data,offset,pending,message,language,current,reviewedId;
+  const goBack=node("button"),provenance=node("p");
+  goBack.type="button";
+  goBack.id="reviewed-delivery";
+  status.after(goBack);
+  find(".invoice-count").after(provenance);
+  goBack.onclick=()=>{
+    const box=find("#invoice-deliveries");
+    if(!reviewedId||box.hidden||current)return;
+    box.open=true;
+    box.querySelector("summary").focus();
+  };
   const deliveries=createDeliveries(panel,locale,route,formatAmount,async row=>{
     if(current || !data?.ready || panel.hidden || !panel.open) return;
     form.reset();
     fields.establishment.value=row.establishment;
     fields.pointOfSale.value=row.pointOfSale;
-    await submit(false,row.events);
+    await submit(false,row);
+  },id=>{
+    if(reviewedId===id){
+      reviewedId=undefined;
+      if(pending?.deliveryId===id)discard();
+      else {
+        goBack.hidden=true;
+        status.textContent=copy[locale()][message]??"";
+      }
+    }
   });
 
   function invoiceCard(invoice) {
@@ -179,7 +203,9 @@ export function createInvoiceInbox(locale,formatAmount,route) {
   }
 
   function controls() {
-    for (const control of panel.querySelectorAll("button,input")) control.disabled = !!current;
+    // Nested panels have their own disabled states and asynchronous requests.
+    for (const control of panel.querySelectorAll("button[data-inbox],form input,[name=reviewed],#reviewed-delivery,#invoice-deliveries button"))
+      if(!control.closest("#invoice-portfolio,#invoice-matches"))control.disabled=!!current;
     button("save").disabled = !!current || !reviewed.checked || !pending?.result.accepted;
     button("previous").hidden = !data || !offset;
     button("next").hidden = data?.nextOffset==null;
@@ -188,10 +214,16 @@ export function createInvoiceInbox(locale,formatAmount,route) {
     language = locale();
     portfolio(book,data,today);
     matches(book,data,today);
-    deliveries(book,data);
+    deliveries(book,data,reviewedId);
     const w = copy[language];
     for (const el of panel.querySelectorAll("[data-inbox]")) el.textContent = w[el.dataset.inbox];
     status.textContent = typeof message==="object"?invoiceCsvError(message,language):w[message] ?? "";
+    goBack.hidden=!reviewedId||!data?.ready;
+    goBack.textContent=w.returnDelivery;
+    if(!goBack.hidden)status.textContent+=" "+w.returnHelp;
+    provenance.hidden=!pending?.continuation;
+    provenance.textContent=provenance.hidden?"":w.deliveryContinuation;
+    reviewed.closest("label").hidden=Boolean(pending&&!pending.result.accepted);
     const issues=invoiceCsvIssues(message);
     errors.hidden=!issues.length;
     list.replaceChildren(...issues.map(issue=>node("li",invoiceCsvError(issue,language))));
@@ -217,19 +249,19 @@ export function createInvoiceInbox(locale,formatAmount,route) {
 
   function clear() {
     current?.abort();
-    current = data = pending = message = undefined;
+    current = data = pending = message = reviewedId = undefined;
     form.reset();
     reviewed.checked = false;
     offset = 0;
   }
 
   function discard() {
-    pending = message = undefined;
+    pending = message = reviewedId = undefined;
     reviewed.checked = false;
     render();
   }
 
-  async function load(start,saved=false) {
+  async function load(start,saved=false,receipt) {
     if (current || panel.hidden || !panel.open) return;
     clear();
     const request = current = new AbortController();
@@ -245,6 +277,7 @@ export function createInvoiceInbox(locale,formatAmount,route) {
       data = result;
       offset = start;
       message = saved ? "saved" : undefined;
+      if(saved&&result.ready)reviewedId=receipt;
     } catch {
       if (request===current) message = saved ? "stale" : "error";
     } finally {
@@ -270,7 +303,7 @@ export function createInvoiceInbox(locale,formatAmount,route) {
       else {
         const establishment = fields.establishment.value, pointOfSale = fields.pointOfSale.value;
         const scope = {establishment,pointOfSale,issuerTaxId:data.issuerTaxId,currency:book.currency};
-        let events=delivery;
+        let events=delivery?.events;
         if(!events){
           const file = fields.file.files[0];
           if (!file || file.size>bytes) { message="size"; return; }
@@ -307,10 +340,12 @@ export function createInvoiceInbox(locale,formatAmount,route) {
           !Number.isSafeInteger(result.duplicates) || result.duplicates<0) throw Error();
       if (save) {
         current = undefined;
-        await load(0,true);
+        await load(0,true,pending.deliveryId);
       } else {
         if (typeof result.previewHash!=="string" || !/^[a-f0-9]{64}$/.test(result.previewHash)) throw Error();
-        pending = {payload,result,key:crypto.randomUUID()};
+        pending = {payload,result,key:crypto.randomUUID(),deliveryId:delivery?.id,
+          continuation:!!delivery&&continuesInvoice(payload.events)};
+        if(!result.accepted)reviewedId=delivery?.id;
         message = result.accepted ? undefined : "repeated";
       }
     } catch (error) {

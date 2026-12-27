@@ -20,3 +20,15 @@ Cada tarjeta muestra la posición en la lista, la fecha y hora de recepción en 
 - Si necesitas soporte, informa de la hora y del tipo de error. Evita compartir documentos, identificadores y capturas de los importes.
 
 La prueba local `node scripts/check-delivery-ui.mjs` intercepta el tráfico de Chromium y utiliza respuestas sintéticas en español e inglés.
+
+## Reconocer una continuación
+
+Si los eventos de una factura empiezan después de la versión 1, la tarjeta indica que continúa una factura ya importada. Esto puede ser un envío de novedades o un lote acumulativo al que el servidor retiró antecedentes idénticos. No se afirma que hubo un reenvío si no se conoce ese dato. En **Ver fechas e importes** se muestra la versión de cada evento.
+
+La vista previa calcula el saldo con el historial anterior. Los contadores de eventos nuevos y repetidos se limitan a los que llegaron a revisión. Si ya estaban todos registrados, no hace falta volver a guardar. Usa **Volver a las entregas** después de revisar o guardar. La bandeja señala el lote correspondiente por su identidad, aunque otro lote haya cambiado el orden de las tarjetas. Si no aparece, revisa las siguientes páginas o actualiza. No confirmes un lote distinto por coincidir en importe o posición. Esa señal se conserva solo durante la revisión actual, sin guardar identificadores en el navegador.
+
+## Descargar la cartera
+
+La cartera muestra páginas de 25 documentos. **Descargar PDF** y **Descargar Excel** incluyen todos los documentos del filtro hasta 500. Por ejemplo, una descarga desde la tercera página de 51 documentos incluye los 51. Si hay más de 500, restringe el filtro antes de descargar. Al cambiar una página ya consultada, incluso si los importes totales se mantienen, se cancela la descarga y hay que consultar otra vez. Las páginas revisadas se comparan en memoria y se descartan al cambiar de período, filtro, acceso o proyecto o al cerrar la consulta.
+
+`node scripts/check-delivery-ui-sequence.mjs` comprueba el recorrido con cambios de posición y eventos repetidos, la confirmación por teclado, ambos formatos desde la tercera página, un cambio de documento con totales idénticos y el límite de descarga en Chromium local a 320 px en español e inglés.

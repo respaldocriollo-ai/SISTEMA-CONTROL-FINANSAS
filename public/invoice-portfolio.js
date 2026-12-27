@@ -4,6 +4,7 @@ import {buildTableXlsx,buildTablePdf,printablePdfText,decimalAmount,save} from "
 const labels={
   es:{title:"Cartera de comprobantes",guide:"Saldos de documentos importados a la fecha de corte. Se revisan por separado del diario y de las cuentas por cobrar. Un saldo cero no confirma la conciliación bancaria.",
     date:"Fecha de corte",state:"Estado",all:"Todos",pending:"Por vencer o para hoy",overdue:"Vencidos",settled:"Saldo cero",refund_due:"Por devolver",
+    whole:"PDF y Excel incluyen todas las páginas del filtro.",of:"de",changed:"Cambió una página consultada. Vuelve a consultar la cartera antes de descargar.",
     run:"Consultar cartera",previous:"Anterior",next:"Siguiente",download:"Descargar Excel",pdf:"Descargar PDF",busy:"Consultando…",empty:"Sin documentos para este filtro.",
     error:"No se pudo comprobar la cartera. Actualiza la bandeja e inténtalo de nuevo.",capacity:"Hay demasiados documentos. Ajusta la fecha de corte o el estado.",
     invoiceCount:"Comprobantes",dueMinor:"Por cobrar",overdueMinor:"De los cuales vencidos",refundDueMinor:"Por devolver",
@@ -11,6 +12,7 @@ const labels={
     summary:"Resumen",currency:"Moneda",issuer:"Emisor",page:"Página",project:"Proyecto",unknown:"Sin fecha"},
   en:{title:"Invoice balances",guide:"Imported document balances at the cutoff date. These are separate from the journal and receivables. A zero balance does not confirm bank reconciliation.",
     date:"As of",state:"Status",all:"All",pending:"Due today or later",overdue:"Overdue",settled:"Zero balance",refund_due:"Refund due",
+    whole:"PDF and Excel include all pages of this filter.",of:"of",changed:"A page you viewed has changed. Review balances again before downloading.",
     run:"Review balances",previous:"Previous",next:"Next",download:"Download Excel",pdf:"Download PDF",busy:"Loading…",empty:"No documents for this filter.",
     error:"Could not verify balances. Refresh the inbox and retry.",capacity:"Too many documents. Change the cutoff date or status.",
     invoiceCount:"Documents",dueMinor:"Outstanding",overdueMinor:"Of which overdue",refundDueMinor:"Refund due",
@@ -110,10 +112,19 @@ export function createPortfolio(parent,locale,route,formatAmount){
   const actions=node("div");
   actions.className="invoice-actions";
   actions.append(previous,next,excel,pdf);
-  panel.append(heading,hint,form,status,body,actions);
+  const coverage=node("p");
+  coverage.id="invoice-export-coverage";
+  status.tabIndex=-1;
+  for(const button of [excel,pdf])button.setAttribute("aria-describedby",coverage.id);
+  panel.append(heading,hint,form,status,coverage,body,actions);
   parent.append(panel);
   let book,source,w,language,controller,page,offset=0;
-  function clear(){
+  // At most 20 reviewed pages per active filter. Never retain these across scopes.
+  const viewed=new Map();
+  function clear(preserve=false){
+    if(preserve!==true)viewed.clear();
+    coverage.hidden=true;
+    coverage.textContent="";
     controller?.abort();
     controller=undefined;
     page=undefined;
@@ -124,8 +135,11 @@ export function createPortfolio(parent,locale,route,formatAmount){
   }
   function show(data){
     const money=value=>formatAmount(value,language,book.currency);
-    status.textContent=data.invoices.length?
-      [w.invoiceCount+" "+data.totals.invoiceCount,w.page+" "+(1+offset/25)].join(" · "):w.empty;
+    const count=data.totals.invoiceCount;
+    status.textContent=count?
+      [w.invoiceCount+" "+count,w.page+" "+(1+offset/25)+" "+w.of+" "+Math.ceil(count/25)].join(" · "):w.empty;
+    coverage.hidden=!count;
+    coverage.textContent=count>500?w.capacity:count?w.whole:"";
     const summary=node("div");
     summary.className="totals";
     for(const key of totals){
@@ -148,7 +162,7 @@ export function createPortfolio(parent,locale,route,formatAmount){
     body.replaceChildren(summary,cards);
     previous.hidden=offset===0;
     next.hidden=data.nextOffset===null;
-    excel.hidden=pdf.hidden=!data.invoices.length;
+    excel.hidden=pdf.hidden=!data.invoices.length||count>500;
     page=data;
   }
   async function request(start,format){
@@ -157,7 +171,8 @@ export function createPortfolio(parent,locale,route,formatAmount){
     const scope={bookId:book.id,bookName:book.name,currency:book.currency,issuerTaxId:source.issuerTaxId,
       asOf:date.value,state:state.value,offset:start};
     const snapshot=page;
-    clear();
+    const origin=document.activeElement;
+    clear(true);
     const task=controller=new AbortController();
     run.disabled=true;
     status.textContent=w.busy;
@@ -173,23 +188,46 @@ export function createPortfolio(parent,locale,route,formatAmount){
             !panel.open || date.value!==scope.asOf || state.value!==scope.state || locale()!==language ||
             [...totals,"invoiceCount"].some(field=>snapshot.totals[field]!==data.totals[field]) ||
             JSON.stringify(snapshot.invoices)!==JSON.stringify(data.invoices.slice(offset,offset+25))) throw Error();
+        for(const [start,seen] of viewed){
+          if(seen!==JSON.stringify(data.invoices.slice(start,start+25)))throw Error("PAGE_CHANGED");
+        }
         const make=format==="pdf"?portfolioPdf:portfolioFile;
         save(make(data,scope,language),"cartera-"+scope.asOf+"."+format);
         show(snapshot);
       }else{
+        if(snapshot&&(snapshot.holderId!==data.holderId||snapshot.holderName!==data.holderName||
+            [...totals,"invoiceCount"].some(key=>snapshot.totals[key]!==data.totals[key])))throw Error("PAGE_CHANGED");
+        if(data.totals.invoiceCount<=500){
+          const rows=JSON.stringify(data.invoices);
+          if(viewed.has(start)&&viewed.get(start)!==rows)throw Error("PAGE_CHANGED");
+          viewed.set(start,rows);
+        }
         offset=start;
         show(data);
       }
     }catch(error){
       if(controller===task) {
         if(download && snapshot && error.message==="PORTFOLIO_EXPORT_CAPACITY") show(snapshot);
-        status.textContent=["PORTFOLIO_CAPACITY","PORTFOLIO_EXPORT_CAPACITY"].includes(error.message)?w.capacity:w.error;
+        else viewed.clear();
+        status.textContent=["PORTFOLIO_CAPACITY","PORTFOLIO_EXPORT_CAPACITY"].includes(error.message)?w.capacity:
+          error.message==="PAGE_CHANGED"?w.changed:w.error;
       }
     }finally{
-      if(controller===task){run.disabled=false;controller=undefined;}
+      if(controller===task){
+        run.disabled=false;
+        controller=undefined;
+        if(panel.open&&document.activeElement===document.body){
+          if(download&&page&&(origin===excel||origin===pdf)&&!origin.hidden)origin.focus();
+          else status.focus();
+        }
+      }
     }
   }
-  form.addEventListener("submit",event=>{event.preventDefault();void request(0);});
+  form.addEventListener("submit",event=>{
+    event.preventDefault();
+    clear();
+    void request(0);
+  });
   form.addEventListener("input",clear);
   state.addEventListener("change",clear);
   previous.onclick=()=>request(Math.max(0,offset-25));
