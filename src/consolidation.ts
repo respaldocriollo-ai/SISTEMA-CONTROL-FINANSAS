@@ -1,3 +1,4 @@
+import {consolidationFinance} from "./consolidation-finance.ts";
 import type { Database } from "./database.ts";
 import { authenticatedUser } from "./identity/routes.ts";
 
@@ -71,6 +72,7 @@ export async function consolidationRoute(request: Request, db: Database, headers
   const to = url.searchParams.get("to") ?? "";
   if (!validDay(from) || !validDay(to) || from > to ||
       Date.parse(to) - Date.parse(from) > 366 * 86_400_000) return error("INVALID_INPUT", 400);
+  if (url.searchParams.get("financing") === "1") return consolidationFinance(db,headers,familyId,user.id,to);
   const { results } = await db.prepare(consolidationSummarySql)
     .bind(familyId, user.id, from, to, from, to).all<CurrencyTotal>();
   if (!results.length) return error("NOT_FOUND", 404);

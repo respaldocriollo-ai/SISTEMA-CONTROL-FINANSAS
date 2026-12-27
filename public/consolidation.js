@@ -1,3 +1,4 @@
+import { createFinancingPanel } from "./consolidation-finance.js";
 import { apiFetch as fetch } from "./diagnostic-log.js";
 import { renderMonitor, validateSummary } from "./monitor.js";
 import { downloadConsolidation } from "./consolidation-export.js";
@@ -31,6 +32,7 @@ export function createConsolidation(locale) {
   const status = document.querySelector("#consolidation-status");
   const download = document.querySelector("#consolidation-downloads");
   const monitor = document.querySelector("#financial-monitor");
+  const financing = createFinancingPanel(download, locale, money);
   let history;
   async function compare(range) {
     const request = ++revision;
@@ -68,6 +70,7 @@ export function createConsolidation(locale) {
     if (!report) history = undefined;
     renderMonitor(monitor, report, history, locale(), money, compare);
     download.hidden = !report;
+    financing(report, familyId);
     totals.replaceChildren(...(report?.totals ?? []).map(item => {
       const row = document.createElement("tr");
       for (const value of [item.currency, item.bookCount,
