@@ -105,6 +105,15 @@ try{
       assert.deepEqual(wide,{overflow:0,out:[]},size+" "+width);
     }
   }
+  // Resize can complete asynchronously between focus and a keystroke.
+  for(const width of [390,1440]){
+    const original=cashier.locator("li button").last();
+    await original.focus();
+    await page.setViewportSize({width,height:844});
+    await page.waitForFunction(wide=>document.getElementById("navigation").open===wide,width===1440);
+    assert.ok(await original.evaluate(el=>el===document.activeElement),
+      "Automatic navigation layout moved focus to "+await page.evaluate(()=>document.activeElement.id));
+  }
   const focused=locator=>locator.evaluate(el=>el===document.activeElement);
   for(const lang of ["es","en"]){
     await page.selectOption("#locale",lang);

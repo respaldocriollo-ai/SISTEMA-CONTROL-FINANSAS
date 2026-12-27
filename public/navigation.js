@@ -113,7 +113,10 @@ export function createNavigation() {
 
   function syncLayout() {
     if (menu.open && (workspace.hidden || menu.matches(":modal")===platform.matches)) menu.close();
-    if (platform.matches && !workspace.hidden && desktopOpen && !menu.open) menu.show();
+    // A responsive desktop rail is passive. dialog.show() would autofocus its
+    // close button during resize, stealing the next keystroke from the form.
+    // Explicit menu actions below still use show() or showModal().
+    if (platform.matches && !workspace.hidden && desktopOpen && !menu.open) menu.open = true;
     updateLayout();
   }
 
