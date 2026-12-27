@@ -28,6 +28,7 @@ const topics = {
       "Elige el titular de Ecuador y el mes. Comprueba el RUC de 13 dígitos antes de pulsar Preparar revisión.",
       "Revisa los proyectos del titular. Compara el diario con los documentos importados por separado. Sumar ambas cifras podría duplicar una venta.",
       "Descarga el Excel y revisa cada moneda por separado con tu contador. Este informe interno no verifica el RUC, no calcula impuestos ni presenta declaraciones al SRI.",
+      "Para revisar varios meses, abre la revisión por período. En Declaraciones y pagos registra la fecha y la referencia de cada cambio. El estado pagado requiere el importe declarado y una referencia distinta.",
     ]],
     transactions:["Revisar movimientos de financiación",[
       "Comprueba la contraparte, el saldo por cobrar o pagar y el historial. La fecha efectiva puede ser anterior a la del registro.",
@@ -158,6 +159,7 @@ const topics = {
       "Choose the Ecuadorian entity and month. Check the 13-digit RUC before selecting Prepare review.",
       "Review the entity’s projects. Compare the journal with imported documents separately. Adding them could count a sale twice.",
       "Download Excel and review each currency separately with your accountant. This internal report does not verify the RUC, calculate taxes or file returns with the SRI.",
+      "For several months, open the period review. In Returns and payments record each change with its date and reference. Marking a return paid requires the declared amount and a different reference.",
     ]],
     transactions:["Review financing transactions",[
       "Check the counterparty, amount payable or receivable and history. The effective date can be earlier than the recording date.",

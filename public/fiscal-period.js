@@ -1,0 +1,244 @@
+import {buildTableXlsx,decimalAmount,save} from "./report-export.js";
+
+const fields=["incomeMinor","expenseMinor","netMinor","issuedMinor","creditedMinor","voidedMinor","documentNetMinor","collectedMinor","refundedMinor"];
+const copy={
+  es:{
+    title:"Ecuador · Revisión por período",change:"Cambiar titular",type:"Período",reference:"Mes de referencia",
+    month:"Mes",half:"Semestre",year:"Año",run:"Preparar período",download:"Descargar Excel del período",
+    guide:"El semestre abarca enero a junio o julio a diciembre. El año incluye los doce meses. Cada moneda se revisa por separado.",
+    notice:"Uso interno. El RUC no está verificado con el SRI. No se calculan impuestos ni se presentan declaraciones.",
+    separation:"Los documentos y el diario se muestran por separado. No sumes sus resultados.",
+    loading:"Consultando",error:"No se pudo comprobar el período completo. Revisa el titular y vuelve a consultar.",
+    invalid:"Se requiere un RUC de 13 dígitos.",empty:"Este titular no tiene proyectos.",ready:"Revisión del período lista",
+    summary:"Resumen",months:"Meses",projects:"Proyectos",currency:"Moneda",entity:"Titular",status:"Estado",
+    project:"Proyecto",active:"Activo",archived:"Archivado",count:"Emisiones",
+    labels:["Ingresos","Gastos","Resultado del diario","Emitido","Notas de crédito","Anulado","Neto documental","Cobros","Reembolsos"]
+  },
+  en:{
+    title:"Ecuador · Period review",change:"Change legal entity",type:"Period",reference:"Reference month",
+    month:"Month",half:"Half year",year:"Year",run:"Prepare period",download:"Download period in Excel",
+    guide:"Half years run from January through June or July through December. A year includes all twelve months. Each currency is reviewed separately.",
+    notice:"For internal use. The RUC has not been verified with the SRI. This review does not calculate taxes or submit a return.",
+    separation:"Documents and journal entries are shown separately. Do not add their results together.",
+    loading:"Loading",error:"Could not verify the entire period. Check the legal entity and try again.",
+    invalid:"A 13-digit RUC is required.",empty:"This entity has no projects.",ready:"Period review ready",
+    summary:"Summary",months:"Months",projects:"Projects",currency:"Currency",entity:"Legal entity",status:"Status",
+    project:"Project",active:"Active",archived:"Archived",count:"Issued invoices",
+    labels:["Income","Expenses","Journal result","Issued","Credit notes","Voided","Net documents","Collections","Refunds"]
+  }
+};
+function ensure(ok){
+  if(!ok) throw Error("INVALID_FISCAL_PERIOD");
+}
+
+export function fiscalMonths(month,period){
+  ensure(typeof month==="string" && /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month) && ["month","half","year"].includes(period));
+  const size=period==="month"?1:period==="half"?6:12;
+  const start=Math.floor((Number(month.slice(5))-1)/size)*size+1;
+  return Array.from({length:size},(_,i)=>month.slice(0,5)+String(start+i).padStart(2,"0"));
+}
+
+function scopeKey(result){
+  const {name,archived}=result.holder;
+  ensure(typeof name==="string" && typeof archived==="boolean" && result.projects.length<=100);
+  const roster=result.projects.map(({bookId,bookName,currency,archived})=>{
+    ensure(typeof bookId==="string" && typeof archived==="boolean");
+    return JSON.stringify([bookId,bookName,currency,archived]);
+  });
+  return JSON.stringify([name,archived,roster.sort()]);
+}
+
+function merge(groups,key,source,meta){
+  const row=groups.get(key)??{...meta,invoiceCount:0};
+  row.invoiceCount+=source.invoiceCount;
+  ensure(Number.isSafeInteger(row.invoiceCount));
+  for(const field of fields) row[field]=String(BigInt(row[field]??0)+BigInt(source[field]));
+  groups.set(key,row);
+}
+
+// Reuse the monthly validator and require the same project roster for the whole
+// period. A book is counted once even when it appears in all twelve months.
+export function groupFiscalPeriod(map,entity,month,period,checkFiscal){
+  const months=fiscalMonths(month,period);
+  ensure(map instanceof Map && map.size===months.length && entity?.country==="EC");
+  const projects=new Map(),totals=new Map(),monthly=[];
+  let holder,roster;
+  for(const date of months){
+    const current=checkFiscal(map.get(date),entity,date);
+    holder??=current.holder;
+    const key=scopeKey(current);
+    roster??=key;
+    ensure(roster===key);
+    for(const row of current.projects){
+      const {bookId,bookName,archived,currency}=row;
+      merge(projects,bookId,row,{bookId,bookName,archived,currency});
+    }
+    for(const row of current.totals){
+      const {currency,bookCount}=row;
+      monthly.push({...row,month:date});
+      merge(totals,currency,row,{currency,bookCount});
+    }
+  }
+  const byCurrency=(a,b)=>a.currency.localeCompare(b.currency);
+  return {holder,months,monthly:monthly.sort(byCurrency),totals:[...totals.values()].sort(byCurrency),
+    projects:[...projects.values()].sort(byCurrency)};
+}
+
+function tables(data,w){
+  const values=row=>[{decimal:String(row.invoiceCount)},...fields.map(key=>({decimal:decimalAmount(row[key],row.currency)}))];
+  const tail=[w.count,...w.labels];
+  return [
+    [[w.currency,w.month,w.projects,...tail],...data.monthly.map(row=>[row.currency,row.month,String(row.bookCount),...values(row)])],
+    [[w.currency,w.project,w.status,...tail],...data.projects.map(row=>[row.currency,row.bookName,row.archived?w.archived:w.active,...values(row)])]
+  ];
+}
+
+const range=months=>months.length===1?months[0]:months[0]+" – "+months.at(-1);
+export function fiscalPeriodFile(map,entity,month,period,locale,checkFiscal){
+  const data=groupFiscalPeriod(map,entity,month,period,checkFiscal);
+  ensure(data.projects.length);
+  const w=copy[locale];
+  const [monthly,projects]=tables(data,w);
+  const summary=[[w.entity,data.holder.name],["RUC",data.holder.taxIdentifier],
+    [w.status,data.holder.archived?w.archived:w.active],[w.type,range(data.months)],
+    [w.notice],[w.separation]];
+  for(const row of data.totals){
+    summary.push([w.currency,row.currency],[w.projects,String(row.bookCount)],[w.count,String(row.invoiceCount)]);
+    fields.forEach((key,i)=>summary.push([w.labels[i],{decimal:decimalAmount(row[key],row.currency)}]));
+  }
+  const widths=[16,38,19,...Array(10).fill(24)];
+  return buildTableXlsx(monthly,{name:w.months,columns:widths.length,widths,freeze:true,
+    summary:{name:w.summary,rows:summary},details:{name:w.projects,rows:projects,widths}});
+}
+
+const node=(tag,text="")=>Object.assign(document.createElement(tag),{textContent:text});
+function table(title,rows){
+  const wrap=node("div"),grid=node("table");
+  wrap.className="table-scroll";
+  wrap.tabIndex=0;
+  wrap.setAttribute("role","region");
+  wrap.setAttribute("aria-label",title);
+  grid.append(node("caption",title));
+  const header=grid.createTHead().insertRow(),body=grid.createTBody();
+  for(const label of rows[0]) header.append(Object.assign(node("th",label),{scope:"col"}));
+  for(const row of rows.slice(1)){
+    const tr=body.insertRow();
+    for(const cell of row) tr.append(node("td",cell?.decimal??cell));
+  }
+  wrap.append(grid);
+  return wrap;
+}
+
+export function createFiscalPeriod(anchor,api,checkFiscal){
+  const panel=node("details"),heading=node("summary"),identity=node("p"),change=node("button");
+  panel.id="fiscal-period";
+  anchor.after(panel);
+  const guide=node("p"),notice=node("p"),form=node("form"),period=node("select"),month=node("input");
+  const run=node("button"),download=node("button"),status=node("p"),body=node("div");
+  const field=control=>{
+    const label=node("label"),caption=node("span");
+    label.append(caption,control);
+    form.append(label);
+    return caption;
+  };
+  const typeLabel=field(period),monthLabel=field(month);
+  period.name="period";
+  month.type="month";
+  month.required=true;
+  month.name="month";
+  run.type="submit";
+  change.type=download.type="button";
+  run.dataset.period="run";
+  download.dataset.period="download";
+  status.setAttribute("role","status");
+  form.append(run);
+  panel.append(heading,identity,change,guide,notice,form,status,body,download);
+  panel.hidden=download.hidden=true;
+  let version=0,scope,holder,language,w,report;
+  function clear(){
+    version++;
+    report=null;
+    status.textContent="";
+    download.hidden=true;
+    body.replaceChildren();
+    run.disabled=!/^\d{13}$/.test(holder?.taxIdentifier??"");
+    if(run.disabled && w && !panel.hidden) status.textContent=w.invalid;
+  }
+  function available(){
+    return !panel.hidden && panel.open && holder?.country==="EC" && ["owner","administrator"].includes(scope?.role);
+  }
+  month.addEventListener("input",clear);
+  period.addEventListener("change",clear);
+  panel.addEventListener("toggle",()=>{if(!panel.open) clear();});
+  change.onclick=()=>{
+    anchor.open=true;
+    anchor.querySelector('select[name="holder"]')?.focus();
+  };
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    clear();
+    if(!available() || run.disabled) return;
+    const turn=version,ref=month.value,kind=period.value;
+    run.disabled=true;
+    try{
+      const months=fiscalMonths(ref,kind),map=new Map();
+      const path="families/"+encodeURIComponent(scope.familyId)+"/legal-entities/"+encodeURIComponent(holder.id)+"/fiscal-workpaper?month=";
+      let roster;
+      for(const date of months){
+        status.textContent=w.loading+" "+date;
+        const result=await api(path+date,"GET");
+        if(turn!==version || !available()) return;
+        const key=scopeKey(checkFiscal(result,holder,date));
+        roster??=key;
+        ensure(roster===key);
+        map.set(date,result);
+      }
+      const data=groupFiscalPeriod(map,holder,ref,kind,checkFiscal);
+      if(!data.projects.length){status.textContent=w.empty;return;}
+      body.append(node("h4",range(months)),node("p",w.separation));
+      for(const row of data.totals){
+        body.append(node("p",[row.currency,...[2,6].map(i=>w.labels[i]+" "+decimalAmount(row[fields[i]],row.currency))].join(" · ")));
+      }
+      const [monthly,projects]=tables(data,w);
+      body.append(table(w.months,monthly),table(w.projects,projects));
+      report={map,ref,kind,months};
+      status.textContent=w.ready;
+      download.hidden=false;
+    }catch{
+      if(turn===version){clear();status.textContent=w.error;}
+    }finally{if(turn===version) run.disabled=false;}
+  };
+  download.onclick=()=>{
+    if(!available() || !report || report.ref!==month.value || report.kind!==period.value) return;
+    try{
+      const {map,ref,kind,months}=report;
+      const file=fiscalPeriodFile(map,holder,ref,kind,language,checkFiscal);
+      save(file,"EC-"+months[0]+(months.length>1?"_"+months.at(-1):"")+".xlsx");
+    }catch{clear();status.textContent=w.error;}
+  };
+  return (book,entity,locale)=>{
+    const same=scope===book && holder?.id===entity?.id;
+    scope=book;
+    holder=entity;
+    language=locale;
+    w=copy[locale];
+    panel.hidden=!book || entity?.country!=="EC" || !["owner","administrator"].includes(book.role);
+    panel.open=false;
+    clear();
+    identity.textContent="";
+    if(panel.hidden) return;
+    heading.textContent=w.title;
+    identity.textContent=[holder.name,holder.taxIdentifier,holder.archivedAt?w.archived:""].filter(Boolean).join(" · ");
+    change.textContent=w.change;
+    guide.textContent=w.guide;
+    notice.textContent=w.notice;
+    typeLabel.textContent=w.type;
+    monthLabel.textContent=w.reference;
+    const prior=period.value;
+    period.replaceChildren(...["month","half","year"].map(key=>new Option(w[key],key)));
+    period.value=same && prior?prior:"half";
+    if(!same) month.value=new Intl.DateTimeFormat("sv-SE",{year:"numeric",month:"2-digit",timeZone:"America/Guayaquil"}).format();
+    run.textContent=w.run;
+    download.textContent=w.download;
+  };
+}

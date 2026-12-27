@@ -338,3 +338,11 @@ body.signed-in #title {
 #fiscal-profile .profile-choice { display: flex; align-items: center; gap: .65rem; min-height: 44px; cursor: pointer; }
 #fiscal-profile .profile-choice input { width: 1.25rem; height: 1.25rem; flex: none; }
 #fiscal-profile input:not([type=checkbox]) { width: 100%; min-width: 0; }
+#fiscal-filings, #fiscal-period { overflow-wrap: anywhere; min-width: 0; }
+#fiscal-filings article { padding: .75rem; margin-block: .65rem; border: 1px solid var(--line); border-radius: .65rem; }
+#fiscal-filings form { display: grid; gap: .8rem; grid-template-columns: minmax(0,1fr); }
+#fiscal-filings button { margin: .25rem .3rem .25rem 0; max-width: 100%; white-space: normal; }
+#fiscal-filings label { min-width: 0; }
+#fiscal-filings label:has(input[type=checkbox]) { display: flex; align-items: center; gap: .7rem; }
+#fiscal-filings input[type=checkbox] { order: -1; width: 1.25rem; height: 1.25rem; flex: none; }
+#fiscal-filings input:not([type=checkbox]), #fiscal-filings select { min-width: 0; width: 100%; }

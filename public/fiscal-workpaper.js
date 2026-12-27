@@ -1,3 +1,4 @@
+import {createFiscalPeriod} from "./fiscal-period.js";
 import {createFiscalProfile} from "./fiscal-profile.js";
 import {buildTableXlsx,decimalAmount,save} from "./report-export.js";
 import {currencyDigits} from "./currency-catalog.js";
@@ -113,6 +114,7 @@ export function createFiscalPanel(api){
   status.setAttribute("role","status");
   form.append(run);
   panel.append(heading,guide,notice,form,status,body,download);
+  const periodView=createFiscalPeriod(panel,api,checkFiscal);
   let scope,source,entities=[],language,w,version=0,report;
   function clear(){
     version++;
@@ -139,7 +141,11 @@ export function createFiscalPanel(api){
     body.append(wrapper);
   }
   choose.addEventListener("change",clear);
-  const syncProfile=()=>profile(scope,entities.find(entity=>entity.id===choose.value),language);
+  const syncProfile=()=>{
+    const entity=entities.find(entity=>entity.id===choose.value);
+    profile(scope,entity,language);
+    periodView(scope,entity,language);
+  };
   choose.addEventListener("change",syncProfile);
   month.addEventListener("input",clear);
   panel.addEventListener("toggle",()=>{if(!panel.open) clear();});

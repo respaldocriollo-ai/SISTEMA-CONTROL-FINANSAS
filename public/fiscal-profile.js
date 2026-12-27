@@ -1,3 +1,4 @@
+import {createFilings} from "./fiscal-filings.js";
 import {apiFetch} from "./diagnostic-log.js";
 
 const copy={
@@ -29,6 +30,8 @@ export function createFiscalProfile(anchor){
   retry.type="button";
   panel.append(heading,identity,guide,status,body,retry);
   anchor.after(panel);
+  const filings=createFilings(panel);
+  let currentBook;
   let language,holder,path,controller,w;
   function stop(){
     controller?.abort();
@@ -112,6 +115,7 @@ export function createFiscalProfile(anchor){
           return;
         }
         if(!response.ok) throw Error(response.status===409?"conflict":"error");
+        filings(currentBook,holder,language);
         await load(true);
       }catch(error){
         if(controller===task){
@@ -152,6 +156,8 @@ export function createFiscalProfile(anchor){
     panel.hidden=anchor.hidden || !book || !holder || holder.country!=="EC" || !!holder.archivedAt ||
       !/^\d{13}$/.test(holder.taxIdentifier??"") || !["owner","administrator"].includes(book.role);
     identity.textContent="";
+    currentBook=book;
+    filings(book,holder,language);
     if(panel.hidden) return;
     path="/api/v1/families/"+encodeURIComponent(book.familyId)+"/legal-entities/"+encodeURIComponent(holder.id)+"/fiscal-profile";
     heading.textContent=w.title+" · "+holder.name;

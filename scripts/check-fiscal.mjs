@@ -50,6 +50,8 @@ export async function checkFiscal(page){
     assert.equal((await updated).status(),201);
     await profile.locator('[data-revision="'+(lang==="es"?1:2)+'"]').waitFor();
     assert.equal(await input("active").isChecked(),lang==="es");
+    if(lang==="es") await checkFilings(page);
+    await checkPeriod(page,lang);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
     await panel.locator('input[type="month"]').fill("2024-02");
     const response=page.waitForResponse(r=>r.url().includes("/fiscal-workpaper?"));
@@ -194,4 +196,65 @@ async function checkInvoiceMatch(page,payment){
   await matches.locator('article[data-state="unlinked"]').waitFor();
   assert.deepEqual(await balance(),initial,"Unlinking must not reverse the original entry");
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+}
+
+async function checkFilings(page){
+  const panel=page.locator("#fiscal-filings");
+  await panel.locator(":scope > summary").click();
+  await panel.getByRole("button",{name:"Nueva declaración"}).click();
+  const field=name=>panel.locator('[name="'+name+'"]');
+  await field("state").selectOption("submitted");
+  await field("amount").fill("37,25");
+  await field("reference").fill("TEST-01");
+  async function submit(){
+    await field("reviewed").check();
+    const response=page.waitForResponse(r=>r.url().endsWith("/fiscal-filings") && r.request().method()==="POST");
+    await panel.getByRole("button",{name:"Guardar estado"}).click();
+    assert.equal((await response).status(),201);
+    await panel.getByText("Estado guardado.",{exact:true}).waitFor();
+  }
+  await submit();
+  await panel.getByRole("button",{name:"Actualizar"}).click();
+  await field("state").selectOption("paid");
+  assert.equal(await field("amount").inputValue(),"37.25");
+  assert.equal(await field("amount").evaluate(el=>el.readOnly),true);
+  await field("reference").fill("PAGO-01");
+  await submit();
+  const download=page.waitForEvent("download");
+  await panel.getByRole("button",{name:"Excel de declaraciones"}).click();
+  const xlsx=await download;
+  const bytes=readFileSync(await xlsx.path());
+  for(const value of ["PAGO-01","<v>37.25</v>"]) assert.ok(bytes.includes(value));
+  assert.equal(bytes.includes("TEST-01"),false);
+  await xlsx.delete();
+  await panel.getByRole("button",{name:"Ver historial"}).click();
+  await panel.locator("article").filter({hasText:"TEST-01"}).waitFor();
+  assert.equal(await panel.locator("article").count(),3);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+}
+
+async function checkPeriod(page,lang){
+  const panel=page.locator("#fiscal-period");
+  if(!await panel.evaluate(el=>el.open)) await panel.locator(":scope > summary").click();
+  await panel.locator("[name=period]").selectOption(lang==="es"?"half":"year");
+  await panel.locator("[name=month]").fill("2024-02");
+  if(lang==="es"){
+    const failMonth=/fiscal-workpaper\?month=2024-03$/;
+    await page.route(failMonth,route=>route.fulfill({status:503,json:{code:"UNAVAILABLE"}}),{times:1});
+    await panel.locator("[data-period=run]").click();
+    await panel.getByText(/No se pudo comprobar el período completo/).waitFor();
+    assert.equal(await panel.locator("table").count(),0);
+    assert.ok(await panel.locator("[data-period=download]").isHidden());
+  }
+  await panel.locator("[data-period=run]").click();
+  await panel.locator("table").first().waitFor({timeout:30000});
+  assert.equal(await panel.locator("table").count(),2);
+  const wait=page.waitForEvent("download");
+  await panel.locator("[data-period=download]").click();
+  const file=await wait;
+  assert.equal(file.suggestedFilename(),"EC-2024-01_2024-"+(lang==="es"?"06":"12")+".xlsx");
+  const bytes=readFileSync(await file.path());
+  for(const value of ["Proyecto fiscal","2024-01","sheet3.xml"]) assert.ok(bytes.includes(value));
+  await file.delete();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
 }

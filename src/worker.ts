@@ -1,3 +1,4 @@
+import {fiscalFilingsRoute} from "./fiscal-filings.ts";
 import {fiscalProfileRoute} from "./fiscal-profile.ts";
 import {invoiceMatchesRoute} from "./integrations/invoice-matches.ts";
 import { deviceDelegationRoute } from "./identity/device-delegation.ts";
@@ -89,6 +90,10 @@ export default {
         if (path.startsWith("/api/v1/telegram/")) {
           const telegram = await telegramLinkRoute(request, env.DB, new Headers(headers), env);
           if (telegram) return telegram;
+        }
+        if (path.endsWith("/fiscal-filings")) {
+          const result=await fiscalFilingsRoute(request,env.DB,new Headers(headers));
+          if (result) return result;
         }
         if (path.endsWith("/fiscal-profile")) {
           const result=await fiscalProfileRoute(request,env.DB,new Headers(headers));
