@@ -34,6 +34,12 @@ try {
   await context.route("**/*", route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   await page.goto(origin);
   assert.equal(new URL(page.url()).origin,origin);
+  assert.ok(await page.isHidden("#trusted-name"));
+  await page.check("#login [name=trust]");
+  assert.ok(await page.isVisible("#trusted-name"));
+  assert.ok(await page.locator("#login [name=deviceName]").evaluate(el=>el.required));
+  await page.uncheck("#login [name=trust]");
+  assert.ok(await page.locator("#login [name=deviceName]").isDisabled());
   await page.locator("#login [name=username]").fill("piloto");
   await page.locator("#login [name=password]").fill(fixture.password);
   const loginStep=Math.floor(Date.now()/30_000)+1;
@@ -110,6 +116,13 @@ try {
   await page.locator("#entry-button").click();
   await page.getByText("Movimiento guardado.", { exact: true }).waitFor();
   await page.locator("#net-total").filter({hasText:/12,34/}).waitFor();
+  await page.locator("#recent-entries li").filter({hasText:/12,34/}).waitFor();
+  assert.doesNotMatch(await page.innerText("#recent-entries"),/Detalle exportado de prueba|Papel y tinta/);
+  await page.click("#recent-open");
+  assert.equal(await page.evaluate(()=>document.activeElement.id),"entries");
+  await page.click("#overview-report");
+  assert.ok(await page.locator("#report-panel").evaluate(el=>el.open));
+  await page.locator("#report-panel > summary").click();
   await page.click('#budgets summary');
   const card=page.locator('.budget-items article').filter({hasText:"Gastos"}).first();
   await card.waitFor();

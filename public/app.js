@@ -122,6 +122,15 @@ const installStatus = document.querySelector("#install-status");
 let pendingInstallPrompt;
 let installMessage;
 const login = document.querySelector("#login");
+function syncTrustedName() {
+  const trust = login.elements.trust.checked;
+  document.querySelector("#trusted-name").hidden = !trust;
+  login.elements.deviceName.disabled = !trust;
+  login.elements.deviceName.required = trust;
+}
+login.elements.trust.addEventListener("change", syncTrustedName);
+window.addEventListener("pageshow", syncTrustedName);
+syncTrustedName();
 const logout = document.querySelector("#logout-button");
 const books = document.querySelector("#books");
 let availableBooks = [];
@@ -386,11 +395,12 @@ login.addEventListener("submit", async event => {
         password: values.get("password"),
         code: values.get("code"),
         trust: values.has("trust"),
-        deviceName: values.get("deviceName"),
+        deviceName: values.get("deviceName") ?? "",
       }),
     });
     if (response.ok) {
       login.reset();
+      syncTrustedName();
       telegramProfile.sessionChanged();
       await showWorkspace();
     } else {

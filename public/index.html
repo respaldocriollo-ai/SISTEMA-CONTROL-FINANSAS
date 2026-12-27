@@ -54,8 +54,8 @@
         <label><span id="code-label">Código del autenticador</span>
           <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}">
         </label>
-        <label><span id="device-name-label">Nombre del dispositivo de confianza</span><input name="deviceName" maxlength="80" placeholder="Mi teléfono"></label>
         <label class="checkbox"><input name="trust" type="checkbox"><span id="trust-label">Confiar en este dispositivo durante seis meses</span></label>
+        <label id="trusted-name" hidden><span id="device-name-label">Nombre del dispositivo de confianza</span><input name="deviceName" disabled maxlength="80" placeholder="Mi teléfono"></label>
         <button id="login-button" type="submit">Entrar</button>
       </form>
       <button id="show-recovery" type="button">Recuperar acceso</button>
@@ -101,12 +101,23 @@
         <button id="quick-entry" data-nav-label="shortcut" type="button" hidden>+ Registrar</button>
       </div>
       <section id="overview" hidden>
-        <p id="overview-period"></p>
+        <div class="overview-heading">
+          <p id="overview-period"></p>
+          <button id="overview-report" type="button" aria-controls="report-panel"></button>
+        </div>
         <div class="totals">
           <p><span id="income-label">Ingresos del período</span> <strong id="income-total"></strong></p>
           <p><span id="expense-label">Egresos del período</span> <strong id="expense-total"></strong></p>
           <p><span id="net-label"></span> <strong id="net-total"></strong></p>
         </div>
+        <section id="recent-panel" aria-labelledby="recent-title">
+          <div class="overview-heading">
+            <h3 id="recent-title"></h3>
+            <button id="recent-open" type="button" aria-controls="entries"></button>
+          </div>
+          <p id="recent-empty"></p>
+          <ol id="recent-entries"></ol>
+        </section>
       </section>
       <details id="install-panel">
         <summary id="install-title">Instalar acceso rápido</summary>
@@ -621,7 +632,7 @@
             <ol id="cash-cut-attendances"></ol>
           </details>
         </details>
-        <ol id="entries"></ol>
+        <ol id="entries" tabindex="-1" aria-labelledby="journal-title"></ol>
         <button id="more-entries" type="button" hidden>Ver más movimientos</button>
       </section>
       <button id="logout-button" type="button">Cerrar sesión</button>

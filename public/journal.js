@@ -21,6 +21,8 @@ import { currencyDigits } from "./currency-catalog.js";
 
 const copy = {
   es: {
+    "recent-title": "Últimos movimientos", "recent-empty": "Aún no hay movimientos en este período.",
+    "recent-open": "Ver diario", "overview-report": "Informe",
     "book-label": "Espacio", "journal-title": "Diario de los últimos 30 días",
     "income-label": "Ingresos del período", "expense-label": "Egresos del período",
     "report-title": "Informe por rubro", "report-from-label": "Desde", "report-to-label": "Hasta",
@@ -125,6 +127,8 @@ const copy = {
     empty: "Este espacio todavía no tiene cuentas y rubros para registrar.",
   },
   en: {
+    "recent-title": "Recent transactions", "recent-empty": "No transactions in this period yet.",
+    "recent-open": "View journal", "overview-report": "Report",
     "book-label": "Workspace", "journal-title": "Journal for the last 30 days",
     "income-label": "Income for the period", "expense-label": "Expenses for the period",
     "report-title": "Report by category", "report-from-label": "From", "report-to-label": "Through",
@@ -298,6 +302,16 @@ export function createJournal(locale) {
   const cashActivity = createCashActivity(locale);
   const cashCut = createCashCut(locale);
   const pane = document.querySelector("#journal");
+  document.querySelector("#recent-open").addEventListener("click", () => {
+    const list = document.querySelector("#entries");
+    list.focus({ preventScroll:true });
+    list.scrollIntoView({ block:"start" });
+  });
+  document.querySelector("#overview-report").addEventListener("click", () => {
+    reportPanel.open = true;
+    reportPanel.querySelector("summary").focus({ preventScroll:true });
+    reportPanel.scrollIntoView({ block:"start" });
+  });
   const form = document.querySelector("#entry");
   const reportPanel = document.querySelector("#report-panel");
   const reportForm = document.querySelector("#report-form");
@@ -676,6 +690,25 @@ export function createJournal(locale) {
       return row;
     }));
     for (const button of [reportDownloadCsv, reportDownloadXlsx, reportDownloadPdf]) button.hidden = !report;
+    // Same permitted page as the journal. Omit free text and counterparties in the overview.
+    const recent = book && !cashier && totals ? entries.slice(0,3) : [];
+    document.querySelector("#recent-open").hidden = !recent.length;
+    document.querySelector("#recent-empty").hidden = Boolean(recent.length);
+    document.querySelector("#recent-entries").replaceChildren(...recent.map(entry => {
+      const row = document.createElement("li");
+      const date = document.createElement("time");
+      date.dateTime = entry.effectiveDate;
+      date.textContent = new Intl.DateTimeFormat(locale(),{ day:"numeric",month:"short",timeZone:"UTC" })
+        .format(new Date(entry.effectiveDate));
+      const detail = document.createElement("span");
+      const category = accounts.find(account => account.id === entry.categoryAccountId);
+      detail.textContent = [entry.reversalOfEntryId ? words.reversal+" "+words[entry.kind] : words[entry.kind],
+        category?.name,entry.reversedByEntryId && words.reversed].filter(Boolean).join(" · ");
+      const value = document.createElement("strong");
+      value.textContent = display(entry.amountMinor);
+      row.append(date,detail,value);
+      return row;
+    }));
     document.querySelector("#entries").replaceChildren(...entries.map(entry => {
       const element = document.createElement("li");
       const line = document.createElement("span");

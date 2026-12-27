@@ -108,6 +108,8 @@ export async function checkProjectInvitation(page,fixture,loginStep) {
       assert.equal(await employee.locator("#books option").count(), 1);
       assert.equal(await employee.inputValue("#books"), "synthetic-family:synthetic-shop");
       assert.ok(await employee.isHidden("#invite-panel"));
+      assert.ok(await employee.isHidden("#overview"));
+      assert.equal(await employee.locator("#recent-entries li").count(),0);
       assert.ok(await employee.isHidden("#cashier-access"));
       await employee.locator("#entry").waitFor();
       assert.equal(await employee.inputValue("#entry [name=kind]"),"income");
