@@ -28,7 +28,11 @@ function parseRecords(text, delimiter) {
     if (quoted) {
       if (character === '"') {
         if (text[index + 1] === '"') { field += '"'; index++; }
-        else quoted = false;
+        else {
+          const next = text[index + 1];
+          if (next !== undefined && next !== delimiter && next !== "\r" && next !== "\n") throw new Error("INVALID_CSV_QUOTE");
+          quoted = false;
+        }
       } else field += character;
       continue;
     }

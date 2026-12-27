@@ -2,7 +2,7 @@ import { paymentMethods } from "./domain/payment-splits.ts";
 import type { Database } from "./database.ts";
 import { readJsonObject } from "./http.ts";
 import { tokenHash } from "./identity/crypto.ts";
-import { authenticatedUser } from "./identity/routes.ts";
+import { authenticatedSessionHash, authenticatedUserSql } from "./identity/routes.ts";
 import { currencyDigits as isoCurrencyDigits } from "./currency.ts";
 
 const ids = /^[A-Za-z0-9_-]{1,128}$/;
@@ -95,7 +95,7 @@ async function validateRows(input: unknown, book: Book, familyId: string, bookId
     const currency = typeof data.currency === "string" ? data.currency.trim().toUpperCase() : "";
     const cashAccountName = typeof data.cash_account === "string" ? data.cash_account.trim() : "";
     const categoryName = typeof data.category === "string" ? data.category.trim() : "";
-    const paymentMethod = [...paymentMethods, "unspecified"].includes(String(data.payment_method)) ?
+    const paymentMethod = typeof data.payment_method === "string" && [...paymentMethods, "unspecified"].includes(data.payment_method) ?
       data.payment_method as ImportRow["paymentMethod"] : null;
     const note = typeof data.note === "string" ? data.note.trim() : "";
     const lateReason = typeof data.late_reason === "string" ? data.late_reason.trim() : "";
@@ -141,7 +141,10 @@ export async function historicalImportsRoute(request: Request, db: Database, hea
   const json = (value: unknown, status = 200) => Response.json(value, { status, headers });
   const error = (code: string, status: number) => json({ code, requestId: headers.get("x-request-id") }, status);
   if (!ids.test(familyId)) return error("INVALID_INPUT", 400);
-  const actor = await authenticatedUser(request, db);
+  const session = await authenticatedSessionHash(request);
+  if (!session) return error("AUTH_REQUIRED", 401);
+  const currentActor = () => db.prepare(authenticatedUserSql).bind(session, Date.now()).first<{ id: string }>();
+  const actor = await currentActor();
   if (!actor) return error("AUTH_REQUIRED", 401);
   const book = await db.prepare(`SELECT books.time_zone AS timeZone, books.currency,
       COALESCE(members.role, '') AS role, books.archived_at AS archivedAt
@@ -173,12 +176,12 @@ export async function historicalImportsRoute(request: Request, db: Database, hea
     const payloadHash = await rowsHash(validation.rows);
     await db.prepare(`DELETE FROM journal_import_batches WHERE family_id = ? AND book_id = ?
       AND status = 'preview' AND expires_at <= ?`).bind(familyId, bookId, now.getTime()).run();
-    const prior = await db.prepare(`SELECT id, row_count AS rowCount, status, expires_at AS expiresAt
+    const prior = await db.prepare(`SELECT id, row_count AS rowCount, status, payload_json AS payloadJson, expires_at AS expiresAt
       FROM journal_import_batches WHERE family_id = ? AND book_id = ? AND payload_hash = ?`)
-      .bind(familyId, bookId, payloadHash).first<{ id: string; rowCount: number; status: string; expiresAt: number }>();
+      .bind(familyId, bookId, payloadHash).first<{ id: string; rowCount: number; status: string; expiresAt: number; payloadJson: string }>();
     if (prior?.status === "applied") return json({ alreadyApplied: true, batchId: prior.id, rowCount: prior.rowCount });
     if (prior) return json({ alreadyApplied: false, batchId: prior.id, rowCount: prior.rowCount,
-      expiresAt: new Date(prior.expiresAt).toISOString(), rows: validation.rows });
+      expiresAt: new Date(prior.expiresAt).toISOString(), rows: JSON.parse(prior.payloadJson) });
     const id = crypto.randomUUID();
     const createdAt = now.getTime();
     const expiresAt = createdAt + importWindowMs;
@@ -192,11 +195,11 @@ export async function historicalImportsRoute(request: Request, db: Database, hea
       ON CONFLICT(family_id, book_id, payload_hash) DO NOTHING`)
       .bind(id, familyId, bookId, actor.id, payloadHash, payloadJson, validation.rows.length, createdAt, expiresAt,
         familyId, bookId, actor.id, familyId, bookId, createdAt, activePreviewLimit).run();
-    const batch: { id: string; rowCount: number; expiresAt: number; status: string } | null = inserted.meta.changes ?
-      { id, rowCount: validation.rows.length, expiresAt, status: "preview" } :
-      await db.prepare(`SELECT id, row_count AS rowCount, expires_at AS expiresAt, status FROM journal_import_batches
+    const batch: { id: string; rowCount: number; expiresAt: number; status: string; payloadJson: string } | null = inserted.meta.changes ?
+      { id, rowCount: validation.rows.length, expiresAt, payloadJson, status: "preview" } :
+      await db.prepare(`SELECT id, row_count AS rowCount, expires_at AS expiresAt, status, payload_json AS payloadJson FROM journal_import_batches
         WHERE family_id = ? AND book_id = ? AND payload_hash = ?`).bind(familyId, bookId, payloadHash)
-        .first<{ id: string; rowCount: number; expiresAt: number; status: string }>();
+        .first<{ id: string; rowCount: number; expiresAt: number; status: string; payloadJson: string }>();
     if (!batch) {
       const active = await db.prepare(`SELECT COUNT(*) AS count FROM journal_import_batches
         WHERE family_id = ? AND book_id = ? AND status = 'preview' AND expires_at > ?`)
@@ -206,7 +209,7 @@ export async function historicalImportsRoute(request: Request, db: Database, hea
     }
     if (batch.status === "applied") return json({ alreadyApplied: true, batchId: batch.id, rowCount: batch.rowCount });
     return json({ alreadyApplied: false, batchId: batch.id, rowCount: batch.rowCount,
-      expiresAt: new Date(batch.expiresAt).toISOString(), rows: validation.rows });
+      expiresAt: new Date(batch.expiresAt).toISOString(), rows: inserted.meta.changes ? validation.rows : JSON.parse(batch.payloadJson) });
   }
 
   const commit = /^([A-Za-z0-9_-]{1,128})\/commit$/.exec(action);
@@ -225,12 +228,15 @@ export async function historicalImportsRoute(request: Request, db: Database, hea
 
   const statements = [db.prepare(`UPDATE journal_import_batches SET status = 'applying', applied_by = ?, applied_at = ?
     WHERE id = ? AND family_id = ? AND book_id = ? AND payload_hash = ? AND row_count = ?
-      AND status = 'preview' AND expires_at > ?
+      AND status = 'preview' AND expires_at > unixepoch('subsec') * 1000
+      AND EXISTS (SELECT 1 FROM sessions s JOIN users u ON u.id = s.user_id
+        WHERE s.token_hash = ? AND s.user_id = ? AND s.revoked_at IS NULL AND u.disabled_at IS NULL
+          AND s.expires_at > unixepoch('subsec') * 1000)
       AND EXISTS (SELECT 1 FROM books JOIN family_memberships member ON member.family_id = books.family_id
         WHERE books.family_id = journal_import_batches.family_id AND books.id = journal_import_batches.book_id
           AND books.archived_at IS NULL AND member.user_id = ?
           AND member.role IN ('owner','administrator') AND member.revoked_at IS NULL)`)
-    .bind(actor.id, now.getTime(), batchId, familyId, bookId, payloadHash, validation.rows.length, now.getTime(), actor.id),
+    .bind(actor.id, now.getTime(), batchId, familyId, bookId, payloadHash, validation.rows.length, session, actor.id, actor.id),
   db.prepare(`INSERT INTO journal_entries (family_id, book_id, id, actor_id, effective_date, created_at, currency,
       amount_minor, kind, cash_account_id, category_account_id, note, late_reason, idempotency_key, request_hash,
       payment_lines, cashier_grant_id, import_batch_id, import_row_number)
@@ -253,6 +259,7 @@ export async function historicalImportsRoute(request: Request, db: Database, hea
     .bind(batchId, familyId, bookId, actor.id)];
   const results = await db.batch(statements);
   if (results[0].meta.changes !== 1) {
+    if (!(await currentActor())) return error("AUTH_REQUIRED", 401);
     const current = await db.prepare(`SELECT status, row_count AS rowCount FROM journal_import_batches WHERE id = ?`)
       .bind(batchId).first<{ status: string; rowCount: number }>();
     if (current?.status === "applied") return json({ alreadyApplied: true, rowCount: current.rowCount });
