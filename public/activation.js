@@ -1,8 +1,12 @@
+import {currencyCatalog,localizedCurrencyName} from "./currency-catalog.js";
 import { apiFetch as fetch } from "./diagnostic-log.js";
 import qrcode from "./vendor/qrcode.mjs";
 
 const copy = {
   es: {
+    household:"Crear mi familia independiente","activation-house":"Configura tu hogar","activation-family-name":"Nombre de la familia",
+    "activation-home-name":"Nombre del hogar","activation-currency":"Moneda","activation-zone":"Zona horaria",
+    "activation-fixed":"Confirmo la moneda del hogar. Será la misma para todos sus miembros y no se convertirá.",
     invitation: "Aceptar invitación", recovery: "Recuperar acceso", replacement: "Configurar el nuevo dispositivo", current: "Contraseña actual", deviceName: "Nombre del dispositivo de confianza",
     "activation-user": "Usuario", "activation-password": "Contraseña nueva",
     "activation-backup": "Código de respaldo", "activation-next": "Continuar",
@@ -14,6 +18,9 @@ const copy = {
     error: "No se pudo verificar la solicitud. Revisa los datos o vuelve a intentarlo.",
   },
   en: {
+    household:"Create my independent household","activation-house":"Set up your household","activation-family-name":"Family name",
+    "activation-home-name":"Household name","activation-currency":"Currency","activation-zone":"Time zone",
+    "activation-fixed":"I confirm the household currency. All members will use it without conversion.",
     invitation: "Accept invitation", recovery: "Recover access", replacement: "Set up your new device", current: "Current password", deviceName: "Trusted device name",
     "activation-user": "Username", "activation-password": "New password",
     "activation-backup": "Backup code", "activation-next": "Continue",
@@ -36,6 +43,10 @@ export function createActivation({ locale, enter, back, hide }) {
   const codes = document.querySelector("#activation-codes");
   const status = document.querySelector("#activation-status");
   const backButton = document.querySelector("#activation-back");
+  const family=document.getElementById("activation-family");
+  const {currency,timeZone,acceptCurrency}=start.elements;
+  currency.onchange=()=>{acceptCurrency.checked=false;};
+  let language;
   let mode = "invitation";
   let inputToken;
   let challenge;
@@ -44,6 +55,11 @@ export function createActivation({ locale, enter, back, hide }) {
 
   function render() {
     const words = copy[locale()];
+    if(mode==="household" && language!==locale()){
+      language=locale();
+      const previous=currency.value || "USD";
+      currency.replaceChildren(...currencyCatalog.map(({code})=>new Option(code+" — "+localizedCurrencyName(code,language),code,code==="USD",code===previous)));
+    }
     document.querySelector("#activation-title").textContent = words[mode];
     for (const [id, value] of Object.entries(words)) {
       if (id.startsWith("activation-")) document.getElementById(id).textContent = value;
@@ -68,6 +84,13 @@ export function createActivation({ locale, enter, back, hide }) {
   function open(kind, token) {
     close();
     mode = kind;
+    family.disabled=family.hidden=kind!=="household";
+    if(kind==="household"){
+      const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const zones=new Set(["America/Guayaquil",zone,"UTC",...(Intl.supportedValuesOf?.("timeZone")??[])]);
+      timeZone.replaceChildren(...Array.from(zones,key=>new Option(key,key)));
+      timeZone.value=zone;
+    }
     inputToken = token;
     failed = false;
     start.hidden = false;
@@ -105,7 +128,10 @@ export function createActivation({ locale, enter, back, hide }) {
     try {
       const username = values.get("username");
       const password = values.get("password");
-      const result = mode === "invitation"
+      const result = mode==="household"
+        ? await post("platform/invitations/enroll",{username,password,token:inputToken,
+          familyName:values.get("familyName"),homeName:values.get("homeName"),currency:values.get("currency"),timeZone:values.get("timeZone")})
+        : mode === "invitation"
         ? await post("invitations/enroll", { username, password, token: inputToken })
         : await post("auth/recovery", mode === "replacement"
           ? { username, currentPassword: password, backupCode: inputToken }
@@ -138,7 +164,9 @@ export function createActivation({ locale, enter, back, hide }) {
     failed = false;
     render();
     try {
-      const result = mode === "invitation"
+      const result = mode==="household"
+        ? await post("platform/invitations/confirm",{enrollment:challenge,code})
+        : mode === "invitation"
         ? await post("invitations/confirm", { enrollment: challenge, code })
         : await post("auth/recovery/confirm", { recovery: challenge, code, deviceName: confirm.elements.deviceName.value });
       if (requestGeneration !== generation) return;

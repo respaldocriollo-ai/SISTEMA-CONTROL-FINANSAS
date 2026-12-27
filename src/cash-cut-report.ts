@@ -165,7 +165,7 @@ export async function cashCutReportRoute(request: Request, db: Database, headers
   const [familyId, accountId, from, to] = ["familyId", "accountId", "from", "to"].map(key => url.searchParams.get(key) ?? "");
   if (!id.test(familyId) || !id.test(accountId) || !day(from) || !day(to) || from > to ||
       Date.parse(to) - Date.parse(from) >= 366 * 86_400_000) return error("INVALID_INPUT", 400);
-  const { results } = await db.prepare(`WITH permitted AS (
+  const { results } = await db.prepare(`WITH permitted AS MATERIALIZED (
     SELECT b.family_id, b.id AS book_id, b.name AS project, b.currency, b.time_zone AS timeZone, a.id AS account_id, a.name AS account,
       EXISTS (SELECT 1 FROM family_memberships manager WHERE manager.family_id = b.family_id
         AND manager.user_id = ? AND manager.revoked_at IS NULL AND manager.role IN ('owner','administrator')) AS isManager

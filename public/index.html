@@ -70,6 +70,14 @@
     <section id="activation" hidden>
       <h2 id="activation-title">Aceptar invitación</h2>
       <form id="activation-start">
+        <fieldset id="activation-family" hidden disabled>
+          <legend id="activation-house"></legend>
+          <label><span id="activation-family-name"></span><input name="familyName" maxlength="120" required></label>
+          <label><span id="activation-home-name"></span><input name="homeName" maxlength="120" required></label>
+          <label><span id="activation-currency"></span><select name="currency" required></select></label>
+          <label><span id="activation-zone"></span><select name="timeZone" required></select></label>
+          <label><input type="checkbox" name="acceptCurrency" required><span id="activation-fixed"></span></label>
+        </fieldset>
         <label><span id="activation-user">Usuario</span>
           <input name="username" autocomplete="username" required minlength="3" maxlength="48">
         </label>
@@ -160,6 +168,7 @@
         </div>
         <p id="consolidation-status" role="status"></p>
       </details>
+      <details id="platform-panel" hidden><summary></summary></details>
       <details id="new-family" hidden>
         <summary data-family-label="title">Crear otra familia</summary>
         <p data-family-label="hint"></p>

@@ -30,6 +30,7 @@ import { catalogRoute } from "./catalog.ts";
 import { cashiersRoute } from "./cashiers.ts";
 import { categoryTemplatesRoute } from "./category-templates.ts";
 import { bookLegalEntityHistoryRoute, legalEntitiesRoute } from "./legal-entities.ts";
+import { platformInvitationsRoute } from "./identity/platform-invitations.ts";
 import { invitationsRoute } from "./identity/invitations.ts";
 import { journalRoute } from "./journal-routes.ts";
 import { historicalImportsRoute } from "./historical-imports.ts";
@@ -46,6 +47,8 @@ interface Environment extends TelegramLinkConfiguration,InvoiceConnectorEnvironm
   FINANCE_EVENTS_READ_ONLY?: string;
   FINANCE_EVENTS_FAMILY?: string;
   DB?: Database;
+  PLATFORM_ADMIN_ID?: string;
+  PLATFORM_INVITATION_EPOCH?: string;
   TOTP_KEY?: string;
   PASSWORD_EXECUTOR?: PasswordExecutorBinding;
 }
@@ -166,6 +169,10 @@ export default {
         if (path === "/api/v1/device-delegations") return (await deviceDelegationRoute(request, { DB: env.DB, TOTP_KEY: env.TOTP_KEY }, new Headers(headers)))!;
         const device = await deviceManagement(request, env.DB, new Headers(headers));
         if (device) return device;
+        if (path.startsWith("/api/v1/platform/invitations")) {
+          const result = await platformInvitationsRoute(request, { DB: env.DB, TOTP_KEY: env.TOTP_KEY, PASSWORD_EXECUTOR: env.PASSWORD_EXECUTOR, PLATFORM_ADMIN_ID: env.PLATFORM_ADMIN_ID, PLATFORM_INVITATION_EPOCH: env.PLATFORM_INVITATION_EPOCH }, new Headers(headers));
+          if (result) return result;
+        }
         const invitation = await invitationsRoute(request, { DB: env.DB, TOTP_KEY: env.TOTP_KEY, PASSWORD_EXECUTOR: env.PASSWORD_EXECUTOR }, new Headers(headers));
         if (invitation) return invitation;
         const legalEntities = await legalEntitiesRoute(request, env.DB, new Headers(headers));

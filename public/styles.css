@@ -366,3 +366,8 @@ header label { flex-shrink: 1; }
 #manage-panel, #manage-panel > *, #manage-panel details, #manage-panel p {
   box-sizing: border-box; max-width: 100%; min-width: 0; overflow-wrap: anywhere;
 }
+#activation-family { margin: 0; padding: .65rem; border: 1px solid var(--outline); border-radius: .6rem; min-width: 0; }
+#activation-family select { min-width: 0; max-width: 100%; width: 100%; }
+#activation-family label:has([type=checkbox]) { display: flex; align-items: start; gap: .55rem; }
+#activation-family [type=checkbox] { width: 1.2rem; height: 1.2rem; flex: none; }
+#platform-panel li { margin-block: .7rem; overflow-wrap: anywhere; }

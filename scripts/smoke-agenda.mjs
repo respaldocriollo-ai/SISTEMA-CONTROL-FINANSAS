@@ -49,7 +49,10 @@ try {
   await page.locator("#books").selectOption("synthetic-family:synthetic-home");
   await page.locator("#entry [name=cash]").selectOption({ label: "Efectivo" });
   await page.locator("#entry [name=category]").selectOption({ label: "Gastos" });
-  if(process.env.FINANSAS_FINANCE_TEST==="1"){
+  if(process.env.FINANSAS_PLATFORM_TEST==="1"){
+    await (await import("./check-platform.mjs")).checkPlatform(page,fixture,loginStep);
+    assert.deepEqual(errors,[]);
+  } else if(process.env.FINANSAS_FINANCE_TEST==="1"){
     const {checkFinanceEvents}=await import("./check-finance-events.mjs");
     await checkFinanceEvents(page,await page.inputValue("#entry [name=date]"));
     const {checkFinanceCycle}=await import("./check-finance-cycle.mjs");

@@ -7,7 +7,7 @@ export interface DiagnosticEvent {
   durationMs: number;
 }
 
-const apiModules = new Set(["telegram", "auth", "books", "device-management", "device-delegations", "families", "health", "invitations", "reports"]);
+const apiModules = new Set(["telegram", "auth", "books", "device-management", "device-delegations", "families", "health", "platform","invitations", "reports"]);
 const bookOperations = new Set([
   "notifications", "category-templates", "legal-entity-events", "cash-activity", "invoice-deliveries","invoice-matches","invoice-portfolio","invoice-inbox", "trial-balance", "telegram", "accounts", "cashiers", "inventory", "finance", "outlook", "obligations", "plans", "budgets", "calendar", "notes", "suppliers", "cash-closure", "cash-cut-report", "entries", "imports", "report", "summary", "transfers",
 ]);

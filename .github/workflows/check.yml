@@ -46,5 +46,6 @@ jobs:
           test -x "$CHROMIUM_PATH"
           npm run smoke:browser
           npm run smoke:finance
+          npm run smoke:platform
           npm run smoke:connector
           npm run smoke:telegram

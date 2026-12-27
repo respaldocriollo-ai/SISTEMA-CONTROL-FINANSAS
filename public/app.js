@@ -1,3 +1,4 @@
+import {createPlatform} from "./platform.js";
 import {createTelegramProfile} from "./telegram-profile.js";
 import { apiFetch as fetch, showDiagnostics, clearDiagnostics } from "./diagnostic-log.js";
 import {createFamilyPanel} from "./family.js";
@@ -94,6 +95,7 @@ const messages = {
 };
 
 const locale = document.querySelector("#locale");
+const platformPanel=createPlatform(()=>locale.value);
 const renderNavigation = createNavigation();
 const telegramProfile = createTelegramProfile(()=>locale.value);
 const retry = document.querySelector("#retry");
@@ -105,7 +107,7 @@ const activation = createActivation({
   locale: () => locale.value,
   enter: completedMode => {
     telegramProfile.sessionChanged();
-    return refreshSession(completedMode === "invitation");
+    return refreshSession(completedMode === "invitation" || completedMode === "household");
   },
   back: () => showSignedOut(),
   hide: () => {
@@ -195,6 +197,7 @@ const labels = {
 };
 
 function render() {
+  platformPanel.render();
   renderNavigation(locale.value);
   telegramProfile.render();
   consolidation.render();
@@ -299,6 +302,7 @@ let workspaceVersion = 0;
 const retryBooks = document.querySelector("#retry-books");
 retryBooks.addEventListener("click",()=>showWorkspace());
 function showSignedOut() {
+  platformPanel.reset();
   telegramProfile.reset();
   clearDiagnostics();
   ++workspaceVersion;
@@ -365,6 +369,7 @@ async function refreshSession(offerInstall = false) {
     const response = await fetch("/api/v1/auth/me");
     if (response.ok) {
       await showWorkspace();
+      platformPanel.open();
       const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
       if (offerInstall && !standalone) {
         welcome.hidden = false;
@@ -403,6 +408,7 @@ login.addEventListener("submit", async event => {
       syncTrustedName();
       telegramProfile.sessionChanged();
       await showWorkspace();
+      platformPanel.open();
     } else {
       const { code } = await response.json();
       accessMessage = {
@@ -539,7 +545,12 @@ inviteForm.addEventListener("submit", async event => {
 document.querySelector("#show-recovery").addEventListener("click", () => activation.open("recovery"));
 const fragment = new URLSearchParams(location.hash.slice(1));
 const invitation = fragment.get("invitation");
+const familyInvitation=fragment.get("family-invitation");
 const replacement = fragment.get("device-recovery");
+if (familyInvitation && /^[a-f0-9]{64}$/.test(familyInvitation)) {
+  history.replaceState(null, "", location.pathname + location.search);
+  activation.open("household",familyInvitation);
+} else
 if (invitation && /^[a-f0-9]{64}$/.test(invitation)) {
   history.replaceState(null, "", location.pathname + location.search);
   activation.open("invitation", invitation);

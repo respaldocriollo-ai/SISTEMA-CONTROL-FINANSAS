@@ -17,6 +17,7 @@ npm run predev
 npm run seed:local
 flags=()
 if [[ "${FINANSAS_FINANCE_TEST:-}" == 1 ]]; then flags+=(--var FINANCE_EVENTS_ENABLED:true); fi
+if [[ "${FINANSAS_PLATFORM_TEST:-}" == 1 ]]; then flags+=(--var PLATFORM_ADMIN_ID:synthetic-owner --var PLATFORM_INVITATION_EPOCH:local-test-only-epoch-001); fi
 "$wrangler" dev "${flags[@]}" --ip 127.0.0.1 --port "$FINANSAS_SMOKE_PORT" --persist-to "$FINANSAS_LOCAL_STATE" > "$FINANSAS_LOCAL_STATE/worker.log" 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT

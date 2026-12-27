@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import { enrollmentCode } from "./check-enrollment.ts";
+import { randomToken, totpAt } from "../src/identity/crypto.ts";
+
+export async function checkPlatform(owner,fixture,step){
+  const origin=new URL(owner.url()).origin;
+  assert.equal(new URL(origin).hostname,"127.0.0.1");
+  const panel=owner.locator("#platform-panel");
+  await panel.locator("summary").click();
+  const delay=step*30000-Date.now();
+  if(delay>=0) await new Promise(resolve=>setTimeout(resolve,delay+250));
+  await panel.locator("[name=code]").fill(await totpAt(Buffer.from(fixture.totpHex,"hex"),step+1));
+  await panel.locator("[type=submit]").click();
+  const field=panel.locator("[name=invite]");
+  await field.waitFor();
+  const link=await field.inputValue();
+  assert.equal(new URL(link).origin,origin);
+  const page=await owner.context().browser().newPage({viewport:{width:320,height:760}});
+  page.setDefaultTimeout(15000);
+  await page.route("**/*",route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+  try{
+    await page.goto(link);
+    const form=page.locator("#activation-start");
+    for(const [name,value] of Object.entries({username:"newhousehold",password:randomToken(),familyName:"Familia nueva",homeName:"Hogar independiente"}))
+      await form.locator("[name="+name+"]").fill(value);
+    await form.locator("[name=currency]").selectOption("PEN");
+    await form.locator("[name=timeZone]").selectOption("America/Lima");
+    await form.locator("[name=acceptCurrency]").check();
+    await page.click("#activation-next");
+    await page.locator("#activation-key").waitFor();
+    await page.fill("#activation-verify [name=code]",await enrollmentCode(await page.innerText("#activation-key")));
+    await page.click("#activation-confirm");
+    await page.click("#activation-done");
+    const options=page.locator("#books option");
+    await options.first().waitFor({state:"attached"});
+    assert.equal(await options.count(),1);
+    assert.match(await options.first().innerText(),/Hogar independiente/);
+    assert.ok(await page.locator("#platform-panel").isHidden());
+    await owner.reload();
+    await owner.locator("#books option").first().waitFor({state:"attached"});
+    assert.doesNotMatch(await owner.innerText("#books"),/Hogar independiente/);
+    await panel.locator("summary").click();
+    assert.equal(await panel.locator("li button").count(),0);
+    console.log("Independent household activation, separate books and consumed invitation verified.");
+  }finally{await page.close();}
+}
