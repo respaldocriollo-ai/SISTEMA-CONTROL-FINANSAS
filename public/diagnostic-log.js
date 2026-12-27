@@ -4,9 +4,9 @@ const operations = new Set(["invoice-portfolio","invoice-inbox","trial-balance",
   "cash-closure","cash-cut-report","entries","imports","report","summary","transfers","cashiers","accounts",
   "notifications","category-templates","cash-activity","legal-entity-history"]);
 const labels={
-  es:{title:"Diagnóstico",help:"Últimos 12 fallos de conexión o del servicio en esta pestaña. El registro se borra al recargar o salir. No se envía automáticamente.",
+  es:{runtime:"Error de pantalla",rejection:"Operación interrumpida",resource:"Recurso no disponible",title:"Diagnóstico",help:"Últimos 12 fallos de la pantalla, conexión o servicio en esta pestaña. El registro se borra al recargar o salir. No se envía automáticamente.",
     empty:"No hay fallos registrados.",clear:"Borrar registro",download:"Descargar diagnóstico",offline:"Sin respuesta",version:"Versión",reference:"Solicitud"},
-  en:{title:"Diagnostics",help:"Last 12 connection or service failures in this tab. Reloading or signing out clears the log. It is not sent automatically.",
+  en:{runtime:"Interface error",rejection:"Interrupted operation",resource:"Resource unavailable",title:"Diagnostics",help:"Last 12 interface, connection or service failures in this tab. Reloading or signing out clears the log. It is not sent automatically.",
     empty:"No recorded failures.",clear:"Clear log",download:"Download diagnostics",offline:"No response",version:"Version",reference:"Request"},
 };
 const events=[];
@@ -19,7 +19,8 @@ export function safeEvent(url,status,requestId,build,method,ms) {
   const segments=new URL(url,"https://local.invalid").pathname.split("/");
   if (segments[1]!=="api" || segments[2]!=="v1") return null;
   const module=resources.has(segments[3])?segments[3]:"unknown";
-  const operation=module==="books" && operations.has(segments[5])?segments[5]:module;
+  const fiscal=module==="families" && segments[5]==="legal-entities" && segments[7]==="fiscal-workpaper";
+  const operation=fiscal?"fiscal-workpaper":module==="books" && operations.has(segments[5])?segments[5]:module;
   return {
     time:new Date().toISOString(),operation,
     status:Number.isInteger(status)&&status>=400&&status<=599?status:0,
@@ -28,6 +29,48 @@ export function safeEvent(url,status,requestId,build,method,ms) {
     requestId:typeof requestId==="string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(requestId)?requestId:null,
     version:typeof build==="string" && /^[a-f0-9]{40}$/i.test(build)?build:null,
   };
+}
+
+function appendEvent(event){
+  events.unshift(event);
+  if(events.length>12) events.pop();
+  if(mounted) render();
+}
+
+// Never persist stacks, error messages, arbitrary paths, form values or promise payloads.
+const modules=new Set(["activation","agenda","app","book-pages","budgets","cash-activity","cash-cut","cashier-access",
+  "companion","consolidation-export","consolidation","currency-catalog","diagnostic-log","expense-analysis","family",
+  "finance-contracts","finance-events","finance-model","finance-preview","fiscal-workpaper","help","imports","inventory",
+  "invoice-inbox","invoice-portfolio","journal","management","monitor","navigation","obligations","outlook","portraits",
+  "report-export","savings","telegram-profile","trial-balance"]);
+
+export function runtimeEvent(kind,filename,line,origin) {
+  if(!["runtime","rejection","resource"].includes(kind)) return null;
+  let operation="interface";
+  try {
+    const url=new URL(filename,origin);
+    const match=/^\/([a-z-]+)\.js$/.exec(url.pathname);
+    if(url.origin===origin && match && modules.has(match[1])) operation=match[1];
+  }catch{ /* A blocked or anonymous resource has no usable module. */ }
+  return {time:new Date().toISOString(),kind,operation,
+    line:operation!=="interface" && Number.isSafeInteger(line) && line>0 && line<=100000?line:null,
+    version:version??null};
+}
+if(typeof window!=="undefined"){
+  window.addEventListener("error",event=>{
+    try{
+      if(event instanceof ErrorEvent) appendEvent(runtimeEvent("runtime",event.filename,event.lineno,location.origin));
+      else if(event.target?.tagName==="SCRIPT" || event.target?.rel==="stylesheet"){
+        appendEvent(runtimeEvent("resource",event.target.src||event.target.href,null,location.origin));
+      }
+    }catch{ /* Never replace the original exception. */ }
+  },true);
+  window.addEventListener("unhandledrejection",event=>{
+    try{
+      if(event.reason instanceof DOMException && event.reason.name==="AbortError") return;
+      appendEvent(runtimeEvent("rejection",null,null,location.origin));
+    }catch{ /* The rejected value may be inaccessible. */ }
+  });
 }
 
 function record(input,options,response,start,id) {
@@ -40,9 +83,7 @@ function record(input,options,response,start,id) {
     const event=safeEvent(typeof input==="string"?input:input.url??input.href,status,
       response?.headers.get("x-request-id"),build,options?.method??input.method??"GET",performance.now()-start);
     if (!event) return;
-    events.unshift(event);
-    if(events.length>12) events.pop();
-    if(mounted) render();
+    appendEvent(event);
   } catch { /* Diagnostics cannot change the outcome of a financial operation. */ }
 }
 
@@ -73,6 +114,10 @@ function render() {
   panel.querySelector("ol").replaceChildren(...events.map(event=>{
     const item=document.createElement("li");
     const timestamp=new Date(event.time).toLocaleString(language);
+    if(event.kind){
+      item.textContent=[timestamp,words[event.kind],event.operation+(event.line?"#"+event.line:"")].join(" · ");
+      return item;
+    }
     item.textContent=[timestamp,event.method+" "+event.operation,event.status||words.offline,event.durationMs+" ms",
       event.requestId?words.reference+" "+event.requestId:null].filter(Boolean).join(" · ");
     return item;

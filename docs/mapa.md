@@ -87,3 +87,14 @@ La fuente journal_postings reúne movimientos, líneas de pagos y transferencias
 Mi Telegram → public/telegram-profile.js → src/integrations/telegram-link.ts. El permiso por espacio se controla en telegram-permissions.ts. El motor telegram.ts y el adaptador telegram-commands.ts preparan una propuesta y solo confirman un egreso mediante el diario común. Ver [procedimiento de integración](telegram.md).
 
 Registros → Bandeja de comprobantes → public/invoice-inbox.js → src/integrations/invoice-inbox.ts. Recepción manual JSON de eventos por emisor, establecimiento y punto de venta. Separada de saldos, impuestos declarados y movimientos. Ver [normalización](facturacion-entrada.md).
+
+### Financiación, vencimientos y revisión documental
+
+| Entrada | Implementación y API | Comprobación |
+|---|---|---|
+| Contratos → Movimientos | public/finance-events.js → src/finance-events.ts → GET/POST books/{book}/finance/contracts/{contract}/events | Activación explícita. Secuencia, reintentos, partidas y cupo en 0039. Aplicación a cuota y reverso en 0040 |
+| Por cobrar y pagar | public/obligations.js → src/obligations.ts → GET obligations?contractId=… | Solo los saldos abiertos del contrato seleccionado para aplicar abonos. Se conserva la revisión previa |
+| Calendario | public/agenda.js → src/agenda.ts → GET calendar?month=… | El rombo marca lo pendiente de pagar o cobrar. No altera el neto registrado |
+| Administrar espacio → Ecuador | public/fiscal-workpaper.js → src/fiscal-workpaper.ts → GET families/{family}/legal-entities/{entity}/fiscal-workpaper?month=… | Titular o administración familiar. Solo EC, revisión por mes y moneda. Hojas de diario, revisión y documentos |
+| Bandeja → Cartera | public/invoice-portfolio.js → src/integrations/invoice-portfolio.ts → GET books/{book}/invoice-portfolio | Estado al día de corte. Fecha, pagos, notas de crédito, devoluciones. Excel completo con límite de 500 documentos |
+| Diagnóstico | public/diagnostic-log.js → descarga JSON local | Hasta 12 fallos de servicio, red o pantalla. Solo etiquetas fijas y línea para módulos locales reconocidos. No guardar texto libre ni rutas recibidas |

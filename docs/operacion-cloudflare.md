@@ -198,3 +198,9 @@ directorio=$(mktemp -d)
 FINANSAS_MATRIX_IMPORT=1 FINANSAS_CURRENCIES=179 FINANSAS_MATRIX_DIR="$directorio" bash scripts/smoke-agenda-local.sh &&
 python scripts/check-currency-exports.py "$directorio" 179
 ```
+
+## Ensayo de actualización local desde 0030
+
+Ejecutar `python3 scripts/rehearse-upgrade.py` con Python y SQLite recientes. El ensayo crea únicamente datos sintéticos en memoria y copias temporales. Usa dos familias con los mismos identificadores de proyecto y monedas distintas, un año bisiesto completo, pagos mixtos, obligaciones e inventario. Comprueba integridad, referencias, lectura de vistas y huellas por tabla de los datos previos en cada migración. Restaura cada copia en otra conexión y contrasta esquema y datos. La prueba se detiene si aparece una migración que transforma datos previos. Una transformación intencional requiere definir la equivalencia que se comprobará antes de actualizar esa prueba.
+
+El ensayo no reemplaza el respaldo del entorno de destino, su restauración verificada, la prueba de recuperación del Worker ni la autorización del propietario. El 27 de diciembre de 2026 se verificaron 40 tablas y 4 413 filas de la base sintética inicial en los pasos 0031–0041. Ninguna operación de esta prueba lee el piloto.

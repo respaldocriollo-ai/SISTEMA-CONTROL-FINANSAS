@@ -45,3 +45,23 @@ test("browser diagnostics for contracts use a fixed finance label",()=>{
   assert.equal(data.operation,"finance");
   assert.ok(!JSON.stringify(data).includes("private"));
 });
+
+test("screen failures contain only known local module and line, without arbitrary URLs or stack traces",async()=>{
+  const {runtimeEvent}=await import("../public/diagnostic-log.js" as string);
+  const origin="https://app.test";
+  const event=runtimeEvent("runtime",origin+"/journal.js?token=private#private",123,origin);
+  assert.equal(event.operation,"journal");
+  assert.equal(event.line,123);
+  assert.ok(!JSON.stringify(event).includes("private"));
+  for(const path of ["/private.js","https://private.test/journal.js","/api/v1/books/private/journal.js","data:text/plain,private"]){
+    const log=runtimeEvent("resource",path,32,origin);
+    assert.equal(log.operation,"interface");
+    assert.equal(log.line,null);
+    assert.ok(!JSON.stringify(log).includes("private"));
+  }
+  assert.equal(runtimeEvent("private",null,null,origin),null);
+  assert.equal(runtimeEvent("rejection",null,null,origin).operation,"interface");
+  const fiscal=safeEvent("/api/v1/families/private/legal-entities/private/fiscal-workpaper?month=private",500);
+  assert.equal(fiscal.operation,"fiscal-workpaper");
+  assert.ok(!JSON.stringify(fiscal).includes("private"));
+});
