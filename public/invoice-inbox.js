@@ -1,3 +1,5 @@
+import {invoiceCsvTemplate,parseInvoiceCsv,invoiceCsvError} from "./invoice-csv.js";
+import {save as saveFile} from "./report-export.js";
 import {createMatches} from "./invoice-matches.js";
 import {createPortfolio} from "./invoice-portfolio.js";
 import {apiFetch} from "./diagnostic-log.js";
@@ -7,9 +9,9 @@ const copy = {
     title:"Bandeja de comprobantes",
     intro:"Importa documentos de venta para revisión. Esta bandeja no crea asientos ni vencimientos. No conecta con tu facturador ni transmite o valida documentos ante el SRI.",
     ready:"Emisor del proyecto", setup:"Selecciona un proyecto con un titular activo y una identificación tributaria. Puedes asignarlo en Administrar espacio.",
-    manage:"Administrar espacio", instructions:"Usa un archivo JSON del formato interno v1, con la historia de cada factura desde su emisión. El lote admite de 1 a 20 eventos y hasta 48 KiB con sus códigos. Los importes son enteros en unidades menores de la moneda. Excluye nombres de clientes, notas y credenciales.",
+    manage:"Administrar espacio", instructions:"Usa la plantilla CSV o el formato JSON interno v1, con la historia de cada factura desde su emisión. El lote admite de 1 a 20 eventos y hasta 48 KiB con sus códigos. Los importes son enteros en unidades menores de la moneda. Excluye nombres de clientes, notas y credenciales.",
     privacy:"Al revisar, Finansas verifica los eventos del archivo en su servidor. Solo se guardan al confirmar.",
-    establishment:"Establecimiento", pointOfSale:"Punto de emisión", file:"Archivo JSON", sample:"Descargar ejemplo ficticio",
+    establishment:"Establecimiento", pointOfSale:"Punto de emisión", file:"Archivo JSON o CSV", csv:"Plantilla CSV", sample:"Ejemplo JSON",
     sampleHelp:"Sustituye los datos de ejemplo por los del emisor asignado. Escribe los dos códigos por separado para comprobarlos contra el archivo.",
     preview:"Revisar archivo", save:"Guardar en bandeja", cancel:"Descartar vista previa", reload:"Actualizar bandeja",
     pending:"Pendientes de revisión", empty:"No hay comprobantes en la bandeja.", before:"Vista previa sin guardar",
@@ -34,9 +36,9 @@ const copy = {
     title:"Invoice inbox",
     intro:"Import sales documents for review. This inbox does not create journal entries or obligations. It does not contact your billing provider or submit or validate documents with the SRI.",
     ready:"Project issuer", setup:"Select a project with an active legal entity and a tax ID. You can assign one in Manage workspace.",
-    manage:"Manage workspace", instructions:"Use a JSON file in the internal v1 format with each invoice’s complete history starting at issue. Include 1–20 events and up to 48 KiB including the codes. Amounts are integers in minor currency units. Exclude customer names, notes and credentials.",
+    manage:"Manage workspace", instructions:"Use the CSV template or internal v1 JSON format with each invoice’s complete history starting at issue. Include 1–20 events and up to 48 KiB including the codes. Amounts are integers in minor currency units. Exclude customer names, notes and credentials.",
     privacy:"When you review a file, Finansas checks the events on its server. Only confirmation saves them.",
-    establishment:"Establishment", pointOfSale:"Point of sale", file:"JSON file", sample:"Download fictional example",
+    establishment:"Establishment", pointOfSale:"Point of sale", file:"JSON or CSV file", csv:"CSV template", sample:"JSON example",
     sampleHelp:"Replace the example data with the assigned issuer’s details. Enter both codes separately to check them against the file.",
     preview:"Review file", save:"Save to inbox", cancel:"Discard preview", reload:"Refresh inbox",
     pending:"Awaiting review", empty:"Your invoice inbox is empty.", before:"Unsaved preview",
@@ -166,7 +168,7 @@ export function createInvoiceInbox(locale,formatAmount,route) {
     matches(book,data,today);
     const w = copy[language];
     for (const el of panel.querySelectorAll("[data-inbox]")) el.textContent = w[el.dataset.inbox];
-    status.textContent = w[message] ?? "";
+    status.textContent = typeof message==="object"?invoiceCsvError(message,language):w[message] ?? "";
     form.hidden = !data?.ready;
     button("manage").hidden = !data || data.ready;
     find(".invoice-scope").textContent = !data ? "" : !data.ready ? w.setup :
@@ -238,7 +240,7 @@ export function createInvoiceInbox(locale,formatAmount,route) {
         if (!file || file.size>bytes) { message="size"; return; }
         const source = await file.text();
         if (request!==current) return;
-        const events = JSON.parse(source);
+        const events = /\.csv$/i.test(file.name)?parseInvoiceCsv(source,today):JSON.parse(source);
         if (!Array.isArray(events) || !events.length || events.length>20) { message="size"; return; }
         const establishment = fields.establishment.value, pointOfSale = fields.pointOfSale.value;
         const scope = {establishment,pointOfSale,issuerTaxId:data.issuerTaxId,currency:book.currency};
@@ -276,8 +278,8 @@ export function createInvoiceInbox(locale,formatAmount,route) {
         pending = {payload,result,key:crypto.randomUUID()};
         message = result.accepted ? undefined : "repeated";
       }
-    } catch {
-      if (request===current) message = reading ? "invalid" : save ? "retry" : "error";
+    } catch (error) {
+      if (request===current) message = reading ? (invoiceCsvError(error,locale())?error:"invalid") : save ? "retry" : "error";
     } finally {
       if (request===current) {
         current = undefined;
@@ -300,6 +302,10 @@ export function createInvoiceInbox(locale,formatAmount,route) {
   form.addEventListener("submit",event=>{ event.preventDefault(); void submit(false); });
   reviewed.addEventListener("change",controls);
   button("save").addEventListener("click",()=>submit(true));
+  button("csv").addEventListener("click",()=>{
+    const csv=invoiceCsvTemplate(book.currency,today);
+    saveFile(new Blob([csv],{type:"text/csv;charset=utf-8"}),"finansas-demo-v1.csv");
+  });
   button("sample").addEventListener("click",()=>example(book.currency,today));
   button("cancel").addEventListener("click",()=>{ form.reset(); discard(); fields.establishment.focus(); });
   button("next").addEventListener("click",()=>load(data.nextOffset));

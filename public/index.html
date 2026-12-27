@@ -422,6 +422,7 @@
           <form autocomplete="off" hidden>
             <p data-inbox="instructions"></p>
             <button type="button" data-inbox="sample"></button>
+            <button type="button" data-inbox="csv"></button>
             <p data-inbox="sampleHelp"></p>
             <div class="invoice-codes">
               <label><span data-inbox="establishment"></span>
@@ -432,7 +433,7 @@
               </label>
             </div>
             <label><span data-inbox="file"></span>
-              <input type="file" name="file" required accept=".json,application/json" aria-describedby="invoice-privacy">
+              <input type="file" name="file" required accept=".json,application/json,.csv,text/csv" aria-describedby="invoice-privacy">
             </label>
             <p data-inbox="privacy" id="invoice-privacy"></p>
             <button type="submit" data-inbox="preview"></button>

@@ -28,6 +28,29 @@ export async function checkFiscal(page){
     await page.selectOption("#locale",lang);
     await open("#manage-panel");
     await open("#fiscal-workpaper");
+    await open("#fiscal-profile");
+    const profile=page.locator("#fiscal-profile");
+    const input=name=>profile.locator('[name="'+name+'"]');
+    await profile.locator("[data-revision]").waitFor();
+    if(lang==="es"){
+      await input("active").check();
+      await input("regime").fill("Régimen de ensayo");
+      await input("activity").fill("Actividad sintética");
+      await input("sourceUrl").fill("https://www.sri.gob.ec/impuesto-renta");
+      await input("income").check();
+    }else{
+      assert.equal(await input("income").isChecked(),true);
+      assert.equal(await input("activity").inputValue(),"Actividad sintética");
+      await input("active").uncheck();
+    }
+    await input("reason").fill("Prueba de revisión fiscal");
+    await input("reviewed").check();
+    const updated=page.waitForResponse(r=>r.url().endsWith("/fiscal-profile") && r.request().method()==="POST");
+    await profile.locator("button[type=submit]").click();
+    assert.equal((await updated).status(),201);
+    await profile.locator('[data-revision="'+(lang==="es"?1:2)+'"]').waitFor();
+    assert.equal(await input("active").isChecked(),lang==="es");
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
     await panel.locator('input[type="month"]').fill("2024-02");
     const response=page.waitForResponse(r=>r.url().includes("/fiscal-workpaper?"));
     await panel.locator("form button").click();
@@ -56,6 +79,26 @@ export async function checkPortfolio(page){
   await inbox.locator(":scope > summary").click();
   const field=name=>inbox.locator('[name="'+name+'"]');
   const action=key=>inbox.locator('[data-inbox="'+key+'"]');
+  await field("establishment").fill("001");
+  await field("pointOfSale").fill("002");
+  const downloadCsv=page.waitForEvent("download");
+  await action("csv").click();
+  const csv=await downloadCsv;
+  assert.equal(csv.suggestedFilename(),"finansas-demo-v1.csv");
+  const template=readFileSync(await csv.path(),"utf8").replaceAll("TEST-001","0000000000001");
+  await csv.delete();
+  const setCsv=text=>field("file").setInputFiles({name:"ventas.csv",mimeType:"text/csv",buffer:Buffer.from(text)});
+  await setCsv(template.replace("11500","=11500"));
+  await action("preview").click();
+  await inbox.locator(":scope > [role=status]").filter({hasText:/Fila 2/}).waitFor();
+  await setCsv(template);
+  const previewCsv=page.waitForResponse(r=>r.url().includes("/invoice-inbox/preview"));
+  await action("preview").click();
+  const imported=await previewCsv;
+  assert.equal(imported.status(),200);
+  assert.equal((await imported.json()).accepted,5);
+  await action("cancel").click();
+  assert.equal(await field("establishment").inputValue(),"");
   await field("establishment").fill("001");
   await field("pointOfSale").fill("002");
   const base={invoiceId:"PORT",currency:"USD",issuerTaxId:"0000000000001",establishment:"001",pointOfSale:"002"};

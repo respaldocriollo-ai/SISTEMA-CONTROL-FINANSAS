@@ -1,3 +1,4 @@
+import {createFiscalProfile} from "./fiscal-profile.js";
 import {buildTableXlsx,decimalAmount,save} from "./report-export.js";
 import {currencyDigits} from "./currency-catalog.js";
 
@@ -91,6 +92,7 @@ export function createFiscalPanel(api){
   const panel=node("details");
   panel.id="fiscal-workpaper";
   document.querySelector("#legal-entity-panel").after(panel);
+  const profile=createFiscalProfile(panel);
   const heading=node("summary"),guide=node("p"),notice=node("p"),form=node("form");
   const choose=node("select"),month=node("input"),run=node("button"),download=node("button");
   const status=node("p"),body=node("div");
@@ -137,6 +139,8 @@ export function createFiscalPanel(api){
     body.append(wrapper);
   }
   choose.addEventListener("change",clear);
+  const syncProfile=()=>profile(scope,entities.find(entity=>entity.id===choose.value),language);
+  choose.addEventListener("change",syncProfile);
   month.addEventListener("input",clear);
   panel.addEventListener("toggle",()=>{if(!panel.open) clear();});
   form.addEventListener("submit",async event=>{
@@ -204,5 +208,6 @@ export function createFiscalPanel(api){
     monthLabel.textContent=w.month;
     run.textContent=w.run;
     download.textContent=w.download;
+    syncProfile();
   };
 }

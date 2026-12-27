@@ -14,7 +14,7 @@ const topics = {
       "Revisa debe, haber y los saldos de cierre. Si coinciden puedes descargar Excel o PDF. La igualdad no descarta gastos omitidos.",
     ]],
     inbox:["Revisar comprobantes",[
-      "Selecciona el proyecto de su titular. Comprueba el establecimiento y punto de venta del archivo antes de importarlo.",
+      "Selecciona el proyecto de su titular. Usa la plantilla CSV o un archivo JSON. Comprueba el establecimiento y punto de venta antes de importarlo.",
       "Revisa documentos y duplicados. La bandeja no crea un cobro ni presenta declaraciones.",
       "En Conciliar cobros y devoluciones, busca el día del pago. Revisa rubro, cuenta y nota antes de confirmar el vínculo. Para corregirlo, quita el vínculo e indica el motivo.",
     ]],
@@ -24,6 +24,7 @@ const topics = {
       "Consulta /ayuda en el chat cuando estén habilitados los comandos. Nunca envíes tu contraseña, códigos de autenticación ni información clínica.",
     ]],
     fiscal:["Preparar la revisión mensual por RUC",[
+      "Elige un titular. En Configuración fiscal de Ecuador puedes indicar el régimen, las obligaciones y la fuente del SRI que revisaste. Cada cambio exige fecha, motivo y confirmación.",
       "Elige el titular de Ecuador y el mes. Comprueba el RUC de 13 dígitos antes de pulsar Preparar revisión.",
       "Revisa los proyectos del titular. Compara el diario con los documentos importados por separado. Sumar ambas cifras podría duplicar una venta.",
       "Descarga el Excel y revisa cada moneda por separado con tu contador. Este informe interno no verifica el RUC, no calcula impuestos ni presenta declaraciones al SRI.",
@@ -143,7 +144,7 @@ const topics = {
       "Review debits, credits and closing balances. Download Excel or PDF when balanced. Equal totals do not rule out missing expenses.",
     ]],
     inbox:["Review invoices",[
-      "Select the issuer’s project. Verify the establishment and point of sale before importing.",
+      "Select the issuer’s project. Use the CSV template or a JSON file. Verify the establishment and point of sale before importing.",
       "Review documents and duplicates. Importing does not post a payment or file a tax return.",
       "In Match payments and refunds, search by payment date. Check the category, account and note before confirming. To correct a link, unlink it and enter a reason.",
     ]],
@@ -153,6 +154,7 @@ const topics = {
       "When commands are enabled use /help in chat. Never send passwords, authentication codes or patient details.",
     ]],
     fiscal:["Prepare a monthly review by RUC",[
+      "Select an entity. Ecuador tax settings let you record the regime, obligations and SRI source you reviewed. Each change requires a date, reason and confirmation.",
       "Choose the Ecuadorian entity and month. Check the 13-digit RUC before selecting Prepare review.",
       "Review the entity’s projects. Compare the journal with imported documents separately. Adding them could count a sale twice.",
       "Download Excel and review each currency separately with your accountant. This internal report does not verify the RUC, calculate taxes or file returns with the SRI.",

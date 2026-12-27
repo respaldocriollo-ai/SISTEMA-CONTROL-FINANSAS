@@ -19,10 +19,10 @@ export function safeEvent(url,status,requestId,build,method,ms) {
   const segments=new URL(url,"https://local.invalid").pathname.split("/");
   if (segments[1]!=="api" || segments[2]!=="v1") return null;
   const module=resources.has(segments[3])?segments[3]:"unknown";
-  const fiscal=module==="families" && segments[5]==="legal-entities" && segments[7]==="fiscal-workpaper";
+  const fiscal=module==="families" && segments[5]==="legal-entities" && ["fiscal-workpaper","fiscal-profile"].includes(segments[7]);
   const statement=module==="books" && segments[5]==="accounts" && segments[7]==="statement";
   const finance=module==="books" && segments[5]==="finance" && segments[6]==="contracts" && segments[8]==="events";
-  const operation=statement?"account-statement":finance?"finance-events":fiscal?"fiscal-workpaper":module==="books" && operations.has(segments[5])?segments[5]:module;
+  const operation=statement?"account-statement":finance?"finance-events":fiscal?segments[7]:module==="books" && operations.has(segments[5])?segments[5]:module;
   return {
     time:new Date().toISOString(),operation,
     status:Number.isInteger(status)&&status>=400&&status<=599?status:0,
@@ -42,8 +42,8 @@ function appendEvent(event){
 // Never persist stacks, error messages, arbitrary paths, form values or promise payloads.
 const modules=new Set(["account-statement","activation","agenda","app","book-pages","budgets","cash-activity","cash-cut","cashier-access",
   "contract-statement","device-delegation","companion","consolidation-finance","consolidation-export","consolidation","currency-catalog","diagnostic-log","expense-analysis","family",
-  "finance-contracts","finance-events","finance-model","finance-preview","fiscal-workpaper","help","imports","inventory",
-  "invoice-inbox","invoice-matches","invoice-portfolio","journal","loan-schedule","loan-schedule-model","management","monitor","navigation","obligations","outlook","portraits",
+  "finance-contracts","finance-events","finance-model","finance-preview","fiscal-profile","fiscal-workpaper","help","imports","inventory",
+  "invoice-inbox","invoice-matches","invoice-portfolio","invoice-csv","match-export","journal","loan-schedule","loan-schedule-model","management","monitor","navigation","obligations","outlook","portraits",
   "report-export","savings","telegram-profile","trial-balance"]);
 
 export function runtimeEvent(kind,filename,line,origin) {
