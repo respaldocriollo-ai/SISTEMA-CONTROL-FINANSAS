@@ -11,6 +11,7 @@ const copy={
     separation:"Los documentos y el diario se muestran por separado. No sumes sus resultados.",
     rechecking:"Verificando acceso y cifras de",loading:"Consultando",error:"No se pudo comprobar el período completo. Revisa el titular y vuelve a consultar.",
     invalid:"Se requiere un RUC de 13 dígitos.",empty:"Este titular no tiene proyectos.",ready:"Revisión del período lista",
+    FISCAL_SETTLEMENT_CHANGED:"El desglose de cobros o devoluciones no coincide con sus importes; revisa los comprobantes.",
     summary:"Resumen",months:"Meses",projects:"Proyectos",currency:"Moneda",entity:"Titular",status:"Estado",
     project:"Proyecto",active:"Activo",archived:"Archivado",count:"Emisiones",
     labels:["Ingresos","Gastos","Resultado del diario","Emitido","Notas de crédito","Anulado","Neto documental","Cobros","Reembolsos"],
@@ -28,6 +29,7 @@ const copy={
     separation:"Documents and journal entries are shown separately. Do not add their results together.",
     rechecking:"Checking access and figures for",loading:"Loading",error:"Could not verify the entire period. Check the legal entity and try again.",
     invalid:"A 13-digit RUC is required.",empty:"This entity has no projects.",ready:"Period review ready",
+    FISCAL_SETTLEMENT_CHANGED:"A collection or refund method split does not match its amount; review the documents.",
     summary:"Summary",months:"Months",projects:"Projects",currency:"Currency",entity:"Legal entity",status:"Status",
     project:"Project",active:"Active",archived:"Archived",count:"Issued invoices",
     labels:["Income","Expenses","Journal result","Issued","Credit notes","Voided","Net documents","Collections","Refunds"],
@@ -269,8 +271,8 @@ export function createFiscalPeriod(anchor,api,checkFiscal){
       report={map,ref,kind,months};
       status.textContent=w.ready;
       pdf.hidden=download.hidden=false;
-    }catch{
-      if(turn===version){clear();status.textContent=w.error;}
+    }catch(error){
+      if(turn===version){clear();status.textContent=error?.message==="FISCAL_SETTLEMENT_CHANGED"?w.FISCAL_SETTLEMENT_CHANGED:w.error;}
     }finally{if(turn===version) run.disabled=false;}
   };
   for(const [control,format] of [[download,"xlsx"],[pdf,"pdf"]]) control.onclick=async()=>{
@@ -284,8 +286,8 @@ export function createFiscalPeriod(anchor,api,checkFiscal){
       const file=fiscalPeriodFile(map,holder,ref,kind,language,checkFiscal,format,settlement.checked);
       save(file,"EC-"+months[0]+(months.length>1?"_"+months.at(-1):"")+"."+format);
       status.textContent=w.ready;
-    }catch{
-      if(turn===version){clear();status.textContent=w.error;}
+    }catch(error){
+      if(turn===version){clear();status.textContent=error?.message==="FISCAL_SETTLEMENT_CHANGED"?w.FISCAL_SETTLEMENT_CHANGED:w.error;}
     }finally{
       if(turn===version) run.disabled=pdf.disabled=download.disabled=false;
     }
