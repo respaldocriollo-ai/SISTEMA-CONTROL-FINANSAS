@@ -21,7 +21,8 @@ Cada espacio, cuenta y rubro tiene un alias corto, estable, en minúsculas y sin
 | Consultar cuentas | `/cuentas tienda` | `/accounts tienda` |
 | Consultar rubros de gasto | `/rubros tienda` | `/categories tienda` |
 | Preparar gasto | `/gasto tienda caja papel 12,34 transferencia Compra de hojas` | `/expense tienda caja papel 12.34 transfer Paper purchase` |
-| Confirmar el borrador mostrado | `/confirmar 100` | `/confirm 100` |
+| Confirmar con una sola caja | `/confirmar 100` | `/confirm 100` |
+| Confirmar como asistente con varias cajas | `/confirmar 100 c2` | `/confirm 100 c2` |
 | Descartar borrador | `/cancelar` | `/cancel` |
 | Resumen rápido | `/resumen tienda hoy` | `/summary tienda today` |
 | Caja por método, hoy | `/pagos tienda caja hoy` | `/payments tienda caja today` |
@@ -40,6 +41,17 @@ La consulta admite un solo día hasta hoy según la zona horaria del proyecto. M
 
 La respuesta omite notas, titulares, nombres visibles, referencias e identificadores internos. Se muestran los alias, por lo que conviene elegirlos sin datos personales. La consulta verifica el acceso antes y después de leer. Si el día supera 1 000 operaciones entre los asientos del proyecto y los eventos financieros de la caja, remite a la web y nunca muestra cifras parciales.
 
+### Una asistente con varias cajas
+
+Cada caja puede identificar una actividad o un profesional mediante su nombre visible. El titular asigna al asistente solo las cajas y rubros permitidos en ese proyecto. La persona consulta sus alias con `/cuentas tienda` y `/rubros tienda`. Los alias de ejemplo deben sustituirse por los que aparecen en el chat.
+
+1. Escribe `/gasto tienda c2 r3 9,50 débito` para preparar una **salida** de 9,50 USD de la caja c2, si el proyecto usa dólares.
+2. Comprueba el nombre y alias del proyecto, de la caja y del rubro. Revisa fecha, importe, moneda y método en sus respectivas líneas. El dinero aún no se ha registrado.
+3. Si tienes permiso de asistente para varias cajas activas, copia la confirmación completa, por ejemplo `/confirmar 100 c2`. El número identifica el borrador y el alias identifica la caja. Si falta el alias o corresponde a otra caja no se contabiliza el gasto. Puedes revisar la vista previa y confirmar correctamente mientras siga vigente, o escribir `/cancelar`.
+4. Si la caja elegida es incorrecta, cancela y vuelve a preparar el gasto. No se redirige un borrador cambiando el alias en la confirmación. Si el nombre, el alias, la autorización o el alcance dejan de coincidir, vuelve a empezar.
+
+Las atenciones, los cobros y los pagos mixtos se registran en la web. Evita dividir un cobro en dos gastos. El chat detecta desgloses frecuentes como `efectivo 5 transferencia 4,50` y los rechaza sin generar un borrador. La asistente sigue sin permisos para consultar saldos, resúmenes o el informe financiero por método.
+
 ### Registro de gastos
 
 El gasto requiere un método y admite una nota de una sola línea, hasta 500 caracteres. Los puntos y comas solo separan decimales. El importe debe ser positivo y respetar las cifras decimales de la moneda nativa del espacio. El límite coincide con el del diario, 10¹² unidades menores. Para pagos mixtos y fechas anteriores se usa la web.
@@ -52,6 +64,8 @@ El gasto requiere un método y admite una nota de una sola línea, hasta 500 car
 | Tarjeta de crédito | crédito, credito, credit_card | credit_card |
 | Tarjeta de débito | débito, debito, debit_card | debit_card |
 | Otro | otro, other | other |
+
+Usa únicamente notas operativas generales, por ejemplo «Papel de oficina». Evita nombres de pacientes, diagnósticos, identificaciones, claves, números de tarjeta y contactos. El bot rechaza algunos indicios frecuentes, como direcciones de correo, enlaces, números largos y ciertas palabras clínicas, sin repetir ni guardar la nota rechazada en la aplicación. No puede reconocer todos los datos privados. Un mensaje ya enviado a Telegram puede permanecer en ese servicio. Si tienes dudas, omite la nota.
 
 La vista previa incluye espacio, cuenta, rubro, fecha, moneda, importe, método y nota. El número corresponde al evento de origen y sirve para seleccionar el borrador. El ejemplo usa 100. La autorización proviene de la sesión vinculada y de los permisos vigentes. Hay un borrador por vínculo. Otro comando de gasto sustituye el anterior, incluso si está mal escrito. La confirmación de un número anterior no acepta el nuevo.
 

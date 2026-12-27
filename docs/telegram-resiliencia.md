@@ -23,7 +23,7 @@ Los ensayos se realizan con mensajes y cuentas sintéticos. La configuración si
 
 La fecha de Telegram tiene precisión de segundos. Si un permiso cambia en el mismo segundo del mensaje, la fecha por sí sola no permite ordenar ambos hechos. Se mantienen los controles de vínculo, versión del alcance, proyecto y permisos actuales. No se promete entrega de la respuesta al dispositivo ni una cola persistente de reintentos. El Worker responde al webhook y no efectúa peticiones salientes.
 
-Durante una actualización, los pendientes generados por una versión anterior sin huella no se reanudan automáticamente. Conviene esperar cinco minutos sin operaciones en curso antes del cambio y revisar cualquier gasto sin respuesta. No se modifica el historial del diario.
+Durante una actualización, los pendientes generados por una versión anterior sin huella o sin los alias del proyecto, la caja y el rubro no se reanudan automáticamente. Conviene esperar cinco minutos sin operaciones en curso antes del cambio y revisar cualquier gasto sin respuesta. No se modifica el historial del diario.
 
 ## Comprobación local
 

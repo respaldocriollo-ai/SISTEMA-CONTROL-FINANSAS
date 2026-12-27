@@ -318,3 +318,70 @@ test("Payment breakdown supports English and native precision without floating p
     assert.match(telegramPaymentsReply(context,action,{...answer,overflow:true})!,/^Too many transactions/);
   }
 });
+
+test("cashiers with several desks must confirm the exact desk and see an itemized preview in their language",()=>{
+  const accounts=[...book.accounts,{...book.accounts[0],id:"cash-2",name:"Caja principal",alias:"c2"}];
+  for(const language of ["es","en"] as const){
+    const context={...access({accounts,role:"cashier",grantId:"cashiers",canReport:false}),link:{...link,language}};
+    const cmd=language==="es"?"/confirmar":"/confirm";
+    const help=step("/help",null,10,context).reply!;
+    assert.doesNotMatch(help,/\/(?:pagos|payments|resumen|summary)/);
+    assert.match(help,/alias/);
+    const preview=step("/gasto tienda c2 papel 90,05 débito",null,100,context);
+    assert.equal(preview.code,"draft");
+    for(const field of language==="es"?
+      ["Proyecto · tienda · Tienda central","Caja · c2 · Caja principal","Rubro · papel · Papelería",
+       "Fecha · 2026-01-04","Salida de dinero · 90,05 USD","Método · Débito","/confirmar 100 c2"]:
+      ["Project · tienda · Tienda central","Cash account · c2 · Caja principal","Category · papel · Papelería",
+       "Date · 2026-01-04","Money out · 90.05 USD","Method · Debit card","/confirm 100 c2"]){
+      assert.ok(preview.reply?.includes(field),field);
+    }
+    let state=preview.state;
+    for(const [index,alias] of [""," caja"," other"," c2 extra"].entries()){
+      const blocked=step(cmd+" 100"+alias,state,101+index,context);
+      assert.equal(blocked.code,"invalid");
+      assert.equal(blocked.action,undefined);
+      assert.deepEqual(blocked.state?.draft,preview.state?.draft);
+      state=blocked.state;
+    }
+    const result=step(cmd+" 100 c2",state,105,context);
+    assert.ok(result.action?.kind==="expense");
+    assert.equal(result.action.body.cashAccountId,"cash-2");
+    assert.deepEqual(result.action.body.payments,[{method:"debit_card",amountMinor:"9005",accountId:"cash-2"}]);
+    assert.equal(step(cmd+" 100 c2",result.state,106,context).action,undefined);
+  }
+});
+
+test("a draft cannot silently follow an alias reassignment or newly ambiguous cashier scope",()=>{
+  const cashier=access({role:"cashier",grantId:"g"});
+  const saved=draft(cashier);
+  for(const change of [
+    {alias:"other"},
+    {accounts:book.accounts.map(x=>x.kind==="cash"?{...x,alias:"other"}:x)},
+    {accounts:book.accounts.map(x=>x.kind==="expense"?{...x,alias:"other"}:x)},
+    {accounts:[...book.accounts,{...book.accounts[0],id:"other",alias:"second"}]},
+    {accounts:[...book.accounts,{...book.accounts[1],id:"other"}]},
+  ]){
+    const next=access({role:"cashier",grantId:"g",...change});
+    assert.equal(confirm(saved,next).action,undefined);
+  }
+  const result=confirm(saved,cashier);
+  assert.ok(result.action?.kind==="expense");
+});
+
+test("ambiguous split methods and sensitive note patterns leave no draft, command echo or original memo",()=>{
+  const old=draft();
+  for(const tail of ["mixto efectivo=5 transferencia=10","efectivo 5 transferencia 10","efectivo + crédito",
+    "efectivo y depósito","cash 7.50 debit_card 7.50","cash+transfer","cash split","transfer 5 + 10",
+    "efectivo paciente DEMO","cash patient Sample","cash someone@example.invalid","otro 0000-0000-0000",
+    "transferencia cédula DEMO","cash https://example.invalid"]){
+    const result=step("/gasto tienda caja papel 15 "+tail,old,101);
+    assert.equal(result.code,"invalid");
+    assert.equal(result.state?.draft,undefined);
+    assert.equal(result.action,undefined);
+    assert.ok(!JSON.stringify(result).includes(tail));
+    assert.ok(!JSON.stringify(result).includes("Compra de hojas"));
+    assert.equal(step("/confirmar 100",result.state,102).action,undefined);
+  }
+  assert.equal(step("/gasto tienda caja papel 15 efectivo Compra de 5 carpetas").code,"draft");
+});

@@ -26,6 +26,7 @@ type Envelope = Identity & {
 };
 type Expense = Envelope & {
   kind:"expense"; grantId:string|null; account:string; category:string;
+  projectAlias:string;accountAlias:string;categoryAlias:string;confirmAccount:boolean;
   body:{
     kind:"expense"; effectiveDate:string; currency:string; amountMinor:string; note:string;
     cashAccountId:string; categoryAccountId:string;
@@ -71,6 +72,13 @@ const labels = {
     invalid:"Revisa el comando. Consulta /ayuda.", denied:"Operación no disponible para este acceso.",
     expired:"El borrador caducó o dejó de ser válido. Crea otro con /gasto.", cancelled:"Borrador descartado.",
     draft:"Gasto pendiente de confirmación", confirm:"/confirmar", cancel:"/cancelar",
+    project:"Proyecto",account:"Caja",category:"Rubro",date:"Fecha",method:"Método",amount:"Salida de dinero",note:"Nota",
+    review:"Comprueba la caja y el importe. Todavía no se ha registrado el gasto.",
+    confirmBox:"Si gestionas varias cajas como asistente, incluye el alias de caja al confirmar.",
+    wrongBox:"No se registró el gasto. Revisa la caja y copia la confirmación completa del borrador o usa /cancelar.",
+    web:"Usa la web para cobros, atenciones y pagos mixtos. No incluyas datos personales.",
+    mixed:"No se creó el borrador. El chat admite un solo método por gasto. Registra pagos mixtos en la web.",
+    privateNote:"No se creó el borrador. Omite la nota o usa solo un concepto general sin datos personales ni de salud.",
     empty:"Sin opciones disponibles.", more:"Más", income:"Ingresos", expense:"Gastos", net:"Resultado",
     cash:"Efectivo", transfer:"Transferencia", deposit:"Depósito", credit_card:"Crédito", debit_card:"Débito", other:"Otro",
   },
@@ -84,6 +92,13 @@ const labels = {
     invalid:"Check the command. See /help.", denied:"Operation unavailable for this access.",
     expired:"Draft expired or no longer valid. Create another with /expense.", cancelled:"Draft discarded.",
     draft:"Expense awaiting confirmation", confirm:"/confirm", cancel:"/cancel",
+    project:"Project",account:"Cash account",category:"Category",date:"Date",method:"Method",amount:"Money out",note:"Note",
+    review:"Check the cash account and amount. No expense has been recorded yet.",
+    confirmBox:"Cashiers handling multiple accounts must include the cash account alias when confirming.",
+    wrongBox:"No expense recorded. Check the account and copy the full confirmation from the draft or use /cancel.",
+    web:"Use the web app for collections, appointments and split payments. Leave out personal details.",
+    mixed:"No draft created. Chat supports one payment method per expense. Use the web app for split payments.",
+    privateNote:"No draft created. Omit the note or use a general description without personal or health details.",
     empty:"No options available.", more:"More", income:"Income", expense:"Expenses", net:"Net",
     cash:"Cash", transfer:"Transfer", deposit:"Deposit", credit_card:"Credit card", debit_card:"Debit card", other:"Other",
   },
@@ -178,6 +193,28 @@ function parseAmount(text:string,currency:string) {
   const n = BigInt(match[1]+(match[2] ?? "").padEnd(digits,"0"));
   if (n>0n && n<=1_000_000_000_000n) return String(n);
 }
+function multipleCashDesks(book:TelegramBook) {
+  return book.role==="cashier" && book.accounts.filter(a=>a.kind==="cash" && visible(a)).length>1;
+}
+
+// The journal's Telegram entry point allows one payment. Never silently
+// interpret a second payment as a free-text expense note.
+function mixedPayment(method:string,note:string) {
+  if(/^(?:mixt[oa]|mixed|split)$/.test(method) || /[+=/:]/.test(method))return true;
+  if(!note)return false;
+  const words=note.toLowerCase().split(/[^\p{L}_]+/u).filter(Boolean);
+  if(words.some(token=>["mixto","mixta","split","mixed"].includes(token)))return true;
+  const hasMethod=words.some(token=>methods.has(token) || token==="tarjeta" || token==="card");
+  return /^[+=/:]/.test(note) || /^\d+[.,]?\d* *[+/]/.test(note) ||
+    (hasMethod && (/\d|[+=/]/.test(note) || words.length===1 || /^(?:y|and|más|plus) /i.test(note)));
+}
+
+// A guardrail, not a general detector of sensitive data. Rejections never echo
+// the note or keep it in the draft or idempotency receipt.
+function unsafeNote(note:string) {
+  return /@|https?:\/\/|(?:\d[ .()-]*){8}|\b(?:paciente|pacientes|patient|patients|diagn[oó]stico|diagnosis|c[eé]dula|pasaporte|passport|historia cl[ií]nica|medical record|contrase[nñ]a|password|cvv)\b/i.test(note);
+}
+
 function display(text:string,currency:string,language:Language) {
   const digits = currencyDigits(currency)!;
   const raw = text.replace(/^-/,"").padStart(digits+1,"0");
@@ -206,11 +243,15 @@ export function telegramActionAllowed(ctx:TelegramContext,action:TelegramAction)
       !!account && account.id===action.accountId;
   }
   const entry = action.body;
-  const permitted = (kind:"cash"|"expense",id:string,name:string)=>!!unique(book.accounts,
-    a=>a.kind===kind && a.id===id && visible(a) && a.name===name);
+  const permitted = (kind:"cash"|"expense",id:string,name:string,selected:string)=>{
+    const item=unique(book.accounts,a=>a.kind===kind && visible(a) && a.alias===selected);
+    return item?.id===id && item.name===name;
+  };
   return expenseAllowed(book) && book.grantId===action.grantId && entry.effectiveDate===today &&
     entry.currency===book.currency && entry.kind==="expense" && entry.cashAccountId!==entry.categoryAccountId &&
-    permitted("cash",entry.cashAccountId,action.account) && permitted("expense",entry.categoryAccountId,action.category) &&
+    book.alias===action.projectAlias && multipleCashDesks(book)===action.confirmAccount &&
+    permitted("cash",entry.cashAccountId,action.account,action.accountAlias) &&
+    permitted("expense",entry.categoryAccountId,action.category,action.categoryAlias) &&
     entry.payments.length===1 && !!paymentLines(entry.payments,entry.cashAccountId,entry.amountMinor);
 }
 
@@ -291,7 +332,10 @@ export function telegramStep(ctx:TelegramContext,previous:TelegramState|null,upd
   if (["/ayuda","/help","/start"].includes(command)) {
     const visibleBooks=projects(ctx,link);
     const help=[w.help];
-    if (visibleBooks.some(expenseAllowed)) help.push(w.expenses);
+    if (visibleBooks.some(expenseAllowed)) {
+      help.push(w.expenses,w.web);
+      if(visibleBooks.some(b=>expenseAllowed(b) && multipleCashDesks(b)))help.push(w.confirmBox);
+    }
     if (visibleBooks.some(reportAllowed)) help.push(w.reports);
     if (visibleBooks.some(paymentsAllowed)) help.push(w.payments);
     if(!visibleBooks.length) help.push(w.empty);
@@ -303,12 +347,17 @@ export function telegramStep(ctx:TelegramContext,previous:TelegramState|null,upd
     return {state,code:"cancelled",reply:w.cancelled};
   }
   if (["/confirmar","/confirm"].includes(command)) {
-    if (args.length!==1) return reject("invalid");
+    if (!args.length || args.length>2) return reject("invalid");
     const draft = state.draft;
     if (!draft || args[0]!==String(draft.sourceUpdateId)) return reject("expired");
-    delete state.draft;
     const action = {...draft,kind:"expense" as const,confirmationUpdateId:input.id};
-    if (input.sentAt<draft.issuedAt || !telegramActionAllowed(ctx,action)) return reject("expired");
+    if (input.sentAt<draft.issuedAt || !telegramActionAllowed(ctx,action)){
+      delete state.draft;
+      return reject("expired");
+    }
+    if((draft.confirmAccount || args.length===2) && args[1]?.toLowerCase()!==draft.accountAlias)
+      return {state,code:"invalid",reply:w.wrongBox};
+    delete state.draft;
     return proposal(action);
   }
 
@@ -362,14 +411,21 @@ export function telegramStep(ctx:TelegramContext,previous:TelegramState|null,upd
   const category = unique(book.accounts,a=>visible(a) && a.kind==="expense" && a.alias===args[2].toLowerCase());
   if (!account || !category || account.id===category.id) return reject("denied");
   const amountMinor = parseAmount(args[3],book.currency);
-  const method = methods.get(args[4].toLowerCase());
+  const methodToken=args[4].toLowerCase();
+  const method = methods.get(methodToken);
   const note = args.slice(5).join(" ");
+  if (mixedPayment(methodToken,note))return {state,code:"invalid",reply:w.mixed};
   if (!amountMinor || !method || note.length>500) return reject("invalid");
+  if (unsafeNote(note))return {state,code:"invalid",reply:w.privateNote};
+  const confirmAccount=multipleCashDesks(book);
   state.draft = {...base,kind:"draft",account:account.name,category:category.name,grantId:book.grantId,
+    projectAlias:book.alias,accountAlias:account.alias,categoryAlias:category.alias,confirmAccount,
     body:{kind:"expense",effectiveDate:today,currency:book.currency,amountMinor,note,cashAccountId:account.id,
       categoryAccountId:category.id,payments:[{method,accountId:account.id,amountMinor}]}};
-  const reply = [w.draft,today,book.alias+" · "+book.name,account.alias+" · "+account.name,
-    category.alias+" · "+category.name,display(amountMinor,book.currency,lang)+" · "+w[method],
-    note ? "«"+note+"»" : "",w.confirm+" "+input.id,w.cancel].filter(Boolean).join("\n");
+  const reply = [w.draft,w.project+" · "+book.alias+" · "+book.name,
+    w.account+" · "+account.alias+" · "+account.name,w.category+" · "+category.alias+" · "+category.name,
+    w.date+" · "+today,w.amount+" · "+display(amountMinor,book.currency,lang),w.method+" · "+w[method],
+    note ? w.note+" · «"+note+"»" : "",w.review,
+    w.confirm+" "+input.id+(confirmAccount?" "+account.alias:""),w.cancel].filter(Boolean).join("\n");
   return {state,code:"draft",reply};
 }

@@ -348,3 +348,46 @@ test("a report is suppressed if the account is disabled just before finishing th
     assert.equal(changed,true);
   }finally{sql.close();}
 });
+
+test("an assistant selects an authorized cash desk twice, writes once and still has no reporting permission",async()=>{
+  const {sql,db,call}=await setup();
+  try{
+    sql.exec(`INSERT INTO cashier_grants VALUES('desk','home','one','c','a',1,NULL);
+      INSERT INTO ledger_accounts(family_id,book_id,id,name,kind) VALUES
+        ('home','one','desk2','Second desk','cash'),('home','one','private','Hidden desk','cash');
+      INSERT INTO cashier_accounts VALUES('desk','home','one','cash'),('desk','home','one','desk2'),('desk','home','one','expense');`);
+    assert.equal((await call("c",{...save,linkId:"link_c",report:false})).status,200);
+    const ctx=await telegramContext(db,13,Date.now());
+    assert.ok(ctx);
+    const accounts=ctx.books[0].accounts;
+    const alias=(id:string)=>accounts.find(a=>a.id===id)!.alias;
+    const {telegramCommand}=await import("../src/integrations/telegram-commands.ts");
+    const command=(id:number,text:string)=>telegramCommand(db,{update_id:id,message:{message_id:id,date:Math.floor(Date.now()/1000),text,
+      chat:{id:13,type:"private"},from:{id:13,is_bot:false}}},new Headers());
+    const cash=alias("desk2");
+    const base="/gasto tienda "+cash+" "+alias("expense")+" 9,50 efectivo";
+    assert.doesNotMatch((await command(10,"/cuentas tienda"))!.text,/Hidden desk/);
+    assert.match((await command(11,base+" 3 transferencia 6,50"))!.text,/mixtos/);
+    assert.match((await command(12,base+" paciente 12345678"))!.text,/datos personales/);
+    const persisted=sql.prepare("SELECT state_json,pending_json FROM telegram_state WHERE link_id='link_c'").get();
+    assert.doesNotMatch(JSON.stringify(persisted),/paciente|12345678|transferencia/);
+    assert.match((await command(13,base))!.text,/Second desk/);
+    assert.match((await command(14,"/confirmar 13"))!.text,/No se registró/);
+    assert.match((await command(15,"/confirmar 13 "+alias("cash")))!.text,/No se registró/);
+    assert.equal(sql.prepare("SELECT COUNT(*) n FROM journal_entries").get()?.n,0);
+    assert.equal((await command(16,"/confirmar 13 "+cash))!.text,"Gasto registrado.");
+    assert.equal(await command(16,"/confirmar 13 "+cash),undefined);
+    const rows=sql.prepare("SELECT actor_id,cash_account_id,category_account_id,cashier_grant_id,kind,amount_minor,payment_lines FROM journal_entries").all();
+    assert.equal(rows.length,1);
+    const row=rows[0];
+    assert.equal(row.actor_id,"c");
+    assert.equal(row.cash_account_id,"desk2");
+    assert.equal(row.category_account_id,"expense");
+    assert.equal(row.cashier_grant_id,"desk");
+    assert.equal(row.kind,"expense");
+    assert.equal(row.amount_minor,950);
+    assert.deepEqual(JSON.parse(String(row.payment_lines)),[{method:"cash",accountId:"desk2",amountMinor:950}]);
+    assert.match((await command(17,"/resumen tienda hoy"))!.text,/no disponible/);
+    assert.match((await command(18,"/pagos tienda "+cash+" hoy"))!.text,/no disponible/);
+  }finally{sql.close();}
+});
