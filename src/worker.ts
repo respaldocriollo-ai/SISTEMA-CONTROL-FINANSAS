@@ -103,7 +103,7 @@ export default {
             const event=await financeEventRoute(request,env.DB,new Headers(headers));
             if(event) return event;
           }
-          const contracts = await financeContractsRoute(request, env.DB, new Headers(headers));
+          const contracts = await financeContractsRoute(request, env.DB, new Headers(headers), env.FINANCE_EVENTS_ENABLED==="true");
           if (contracts) return contracts;
         }
         if (path.includes("/obligations")) {

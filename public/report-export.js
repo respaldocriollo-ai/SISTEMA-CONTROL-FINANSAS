@@ -86,6 +86,7 @@ function zip(files) {
 }
 
 function transactionType(transaction, words) {
+  if(transaction.financeOperation==="refund") return (transaction.isReversal ? words.reportReversal+" " : "")+words.reportRefund;
   const type = transaction.isReversal ? words.reportReversal + " " + (words[transaction.kind] ?? transaction.kind) :
     words[transaction.kind] ?? transaction.kind;
   return transaction.attendanceRecord ? type + " · " + words.reportAttendance : type;

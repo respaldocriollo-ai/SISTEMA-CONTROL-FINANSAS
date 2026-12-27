@@ -25,6 +25,11 @@ test("linked installment is scoped, idempotent, immutable, counted once and bloc
     assert.deepEqual(await post(due),saved);
     assert.equal((await post({...due,contractId:undefined})).status,409);
     const list=(await call("obligations")).body;
+    assert.deepEqual((await call("obligations?state=open&contractId="+contractId)).body,list);
+    const other=(await call("obligations?state=open&contractId=other")).body;
+    assert.equal(other.payableMinor,"0");
+    assert.deepEqual(other.obligations,[]);
+    assert.equal((await call("obligations?contractId=")).status,400);
     assert.equal(list.payableMinor,"11000");
     assert.equal(list.obligations[0].contractName,"Equipment");
     assert.equal(list.obligations[0].contractId,contractId);

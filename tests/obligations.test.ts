@@ -160,7 +160,7 @@ test("paginated obligations and candidates never truncate global outstanding tot
     assert.equal(second.nextOffset,null);
     assert.equal(new Set([...first.entries,...second.entries].map(e=>e.id)).size,51);
     assert.equal((await call(path+"/candidates?date=2024-02-30")).status,400);
-    const summary=sql.prepare("EXPLAIN QUERY PLAN "+listObligations).all("home","one",null,null,null,0,"home","one");
+    const summary=sql.prepare("EXPLAIN QUERY PLAN "+listObligations).all("home","one",null,null,null,null,null,0,"home","one");
     const candidates=sql.prepare("EXPLAIN QUERY PLAN "+listCandidates).all("home","one","id",expense.effectiveDate,0);
     assert.match(JSON.stringify(summary),/obligation_one_cancel/);
     assert.match(JSON.stringify(candidates),/journal_by_date/);

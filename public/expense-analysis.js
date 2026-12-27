@@ -31,9 +31,12 @@ export function validateProjectReport(report, {from, to, currency}) {
         row.effectiveDate < from || row.effectiveDate > to ||
         !Array.isArray(row.payments) || !row.payments.length) invalid();
     ids.add(row.id);
+    const refund = row.financeOperation === "refund";
+    if (refund && (row.kind !== "expense" || !row.id.startsWith("finance:"))) invalid();
+    const negative = Boolean(row.isReversal) !== refund;
     const signed = item => {
       if (typeof item.amountMinor !== "string" || !/^[1-9][0-9]*$/.test(item.amountMinor) ||
-          item.signedMinor !== (row.isReversal ? "-" : "") + item.amountMinor) invalid();
+          item.signedMinor !== (negative ? "-" : "") + item.amountMinor) invalid();
       return BigInt(item.signedMinor);
     };
     const value = signed(row);
@@ -58,7 +61,7 @@ export function smallExpenses(transactions, threshold) {
     if (row.kind !== "expense" || BigInt(row.amountMinor) > limit) continue;
     const amount = BigInt(row.signedMinor);
     net += amount;
-    if (row.isReversal) reversals++;
+    if (row.isReversal || row.financeOperation==="refund") reversals++;
     else purchases++;
     groups.set(row.categoryName, (groups.get(row.categoryName) ?? 0n) + amount);
   }
@@ -85,8 +88,8 @@ export function createExpenseAnalysis(parseAmount, formatAmount) {
     const display = value => formatAmount(String(value), language, active.currency);
     const {net,purchases,reversals,categories} = smallExpenses(active.transactions,limit);
     status.textContent = es ?
-      `${purchases} ${purchases === 1 ? "gasto" : "gastos"} de hasta ${display(limit)} · ${reversals} ${reversals === 1 ? "reverso" : "reversos"} · Neto ${display(net)}` :
-      `${purchases} ${purchases === 1 ? "expense" : "expenses"} up to ${display(limit)} · ${reversals} ${reversals === 1 ? "reversal" : "reversals"} · Net ${display(net)}`;
+      `${purchases} ${purchases === 1 ? "gasto" : "gastos"} de hasta ${display(limit)} · ${reversals} ${reversals === 1 ? "ajuste" : "ajustes"} · Neto ${display(net)}` :
+      `${purchases} ${purchases === 1 ? "expense" : "expenses"} up to ${display(limit)} · ${reversals} ${reversals === 1 ? "adjustment" : "adjustments"} · Net ${display(net)}`;
     for (const [name,total] of categories) {
       const item = document.createElement("li");
       item.textContent = name + " · " + display(total);

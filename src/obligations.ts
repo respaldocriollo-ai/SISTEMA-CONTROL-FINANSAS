@@ -25,7 +25,9 @@ const writable = `JOIN family_memberships m ON m.family_id=b.family_id AND m.use
 export const listObligations = `WITH balances AS MATERIALIZED (
   SELECT id,direction,due_date,CASE WHEN cancelled_at IS NULL THEN amount_minor-paid_minor ELSE 0 END remaining,
     paid_minor,revision,cancelled_at,cancelled_reason
-  FROM obligation_status WHERE family_id=? AND book_id=?
+  FROM obligation_status s WHERE family_id=? AND book_id=?
+    AND (? IS NULL OR EXISTS (SELECT 1 FROM finance_schedule_links l
+      WHERE l.family_id=s.family_id AND l.book_id=s.book_id AND l.obligation_id=s.id AND l.contract_id=?))
 ), totals AS (
   SELECT CAST(COALESCE(SUM(CASE WHEN direction='payable' THEN remaining ELSE 0 END),0) AS TEXT) AS payableMinor,
          CAST(COALESCE(SUM(CASE WHEN direction='receivable' THEN remaining ELSE 0 END),0) AS TEXT) AS receivableMinor
@@ -113,12 +115,14 @@ export async function obligationsRoute(request: Request,db: Database,headers: He
       return json({currency,entries:results.slice(0,50),nextOffset:results.length>50 ? offset+50 : null});
     }
     if (operation) return error("METHOD_NOT_ALLOWED",405);
+    const selectedContract = params.get("contractId");
+    if (selectedContract!==null && !identifier.test(selectedContract)) return error("INVALID_INPUT");
     const direction = params.get("direction");
     const state = params.get("state");
     if ((direction!==null && !["payable","receivable"].includes(direction)) ||
         (state!==null && !["open","closed"].includes(state))) return error("INVALID_INPUT");
     const {results} = await db.prepare(listObligations)
-      .bind(family,book,direction,direction,state,offset,family,book).all<ObligationRow>();
+      .bind(family,book,selectedContract,selectedContract,direction,direction,state,offset,family,book).all<ObligationRow>();
     const {payableMinor,receivableMinor} = results[0];
     const obligations = results.slice(0,50).filter(row=>row.id)
       .map(({paymentsJson,detailsJson,contractId,contractName,payableMinor,receivableMinor,...row})=>({...row,

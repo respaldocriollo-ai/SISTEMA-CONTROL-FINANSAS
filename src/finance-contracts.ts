@@ -46,7 +46,7 @@ const readContracts = `SELECT c.id,c.kind,c.name,c.counterparty,c.start_date AS 
 const unusedKey = `NOT EXISTS (SELECT 1 FROM finance_contract_history
   WHERE family_id=? AND book_id=? AND actor_id=? AND idempotency_key=?)`;
 
-export async function financeContractsRoute(request:Request,db:Database,headers:Headers) {
+export async function financeContractsRoute(request:Request,db:Database,headers:Headers,financeEventsEnabled=false) {
   const url=new URL(request.url);
   const match=/^\/api\/v1\/books\/([\w-]{1,128})\/finance\/contracts(?:\/([\w-]{1,128}))?$/.exec(url.pathname);
   if (!match) return;
@@ -76,7 +76,7 @@ export async function financeContractsRoute(request:Request,db:Database,headers:
     const {results}=await db.prepare(readContracts+`
       AND CASE ? WHEN 'active' THEN a.revision IS NULL WHEN 'archived' THEN a.revision IS NOT NULL ELSE 1 END
       ORDER BY c.created_at DESC,c.id DESC LIMIT 51 OFFSET ?`).bind(family,book,status,offset).all();
-    return json({currency,contracts:results.slice(0,50),nextOffset:results.length>50?offset+50:null});
+    return json({currency,financeEventsEnabled,contracts:results.slice(0,50),nextOffset:results.length>50?offset+50:null});
   }
   if (request.method!==(id?"PATCH":"POST")) return error("METHOD_NOT_ALLOWED",405);
   if (request.headers.get("origin")!==url.origin) return error("ORIGIN_REQUIRED",403);

@@ -76,7 +76,7 @@ const copy = {
     reportLimit: "Hay más de 1.000 rubros con actividad o movimientos en el intervalo. Divide las fechas para generar el informe.",
     "report-download-csv": "Descargar CSV", "report-download-xlsx": "Descargar Excel (.xlsx)", "report-download-pdf": "Descargar PDF",
     reportTitle: "Informe de finanzas", reportFile: "informe-finanzas",
-    reportKindIncome: "Ingreso", reportKindExpense: "Egreso",
+    reportRefund:"Devolución", reportKindIncome: "Ingreso", reportKindExpense: "Egreso",
     "kind-label": "Movimiento", "cash-label": "Cuenta", "category-label": "Rubro",
     "amount-label": "Importe", "date-label": "Fecha efectiva", "reason-label": "Motivo del registro tardío",
     "method-label": "Método de pago", "mixed-label": "Añadir un segundo pago", "second-payment-label": "Segundo pago",
@@ -177,7 +177,7 @@ const copy = {
     reportLimit: "More than 1,000 categories with activity or transactions in this period. Narrow the date range to generate the report.",
     "report-download-csv": "Download CSV", "report-download-xlsx": "Download Excel (.xlsx)", "report-download-pdf": "Download PDF",
     reportTitle: "Finance report", reportFile: "finance-report",
-    reportKindIncome: "Income", reportKindExpense: "Expense",
+    reportRefund:"Refund", reportKindIncome: "Income", reportKindExpense: "Expense",
     "kind-label": "Transaction", "cash-label": "Account", "category-label": "Category",
     "amount-label": "Amount", "date-label": "Effective date", "reason-label": "Reason for late entry",
     "method-label": "Payment method", "mixed-label": "Add a second payment", "second-payment-label": "Second payment",
@@ -303,7 +303,11 @@ export function createJournal(locale) {
   const importConfirmButton = document.querySelector("#import-confirm-button");
   const fields = form.elements;
   const budgets = createBudgets(locale, parseAmount, formatAmount, route);
-  const financeContracts = createFinanceContracts(locale,parseAmount,formatAmount,route);
+  const financeContracts = createFinanceContracts(locale,parseAmount,formatAmount,route,() => {
+    invalidateReport();
+    const opened = book;
+    if (opened) void refresh(opened).catch(() => { if (book === opened) { message = "error"; render(); } });
+  });
   const financePreview = createFinancePreview(locale,parseAmount,formatAmount);
   const invoiceInbox = createInvoiceInbox(locale,formatAmount,route);
   const inventory = createInventory(locale, route);
@@ -637,7 +641,7 @@ export function createJournal(locale) {
     document.querySelector("#report-transaction-rows").replaceChildren(...(report?.transactions ?? []).map(transaction => {
       const row = document.createElement("tr");
       if (transaction.isReversal) row.className = "is-reversal";
-      const type = (transaction.isReversal ? words.reportReversal + " " + words[transaction.kind] : words[transaction.kind]) +
+      const type = (transaction.financeOperation==="refund" ? (transaction.isReversal ? words.reportReversal+" " : "")+words.reportRefund : transaction.isReversal ? words.reportReversal + " " + words[transaction.kind] : words[transaction.kind]) +
         (transaction.attendanceRecord ? " · " + words.reportAttendance : "");
       const values = [transaction.effectiveDate, type + (transaction.isReversed ? " · " + words.reversed : ""),
         transaction.categoryName, display(transaction.signedMinor), transaction.payments.map(payment =>
@@ -1102,7 +1106,7 @@ export function createJournal(locale) {
       [words.reportDate, words.reportMovementType, words.reportCategory, words.reportAmount, words.reportPayment,
         words.reportNotes, words.reportRecorded].map(textCell).join(delimiter),
       ...(report.transactions ?? []).map(transaction => {
-        const type = (transaction.isReversal ? words.reportReversal + " " + words[transaction.kind] : words[transaction.kind]) +
+        const type = (transaction.financeOperation==="refund" ? (transaction.isReversal ? words.reportReversal+" " : "")+words.reportRefund : transaction.isReversal ? words.reportReversal + " " + words[transaction.kind] : words[transaction.kind]) +
           (transaction.attendanceRecord ? " · " + words.reportAttendance : "");
         const payments = transaction.payments.map(payment => (words[payment.method] ?? words.reportUnspecified) + ": " +
           numberCell(payment.signedMinor ?? payment.amountMinor) + " " + report.currency).join("; ");
