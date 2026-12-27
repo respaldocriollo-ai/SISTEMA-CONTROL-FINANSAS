@@ -15,7 +15,9 @@ wrangler=./node_modules/.bin/wrangler
 npm run predev
 "$wrangler" d1 migrations apply DB --local --persist-to "$FINANSAS_LOCAL_STATE" > "$FINANSAS_LOCAL_STATE/db.log"
 npm run seed:local
-"$wrangler" dev --ip 127.0.0.1 --port "$FINANSAS_SMOKE_PORT" --persist-to "$FINANSAS_LOCAL_STATE" > "$FINANSAS_LOCAL_STATE/worker.log" 2>&1 &
+flags=()
+if [[ "${FINANSAS_FINANCE_TEST:-}" == 1 ]]; then flags+=(--var FINANCE_EVENTS_ENABLED:true); fi
+"$wrangler" dev "${flags[@]}" --ip 127.0.0.1 --port "$FINANSAS_SMOKE_PORT" --persist-to "$FINANSAS_LOCAL_STATE" > "$FINANSAS_LOCAL_STATE/worker.log" 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
 for attempt in {1..40}; do

@@ -41,6 +41,13 @@ try {
   await page.locator("#books").selectOption("synthetic-family:synthetic-home");
   await page.locator("#entry [name=cash]").selectOption({ label: "Efectivo" });
   await page.locator("#entry [name=category]").selectOption({ label: "Gastos" });
+  if(process.env.FINANSAS_FINANCE_TEST==="1"){
+    const {checkFinanceEvents}=await import("./check-finance-events.mjs");
+    await checkFinanceEvents(page,await page.inputValue("#entry [name=date]"));
+    const {checkFiscal}=await import("./check-fiscal.mjs");
+    await checkFiscal(page);
+    assert.deepEqual(errors,[]);
+  } else {
   await checkNavigation(page);
   await checkInstall(page);
   await checkTelegramProfile(page);
@@ -192,4 +199,5 @@ try {
   await checkFamily(page);
   assert.deepEqual(errors, []);
   console.log("Mobile report detail rendered and CSV, XLSX, PDF downloaded without page errors or viewport overflow.");
+  }
 } finally { await browser.close(); }

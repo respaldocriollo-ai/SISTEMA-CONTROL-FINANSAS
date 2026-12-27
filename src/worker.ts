@@ -1,3 +1,4 @@
+import {fiscalWorkpaperRoute} from "./fiscal-workpaper.ts";
 import {financeEventRoute} from "./finance-events.ts";
 import { invoiceInboxRoute } from "./integrations/invoice-inbox.ts";
 import {trialBalanceRoute} from "./trial-balance.ts";
@@ -81,6 +82,10 @@ export default {
         if (path.startsWith("/api/v1/telegram/")) {
           const telegram = await telegramLinkRoute(request, env.DB, new Headers(headers), env);
           if (telegram) return telegram;
+        }
+        if (path.endsWith("/fiscal-workpaper")) {
+          const paper=await fiscalWorkpaperRoute(request,env.DB,new Headers(headers));
+          if (paper) return paper;
         }
         if (path.endsWith("/trial-balance")) {
           const trial = await trialBalanceRoute(request,env.DB,new Headers(headers));

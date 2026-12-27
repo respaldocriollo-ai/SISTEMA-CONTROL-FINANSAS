@@ -1,3 +1,4 @@
+import {createFiscalPanel} from "./fiscal-workpaper.js";
 import { apiFetch as fetch } from "./diagnostic-log.js";
 import { currencyCatalog, localizedCurrencyName } from "./currency-catalog.js";
 
@@ -107,6 +108,7 @@ export function createManagement({ locale, refresh }) {
   const account = document.querySelector("#account-create");
   const legalCreate = document.querySelector("#legal-entity-create");
   const legalList = document.querySelector("#legal-entity-list");
+  const fiscalPanel = createFiscalPanel(api);
   const legalStatus = document.querySelector("#legal-entity-status");
   const createEntitySelect = document.querySelector("#project-create-entity");
   const projectEntitySelect = document.querySelector("#project-entity");
@@ -166,6 +168,7 @@ export function createManagement({ locale, refresh }) {
 
   function render() {
     const currentLocale = locale();
+    fiscalPanel(selected,legalEntities,currentLocale);
     const words = translations[currentLocale];
     if (currencyLocale !== currentLocale) {
       const currencySelect = create.elements.currency;

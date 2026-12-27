@@ -29,6 +29,18 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 
 ## Trabajo en GitHub · 27 de diciembre de 2026
 
+### Sesión desde las 05:26 UTC
+
+Solo GitHub. El piloto remoto conserva 0030. En local, aplicar hasta 0040. La opción de captura de financiación sigue apagada por defecto.
+
+- 3506d4d, 9b1189e y 8912595. Informes con devoluciones, [abonos y reversos por cuota](financiacion-vencimientos.md), previsión histórica y calendario de pendientes por fecha.
+- 1329e8d. Identidad tributaria protegida al registrar documentos, movimientos de inventario o financiación.
+- a9db6e0 y fdbe71c. Se corrigió un falso conflicto después de guardar en D1. Los disparadores de partidas también sumaban cambios. Ahora se verifica el identificador devuelto. Chromium probó pérdida de respuesta, reintento sin duplicado y reverso.
+- [Revisión mensual por RUC](papel-trabajo-ecuador.md) y exportación en Excel. Prueba local reproducible con `FINANSAS_FINANCE_TEST=1 bash scripts/smoke-agenda-local.sh`. Crea una base aislada y activa financiación únicamente en ese proceso. Prueba de Ecuador en español e inglés, 320 y 1024 píxeles.
+- Pendiente validar los cortes, el volumen y la revisión tributaria con el responsable. Sin autorización de publicación.
+
+### Estado anterior al bloque 0040
+
 **Pendiente de publicación por decisión del propietario.** El piloto conserva 0030. En la rama de trabajo, 0031 permite al titular y a la administración familiar invitar y gestionar personal de caja del proyecto. Solo el titular concede membresías familiares. Ver [guía de invitaciones, mascotas y pruebas](guia-familiar.md). No publicar el nuevo código sin aplicar antes la migración autorizada en su entorno.
 
 - Hito 07 ampliado. Registro con enlace de cinco días hábiles, activación mediante autenticador, alcance de caja y comprobación del emisor al activar.
