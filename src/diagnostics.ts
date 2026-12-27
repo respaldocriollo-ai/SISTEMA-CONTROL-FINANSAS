@@ -7,9 +7,9 @@ export interface DiagnosticEvent {
   durationMs: number;
 }
 
-const apiModules = new Set(["telegram", "auth", "books", "device-management", "families", "health", "invitations", "reports"]);
+const apiModules = new Set(["telegram", "auth", "books", "device-management", "device-delegations", "families", "health", "invitations", "reports"]);
 const bookOperations = new Set([
-  "invoice-portfolio","invoice-inbox", "trial-balance", "telegram", "accounts", "cashiers", "inventory", "finance", "outlook", "obligations", "plans", "budgets", "calendar", "notes", "suppliers", "cash-closure", "cash-cut-report", "entries", "imports", "report", "summary", "transfers",
+  "notifications", "category-templates", "legal-entity-events", "cash-activity", "invoice-portfolio","invoice-inbox", "trial-balance", "telegram", "accounts", "cashiers", "inventory", "finance", "outlook", "obligations", "plans", "budgets", "calendar", "notes", "suppliers", "cash-closure", "cash-cut-report", "entries", "imports", "report", "summary", "transfers",
 ]);
 
 /** Use fixed route templates in technical logs to omit resource IDs and query data. */
@@ -28,7 +28,11 @@ export function diagnosticEvent(input: {
   }
   const operation = segments[4];
   const fiscal = module === "/api/v1/families" && operation === "legal-entities" && segments[6] === "fiscal-workpaper";
-  const route = fiscal ? "/api/v1/families/:familyId/legal-entities/:entityId/fiscal-workpaper" : module === "/api/v1/books" && bookOperations.has(operation)
+  const statement = module === "/api/v1/books" && operation === "accounts" && segments[6] === "statement";
+  const events = module === "/api/v1/books" && operation === "finance" && segments[5] === "contracts" && segments[7] === "events";
+  const route = statement ? "/api/v1/books/:bookId/accounts/:accountId/statement"
+    : events ? "/api/v1/books/:bookId/finance/contracts/:contractId/events"
+    : fiscal ? "/api/v1/families/:familyId/legal-entities/:entityId/fiscal-workpaper" : module === "/api/v1/books" && bookOperations.has(operation)
     ? `${module}/:bookId/${operation}`
     : module === "/api/v1/reports" && segments[3] === "summary"
       ? "/api/v1/reports/summary"

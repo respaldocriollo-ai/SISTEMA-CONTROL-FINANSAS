@@ -46,24 +46,39 @@ export const accountStatementSql=`WITH scope AS MATERIALIZED (
 ), detail AS (
   SELECT m.* FROM movements m WHERE effectiveDate>=(SELECT startDate FROM scope)
     AND (SELECT periodCount FROM summary)<=500 AND (SELECT historyCount FROM summary)<=20000 LIMIT 500
+), ordered AS (
+  SELECT d.*,COALESCE(c.name,a.name) AS description,
+    SUM(d.amount) OVER (ORDER BY d.effectiveDate,d.createdAt,d.sourceKind,d.sourceId,d.ordinal
+      ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS running
+  FROM scope s CROSS JOIN detail d
+  LEFT JOIN ledger_accounts a ON d.sourceKind<>'finance' AND a.family_id=s.family_id AND a.book_id=s.id AND a.id=d.otherId
+  LEFT JOIN finance_contracts c ON d.sourceKind='finance' AND c.family_id=s.family_id AND c.book_id=s.id AND c.id=d.otherId
+  ORDER BY d.effectiveDate,d.createdAt,d.sourceKind,d.sourceId,d.ordinal
+), packed AS (
+  SELECT COUNT(*) AS lineCount,
+    CAST(COALESCE(SUM(amount) FILTER(WHERE amount>0),0) AS TEXT) AS inflow,
+    CAST(-COALESCE(SUM(amount) FILTER(WHERE amount<0),0) AS TEXT) AS outflow,
+    COUNT(*) FILTER(WHERE createdAt>(SELECT created_at FROM reconciliation)) AS laterMovements,
+    json_group_array(json_object(
+      'sourceKind',sourceKind,'sourceId',sourceId,'ordinal',ordinal,'effectiveDate',effectiveDate,
+      'createdAt',createdAt,'method',method,'operation',operation,'reversalOf',reversalOf,
+      'description',description,'signedMinor',CAST(amount AS TEXT),
+      'balanceMinor',CAST(running+CAST((SELECT openingMinor FROM summary) AS INTEGER) AS TEXT)
+    )) AS lines
+  FROM ordered
 )
 SELECT s.bookName,s.currency,s.accountName,s.archived,summary.*,r.id AS reconciliationId,
   r.created_at AS reconciledAt,r.currency AS statementCurrency,
   CAST(r.statement_opening_minor AS TEXT) AS statementOpeningMinor,
   CAST(r.statement_closing_minor AS TEXT) AS statementClosingMinor,CAST(r.variance_minor AS TEXT) AS originalVarianceMinor,
-  d.sourceKind,d.sourceId,d.ordinal,d.effectiveDate,d.createdAt,d.method,d.operation,d.reversalOf,
-  CAST(d.amount AS TEXT) AS signedMinor,COALESCE(c.name,a.name) AS description
-FROM scope s CROSS JOIN summary LEFT JOIN reconciliation r ON 1 LEFT JOIN detail d ON 1
-LEFT JOIN ledger_accounts a ON d.sourceKind<>'finance' AND a.family_id=s.family_id AND a.book_id=s.id AND a.id=d.otherId
-LEFT JOIN finance_contracts c ON d.sourceKind='finance' AND c.family_id=s.family_id AND c.book_id=s.id AND c.id=d.otherId
-ORDER BY d.effectiveDate,d.createdAt,d.sourceKind,d.sourceId,d.ordinal`;
+  packed.*
+FROM scope s CROSS JOIN summary CROSS JOIN packed LEFT JOIN reconciliation r ON 1`;
 
 interface Row {
   bookName:string;currency:string;accountName:string;archived:number;historyCount:number;periodCount:number;
   openingMinor:string;mismatches:number;reconciliationId:string|null;reconciledAt:number;statementCurrency:string;
   statementOpeningMinor:string;statementClosingMinor:string;originalVarianceMinor:string;
-  sourceKind:string;sourceId:string|null;ordinal:number;effectiveDate:string;createdAt:number;method:string;
-  operation:string;reversalOf:string|null;description:string;signedMinor:string;
+  lineCount:number;inflow:string;outflow:string;laterMovements:number;lines:string;
 }
 
 function date(raw:string){
@@ -91,27 +106,20 @@ export async function accountStatementRoute(request:Request,db:Database,headers:
     reconciledAt,statementCurrency,statementOpeningMinor,statementClosingMinor,originalVarianceMinor}=results[0];
   if(historyCount>20000||periodCount>500) return error("STATEMENT_CAPACITY",422);
   if(mismatches || (reconciliationId && statementCurrency!==currency)) return error("STATEMENT_MISMATCH",409);
-  let balance=BigInt(openingMinor),inflow=0n,outflow=0n,laterMovements=0;
-  const lines=[];
-  for(const {sourceKind,sourceId,ordinal,effectiveDate,createdAt,method,operation,reversalOf,description,signedMinor} of results){
-    if(!sourceId) continue;
-    const amount=BigInt(signedMinor);
-    balance+=amount;
-    if(amount>0n) inflow+=amount;
-    else outflow-=amount;
-    if(reconciliationId && createdAt>reconciledAt) laterMovements++;
-    lines.push({sourceKind,sourceId,ordinal,effectiveDate,createdAt,method,operation,reversalOf,description,signedMinor,
-      balanceMinor:String(balance)});
-  }
-  if(lines.length!==periodCount) return error("STATEMENT_MISMATCH",409);
-  const net=inflow-outflow;
+  const {lines,lineCount,inflow,outflow,laterMovements}=results[0];
+  if(lineCount!==periodCount) return error("STATEMENT_MISMATCH",409);
+  const net=BigInt(inflow)-BigInt(outflow);
+  const balance=BigInt(openingMinor)+net;
   const reconciliation=reconciliationId?{
     id:reconciliationId,createdAt:reconciledAt,statementOpeningMinor,statementClosingMinor,originalVarianceMinor,laterMovements,
     openingDifferenceMinor:String(BigInt(statementOpeningMinor)-BigInt(openingMinor)),
     closingDifferenceMinor:String(BigInt(statementClosingMinor)-balance),
     varianceMinor:String(BigInt(statementClosingMinor)-BigInt(statementOpeningMinor)-net),
   }:null;
-  return Response.json({bookId,bookName,accountId,accountName,archived:Boolean(archived),currency,from,to,openingMinor,
-    inflowMinor:String(inflow),outflowMinor:String(outflow),netMinor:String(net),closingMinor:String(balance),
-    lines,reconciliation},{headers});
+  // D1 encodes all user strings via json_object. Keep this exact array intact:
+  // no per-line Worker deserialization, numeric coercion or repeated metadata.
+  const meta=JSON.stringify({bookId,bookName,accountId,accountName,archived:Boolean(archived),currency,from,to,openingMinor,
+    inflowMinor:inflow,outflowMinor:outflow,netMinor:String(net),closingMinor:String(balance),reconciliation});
+  headers.set("content-type","application/json");
+  return new Response(meta.slice(0,-1)+',"lines":'+lines+'}',{headers});
 }

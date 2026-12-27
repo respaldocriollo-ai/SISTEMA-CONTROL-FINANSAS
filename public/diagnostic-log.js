@@ -2,7 +2,7 @@
 const resources = new Set(["telegram","health","auth","invitations","device-management","device-delegations","books","families","reports"]);
 const operations = new Set(["invoice-portfolio","invoice-inbox","trial-balance","telegram","inventory","finance","outlook","obligations","plans","budgets","calendar","notes","suppliers",
   "cash-closure","cash-cut-report","entries","imports","report","summary","transfers","cashiers","accounts",
-  "notifications","category-templates","cash-activity","legal-entity-history"]);
+  "notifications","category-templates","cash-activity","legal-entity-history","legal-entity-events"]);
 const labels={
   es:{runtime:"Error de pantalla",rejection:"Operación interrumpida",resource:"Recurso no disponible",title:"Diagnóstico",help:"Últimos 12 fallos de la pantalla, conexión o servicio en esta pestaña. El registro se borra al recargar o salir. No se envía automáticamente.",
     empty:"No hay fallos registrados.",clear:"Borrar registro",download:"Descargar diagnóstico",offline:"Sin respuesta",version:"Versión",reference:"Solicitud"},
@@ -20,7 +20,9 @@ export function safeEvent(url,status,requestId,build,method,ms) {
   if (segments[1]!=="api" || segments[2]!=="v1") return null;
   const module=resources.has(segments[3])?segments[3]:"unknown";
   const fiscal=module==="families" && segments[5]==="legal-entities" && segments[7]==="fiscal-workpaper";
-  const operation=fiscal?"fiscal-workpaper":module==="books" && operations.has(segments[5])?segments[5]:module;
+  const statement=module==="books" && segments[5]==="accounts" && segments[7]==="statement";
+  const finance=module==="books" && segments[5]==="finance" && segments[6]==="contracts" && segments[8]==="events";
+  const operation=statement?"account-statement":finance?"finance-events":fiscal?"fiscal-workpaper":module==="books" && operations.has(segments[5])?segments[5]:module;
   return {
     time:new Date().toISOString(),operation,
     status:Number.isInteger(status)&&status>=400&&status<=599?status:0,
@@ -39,7 +41,7 @@ function appendEvent(event){
 
 // Never persist stacks, error messages, arbitrary paths, form values or promise payloads.
 const modules=new Set(["account-statement","activation","agenda","app","book-pages","budgets","cash-activity","cash-cut","cashier-access",
-  "companion","consolidation-export","consolidation","currency-catalog","diagnostic-log","expense-analysis","family",
+  "contract-statement","device-delegation","companion","consolidation-finance","consolidation-export","consolidation","currency-catalog","diagnostic-log","expense-analysis","family",
   "finance-contracts","finance-events","finance-model","finance-preview","fiscal-workpaper","help","imports","inventory",
   "invoice-inbox","invoice-portfolio","journal","loan-schedule","loan-schedule-model","management","monitor","navigation","obligations","outlook","portraits",
   "report-export","savings","telegram-profile","trial-balance"]);

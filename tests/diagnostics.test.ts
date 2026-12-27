@@ -41,3 +41,21 @@ test("contract diagnostics keep account, family and contract identifiers private
   assert.equal(data.route,"/api/v1/books/:bookId/finance");
   assert.ok(!JSON.stringify(data).includes("private"));
 });
+
+test("diagnostic templates distinguish statement and event errors without exposing accounts or contracts",async()=>{
+  const {safeEvent}=await import("../public/diagnostic-log.js" as string);
+  for(const [path,route,operation] of [
+    ["books/private/accounts/secret/statement","books/:bookId/accounts/:accountId/statement","account-statement"],
+    ["books/private/finance/contracts/secret/events","books/:bookId/finance/contracts/:contractId/events","finance-events"],
+    ["device-delegations","device-delegations","device-delegations"],
+    ["books/private/notifications","books/:bookId/notifications","notifications"],
+    ["books/private/legal-entity-events","books/:bookId/legal-entity-events","legal-entity-events"],
+  ]){
+    const url="https://app.test/api/v1/"+path+"?familyId=private";
+    const data=diagnosticEvent({url,method:"GET",durationMs:20,code:"INTERNAL_ERROR",version:"local",requestId:"id"});
+    const client=safeEvent(url,500,crypto.randomUUID(),"local","GET",20);
+    assert.equal(data.route,"/api/v1/"+route);
+    assert.equal(client.operation,operation);
+    assert.doesNotMatch(JSON.stringify({data,client}),/secret|private/);
+  }
+});

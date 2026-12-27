@@ -171,3 +171,17 @@ test("statement exports check each running balance, identities, scope and bank d
     }
   }finally{sql.close();}
 });
+
+test("packed statement rows retain quoted labels and exclude comments",async()=>{
+  const {sql,read,call}=await setup();
+  try{
+    const name='Año "2026" · ]}, { "lines": [1]';
+    sql.prepare("UPDATE ledger_accounts SET name=? WHERE family_id='home' AND book_id='one' AND id='expense'").run(name);
+    assert.equal((await call("entries","POST",{...expense,effectiveDate:"2024-02-01"})).status,201);
+    const result=await read();
+    assert.equal(result.lines.length,1);
+    assert.equal(result.lines[0].description,name);
+    assert.doesNotMatch(JSON.stringify(result),/Private note/);
+    assert.equal(result.closingMinor,"-1000");
+  }finally{sql.close();}
+});
