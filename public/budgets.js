@@ -4,6 +4,7 @@ export {summarizeBudget};
 import { apiFetch as fetch } from "./diagnostic-log.js";
 const copy = {
   es: {
+    draft:"Hay límites sin guardar. Las descargas solo incluyen los datos guardados. Guarda los cambios antes de cambiar de mes o espacio.",
     pdf:"Descargar PDF",xlsx:"Descargar Excel",exportError:"No se pudo generar el archivo. Actualiza el presupuesto.",
     title:"Presupuesto mensual", month:"Mes del presupuesto", actual:"Gasto neto", limit:"Límite", unassigned:"Sin límite",
     available:"Disponible", over:"Exceso", equal:"Límite alcanzado", adjust:"Saldo por reversos", save:"Guardar",
@@ -16,6 +17,7 @@ const copy = {
     reload:"Actualizar", alert:"Rubros por encima del límite", capacity:"El informe admite hasta 500 rubros.",
   },
   en: {
+    draft:"Some limits are unsaved. Downloads include saved data only. Save your changes before switching months or workspaces.",
     pdf:"Download PDF",xlsx:"Download Excel",exportError:"Could not create the file. Refresh the budget.",
     title:"Monthly budget", month:"Budget month", actual:"Net spending", limit:"Limit", unassigned:"No limit",
     available:"Remaining", over:"Over by", equal:"Limit reached", adjust:"Net reversal credit", save:"Save",
@@ -45,14 +47,28 @@ export function createBudgets(locale,parseAmount,formatAmount,route) {
   const exports=document.createElement("div");
   exports.className="report-actions";
   exports.setAttribute("role","group");
-  list.before(exports);
+  const draft=node("p","");
+  draft.id="budget-drafts";
+  draft.setAttribute("aria-live","polite");
+  status.tabIndex=-1;
+  list.before(draft,exports);
+  // Temporary input only, scoped to the current month, workspace and row revision.
+  const edits=new Map();
+  function showDraft(){
+    const text=edits.size?words().draft:"";
+    if(draft.textContent!==text) draft.textContent=text;
+    for(const button of exports.children){
+      if(edits.size) button.setAttribute("aria-describedby",draft.id);
+      else button.removeAttribute("aria-describedby");
+    }
+  }
   let book, data, message, language, writing = false, revision = 0;
   const enabled = () => ["owner","administrator","reader"].includes(book?.role);
   const scope = () => JSON.stringify([book?.familyId,book?.id,book?.role,book?.currency,book?.name]);
   let loadedScope;
   const words = () => copy[locale()];
 
-  function render() {
+  function render(focusId) {
     language = locale();
     const w = words();
     panel.querySelector("summary").textContent = w.title;
@@ -65,6 +81,7 @@ export function createBudgets(locale,parseAmount,formatAmount,route) {
     summary.replaceChildren();
     exports.replaceChildren();
     exports.hidden=true;
+    draft.textContent="";
     if (writing || !data || !enabled() || loadedScope!==scope() || data.month!==month.value) return;
     const money = value => formatAmount(String(value),language,book.currency);
     const totals = summarizeBudget(data.categories);
@@ -93,27 +110,37 @@ export function createBudgets(locale,parseAmount,formatAmount,route) {
         exports.append(control);
       }
     }
+    let restore;
     for (const row of totals.rows) {
       const card = document.createElement("article");
       card.dataset.status = row.status;
-      const title = row.name+(row.archivedAt ? " · "+w.archived : "");
-      card.append(node("h4",title),node("p",w.actual+" · "+money(row.spentMinor)));
+      const title = row.name+(row.archivedAt!==null ? " · "+w.archived : "");
+      const heading=node("h4",title);
+      heading.tabIndex=-1;
+      if(focusId===row.id) restore=heading;
+      card.append(heading,node("p",w.actual+" · "+money(row.spentMinor)));
       if (row.limitMinor!==null) card.append(node("p",w.limit+" · "+money(row.limitMinor)));
+      else if(row.status==="adjust") card.append(node("p",w.unassigned));
       const delta = row.status==="over" ? -row.difference : row.difference;
       card.append(node("strong",w[row.status]+(["over","available"].includes(row.status) ? " · "+money(delta) : "")));
       if (["owner","administrator"].includes(book.role)) {
         const form = document.createElement("form");
-        if (!row.archivedAt) {
+        if (row.archivedAt===null) {
           const label = node("label",w.limit+" · "+book.currency);
           const input = document.createElement("input");
           input.inputMode = "decimal";
           input.maxLength = 20;
           input.required = true;
+          input.autocomplete="off";
+          input.value=edits.get(row.id)?.value??"";
           input.setAttribute("aria-label",w.limit+" · "+title+" · "+book.currency);
           label.append(input);
-          form.append(label,node("button",w.save));
+          const submit=node("button",w.save);
+          submit.setAttribute("aria-label",w.save+" · "+title);
+          form.append(label,submit);
           form.addEventListener("submit",event=>{
             event.preventDefault();
+            if(!list.contains(form)) return;
             const amount = parseAmount(input.value,book.currency);
             if (!amount) {
               status.textContent = w.invalid;
@@ -123,25 +150,35 @@ export function createBudgets(locale,parseAmount,formatAmount,route) {
             }
             void save(row,amount);
           });
-          input.addEventListener("input",()=>input.setCustomValidity(""));
+          input.addEventListener("input",()=>{
+            if(!list.contains(input)) return;
+            input.setCustomValidity("");
+            if(input.value) edits.set(row.id,{revision:row.revision,value:input.value});
+            else edits.delete(row.id);
+            showDraft();
+          });
         }
         if (row.limitMinor!==null) {
           const remove = node("button",w.remove);
           remove.type = "button";
-          remove.addEventListener("click",()=>{ if (confirm(w.confirm)) void save(row,null); });
+          remove.setAttribute("aria-label",w.remove+" · "+title);
+          remove.addEventListener("click",()=>{ if (list.contains(remove) && data && confirm(title+" · "+data.month+"\n"+w.confirm)) void save(row,null); });
           form.append(remove);
         }
         card.append(form);
       }
       list.append(card);
     }
+    showDraft();
+    if(focusId && panel.open && document.activeElement===document.body) (restore??status).focus();
   }
 
-  async function load(after) {
+  async function load(after,focusId) {
     if (!enabled()) return;
     const request = ++revision;
     const period = month.value;
     const requestScope=scope();
+    if(loadedScope!==requestScope || data?.month!==period) edits.clear();
     data = undefined;
     if(!/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(period)){ message="error";render();return; }
     message = "loading";
@@ -154,6 +191,8 @@ export function createBudgets(locale,parseAmount,formatAmount,route) {
         message = result.code==="BUDGET_CATEGORY_LIMIT" ? "capacity" : "error";
       } else {
         validateBudget(result,book,period);
+        const active=new Map(result.categories.filter(row=>row.archivedAt===null).map(row=>[row.id,row.revision]));
+        for(const [id,edit] of edits) if(edit.revision!==active.get(id)) edits.delete(id);
         loadedScope=requestScope;
         data = result;
         message = after;
@@ -162,12 +201,14 @@ export function createBudgets(locale,parseAmount,formatAmount,route) {
       if (request!==revision) return;
       message = "error";
     }
-    render();
+    if(!data) edits.clear();
+    render(focusId);
   }
 
   async function save(row,limitMinor) {
     if (!["owner","administrator"].includes(book?.role) || loadedScope!==scope() || !data || writing || month.value!==data.month) return;
     const current = ++revision;
+    const focusId=list.contains(document.activeElement)?row.id:undefined;
     writing = true;
     for (const el of panel.querySelectorAll("input,button")) el.disabled = true;
     try {
@@ -177,11 +218,13 @@ export function createBudgets(locale,parseAmount,formatAmount,route) {
       });
       if (current!==revision) return;
       writing = false;
-      await load(response.ok ? "saved" : response.status===409 ? "conflict" : "error");
+      if(response.ok || response.status===409) edits.delete(row.id);
+      await load(response.ok ? "saved" : response.status===409 ? "conflict" : "error",focusId);
     } catch {
       if (current!==revision) return;
       writing = false;
       data = undefined;
+      edits.clear();
       message = "error";
       render();
     }
@@ -190,6 +233,7 @@ export function createBudgets(locale,parseAmount,formatAmount,route) {
   month.addEventListener("input",()=>{
     if(writing || month.value===data?.month) return;
     ++revision;
+    edits.clear();
     data=message=undefined;
     render();
   });
@@ -198,6 +242,7 @@ export function createBudgets(locale,parseAmount,formatAmount,route) {
   return {
     open(next,today) {
       ++revision;
+      edits.clear();
       book = next;
       data = message = undefined;
       writing = false;

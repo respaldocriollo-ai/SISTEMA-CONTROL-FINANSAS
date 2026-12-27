@@ -1,0 +1,14 @@
+/* Keep the localized month and year together and large currency values inside their cards. */
+#budgets .month-controls label { flex-basis: 15rem; }
+#budgets .month-controls input { width: 100%; }
+#budgets .totals { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr)); gap:.6rem; }
+#budgets .totals p { min-width:0; overflow-wrap:anywhere; gap:.25rem; margin:0; }
+#budgets .totals strong { align-self:end; font-variant-numeric:tabular-nums; }
+#budgets .budget-items :is(article,form,label,input) { min-width:0; }
+#budgets .budget-items input { width:100%; }
+#budgets .report-actions button { flex:1 1 10rem; }
+#budget-drafts:empty { display:none; }
+#budget-drafts { color:var(--warning); font-weight:650; }
+@media(max-width:40rem) {
+  #budgets .month-controls button { flex:1 1 auto; }
+}

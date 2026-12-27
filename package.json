@@ -20,7 +20,7 @@
     "smoke:recovery": "node scripts/smoke-team-race-local.mjs --recovery",
     "smoke:welcome": "node scripts/prepare-assets.mjs && node scripts/check-first-steps.mjs",
     "smoke:invite-return": "node scripts/prepare-assets.mjs && node scripts/check-invitation-return.mjs && node scripts/check-invitation-session.mjs",
-    "smoke:budget-files": "node scripts/prepare-assets.mjs && node scripts/check-budget-export.mjs",
+    "smoke:budget-files": "node scripts/prepare-assets.mjs && node scripts/check-budget-export.mjs && node scripts/check-budget-mobile.mjs",
     "smoke:calendar": "node scripts/prepare-assets.mjs && node scripts/check-calendar-export.mjs",
     "smoke:legibility": "node scripts/prepare-assets.mjs && node scripts/check-visual-access.mjs",
     "smoke:scope": "node scripts/prepare-assets.mjs && node scripts/smoke-team-race-local.mjs --scope",
