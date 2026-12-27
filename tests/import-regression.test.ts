@@ -30,6 +30,11 @@ async function setup(){
 
 test("a malformed amount with trailing digits outside quotes cannot silently become a larger valid amount",()=>{
   assert.throws(()=>parseImportCsv(file('"1"2')),/INVALID_CSV_QUOTE/);
+  const valid=file('"1,25"').trimEnd().replace('Second;history','"Second ""quoted""";"history"');
+  const rows=parseImportCsv(valid);
+  assert.equal(rows[0].amount,"1,25");
+  assert.equal(rows[1].note,'Second "quoted"');
+  assert.equal(rows[1].late_reason,"history");
 });
 
 test("closed file validation, rollback, same-order retries and an individual reversal preserve the journal",async()=>{
@@ -69,7 +74,9 @@ test("closed file validation, rollback, same-order retries and an individual rev
 test("a preview replay must not identify rows by new UUIDs that will never appear in the journal",async()=>{
   const {sql,preview,commit}=await setup();
   try{
-    const a=(await preview()).body,b=(await preview()).body;
+    const concurrent=await Promise.all([preview(),preview(),preview()]);
+    const a=concurrent[0].body,b=(await preview()).body;
+    for(const result of concurrent) assert.deepEqual(result.body,b);
     assert.equal(a.batchId,b.batchId);
     assert.equal((await commit(a.batchId)).status,201);
     const saved=sql.prepare("SELECT id FROM journal_entries ORDER BY import_row_number").all();
@@ -99,5 +106,49 @@ test("JSON import rejects a payment method provided as a list before preparing a
     const result=await call("imports/preview",{rows:[{...rows[0],payment_method:["cash"]}]});
     assert.equal(result.status,422);
     assert.equal(sql.prepare("SELECT COUNT(*) n FROM journal_import_batches").get()?.n,0);
+  }finally{sql.close();}
+});
+
+test("two orders racing share the saved preview, without collapsing legitimate identical sales",async()=>{
+  const {sql,rows,call,count}=await setup();
+  try{
+    const original=[rows[0],rows[0],rows[1]];
+    const reverse=original.slice().reverse();
+    const previews=await Promise.all([original,reverse].map(rows=>call("imports/preview",{rows})));
+    const [a,b]=previews.map(r=>r.body);
+    assert.ok(a.batchId);
+    assert.equal(a.batchId,b.batchId);
+    assert.deepEqual(a.rows,b.rows);
+    const commit="imports/"+a.batchId+"/commit";
+    assert.equal((await call(commit,{rows})).status,409);
+    assert.equal((await call(commit,{rows:reverse})).status,201);
+    assert.equal(count(),3);
+    for(const order of [original,reverse]){
+      const retry=await call("imports/preview",{rows:order});
+      assert.equal(retry.body.alreadyApplied,true);
+      assert.equal(retry.body.batchId,a.batchId);
+    }
+    assert.equal((await call("imports/preview",{rows})).body.alreadyApplied,false);
+    assert.equal(count(),3);
+  }finally{sql.close();}
+});
+
+test("an unchanged pre-upgrade preview remains confirmable and recognizable",async()=>{
+  const {tokenHash}=await import("../src/identity/crypto.ts");
+  const {sql,rows,preview,commit,count}=await setup();
+  try{
+    const source=await setup();
+    const {batchId,rows:saved}=(await source.preview()).body;
+    const legacy=await tokenHash(JSON.stringify(saved.map(({id,...rest}:{id:string})=>rest)));
+    // Rewrite only the synthetic staging record before re-inserting it as a v1 fixture.
+    const record=source.sql.prepare("SELECT * FROM journal_import_batches WHERE id=?").get(batchId)!;
+    source.sql.close();
+    record.payload_hash=legacy;
+    const keys=Object.keys(record);
+    sql.prepare("INSERT INTO journal_import_batches ("+keys.join(",")+") VALUES ("+keys.map(()=>"?").join(",")+")").run(...Object.values(record));
+    assert.equal((await preview()).body.batchId,batchId);
+    assert.equal((await commit(batchId)).status,201);
+    assert.equal((await preview()).body.alreadyApplied,true);
+    assert.equal(count(),rows.length);
   }finally{sql.close();}
 });

@@ -128,8 +128,15 @@ async function validateRows(input: unknown, book: Book, familyId: string, bookId
   return { rows, errors };
 }
 
-async function rowsHash(rows: ImportRow[]): Promise<string> {
+async function legacyHash(rows: ImportRow[]): Promise<string> {
   return tokenHash(JSON.stringify(rows.map(({ id: _id, ...row }) => row)));
+}
+
+// Keep every occurrence, including identical sales. Only batch identity ignores
+// order. The first saved preview controls display order, IDs and journal row numbers.
+async function rowsHash(rows: ImportRow[]): Promise<string> {
+  const keys = rows.map(({id: _id, rowNumber: _position, ...row}) => JSON.stringify(row));
+  return tokenHash(JSON.stringify(["import-v2",keys.sort()]));
 }
 
 export async function historicalImportsRoute(request: Request, db: Database, headers: Headers): Promise<Response | undefined> {
@@ -173,12 +180,13 @@ export async function historicalImportsRoute(request: Request, db: Database, hea
     const validation = await validateRows(body.rows, book, familyId, bookId, db, now);
     if (validation.errors.length) return json({ errors: validation.errors }, 422);
     const payloadJson = JSON.stringify(validation.rows);
-    const payloadHash = await rowsHash(validation.rows);
+    const [payloadHash, previousHash] = await Promise.all([rowsHash(validation.rows),legacyHash(validation.rows)]);
     await db.prepare(`DELETE FROM journal_import_batches WHERE family_id = ? AND book_id = ?
       AND status = 'preview' AND expires_at <= ?`).bind(familyId, bookId, now.getTime()).run();
     const prior = await db.prepare(`SELECT id, row_count AS rowCount, status, payload_json AS payloadJson, expires_at AS expiresAt
-      FROM journal_import_batches WHERE family_id = ? AND book_id = ? AND payload_hash = ?`)
-      .bind(familyId, bookId, payloadHash).first<{ id: string; rowCount: number; status: string; expiresAt: number; payloadJson: string }>();
+      FROM journal_import_batches WHERE family_id = ? AND book_id = ? AND payload_hash IN (?, ?)
+      ORDER BY (status = 'applied') DESC, created_at, id LIMIT 1`)
+      .bind(familyId, bookId, payloadHash, previousHash).first<{ id: string; rowCount: number; status: string; expiresAt: number; payloadJson: string }>();
     if (prior?.status === "applied") return json({ alreadyApplied: true, batchId: prior.id, rowCount: prior.rowCount });
     if (prior) return json({ alreadyApplied: false, batchId: prior.id, rowCount: prior.rowCount,
       expiresAt: new Date(prior.expiresAt).toISOString(), rows: JSON.parse(prior.payloadJson) });
@@ -217,12 +225,13 @@ export async function historicalImportsRoute(request: Request, db: Database, hea
   const batchId = commit[1];
   const validation = await validateRows(body.rows, book, familyId, bookId, db, now);
   if (validation.errors.length) return json({ errors: validation.errors }, 422);
-  const payloadHash = await rowsHash(validation.rows);
+  const canonical = await rowsHash(validation.rows);
   const batch = await db.prepare(`SELECT row_count AS rowCount, status, expires_at AS expiresAt, payload_hash AS payloadHash
     FROM journal_import_batches WHERE id = ? AND family_id = ? AND book_id = ?`)
     .bind(batchId, familyId, bookId).first<{ rowCount: number; status: string; expiresAt: number; payloadHash: string }>();
   if (!batch) return error("NOT_FOUND", 404);
-  if (batch.payloadHash !== payloadHash || batch.rowCount !== validation.rows.length) return error("IMPORT_PREVIEW_MISMATCH", 409);
+  const payloadHash = batch.payloadHash;
+  if ((payloadHash !== canonical && payloadHash !== await legacyHash(validation.rows)) || batch.rowCount !== validation.rows.length) return error("IMPORT_PREVIEW_MISMATCH", 409);
   if (batch.status === "applied") return json({ alreadyApplied: true, rowCount: batch.rowCount });
   if (batch.expiresAt <= now.getTime()) return error("IMPORT_PREVIEW_EXPIRED", 409);
 

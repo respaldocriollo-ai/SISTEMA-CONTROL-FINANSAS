@@ -33,7 +33,8 @@ const copy = {
     "report-date-heading": "Fecha efectiva", "report-kind-heading": "Tipo", "report-detail-category-heading": "Rubro",
     "report-amount-heading": "Importe", "report-payment-heading": "Método de pago",
     "report-notes-heading": "Notas y cambios", "report-recorded-heading": "Registrado (UTC)",
-    "history-import-title": "Importar CSV histórico", "history-import-help": "CSV UTF-8: hasta 100 ingresos o egresos por archivo. Usa income/expense en kind y cash/transfer/deposit/credit_card/debit_card/card/other/unspecified en payment_method; el importe admite coma o punto decimal. Descarga la plantilla, revisa la vista previa y confirma en 15 minutos. Se aceptan hasta 10 vistas previas activas por proyecto. La moneda debe ser la del proyecto y cada cuenta/rubro debe coincidir con el catálogo.",
+    "history-import-title": "Importar CSV histórico", "history-import-help": "El CSV debe estar en UTF-8 y tener hasta 100 ingresos o egresos. En kind usa income o expense. En payment_method elige cash, transfer, deposit, credit_card, debit_card, card, other o unspecified. El importe admite coma o punto decimal. Descarga la plantilla, revisa la vista previa y confirma en 15 minutos. Se aceptan hasta 10 vistas previas activas por proyecto. La moneda debe ser la del proyecto y cada cuenta/rubro debe coincidir con el catálogo.",
+    "import-duplicate-notice": "En los lotes nuevos, Finansas detecta si repites todas las filas aunque cambies su orden. Para evitar duplicar importes en archivos antiguos o con solo algunas filas en común, revisa Importaciones recientes y el diario antes de confirmar.",
     "import-history-title": "Importaciones recientes", importHistoryEmpty: "Aún no hay importaciones.",
     importHistoryLoading: "Cargando historial…", importHistoryError: "No se pudo cargar el historial de importaciones.",
     importHistoryPending: "Pendiente de confirmar",
@@ -52,9 +53,9 @@ const copy = {
     reportImported: "Importación CSV · lote",
     reportImportRow: "fila",
     importChooseFile: "Selecciona un archivo CSV.", importPreviewReady: "Vista previa válida. No se ha guardado ningún movimiento.",
-    importAlready: "Este archivo ya fue importado; no se duplicaron movimientos.",
+    importAlready: "Este lote ya se importó. No se duplicaron movimientos.",
     importRefreshFailed: "El archivo ya se importó. Vuelve a abrir el espacio para actualizar el resumen.",
-    importDone: "Se importaron los movimientos. El archivo y sus notas quedan registrados para auditoría.",
+    importDone: "Se importaron los movimientos. Se conservan el lote, el número de fila y las notas para auditoría.",
     importInvalid: "Corrige los errores de las filas marcadas y vuelve a previsualizar.",
     importError: "No se pudo validar el archivo. Revisa su formato e inténtalo de nuevo.",
     importPreviewLimit: "Este proyecto ya tiene 10 vistas previas pendientes. Espera 15 minutos a que venzan y vuelve a intentarlo.",
@@ -141,7 +142,8 @@ const copy = {
     "report-date-heading": "Effective date", "report-kind-heading": "Type", "report-detail-category-heading": "Category",
     "report-amount-heading": "Amount", "report-payment-heading": "Payment method",
     "report-notes-heading": "Notes and changes", "report-recorded-heading": "Recorded (UTC)",
-    "history-import-title": "Import historical CSV", "history-import-help": "UTF-8 CSV: up to 100 income or expense entries per file. Use income/expense for kind and cash/transfer/deposit/credit_card/debit_card/card/other/unspecified for payment_method; amounts accept a comma or period decimal. Download the template, review the preview, and confirm within 15 minutes. Each project allows up to 10 active previews. Currency must match the project, and each account/category must match its catalog.",
+    "history-import-title": "Import historical CSV", "history-import-help": "Use a UTF-8 CSV with up to 100 income or expense entries. For kind, use income or expense. For payment_method, choose cash, transfer, deposit, credit_card, debit_card, card, other or unspecified. Amounts can use a comma or a decimal point. Download the template, review the preview, and confirm within 15 minutes. Each project allows up to 10 active previews. Currency must match the project, and each account/category must match its catalog.",
+    "import-duplicate-notice": "For new batches, Finansas detects a full match even if you reorder the rows. For older imports or files with only some rows in common, check Recent imports and the journal before confirming to avoid counting amounts twice.",
     "import-history-title": "Recent imports", importHistoryEmpty: "There are no imports yet.",
     importHistoryLoading: "Loading history…", importHistoryError: "Could not load import history.",
     importHistoryPending: "Waiting for confirmation",
@@ -160,7 +162,7 @@ const copy = {
     reportImported: "CSV import · batch",
     reportImportRow: "row",
     importChooseFile: "Choose a CSV file.", importPreviewReady: "Preview is valid. No transactions have been saved.",
-    importAlready: "This file was already imported; no transactions were duplicated.",
+    importAlready: "This batch was already imported. No transactions were duplicated.",
     importRefreshFailed: "The file was imported. Reopen this space to refresh the summary.",
     importDone: "Transactions imported. Their source rows and notes remain available for audit.",
     importInvalid: "Fix the marked rows and preview the file again.",
@@ -329,6 +331,10 @@ export function createJournal(locale) {
   const importFile = document.querySelector("#import-file");
   const importPreviewButton = document.querySelector("#import-preview-button");
   const importConfirmButton = document.querySelector("#import-confirm-button");
+  const importNotice = document.createElement("p");
+  importNotice.id = "import-duplicate-notice";
+  document.querySelector("#history-import-help").after(importNotice);
+  importConfirmButton.setAttribute("aria-describedby", importNotice.id);
   const fields = form.elements;
   const cashHint = document.createElement("span");
   cashHint.id = "cashier-choice";
