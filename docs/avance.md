@@ -456,3 +456,10 @@ Segunda matriz local con idioma invertido, renombrado del proyecto, transferenci
 | Corte anual 22:48:08–15 | 27 | 5,492 | 4074 | 0 | 0 |
 
 Ambas muestras pasaron la comprobación estricta de versión y ventana. No se extrapola a todos los módulos. El diagnóstico del cliente permite descargar eventos técnicos de esta pestaña. Validaciones locales del registro incluyen exclusión de datos sensibles, limpieza y descarte de respuestas tardías.
+
+### 27 de diciembre · 06:40 UTC · Conciliación de cobros
+
+- c5c46dd, Worker 71648296-90e3-491c-a334-cc4ac6f1265d. Respaldo SHA-256 verificado y restaurado antes de aplicar únicamente 0044. Restauración posterior con 55 tablas originales y 4.405 filas idénticas, integridad y claves foráneas válidas.
+- [Conciliación y Excel por día](conciliacion-documental.md). 204 pruebas, capacidad, regresión local y Chromium en pantalla de 320 px. El índice de la migración considera la moneda. Se verificó que el plan de obligaciones sigue acotado a familia, proyecto y fecha. Se corrigió la expectativa del ensayo de atenciones con una fila deliberadamente inválida.
+- Piloto con 60 recursos y rutas anónimas protegidas. El recorrido privado registró 10 USD en efectivo más 5 USD por transferencia, enlazó, repitió y retiró el vínculo manteniendo 15 USD. Aislamiento y cierre de sesión verificados. Para repetir con permiso de escritura, usar `node scripts/smoke-match-pilot.mjs --pilot <SHA completo del Worker>` con el mismo entorno privado que financiación. Conservar los dos marcadores del titular y proyecto junto a la cuenta. Cada repetición añade historial de conciliación.
+- Matriz local ampliada de importación y descargas. Se comprobaron CSV, XLSX y PDF por cada una de 179 monedas, más XLSX y PDF de extractos y de cuotas en cada moneda. Total 1.253 archivos verificados con lectores independientes. Las pruebas de monedas se iniciaron antes de la migración 0044 y no cubren el nuevo Excel de conciliación.
