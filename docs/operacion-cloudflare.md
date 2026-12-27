@@ -248,3 +248,7 @@ Tras guardar las migraciones candidatas, ejecutar desde la raíz `bash scripts/r
 Desde un checkout de pruebas con Node 24 y las dependencias instaladas, ejecutar `npm run smoke:auth-local`. El comando aplica las migraciones en un directorio temporal bajo .wrangler, prepara el usuario sintético local, levanta Wrangler en la interfaz de bucle local, comprueba MFA, permisos y operaciones del diario y detiene el servidor. El puerto predeterminado es 18995. Se puede ajustar con FINANSAS_SMOKE_PORT. Nunca apunta al piloto.
 
 Ejecutar los recorridos que generan credenciales de prueba en copias distintas si se lanzan simultáneamente. El archivo de credenciales de cada copia es de uso local y no se sube a Git. Si Wrangler indica que su puerto interno está ocupado, repetir aislado tras finalizar el otro proceso de prueba. Evitar publicar el registro completo de Wrangler en el historial de integración.
+
+### Validación reforzada de respaldos y configuración
+
+El verificador de respaldos compara definiciones SQL de objetos, incluidas las de disparadores con el mismo nombre, y comprueba datos de tablas y columnas creadas por la migración. Las comprobaciones también se ejecutan con Python optimizado. Las diferencias de representación de SQL entre exportadores pueden requerir revisión manual. Ejecutar solo con exportaciones de confianza y en rutas privadas. Nunca subir el SQL a Git. Antes de cualquier lanzamiento consultar el [control de configuración](preflight-release.md).
