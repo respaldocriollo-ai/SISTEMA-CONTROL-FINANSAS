@@ -6,14 +6,16 @@ type Row={id:string|null;name:string;kind:string;opening:string;debit:string;cre
 
 // 50,000 lines at the ledger cap of 10^12 minor units each fit SQLite INTEGER.
 // Cast before crossing D1's JS boundary. Fail closed on oversized or broken books.
-const trial=`WITH access AS MATERIALIZED (
+// Filter the union before grouping. Joining the whole view to access causes
+// SQLite to materialize other books before filtering on some query plans.
+export const trial=`WITH access AS MATERIALIZED (
   SELECT b.family_id,b.id,b.name,b.currency FROM books b JOIN family_memberships m
     ON m.family_id=b.family_id AND m.user_id=? AND m.revoked_at IS NULL
   WHERE b.family_id=? AND b.id=? AND b.archived_at IS NULL
 ), lines AS MATERIALIZED (
-  SELECT p.account_id,p.effective_date,p.side,p.amount_minor FROM access b
-    JOIN book_postings_v2 p ON p.family_id=b.family_id AND p.book_id=b.id
-    WHERE p.effective_date<=? LIMIT 50001
+  SELECT p.account_id,p.effective_date,p.side,p.amount_minor FROM book_postings_v2 p
+    WHERE p.family_id=? AND p.book_id=? AND p.effective_date<=?
+      AND EXISTS(SELECT 1 FROM access) LIMIT 50001
 ), balances AS (
   SELECT account_id,COUNT(*) AS n,
     SUM(CASE WHEN effective_date<? THEN CASE side WHEN 'debit' THEN amount_minor ELSE -amount_minor END ELSE 0 END) AS opening,
@@ -51,7 +53,7 @@ export async function trialBalanceRoute(request:Request,db:Database,headers:Head
   const from=url.searchParams.get("from")??"",to=url.searchParams.get("to")??"";
   if(!/^[\w-]{1,128}$/.test(family) || !date(from) || !date(to) || from>to ||
       Date.parse(to)-Date.parse(from)>365*86400000) return error("INVALID_DATE_RANGE",400);
-  const {results}=await db.prepare(trial).bind(user.id,family,match[1],to,from,from,from).all<Row>();
+  const {results}=await db.prepare(trial).bind(user.id,family,match[1],family,match[1],to,from,from,from).all<Row>();
   if(!results.length) return error("NOT_FOUND",404);
   const {bookName,currency,total}=results[0];
   if(total>50000 || results.length>500) return error("TRIAL_CAPACITY",422);

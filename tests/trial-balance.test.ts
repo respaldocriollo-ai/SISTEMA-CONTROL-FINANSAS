@@ -62,3 +62,17 @@ test("trial exports refuse altered lines, duplicate accounts and inconsistent to
     assert.throws(()=>trialFile(data,"es","xlsx"),/TRIAL_IMBALANCE/);
   } finally{sql.close();}
 });
+
+test("trial query scopes each posting branch by family, book and end date before aggregation",async()=>{
+  const {trial}=await import("../src/trial-balance.ts");
+  const {sql}=await fixture();
+  try {
+    const plan=sql.prepare("EXPLAIN QUERY PLAN "+trial).all("a","home","one","home","one","2024-02-29",
+      "2024-02-01","2024-02-01","2024-02-01").map(r=>String(r.detail));
+    assert.ok(!plan.includes("MATERIALIZE book_postings_v2"));
+    for(const [index,expected] of [["journal_by_date",2],["journal_transfers_by_date",2],["finance_by_date",1]] as const){
+      const searches=plan.filter(line=>line.includes(index) && line.includes("family_id=? AND book_id=? AND effective_date<"));
+      assert.equal(searches.length,expected,index);
+    }
+  } finally { sql.close(); }
+});
