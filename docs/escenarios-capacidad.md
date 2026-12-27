@@ -41,3 +41,13 @@ Para que el modelo incluya operaciones que se repiten por cada caja, añadir al 
 ```
 
 Mover esos consumos fuera de otherUsage para evitar duplicarlos. Registrar filas de D1, incluidos índices, y no confundirlas con la cantidad de ventas. El cálculo multiplica los tres valores por las cajas activas. En este modo modeledBoxCeiling sustituye al límite de solo lecturas. limitingResources indica qué recursos se agotarían primero, incluidos empates. Si no hay estimación de escrituras por caja, omitir el campo y mantener explícita esa limitación. Los ensayos SQLite locales por sí solos no permiten estimar los índices cobrados por D1.
+
+## Consumo diario observado del piloto
+
+Con la sesión de Wrangler activa según [operación](operacion-cloudflare.md), ejecutar `python3 scripts/pilot-days.py --days 1 --end 2026-12-26`. Acepta hasta siete días contiguos completos según la retención de Cloudflare. Por defecto termina en el último día UTC que cerró hace al menos quince minutos. Si faltan contadores, reducir el intervalo y revisar la disponibilidad. El script rechaza series incompletas y nunca sustituye con cero una ausencia de datos.
+
+| Día UTC | Solicitudes | Errores | Filas leídas | Filas escritas | CPU p95 ms | Máxima ms | Revisar |
+|---|---:|---:|---:|---:|---:|---:|:---:|
+| 2026-12-26 | 1078 | 0 | 493822 | 3569 | 7.718 | 15.946 | Sí |
+
+Incluye todas las operaciones del piloto y versiones de ese día. La señal de revisión se activa ante errores, p95 de al menos 7 ms, máximo superior a 10 ms o alcanzar límites diarios de referencia. El origen se filtra al Worker y D1 de Finansas. La tabla excluye los demás proyectos y no permite deducir la cuota disponible de toda la cuenta. Evitar contar dos veces estas lecturas al usar el simulador.

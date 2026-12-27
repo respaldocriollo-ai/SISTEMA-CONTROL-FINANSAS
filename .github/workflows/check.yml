@@ -15,6 +15,7 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: python3 tests/test_capacity.py
+      - run: python3 tests/test_pilot_days.py
       - run: python3 tests/test_backup_restore.py
       - run: python3 -O tests/test_upgrade.py
       - run: python3 -O scripts/rehearse-upgrade.py
