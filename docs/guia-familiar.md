@@ -2,13 +2,39 @@
 
 ## Dar acceso a una colaboradora
 
-1. El titular selecciona su hogar y, en Gestión → Invitar, elige Administración de toda la familia para la otra persona responsable. Este permiso es amplio y se reserva para personas de confianza.
-2. Desde su propia sesión, cualquiera de los dos selecciona el proyecto, abre Gestión → Invitar y usa **Caja de este proyecto**. Para separar profesionales se prepara una caja por profesional en Cuentas y rubros.
-3. Marca las cajas y los rubros de ingreso o egreso autorizados. Hace falta una caja y un rubro como mínimo. Se permiten hasta 20 selecciones. Comparte el enlace de cinco días hábiles en privado con una sola persona.
-4. La invitada configura su propio usuario, contraseña y autenticador y guarda sus códigos de recuperación. Para volver a entrar utiliza el acceso estable. Recibe una autorización de caja dentro del proyecto familiar, sin membresía de lectura del hogar.
-5. En Accesos de caja, los responsables familiares pueden cambiar el alcance o retirarlo conservando el historial. Para alguien que ya tiene usuario, usa la gestión de accesos en lugar de crearle otra identidad.
+El titular o un administrador de la familia pueden dar acceso de caja desde el proyecto. No hace falta acudir al administrador de la plataforma ni dar acceso al hogar. Si la otra persona responsable todavía no participa en la gestión familiar, el titular puede invitarla desde **Gestión → Invitar → Administración de toda la familia**. Tanto la administración como la lectura familiar abarcan el hogar y los proyectos. Reserva esos permisos para personas de confianza.
 
-La administración general de la plataforma no interviene. Si se retira la autorización del emisor antes de aceptar, el sistema comprueba de nuevo el permiso al activar. La autorización de caja y la membresía familiar son independientes. Dar acceso de caja a alguien que ya era miembro no elimina sus permisos anteriores.
+1. Selecciona el proyecto y prepara una caja por profesional en **Cuentas y rubros**.
+2. Si la colaboradora **ya tiene usuario**, abre **Gestión → Accesos de caja → Autorizar usuario existente**. Si aún no tiene cuenta, usa **Gestión → Invitar → Caja de este proyecto**.
+3. Marca las cajas y los rubros de ingreso o egreso que podrá usar. Hace falta al menos una caja y un rubro, con un máximo de 20 opciones en total. Si solo podrá registrar ingresos, selecciona únicamente rubros de ingreso.
+4. Para una cuenta existente, pulsa **Dar acceso**. Para crear una nueva, pulsa **Generar enlace de cinco días hábiles** y comparte el enlace en privado con una sola persona. Se cuentan los días de lunes a viernes posteriores a la emisión, sin descontar festivos. Consulta el vencimiento mostrado en la pantalla.
+5. La invitada crea su usuario y contraseña, configura el autenticador y guarda los códigos de respaldo en privado. Si abre la invitación mientras otra persona tiene la sesión iniciada, confirmar el cambio sustituye la cuenta en todas las pestañas de ese navegador. Es preferible abrirla en su propio dispositivo.
+
+### Cambiar o retirar permisos
+
+- **Enlace sin usar.** En **Gestión → Invitar → Enlaces pendientes**, pulsa **Cancelar enlace** si se envió por error. La activación vuelve a comprobar los permisos de quien invitó.
+- **Acceso de caja activo.** En el proyecto abre **Gestión → Accesos de caja**. Antes de **Editar permisos** conviene cerrar el turno actual. Al confirmar los cambios empieza otro turno y se conservan las operaciones anteriores. Si la persona registraba gastos por Telegram tendrá que volver a autorizarlos. **Historial de cambios** permite comparar cajas y rubros en la hora del proyecto. Para dar de baja el acceso a ese proyecto usa **Retirar acceso**.
+- **Acceso familiar.** El titular revisa **Gestión → Invitar → Miembros de la familia**. Retirar a un administrador cancela sus invitaciones pendientes. Los asistentes que ya se incorporaron conservan su acceso. El permiso de caja y la membresía familiar son independientes. Si alguien tiene ambos, revisa los dos al cambiar sus funciones.
+
+## Instalar el acceso y volver a entrar
+
+Al completar el alta, abre **Instalar acceso rápido**. También puedes volver desde **Ayuda y acceso → Instalar acceso**. Si recibiste el enlace por un chat, usa **Copiar enlace de ingreso** y pégalo en tu navegador habitual. Solo se copia la dirección permanente, sin transferir la sesión ni los códigos.
+
+En Chrome o Edge de escritorio busca **Instalar aplicación**. En Android usa el menú del navegador y en iPhone o iPad abre Safari y pulsa **Compartir → Añadir a pantalla de inicio**. Si no hay opción de instalación, guarda la dirección en favoritos. Consulta las [instrucciones de instalación y retorno por navegador](instalacion-acceso.md).
+
+- Si ya tienes cuenta y abres una invitación usada o caducada, pulsa **Ir a iniciar sesión**. Si nunca completaste el registro y el enlace venció, pide una invitación nueva.
+- Instalar el icono y autorizar un dispositivo de confianza son acciones distintas. Si pierdes el equipo, revisa [cómo bloquear dispositivos](estado-dispositivos.md) y [cómo delegar la recuperación de un titular](delegacion-dispositivos.md).
+- Si pierdes la conexión y aparece la pantalla de reintento, recupera la red y pulsa **Volver a intentar**. El sistema comprueba la sesión y los permisos antes de mostrar datos. Si falta una caja, pide que revisen tu acceso en el proyecto.
+
+## Primeros pasos y búsqueda
+
+En la bienvenida de instalación puedes pulsar **Ver mis primeros pasos** para abrir Ayuda. También está disponible desde el menú. Los temas se ordenan según tu función. En caja empieza por las operaciones autorizadas del turno. Si gestionas el proyecto, empieza por preparar cuentas y rubros. Abre un tema y pulsa **Iniciar recorrido** para seguirlo en pantalla. Puedes salir con Escape sin enviar formularios.
+
+En **Buscar en la ayuda** escribe, por ejemplo, «corte profesional» o «incidencias CSV». El buscador revisa títulos y pasos sin distinguir mayúsculas ni tildes. Al cerrar Ayuda o cambiar de espacio se limpia la búsqueda. La mascota ofrece preguntas para la sección activa. Si la ocultaste, puedes volver a mostrarla desde Ayuda.
+
+## Accesos rápidos de Inicio
+
+El titular y los administradores pueden elegir hasta tres módulos debajo de los totales. Pulsa **Personalizar**, elige el orden y guarda. Para recuperar la selección inicial pulsa **Usar sugeridos** y luego **Guardar**. La preferencia se comparte entre sesiones del navegador y solo abre módulos disponibles en el espacio activo. Si el navegador bloquea el almacenamiento, los cambios duran hasta recargar la página.
 
 ## Ayuda en el trabajo diario
 
@@ -18,12 +44,28 @@ En Elegir personaje hay ocho opciones. Mover permite elegir una de cuatro esquin
 
 La ayuda usa reglas locales y textos revisables en español e inglés. No transmite formularios a modelos externos ni registra movimientos por el usuario. Un aviso orienta sobre campos inválidos. La API vuelve a validar los permisos y los datos aunque la ayuda esté oculta.
 
+## Atenciones y cortes con varias cajas
+
+En **Registros → Atenciones**, elige la caja del profesional y la fecha. Si tienes varias cajas asignadas como asistente, debes elegir una también al abrir **Análisis → Cortes por caja**. Comprueba el nombre completo bajo el selector antes de continuar. Un corte abierto desde un cierre guardado conserva la caja de ese cierre.
+
+El conteo manual registra cuántas atenciones hubo. Para ver **cómo se pagó cada atención**, registra un ingreso por atención en **Inicio → Registrar movimiento** y activa **Marcar este ingreso como atención profesional**. Evita nombres y datos clínicos. Si fue un pago mixto, escribe el total y el importe del segundo método. El resto se asigna al primero. Si solo tienes permiso de egresos, solicita a la persona responsable que revise quién registrará los cobros.
+
+En **Registros → Cierre de caja**, elige la caja para obtener un corte por profesional. El turno puede incluir varias cajas de la misma persona. Sumar el turno y sus cajas duplicaría movimientos. Consulta la [guía de cierres por caja, turno y proyecto](cierres-y-avisos.md).
+
+Para revisar varias semanas o meses elige el período o un intervalo de hasta 366 días y pulsa **Consultar cortes**. Para enviar un único día del informe, vuelve a todas las fechas, selecciona **Días que marque**, marca la jornada y comprueba que se incluya solo una.
+
+Con el teclado puedes enfocar la tabla y usar las flechas para recorrer las columnas. Al finalizar la revisión, el foco regresa a la jornada o al filtro si la fecha ya no aparece. Revisar una jornada no modifica las fechas que se exportan.
+
+Reserva **Descargar PDF** y **Descargar Excel** para uso interno. **Compartir reporte de actividades** prepara otra copia con caja, fechas, conteos e importes por método de pago, sin cuadre ni referencias internas. Si tu navegador no ofrece el envío, se descarga esa copia. Comprueba el destinatario y las fechas antes de enviarla.
+
+Un reverso de cobro se muestra por separado y conserva el importe con signo negativo. Si ves una anulación sin su cobro, comprueba si el original corresponde al mes anterior. La [guía de reversos en cortes](reversos-en-cortes.md) explica el conteo, las discrepancias entre períodos y las diferencias entre el PDF compartido y los informes internos.
+
 ## Financiamiento, vencimientos y revisión mensual
 
 - **Contrato y simulación.** El contrato guarda las condiciones del préstamo o tarjeta. La simulación permite probar importes sin registrarlos. Abrir una de estas dos secciones y pulsar el personaje muestra el recorrido correspondiente.
 - **Movimientos.** Cuando el espacio tiene esta función activa, abre el contrato y pulsa Movimientos. Desde allí la guía explica el historial y la diferencia entre capital, intereses y comisiones. Con permiso para registrar operaciones en un contrato activo también explica cómo aplicar un abono a una cuota. Un pago confirmado ya afecta a las cuentas. No lo registres de nuevo en el diario.
 - **Por cobrar y pagar.** Comprueba el saldo de cada vencimiento. Si quedan 110 y abonas 95, quedan 15. Si la cuota distingue capital, intereses y comisiones, también debes respetar lo pendiente en cada concepto. Un reverso con motivo restablece el importe del vencimiento original.
-- **Calendario.** El rombo señala vencimientos abiertos, el punto indica movimientos y el lápiz cuenta anotaciones. Selecciona una fecha para consultar lo pendiente y lo registrado. Marcar una tarea como atendida no paga la cuota.
+- **Calendario.** El rombo señala vencimientos abiertos, el punto indica ingresos o gastos, la flecha doble señala movimientos de financiación y el lápiz cuenta anotaciones. Selecciona una fecha para consultar lo pendiente y lo registrado. Marcar una tarea como atendida no paga la cuota.
 - **Ecuador.** La guía de revisión mensual solo aparece si gestionas un espacio con la sección disponible y al menos un titular de Ecuador. Selecciona titular y mes. Verifica el RUC de 13 dígitos y compara diario y comprobantes por separado para no duplicar ventas. Descarga el Excel y revisa cada moneda con tu contador. El archivo no valida el RUC ante el SRI, no calcula impuestos ni presenta declaraciones.
 
 El acceso de caja no incluye estos recorridos. Las preguntas se muestran en español o inglés sin copiar identificadores, importes del usuario ni información tributaria a las preferencias.
@@ -59,21 +101,3 @@ Las capturas proceden de una cuenta local sintética. Las dos vistas de escritor
 | ![Inicio](capturas/mobile.png) | ![Ocho personajes](capturas/characters.png) | ![Ayuda de caja](capturas/guide.png) |
 
 Para repetir las capturas, iniciar un Worker privado con datos exclusivamente sintéticos en localhost y ejecutar `FINANSAS_SMOKE_PORT=18973 node scripts/screens-local.mjs` indicando el puerto local utilizado. Los archivos quedan bajo `.wrangler/screens`. Revisarlos antes de incluirlos en Git.
-
-## Primeros pasos y búsqueda
-
-Al aceptar la invitación, guarda la dirección estable de Finansas. En la bienvenida de instalación puedes pulsar **Ver mis primeros pasos** para abrir Ayuda. También está disponible desde el menú. Los temas se ordenan según tu función. En caja empieza por las operaciones autorizadas del turno. Si gestionas el proyecto, empieza por preparar cuentas y rubros. Abre un tema y pulsa **Iniciar recorrido** para seguirlo en pantalla. Puedes salir con Escape sin enviar formularios.
-
-En **Buscar en la ayuda** escribe, por ejemplo, «corte profesional» o «incidencias CSV». El buscador revisa títulos y pasos sin distinguir mayúsculas ni tildes. Al cerrar Ayuda o cambiar de espacio se limpia la búsqueda. La mascota ofrece preguntas para la sección activa. Si la ocultaste, puedes volver a mostrarla desde Ayuda.
-
-## Accesos rápidos de Inicio
-
-El titular y los administradores pueden elegir hasta tres módulos debajo de los totales. Pulsa **Personalizar**, elige el orden y guarda. Para recuperar la selección inicial pulsa **Usar sugeridos** y luego **Guardar**. La preferencia se comparte entre sesiones del navegador y solo abre módulos disponibles en el espacio activo. Si el navegador bloquea el almacenamiento, los cambios duran hasta recargar la página.
-
-### Atenciones y cortes con varias cajas
-
-Si tienes permisos de caja para varios profesionales, elige la caja al abrir el conteo y al consultar cortes. Comprueba el nombre completo bajo el selector antes de continuar. Un corte abierto desde un cierre guardado conserva la caja de ese cierre.
-
-Con el teclado puedes enfocar la tabla y usar las flechas para recorrer las columnas. Al finalizar la revisión, el foco regresa a la jornada o al filtro si la fecha ya no aparece. Revisar una jornada no modifica las fechas que se exportan.
-
-Reserva Descargar PDF y Descargar Excel para uso interno. Compartir reporte de actividades prepara otra copia con caja, fechas, conteos e importes por método de pago, sin cuadre ni referencias internas. Si tu navegador no ofrece el envío, se descarga esa copia. Comprueba el destinatario y las fechas antes de enviarla.
