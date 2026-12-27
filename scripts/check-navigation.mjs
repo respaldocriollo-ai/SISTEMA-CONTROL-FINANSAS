@@ -37,6 +37,19 @@ export async function checkNavigation(page) {
     }
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Overflow at "+width);
   }
+  for(const [size,pixels] of [["large",21],["larger",24],["normal",18]]){
+    await page.selectOption("#text-size",size);
+    assert.equal(await page.evaluate(()=>localStorage.getItem("finansas.ui.text-size")),size);
+    assert.equal(await page.evaluate(()=>parseFloat(getComputedStyle(document.documentElement).fontSize)),pixels);
+    for(const [width,height] of [[320,640],[375,820],[720,450],[1024,768],[1200,800],[1440,900]]){
+      await page.setViewportSize({width,height});
+      await page.waitForFunction(desktop=>document.getElementById("navigation").open===desktop,width>=1152);
+      const overflow=await page.evaluate(()=>Array.from(document.querySelectorAll("body *"))
+        .filter(el=>el.getBoundingClientRect().right>innerWidth+1 && el.getBoundingClientRect().width>0)
+        .map(el=>el.id||el.tagName).slice(0,8));
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),size+" "+width+" "+overflow.join(","));
+    }
+  }
   await page.setViewportSize({width:390,height:844});
   await page.emulateMedia({reducedMotion:"reduce"});
   await mobile();
@@ -48,6 +61,8 @@ export async function checkNavigation(page) {
     assert.equal(await page.evaluate(()=>localStorage.getItem("finansas.ui.theme")),value);
   }
   await page.selectOption("#locale","en");
+  assert.equal(await page.evaluate(()=>localStorage.getItem("finansas.ui.locale")),"en");
+  assert.equal(await page.locator("#text-size option").last().textContent(),"Extra large");
   await mobile();
   assert.equal(await menu.getAttribute("aria-label"),"Navigation");
   await page.click('[data-target="entry"]');

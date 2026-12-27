@@ -27,6 +27,7 @@ function groupIcon(key) {
 
 const text = {
   es: {
+    textSize:"Letra",normalText:"Normal",largeText:"Grande",largerText:"Muy grande",
     menu:"Menú", close:"Cerrar menú", nav:"Navegación", "diagnostic-log":"Diagnóstico", home:"Inicio", records:"Registros",
     analysis:"Análisis", manage:"Gestión", support:"Ayuda y acceso", theme:"Tema", porcelain:"Porcelana", forest:"Bosque",
     ocean:"Azul noche", ink:"Negro intenso", shortcut:"+ Registrar", "workspace-title":"Mis espacios",
@@ -40,6 +41,7 @@ const text = {
     "logout-button":"Ir al cierre de sesión",
   },
   en: {
+    textSize:"Text",normalText:"Standard",largeText:"Large",largerText:"Extra large",
     menu:"Menu", close:"Close menu", nav:"Navigation", "diagnostic-log":"Diagnostics", home:"Home", records:"Records", analysis:"Analysis",
     manage:"Management", support:"Help and access", theme:"Theme", porcelain:"Porcelain", forest:"Forest", ocean:"Midnight blue",
     ink:"Deep black", shortcut:"+ Record", "workspace-title":"My spaces", entry:"Record transaction",
@@ -80,6 +82,19 @@ export function createNavigation() {
     document.querySelector('meta[name="theme-color"]').content =
       {porcelain:"#f2f5f8",forest:"#102523",ocean:"#101e36",ink:"#050505"}[theme.value];
   }
+  const size=get("text-size");
+  const locale=get("locale");
+  function applySize(value){
+    size.value=["normal","large","larger"].includes(value)?value:"normal";
+    document.documentElement.dataset.textSize=size.value;
+  }
+  applySize(preference("text-size"));
+  size.addEventListener("change",()=>{
+    applySize(size.value);
+    remember("text-size",size.value);
+  });
+  if(preference("locale")==="en") locale.value="en";
+  locale.addEventListener("change",()=>remember("locale",locale.value));
   applyTheme(preference("theme"));
   theme.addEventListener("change",()=>{
     applyTheme(theme.value);
