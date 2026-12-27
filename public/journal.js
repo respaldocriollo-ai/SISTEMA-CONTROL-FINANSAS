@@ -314,7 +314,7 @@ export function createJournal(locale) {
   const outlook = createOutlook(locale, formatAmount, route);
   const savings = createSavings(locale, parseAmount, formatAmount, route, () => outlook.refresh());
   const trial = createTrialBalance(locale,formatAmount,route);
-  const obligations = createObligations(locale, parseAmount, formatAmount, route, () => outlook.refresh());
+  const obligations = createObligations(locale, parseAmount, formatAmount, route, () => { outlook.refresh(); agenda.refresh(); });
   const agenda = createAgenda(locale, formatAmount, route, date => {
     reportPanel.open = true;
     reportForm.elements.from.value = date;

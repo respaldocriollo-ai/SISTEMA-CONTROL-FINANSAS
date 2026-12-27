@@ -20,6 +20,16 @@ export const monthlyFlows = `SELECT effective_date AS date,
   WHERE family_id=? AND book_id=? AND effective_date BETWEEN ? AND ?
   GROUP BY effective_date ORDER BY effective_date`;
 
+// Unpaid commitments are distinct from posted results. Keep at most one row per date.
+export const monthlyDues = `WITH remaining AS MATERIALIZED (
+  SELECT due_date,direction,amount_minor-paid_minor AS amount FROM obligation_status
+  WHERE family_id=? AND book_id=? AND due_date BETWEEN ? AND ? AND cancelled_at IS NULL
+)
+SELECT due_date AS date,COUNT(*) AS count,
+  CAST(SUM(CASE WHEN direction='payable' THEN amount ELSE 0 END) AS TEXT) AS payableMinor,
+  CAST(SUM(CASE WHEN direction='receivable' THEN amount ELSE 0 END) AS TEXT) AS receivableMinor
+FROM remaining WHERE amount>0 GROUP BY due_date ORDER BY due_date`;
+
 export async function agendaRoute(request: Request, db: Database, headers: Headers) {
   const url = new URL(request.url);
   const match = /^\/api\/v1\/books\/([\w-]{1,128})\/(calendar|notes|suppliers)(?:\/([\w-]{1,128}))?$/.exec(url.pathname);
@@ -48,7 +58,8 @@ export async function agendaRoute(request: Request, db: Database, headers: Heade
     const {results:pending} = await db.prepare(`SELECT id,effective_date AS date,kind,body
       FROM financial_notes WHERE family_id=? AND book_id=? AND completed_at IS NULL
       AND kind IN ('reminder','due') ORDER BY effective_date,id LIMIT 11`).bind(family,book).all();
-    return json({month,currency:permission.currency,days,notes,pending:pending.slice(0,10),hasMore:pending.length>10});
+    const {results:dues}=await db.prepare(monthlyDues).bind(...bounds).all();
+    return json({month,currency:permission.currency,days,dues,notes,pending:pending.slice(0,10),hasMore:pending.length>10});
   }
   if (canRead && resource === "suppliers" && !id) {
     const {results:suppliers} = await db.prepare(`SELECT id,name,revision,archived_at AS archivedAt FROM suppliers

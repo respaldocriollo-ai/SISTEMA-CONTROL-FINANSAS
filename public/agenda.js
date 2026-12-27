@@ -3,7 +3,8 @@ const labels = {
   es: {
     pending: "Recordatorios y vencimientos pendientes", firstTen: "Primeros 10 por fecha",
     calendar: "Calendario financiero", month: "Mes", today: "Hoy", previous: "Mes anterior", next: "Mes siguiente",
-    legend: "El punto marca movimientos. El número junto al lápiz indica cuántas anotaciones hay.",
+    payable:"Por pagar", receivable:"Por cobrar", outstanding:"Vencimientos abiertos",
+    legend: "El rombo marca vencimientos abiertos. El punto marca movimientos. El número junto al lápiz indica cuántas anotaciones hay.",
     income: "Ingresos", expense: "Gastos", net: "Neto", detail: "Ver movimientos del día", type: "Tipo",
     note: "Nota", reminder: "Recordatorio", due: "Vencimiento", description: "Descripción",
     noPost: "Guardar o completar una anotación no registra pagos ni modifica el saldo.",
@@ -20,7 +21,8 @@ const labels = {
   en: {
     pending: "Open reminders and due dates", firstTen: "First 10 by date",
     calendar: "Financial calendar", month: "Month", today: "Today", previous: "Previous month", next: "Next month",
-    legend: "A dot indicates transactions. The number by the pencil counts notes and reminders.",
+    payable:"Payable", receivable:"Receivable", outstanding:"Open due dates",
+    legend: "A diamond marks open due dates. A dot indicates transactions. The number by the pencil counts notes and reminders.",
     income: "Income", expense: "Expenses", net: "Net", detail: "View daily transactions", type: "Type",
     note: "Note", reminder: "Reminder", due: "Due date", description: "Description",
     noPost: "Saving or completing a note does not post a payment or change your balance.",
@@ -112,6 +114,7 @@ export function createAgenda(locale, formatAmount, route, openReport) {
     for (let i=0;i<7;i++) grid.append(element("span",week.format(new Date(Date.UTC(2024,0,1+i)))));
     const {dates,offset} = calendarDates(data.month);
     const byDay = new Map(data.days.map(row=>[row.date,row]));
+    const byDue = new Map((data.dues ?? []).map(row=>[row.date,row]));
     const notes = new Map();
     for (const note of data.notes) {
       if (!notes.has(note.date)) notes.set(note.date,[]);
@@ -130,8 +133,10 @@ export function createAgenda(locale, formatAmount, route, openReport) {
       if (!index) cell.style.gridColumnStart = String(offset+1);
       cell.setAttribute("aria-pressed",String(date===selected));
       if (date===today) cell.setAttribute("aria-current","date");
-      cell.setAttribute("aria-label",displayDate(date)+", "+w.movements+" "+(row?.movements ?? 0)+", "+w.note+" "+count);
-      cell.append(element("small",(row ? "● " : "")+(count ? "✎"+count : "")));
+      const dueCount = byDue.get(date)?.count ?? 0;
+      cell.setAttribute("aria-label",displayDate(date)+", "+w.movements+" "+(row?.movements ?? 0)+", "+w.note+" "+count+
+        (dueCount ? ", "+w.outstanding+" "+dueCount : ""));
+      cell.append(element("small",(dueCount ? "◆" : "")+(row ? "●" : "")+(count ? "✎"+count : "")));
       grid.append(cell);
     }
     get("calendar-date").textContent = displayDate(selected);
@@ -144,6 +149,15 @@ export function createAgenda(locale, formatAmount, route, openReport) {
         block.append(element("strong",formatAmount(amount,locale(),book.currency)));
         return block;
       }));
+    const due = byDue.get(selected);
+    if (due) {
+      for (const [label,amount] of [[w.payable,due.payableMinor],[w.receivable,due.receivableMinor]]) {
+        if (amount==="0") continue;
+        const block=element("p",label);
+        block.append(element("strong",formatAmount(amount,locale(),book.currency)));
+        get("calendar-totals").append(block);
+      }
+    }
     get("calendar-report").hidden = !day;
     const list = get("calendar-notes");
     list.replaceChildren();

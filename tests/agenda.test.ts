@@ -206,3 +206,29 @@ test("investment observations never post cash, transfers and reversals change ac
     assert.deepEqual(sql.prepare("PRAGMA foreign_key_check").all(),[]);
   } finally {sql.close();}
 });
+
+test("calendar separates unpaid commitments by direction, date and book from posted money",async()=>{
+  const {call,sql}=await fixture();
+  try{
+    const bill={currency:"USD",direction:"payable",kind:"invoice",counterparty:"Materials",
+      dueDate:"2024-02-29",amountMinor:"1000"};
+    const create=async(patch:object,key:string)=>{
+      const response=await call("obligations","POST",{...bill,...patch},"a",key);
+      assert.equal(response.status,201);
+      return response.body.id;
+    };
+    const id=await create({},"first");
+    await create({direction:"receivable",amountMinor:"700"},"second");
+    await create({dueDate:"2024-03-01"},"march");
+    const month=async(book="one")=>(await call("calendar?month=2024-02","GET",undefined,"b","k",book)).body;
+    const feb=await month();
+    assert.deepEqual(feb.days,[]);
+    assert.deepEqual(feb.dues,[{date:"2024-02-29",count:2,payableMinor:"1000",receivableMinor:"700"}]);
+    assert.deepEqual((await month("two")).dues,[]);
+    assert.equal((await call("obligations/"+id+"/cancel","POST",{revision:1,currency:"USD",reason:"Wrong invoice"})).status,201);
+    assert.deepEqual((await month()).dues,[{date:"2024-02-29",count:1,payableMinor:"0",receivableMinor:"700"}]);
+    const {monthlyDues}=await import("../src/agenda.ts");
+    const plan=sql.prepare("EXPLAIN QUERY PLAN "+monthlyDues).all("home","one","2024-02-01","2024-02-29");
+    assert.ok(plan.some(row=>String(row.detail).includes("obligations_by_due")));
+  }finally{sql.close();}
+});
