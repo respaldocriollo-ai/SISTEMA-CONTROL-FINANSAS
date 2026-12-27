@@ -1,7 +1,9 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {adapter,fixture} from "./planning-fixture.ts";
-import {invoicePortfolioRoute} from "../src/integrations/invoice-portfolio.ts";
+import {tokenHash} from "../src/identity/crypto.ts";
+import {projectInvoiceBatch} from "../src/integrations/invoice.ts";
+import {invoicePortfolioRoute,invoicePortfolioSql} from "../src/integrations/invoice-portfolio.ts";
 import {invoiceInboxRoute} from "../src/integrations/invoice-inbox.ts";
 
 const origin="https://app.test";
@@ -122,9 +124,17 @@ test("capacity checks block partial files and reports but allow smaller filtered
         json_set(event,'$.eventId','e'||n,'$.invoiceId','i'||n,'$.number','n'||n),
         json_set(projection,'$.invoiceId','i'||n,'$.number','n'||n)
       FROM invoice_inbox_events CROSS JOIN seq WHERE event_id='issue'`);
+    const token=await tokenHash("a".repeat(64));
+    const exportRows=()=>sql.prepare(invoicePortfolioSql).all(token,Date.now(),"2024-03-10","all","home","one",500,0,500);
     grow.run(1,499);
+    const rows=exportRows();
+    assert.equal(rows.length,1);
+    assert.equal(JSON.parse(String(rows[0].invoices)).length,500);
+    assert.ok(Buffer.byteLength(JSON.stringify(rows))<70_000,"D1 repeats page metadata or document keys");
+    assert.equal(rows[0].totalDue,"5750000");
     assert.equal((await read(undefined,"&export=1")).invoices.length,500);
     grow.run(500,500);
+    assert.equal(exportRows()[0].invoices,null);
     const blocked=await read(undefined,"&export=1");
     assert.equal(blocked.code,"PORTFOLIO_EXPORT_CAPACITY");
     assert.equal(blocked.invoices,undefined);
@@ -132,5 +142,27 @@ test("capacity checks block partial files and reports but allow smaller filtered
     assert.equal((await read()).totals.invoiceCount,501);
     grow.run(501,5000);
     assert.equal((await read()).code,"PORTFOLIO_CAPACITY");
+  }finally{sql.close();}
+});
+
+test("mixed intra-batch and batch-end balances match the canonical projection at every cutoff",async()=>{
+  const {sql,importEvents,read}=await setup();
+  try{
+    const scope={...source,enabled:true as const,familyId:"home",bookId:"one",legalEntityId:"entity",connectionId:"manual",
+      currency:"USD",issuerTaxId:"TEST-001",today:"2024-03-10"};
+    const events=[issue,payment,credit,cancel,refund];
+    await importEvents([payment,issue],"issue-paid");
+    await importEvents([credit],"adjustment");
+    await importEvents([refund,cancel],"cancel-refund");
+    for(const [index,event] of events.entries()){
+      const expected=projectInvoiceBatch(scope,events.slice(0,index+1)).invoices[0];
+      const result=await read(event.date,"&export=1");
+      assert.equal(result.status,200);
+      assert.deepEqual(result.invoices,[{
+        invoiceId:expected.invoiceId,number:expected.number,establishment:source.establishment,pointOfSale:source.pointOfSale,
+        date:expected.date,dueDate:expected.dueDate,state:["pending","pending","refund_due","refund_due","settled"][index],
+        netMinor:expected.netMinor,netCollectedMinor:expected.netCollectedMinor,dueMinor:expected.dueMinor,refundDueMinor:expected.refundDueMinor
+      }]);
+    }
   }finally{sql.close();}
 });

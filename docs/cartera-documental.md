@@ -28,6 +28,12 @@ La consulta no crea movimientos ni obligaciones. No sumar esta cartera a cuentas
 - Páginas de 25 resultados. Usar nextOffset hasta recibir null. Las páginas sucesivas podrían cambiar por importaciones concurrentes. Para generar un archivo de una sola instantánea usar export=1 sin desplazamiento. Si el filtro supera 500 facturas se devuelve 422 PORTFOLIO_EXPORT_CAPACITY. Se admite un filtro más restrictivo.
 - Límite de 5 000 eventos históricos del proyecto y titular, incluidas versiones posteriores al corte. El exceso devuelve 422 PORTFOLIO_CAPACITY sin resultados parciales. No es una garantía de rendimiento de D1.
 
-La consulta SQL lee permisos, contexto, totales y página en la misma instantánea. Usa la proyección almacenada al cierre del lote correspondiente. Si el corte cae dentro de un lote, reconstruye el saldo con los eventos hasta esa fecha. No utiliza el saldo final de un lote futuro.
+## Lectura y coste
 
-Verificación local con `node --test tests/invoice-portfolio.test.ts`.
+Una sola consulta comprueba sesión, usuario activo, rol, titular y asignación en la misma instantánea que los importes y la página. La cartera calcula todos los cortes a partir de los eventos validados hasta el día elegido, tanto dentro de un lote como al cierre. No necesita copiar la proyección de cada lote ni volver a unir el historial. El cálculo conserva las unidades menores enteras.
+
+D1 devuelve una fila con los metadatos una sola vez y una lista de documentos en el orden del contrato. La API reconstruye los nombres de los campos antes de responder. Al superar el límite de exportación, D1 no construye una página parcial. Solo se reutiliza el formateador de la última zona horaria, sin almacenar saldos, contenido de respuestas, sesiones ni la fecha del día.
+
+En la prueba sintética de 500 comprobantes, las filas SQLite serializadas en JSON pasaron de 247 794 a 57 080 bytes. Con 25 comprobantes pasaron de 12 269 a 3 077 bytes. Estas cifras miden los datos del resultado intermedio local y dependen de la longitud de los documentos. El consumo de CPU y su percentil 95 requieren una medición separada en el piloto.
+
+Verificación local con `node --test tests/invoice-portfolio.test.ts tests/report-isolation.test.ts tests/portfolio-*.test.ts`. Se compara el saldo diario contra la proyección canónica, incluidas emisiones, pagos parciales, notas de crédito, anulaciones y devoluciones.

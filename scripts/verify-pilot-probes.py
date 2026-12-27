@@ -41,9 +41,11 @@ def windows(records, isolated=False):
         yield name,count,start.replace(microsecond=0)-dt.timedelta(seconds=before),end.replace(microsecond=0)+dt.timedelta(seconds=after)
 
 
-def require_complete_reads(name,count,result,legacy_summary=False):
+def require_complete_reads(name,count,result,legacy_summary=False,single_report=False):
     # A route may change between Worker versions. Use only a lower bound here.
     needed=3 if name=="summary" and legacy_summary else minimum[name]
+    if single_report and name in ("report","loan-report"):
+        needed=1
     queries=(result.get("d1") or [{}])[0].get("sum",{}).get("readQueries")
     if result.get("readStatus")=="verified_read_sample" and (
             type(queries) is not int or queries<count*needed):
@@ -57,6 +59,7 @@ def main():
     parser.add_argument("version")
     parser.add_argument("--isolated",action="store_true",help="Use only with the 11-second isolation protocol")
     parser.add_argument("--legacy-summary",action="store_true",help="Before e669ec1, summaries required three D1 reads")
+    parser.add_argument("--single-report",action="store_true",help="Use only for Workers with combined report and scope query")
     args=parser.parse_args()
     if not re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}",args.version):
         parser.error("Expected a Worker version UUID")
@@ -70,7 +73,7 @@ def main():
         call=subprocess.run(command,capture_output=True,text=True)
         if call.returncode not in (0,2):
             raise SystemExit("Telemetry unavailable for "+name)
-        result=require_complete_reads(name,count,json.loads(call.stdout),args.legacy_summary)
+        result=require_complete_reads(name,count,json.loads(call.stdout),args.legacy_summary,args.single_report)
         print(json.dumps({"route":name,**result}),flush=True)
         passed=passed and result["readStatus"]=="verified_read_sample"
     return 0 if passed else 2

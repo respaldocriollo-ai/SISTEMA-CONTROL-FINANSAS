@@ -88,7 +88,7 @@ export default {
 
     if (env.DB) {
       try {
-        if (request.method==="GET" && path.endsWith("/summary") && journalPath.test(path)) {
+        if (request.method==="GET" && (path.endsWith("/summary") || path.endsWith("/report")) && journalPath.test(path)) {
           const journal = await journalRoute(request, env.DB, new Headers(headers));
           if (journal) return journal;
         }

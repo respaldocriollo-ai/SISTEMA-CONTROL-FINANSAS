@@ -16,6 +16,10 @@ class CapacityTest(unittest.TestCase):
         self.assertEqual(check("statement",10,sample(12))["readStatus"],"pending")
         self.assertEqual(check("statement",10,sample(20))["readStatus"],"verified_read_sample")
         self.assertEqual(check("report",10,sample(20,"over_budget"))["readStatus"],"over_budget")
+        for route in ("report","loan-report"):
+            self.assertEqual(check(route,9,sample(9))["readStatus"],"pending")
+            self.assertEqual(check(route,9,sample(8),single_report=True)["readStatus"],"pending")
+            self.assertEqual(check(route,9,sample(9),single_report=True)["readStatus"],"verified_read_sample")
         self.assertEqual(check("calendar",10,sample(10))["readStatus"],"verified_read_sample")
         self.assertEqual(check("summary",9,sample(17))["readStatus"],"pending")
         self.assertEqual(check("summary",9,sample(18))["readStatus"],"verified_read_sample")

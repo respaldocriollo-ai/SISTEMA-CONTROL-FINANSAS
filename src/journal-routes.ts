@@ -70,6 +70,33 @@ export async function journalRoute(request: Request, db: Database, headers: Head
   const json = (value: unknown, status = 200) => Response.json(value, { status, headers });
   const error = (code: string, status: number) => json({ code, requestId: headers.get("x-request-id") }, status);
 
+  if(resource==="report" && request.method==="GET" && !action){
+    const session=await authenticatedSessionHash(request);
+    if(!session) return error("AUTH_REQUIRED",401);
+    const family=url.searchParams.get("familyId")??"";
+    const from=url.searchParams.get("from")??"",to=url.searchParams.get("to")??"";
+    const validFamily=idPattern.test(family);
+    const validRange=validDate(from) && validDate(to) && from<=to && Date.parse(to)-Date.parse(from)<=366*86_400_000;
+    // Empty indexed range for malformed dates preserves 401/404 precedence
+    // without expanding transactions for a request that will be rejected.
+    const range=validRange?[from,to]:["1","0"];
+    const {results}=await db.prepare(reportSql)
+      .bind(session,Date.now(),validFamily?family:null,bookId,...range,...range)
+      .all<{part:number;n:number;authenticated:number|null;currency:string|null;incomeMinor:string;expenseMinor:string;payload:string}>();
+    const [totals,...groups]=results;
+    if(!totals?.authenticated) return error("AUTH_REQUIRED",401);
+    if(!validFamily) return error("INVALID_INPUT",400);
+    if(!totals.currency) return error("NOT_FOUND",404);
+    if(!validRange) return error("INVALID_DATE_RANGE",400);
+    if(totals.n>1000) return error("REPORT_CATEGORY_LIMIT",422);
+    if(groups.reduce((n,g)=>n+g.n,0)>1000) return error("REPORT_ENTRY_LIMIT",422);
+    const {incomeMinor,expenseMinor}=totals;
+    const meta=JSON.stringify({from,to,currency:totals.currency,incomeMinor,expenseMinor,
+      netMinor:String(BigInt(incomeMinor)-BigInt(expenseMinor))});
+    const transactions=groups.map(g=>g.payload.slice(1,-1)).join(",");
+    headers.set("content-type","application/json");
+    return new Response(meta.slice(0,-1)+',"categories":'+totals.payload+',"transactions":['+transactions+']}',{headers});
+  }
   // Read-only summaries require a family membership. Resolve it in the
   // session lookup, preserving the distinction between 401 and hidden books.
   if (resource==="summary" && request.method==="GET" && !action) {
@@ -198,21 +225,6 @@ export async function journalRoute(request: Request, db: Database, headers: Head
     const to = url.searchParams.get("to") ?? "";
     if (!validDate(from) || !validDate(to) || from > to ||
         Date.parse(to) - Date.parse(from) > 366 * 86_400_000) return error("INVALID_DATE_RANGE", 400);
-
-    if (resource === "report") {
-      const {results}=await db.prepare(reportSql)
-        .bind(familyId,bookId,from,to,familyId,bookId,from,to)
-        .all<{part:number;n:number;incomeMinor:string;expenseMinor:string;payload:string}>();
-      const [totals,...groups]=results;
-      if(totals.n>1000) return error("REPORT_CATEGORY_LIMIT",422);
-      if(groups.reduce((n,g)=>n+g.n,0)>1000) return error("REPORT_ENTRY_LIMIT",422);
-      const {incomeMinor,expenseMinor}=totals;
-      const meta=JSON.stringify({from,to,currency:book.currency,incomeMinor,expenseMinor,
-        netMinor:String(BigInt(incomeMinor)-BigInt(expenseMinor))});
-      const transactions=groups.map(g=>g.payload.slice(1,-1)).join(",");
-      headers.set("content-type","application/json");
-      return new Response(meta.slice(0,-1)+',"categories":'+totals.payload+',"transactions":['+transactions+']}',{headers});
-    }
 
     const cursor = url.searchParams.get("after") ?? "";
     const [afterDate = "", afterId = ""] = cursor.split(":");
