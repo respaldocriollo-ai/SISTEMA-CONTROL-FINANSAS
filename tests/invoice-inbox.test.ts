@@ -178,3 +178,26 @@ test("manual inbox pagination and atomic rollback on an interrupted batch",async
     assert.equal(new Set([...first.invoices,...second.invoices].map(i=>i.invoiceId)).size,26);
   } finally {sql.close();}
 });
+
+test("accepted documents lock fiscal identity before any journal posting, while names remain editable",async()=>{
+  const {sql,call,prepare}=await setup();
+  try{
+    const DB=adapter(sql);
+    const patch=async(path:string,data:object)=>{
+      const res=await worker.fetch(new Request(local+"/api/v1/"+path,{method:"PATCH",
+        headers:{origin:local,"content-type":"application/json",cookie:"__Host-finansas_session="+"a".repeat(64)},
+        body:JSON.stringify({...data,reason:"Verify fiscal scope"})}),{DB});
+      return {status:res.status,body:await res.json()};
+    };
+    const entity="families/home/legal-entities/entity";
+    const project="books/one?familyId=home";
+    const identity={country:"EC",name:"Local Plus",taxIdentifier:"TEST-001"};
+    const draft=await prepare([issued]);
+    assert.equal((await call("POST",draft)).status,201);
+    assert.equal((await patch(project,{legalEntityId:"other"})).body.code,"PROJECT_ENTITY_HISTORY_LOCKED");
+    assert.equal((await patch(entity,{...identity,taxIdentifier:"TEST-003"})).body.code,"LEGAL_ENTITY_HISTORY_LOCKED");
+    assert.equal((await patch(entity,{...identity,country:"PE"})).status,409);
+    assert.equal((await patch(entity,identity)).status,200);
+    assert.equal((await patch(project,{name:"Shop Plus"})).status,200);
+  }finally{sql.close();}
+});

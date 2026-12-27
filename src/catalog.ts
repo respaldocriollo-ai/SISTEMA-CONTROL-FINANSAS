@@ -1,3 +1,4 @@
+import {bookHasActivity} from "./book-activity.ts";
 import type { Database } from "./database.ts";
 import { readJsonObject } from "./http.ts";
 import { authenticatedUser } from "./identity/routes.ts";
@@ -73,11 +74,7 @@ export async function catalogRoute(request: Request, db: Database, headers: Head
   }
 
   const current = await db.prepare(`SELECT books.legal_entity_id AS legalEntityId,
-      EXISTS (SELECT 1 FROM journal_entries entry WHERE entry.family_id = books.family_id AND entry.book_id = books.id)
-      OR EXISTS (SELECT 1 FROM journal_transfers transfer WHERE transfer.family_id = books.family_id AND transfer.book_id = books.id)
-      OR EXISTS (SELECT 1 FROM cash_closures closure WHERE closure.family_id = books.family_id AND closure.book_id = books.id)
-      OR EXISTS (SELECT 1 FROM cashier_shift_closures closure WHERE closure.family_id = books.family_id AND closure.book_id = books.id)
-      OR EXISTS (SELECT 1 FROM account_reconciliations reconciliation WHERE reconciliation.family_id = books.family_id AND reconciliation.book_id = books.id) AS hasActivity
+      ${bookHasActivity("books")} AS hasActivity
     FROM books JOIN family_memberships actor ON actor.family_id = books.family_id
     WHERE books.family_id = ? AND books.id = ? AND books.kind = 'project' AND books.archived_at IS NULL
       AND actor.user_id = ? AND actor.revoked_at IS NULL AND actor.role IN ('owner','administrator')`)
@@ -103,16 +100,7 @@ export async function catalogRoute(request: Request, db: Database, headers: Head
         AND actor.user_id = ? AND actor.revoked_at IS NULL AND actor.role IN ('owner','administrator'))
       AND (? = 0 OR ? IS NULL OR EXISTS (SELECT 1 FROM legal_entities entity
         WHERE entity.family_id = books.family_id AND entity.id = ? AND entity.archived_at IS NULL))
-      AND (? = 0 OR (books.legal_entity_id IS ? AND NOT EXISTS (
-        SELECT 1 FROM journal_entries entry WHERE entry.family_id = books.family_id AND entry.book_id = books.id
-        UNION ALL
-        SELECT 1 FROM journal_transfers transfer WHERE transfer.family_id = books.family_id AND transfer.book_id = books.id
-        UNION ALL
-        SELECT 1 FROM cash_closures closure WHERE closure.family_id = books.family_id AND closure.book_id = books.id
-        UNION ALL
-        SELECT 1 FROM cashier_shift_closures closure WHERE closure.family_id = books.family_id AND closure.book_id = books.id
-        UNION ALL
-        SELECT 1 FROM account_reconciliations reconciliation WHERE reconciliation.family_id = books.family_id AND reconciliation.book_id = books.id)))
+      AND (? = 0 OR (books.legal_entity_id IS ? AND NOT ${bookHasActivity("books")}))
     RETURNING id, name, legal_entity_id AS legalEntityId, archived_at AS archivedAt`)
     .bind(name, Number(hasArchive), archive === null ? null : new Date(archive).toISOString(),
       Number(hasLegalEntity), targetLegalEntityId,

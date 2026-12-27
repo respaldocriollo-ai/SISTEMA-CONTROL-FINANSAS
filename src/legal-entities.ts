@@ -1,3 +1,4 @@
+import {bookHasActivity} from "./book-activity.ts";
 import type { Database } from "./database.ts";
 import { readJsonObject } from "./http.ts";
 import { authenticatedUser } from "./identity/routes.ts";
@@ -152,11 +153,7 @@ export async function legalEntitiesRoute(request: Request, db: Database, headers
 
   const current = await db.prepare(`SELECT entity.id, entity.country, entity.tax_identifier AS taxIdentifier,
       EXISTS (SELECT 1 FROM books book WHERE book.family_id = entity.family_id AND book.legal_entity_id = entity.id
-        AND (EXISTS (SELECT 1 FROM journal_entries entry WHERE entry.family_id = book.family_id AND entry.book_id = book.id)
-          OR EXISTS (SELECT 1 FROM journal_transfers transfer WHERE transfer.family_id = book.family_id AND transfer.book_id = book.id)
-          OR EXISTS (SELECT 1 FROM cash_closures closure WHERE closure.family_id = book.family_id AND closure.book_id = book.id)
-          OR EXISTS (SELECT 1 FROM cashier_shift_closures closure WHERE closure.family_id = book.family_id AND closure.book_id = book.id)
-          OR EXISTS (SELECT 1 FROM account_reconciliations reconciliation WHERE reconciliation.family_id = book.family_id AND reconciliation.book_id = book.id))) AS hasActivity
+        AND ${bookHasActivity("book")}) AS hasActivity
     FROM legal_entities entity JOIN family_memberships member ON member.family_id = entity.family_id
     WHERE entity.family_id = ? AND entity.id = ? AND member.user_id = ? AND member.revoked_at IS NULL
       AND member.role IN ('owner','administrator')`)
@@ -175,11 +172,7 @@ export async function legalEntitiesRoute(request: Request, db: Database, headers
           AND member.revoked_at IS NULL AND member.role IN ('owner','administrator'))
         AND ((country = ? AND tax_identifier IS ?) OR NOT EXISTS (
           SELECT 1 FROM books book WHERE book.family_id = legal_entities.family_id AND book.legal_entity_id = legal_entities.id
-            AND (EXISTS (SELECT 1 FROM journal_entries entry WHERE entry.family_id = book.family_id AND entry.book_id = book.id)
-              OR EXISTS (SELECT 1 FROM journal_transfers transfer WHERE transfer.family_id = book.family_id AND transfer.book_id = book.id)
-              OR EXISTS (SELECT 1 FROM cash_closures closure WHERE closure.family_id = book.family_id AND closure.book_id = book.id)
-              OR EXISTS (SELECT 1 FROM cashier_shift_closures closure WHERE closure.family_id = book.family_id AND closure.book_id = book.id)
-              OR EXISTS (SELECT 1 FROM account_reconciliations reconciliation WHERE reconciliation.family_id = book.family_id AND reconciliation.book_id = book.id))))
+            AND ${bookHasActivity("book")}))
       RETURNING id, name, country, tax_identifier AS taxIdentifier, created_at AS createdAt, updated_at AS updatedAt,
         archived_at AS archivedAt`)
       .bind(name, country, taxIdentifier, Number(hasArchive), archiveAt, now, actor.id, reason, familyId, entityId, actor.id,
