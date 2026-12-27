@@ -1,0 +1,129 @@
+// Disposable D1 + workerd. No developer .dev.vars, seed, pilot config, cookies or Telegram requests.
+import assert from "node:assert/strict";
+import {randomBytes,createHash} from "node:crypto";
+import {cpSync,mkdtempSync,rmSync,writeFileSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {fileURLToPath} from "node:url";
+import {spawn,spawnSync} from "node:child_process";
+import {createServer} from "node:net";
+import {once} from "node:events";
+import {setTimeout as wait} from "node:timers/promises";
+
+const root=fileURLToPath(new URL("../",import.meta.url));
+const dir=mkdtempSync(join(tmpdir(),"finansas-telegram-"));
+const session=randomBytes(32).toString("hex");
+const secret=randomBytes(32).toString("hex");
+const wrangler=join(root,"node_modules/wrangler/bin/wrangler.js");
+const env={PATH:process.env.PATH,HOME:dir,XDG_CONFIG_HOME:dir,WRANGLER_SEND_METRICS:"false",CI:"true",
+  WRANGLER_DISABLE_CONFIG_REDIRECT:"true",WRANGLER_DISABLE_DEV_REGISTRY:"true",WRANGLER_LOG:"error",
+  HTTP_PROXY:"http://127.0.0.1:1",HTTPS_PROXY:"http://127.0.0.1:1",NO_PROXY:"127.0.0.1,localhost,::1"};
+let server;
+try {
+  for(const name of ["src","shared","migrations","node_modules/@noble/hashes"]) cpSync(join(root,name),join(dir,name),{recursive:true});
+  const write=(name,data)=>writeFileSync(join(dir,name),data,{mode:0o600});
+  write("entry.ts",`globalThis.fetch=async()=>{throw new Error("Outbound fetch disabled in local test")};
+    export {default,PasswordExecutor} from "./src/worker.ts";`);
+  write("wrangler.json",JSON.stringify({name:"finansas-telegram-local",main:"entry.ts",
+    compatibility_date:"2025-04-01",compatibility_flags:["nodejs_compat"],
+    durable_objects:{bindings:[{name:"PASSWORD_EXECUTOR",class_name:"PasswordExecutor"}]},
+    migrations:[{tag:"v1",new_sqlite_classes:["PasswordExecutor"]}],
+    d1_databases:[{binding:"DB",database_name:"telegram-local",database_id:"00000000-0000-0000-0000-000000000000"}]}));
+  write(".dev.vars",["TELEGRAM_ENABLED=true","TELEGRAM_COMMANDS_ENABLED=true","TELEGRAM_BOT_USERNAME=LocalTestBot",
+    "TELEGRAM_WEBHOOK_SECRET="+secret].join("\n"));
+  const now=Date.now();
+  write("migrations/9999_synthetic.sql",`
+    INSERT INTO families VALUES ('home','Synthetic');
+    INSERT INTO users VALUES ('a','TestOwner','unused',NULL);
+    INSERT INTO family_memberships VALUES ('home','a','owner',NULL);
+    INSERT INTO books(family_id,id,kind,name,currency,time_zone) VALUES
+      ('home','one','project','Local shop','USD','UTC'),('home','two','project','Hidden shop','USD','UTC');
+    INSERT INTO ledger_accounts(family_id,book_id,id,name,kind) VALUES
+      ('home','one','cash','Money','cash'),('home','one','expense','Goods','expense');
+    INSERT INTO sessions(token_hash,user_id,created_at,expires_at)
+      VALUES ('${createHash("sha256").update(session).digest("hex")}','a',${now},${now+300000});
+  `);
+  const migration=spawnSync(process.execPath,[wrangler,"d1","migrations","apply","DB","--local"],{
+    cwd:dir,env,timeout:90000,encoding:"utf8"});
+  assert.equal(migration.status,0,"Error al migrar D1 temporal");
+  const probe=createServer();
+  probe.listen(0,"127.0.0.1");
+  await once(probe,"listening");
+  const port=probe.address().port;
+  probe.close();
+  await once(probe,"close");
+  const origin="http://127.0.0.1:"+port;
+  server=spawn(process.execPath,[wrangler,"dev","--local","--ip","127.0.0.1","--port",String(port),"--inspector-port","0"],
+    {env,cwd:dir,stdio:"ignore"});
+  const send=(path,options={})=>fetch(origin+"/api/v1/"+path,{...options,redirect:"error",signal:AbortSignal.timeout(8000)});
+  for(let n=0;n<=100;n++){
+    if(server.exitCode!==null || n===100) throw new Error("No se inició Wrangler local");
+    if((await send("health",{signal:AbortSignal.timeout(500)}).catch(()=>null))?.ok) break;
+    await wait(250);
+  }
+  async function request(path,method,body,headers,status=200){
+    const response=await send(path,{method,body:JSON.stringify(body),headers:{"content-type":"application/json",...headers}});
+    assert.equal(response.status,status,method+" "+path+" HTTP "+response.status);
+    assert.equal(response.headers.get("cache-control"),"no-store");
+    return response.json();
+  }
+  const web=(path,method="GET",body,status)=>request(path,method,body,{origin,cookie:"__Host-finansas_session="+session},status);
+  const hook=(id,text,key=secret,status=200,chat=123456)=>request("telegram/webhook","POST",{
+    update_id:id,message:{message_id:id,text,date:Math.floor(Date.now()/1000),chat:{id:chat,type:"private"},from:{id:chat,is_bot:false}},
+  },{"x-telegram-bot-api-secret-token":key},status);
+  const link="telegram/link",permissions="books/one/telegram?familyId=home";
+  const pending=await web(link,"POST",{language:"es"},201);
+  const token=new URL(pending.url).searchParams.get("start");
+  assert.ok(token && /^[a-f0-9]{64}$/.test(token));
+  await hook(1,"/start "+token,"invalid",403);
+  const challenge=await hook(2,"/start "+token);
+  assert.equal(challenge.protect_content,true);
+  const code=challenge.text.match(/\b\d{8}\b/)?.[0];
+  assert.ok(code);
+  assert.equal((await web(link+"/confirm","POST",{id:pending.id,code})).status,"linked");
+  // Telegram dates have whole-second precision. Only messages provably after linking qualify.
+  await wait(1010-Date.now()%1000);
+  const enable=async enabled=>{
+    const {linkId,revision}=await web(permissions);
+    await web(permissions,"PUT",{linkId,revision,alias:"tienda",expense:enabled,report:enabled});
+  };
+  assert.doesNotMatch((await hook(3,"/proyectos")).text??"",/Local shop/);
+  await enable(true);
+  const projects=await hook(4,"/proyectos");
+  assert.match(projects.text,/Local shop/);
+  assert.doesNotMatch(projects.text,/Hidden shop/);
+  const cash=(await hook(5,"/cuentas tienda")).text.match(/([a-z0-9_-]+) · Money/)?.[1];
+  const category=(await hook(6,"/rubros tienda")).text.match(/([a-z0-9_-]+) · Goods/)?.[1];
+  assert.ok(cash && category);
+  const draft="/gasto tienda "+cash+" "+category+" 5,25 transferencia papel";
+  const day=new Date().toISOString().slice(0,10);
+  const total=async()=> (await web("books/one/summary?familyId=home&from="+day+"&to="+day)).expenseMinor;
+  assert.match((await hook(7,draft)).text,/confirmar 7/);
+  assert.equal(await total(),"0");
+  assert.equal((await hook(8,"/confirmar 7")).text,"Gasto registrado.");
+  assert.deepEqual(await hook(8,"/confirmar 7"),{ok:true});
+  assert.equal(await total(),"525");
+  const summary=await hook(9,"/resumen tienda hoy");
+  assert.match(summary.text,/5,25/);
+  assert.doesNotMatch(summary.text,/papel/);
+  assert.equal(summary.protect_content,true);
+  assert.deepEqual(await hook(10,"/resumen tienda hoy",secret,200,654321),{ok:true});
+  assert.match((await hook(11,draft)).text,/confirmar 11/);
+  await enable(false);
+  await hook(12,"/confirmar 11");
+  assert.doesNotMatch((await hook(13,"/resumen tienda hoy")).text??"",/5,25/);
+  await enable(true);
+  assert.match((await hook(14,draft)).text,/confirmar 14/);
+  assert.equal((await web(link,"DELETE",{id:pending.id})).status,"unlinked");
+  assert.deepEqual(await hook(15,"/confirmar 14"),{ok:true});
+  assert.deepEqual(await hook(16,"/resumen tienda hoy"),{ok:true});
+  assert.equal(await total(),"525");
+  console.log("Telegram local OK · vínculo, permisos, gasto confirmado una sola vez, resumen y revocación");
+} finally {
+  if(server && server.exitCode===null && !server.signalCode){
+    const closed=once(server,"exit");
+    server.kill();
+    await closed;
+  }
+  rmSync(dir,{recursive:true,force:true});
+}
