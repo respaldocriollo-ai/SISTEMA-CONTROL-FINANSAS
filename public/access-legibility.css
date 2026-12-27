@@ -1,0 +1,22 @@
+/* Keep long account names and usernames readable without shrinking the checkbox. */
+:is(#invite-panel,#cashier-access,#family-devices) { overflow-wrap: anywhere; }
+:is(#invite-panel,#cashier-access,#family-devices) :is(form,label,fieldset,legend,select,input) {
+  min-inline-size: 0; max-inline-size: 100%; box-sizing: border-box;
+}
+:is(#invite-panel,#cashier-access,#family-devices) form { grid-template-columns: minmax(0,1fr); }
+#invite-account-scope { padding: .6rem; }
+#invite-accounts .checkbox {
+  display: grid; grid-template-columns: auto minmax(0,1fr); column-gap: .6rem; row-gap: .1rem;
+  align-items: center; padding-block: .45rem;
+}
+#invite-accounts .checkbox input { grid-row: span 2; }
+#invite-accounts .checkbox span { font-weight: 650; }
+:is(#invite-panel,#cashier-access) .checkbox input {
+  inline-size: max(24px,1.2rem); block-size: max(24px,1.2rem); flex: none; margin: 0;
+}
+:is(#invite-panel,#cashier-access) .checkbox { cursor: pointer; }
+#cashier-access li > button { margin: .4rem .45rem .4rem 0; }
+#cashier-access li > button:last-child { margin-inline-end: 0; }
+#cashier-access > div > button { margin: .4rem .45rem .4rem 0; }
+#cashier-access > div > details { border-top: 1px solid var(--line); padding-block: .3rem; }
+#cashier-access ul { padding-inline-start: 1.3rem; }

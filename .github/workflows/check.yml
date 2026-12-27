@@ -37,20 +37,45 @@ jobs:
           done
           cat wrangler-smoke.log
           exit 1
-      - name: Verify browser workflows against temporary local D1
-        timeout-minutes: 15
-        shell: bash
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [finance, team, interface]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Prepare local web assets and Chrome
         run: |
-          set -euo pipefail
-          export CHROMIUM_PATH="$(command -v google-chrome)"
-          test -x "$CHROMIUM_PATH"
-          npm run smoke:browser
+          npm run predev
+          chrome="$(command -v google-chrome)"
+          test -x "$chrome"
+          echo "CHROMIUM_PATH=$chrome" >> "$GITHUB_ENV"
+      - name: Financial workflows and local connectors
+        if: matrix.suite == 'finance'
+        run: |
           npm run smoke:finance
-          npm run smoke:platform
+          npm run smoke:cash-race
           npm run smoke:connector
           npm run smoke:telegram
-      - name: Verify simultaneous writes in isolated D1 instances
-        timeout-minutes: 8
+      - name: Concurrent access and permission changes
+        if: matrix.suite == 'team'
         run: |
           npm run smoke:team-race
-          npm run smoke:cash-race
+          npm run smoke:scope
+          npm run smoke:resume
+          npm run smoke:recovery
+          npm run smoke:platform
+      - name: Responsive dashboard, help and accessibility
+        if: matrix.suite == 'interface'
+        run: |
+          npm run smoke:browser
+          npm run smoke:shortcuts
+          npm run smoke:welcome
+          npm run smoke:legibility

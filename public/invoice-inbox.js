@@ -1,5 +1,5 @@
 import {createDeliveries} from "./invoice-deliveries.js";
-import {invoiceCsvTemplate,parseInvoiceCsv,invoiceCsvError} from "./invoice-csv.js";
+import {invoiceCsvTemplate,parseInvoiceCsv,invoiceCsvError,invoiceCsvIssues,invoiceCsvReport} from "./invoice-csv.js";
 import {save as saveFile} from "./report-export.js";
 import {createMatches} from "./invoice-matches.js";
 import {createPortfolio} from "./invoice-portfolio.js";
@@ -7,6 +7,7 @@ import {apiFetch} from "./diagnostic-log.js";
 
 const copy = {
   es:{
+    issues:"Filas por corregir", exportIssues:"Descargar incidencias CSV", issueHelp:"Primer error por fila. Corrige el archivo y vuelve a revisarlo. No se envió ninguna fila.",
     title:"Bandeja de comprobantes",
     intro:"Importa documentos de venta para revisión. Esta bandeja no crea asientos ni vencimientos. No conecta con tu facturador ni transmite o valida documentos ante el SRI.",
     ready:"Emisor del proyecto", setup:"Selecciona un proyecto con un titular activo y una identificación tributaria. Puedes asignarlo en Administrar espacio.",
@@ -34,6 +35,7 @@ const copy = {
     stale:"El lote se guardó, pero la lista no se pudo actualizar. Pulsa Actualizar bandeja.",
   },
   en:{
+    issues:"Rows to correct", exportIssues:"Download CSV issues", issueHelp:"First error per row. Correct the file and review again. No rows were sent.",
     title:"Invoice inbox",
     intro:"Import sales documents for review. This inbox does not create journal entries or obligations. It does not contact your billing provider or submit or validate documents with the SRI.",
     ready:"Project issuer", setup:"Select a project with an active legal entity and a tax ID. You can assign one in Manage workspace.",
@@ -126,6 +128,18 @@ export function createInvoiceInbox(locale,formatAmount,route) {
   const button = key=>find('[data-inbox="'+key+'"]');
   const form = find("form"), fields = form.elements;
   const status = find("[role=status]"), preview = find(".invoice-preview");
+  const errors=node("section"),issueTitle=node("h3"),tips=node("p"),list=node("ul"),download=node("button");
+  errors.className="invoice-issues";
+  issueTitle.id="invoice-issue-title";
+  errors.setAttribute("aria-labelledby",issueTitle.id);
+  download.type="button";
+  download.addEventListener("click",()=>{
+    if(current || !panel.open || panel.hidden || !data?.ready || !invoiceCsvIssues(message).length) return;
+    const csv=invoiceCsvReport(message,locale());
+    saveFile(new Blob([csv],{type:"text/csv;charset=utf-8"}),"finansas-csv-issues.csv");
+  });
+  errors.append(issueTitle,tips,download,list);
+  status.after(errors);
   const reviewed = find("[name=reviewed]");
   const portfolio=createPortfolio(panel,locale,route,formatAmount);
   const matches=createMatches(panel,locale,route,formatAmount);
@@ -178,6 +192,15 @@ export function createInvoiceInbox(locale,formatAmount,route) {
     const w = copy[language];
     for (const el of panel.querySelectorAll("[data-inbox]")) el.textContent = w[el.dataset.inbox];
     status.textContent = typeof message==="object"?invoiceCsvError(message,language):w[message] ?? "";
+    const issues=invoiceCsvIssues(message);
+    errors.hidden=!issues.length;
+    list.replaceChildren(...issues.map(issue=>node("li",invoiceCsvError(issue,language))));
+    if(issues.length){
+      status.textContent=w.issues+" · "+issues.length+". "+w.issueHelp;
+      issueTitle.textContent=w.issues;
+      tips.textContent=language==="es"?"La descarga omite los valores del archivo.":"The download omits all file values.";
+      download.textContent=w.exportIssues;
+    }
     form.hidden = !data?.ready;
     button("manage").hidden = !data || data.ready;
     find(".invoice-scope").textContent = !data ? "" : !data.ready ? w.setup :
@@ -245,17 +268,17 @@ export function createInvoiceInbox(locale,formatAmount,route) {
       let payload;
       if (save) payload = {...pending.payload,previewHash:pending.result.previewHash};
       else {
+        const establishment = fields.establishment.value, pointOfSale = fields.pointOfSale.value;
+        const scope = {establishment,pointOfSale,issuerTaxId:data.issuerTaxId,currency:book.currency};
         let events=delivery;
         if(!events){
           const file = fields.file.files[0];
           if (!file || file.size>bytes) { message="size"; return; }
           const source = await file.text();
           if (request!==current) return;
-          events = /\.csv$/i.test(file.name)?parseInvoiceCsv(source,today):JSON.parse(source);
+          events = /\.csv$/i.test(file.name)?parseInvoiceCsv(source,today,scope):JSON.parse(source);
         }
         if (!Array.isArray(events) || !events.length || events.length>20) { message="size"; return; }
-        const establishment = fields.establishment.value, pointOfSale = fields.pointOfSale.value;
-        const scope = {establishment,pointOfSale,issuerTaxId:data.issuerTaxId,currency:book.currency};
         for (const event of events) {
           const error = checkShape(event,scope);
           if (error) { message=error; return; }

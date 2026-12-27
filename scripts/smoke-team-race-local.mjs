@@ -24,13 +24,16 @@ const env={PATH:process.env.PATH,HOME:dir,XDG_CONFIG_HOME:dir,WRANGLER_SEND_METR
 let server;
 try {
   const members=process.argv.includes("--members");
-  if(members) cpSync(join(root,"public"),join(dir,"public"),{recursive:true});
+  const scopes=process.argv.includes("--scope");
+  const resume=process.argv.includes("--resume");
+  if(resume && members)throw Error("Run --resume separately from --members");
+  if(members||scopes||resume) cpSync(join(root,"public"),join(dir,"public"),{recursive:true});
   for(const name of ["src","shared","migrations","node_modules/@noble/hashes"]) cpSync(join(root,name),join(dir,name),{recursive:true});
   const write=(name,data)=>writeFileSync(join(dir,name),data,{mode:0o600});
   write("entry.ts",`globalThis.fetch=async()=>{throw new Error("Outbound fetch disabled in local test")};
     export {default,PasswordExecutor} from "./src/worker.ts";`);
   write("wrangler.json",JSON.stringify({name:"finansas-team-race-local",main:"entry.ts",
-    assets:members?{directory:"./public"}:undefined,
+    assets:members||scopes||resume?{directory:"./public"}:undefined,
     compatibility_date:"2025-04-01",compatibility_flags:["nodejs_compat"],
     durable_objects:{bindings:[{name:"PASSWORD_EXECUTOR",class_name:"PasswordExecutor"}]},
     migrations:[{tag:"v1",new_sqlite_classes:["PasswordExecutor"]}],
@@ -46,6 +49,7 @@ try {
     INSERT INTO totp_credentials VALUES ('a','${await encryptTotp(secret,key,"a")}','1',1,NULL);
     INSERT INTO family_memberships VALUES ('home','a','owner',NULL),('home','b','administrator',NULL),
       ('home','c','reader',NULL),('other','d','owner',NULL);
+    ${resume?"INSERT INTO family_memberships VALUES ('other','b','reader',NULL);":""}
     INSERT INTO books(family_id,id,kind,name,currency,time_zone) VALUES
       ('home','one','project','Local shop','USD','UTC'),('home','two','project','Hidden shop','USD','UTC'),
       ('other','one','project','Different shop','USD','UTC');
@@ -84,8 +88,20 @@ try {
     if(response.status>=400)assert.ok(!cookie);
     return {status:response.status,body:await response.json(),cookie};
   }
+  await run();
+  async function run(){
   const {owner,manager,reader,outside}=sessions;
   const scope={familyId:"home",role:"cashier",bookId:"one",accountIds:["cash","income"]};
+  if(process.argv.includes("--recovery")){
+    const {checkRecovery}=await import("./smoke-team-recovery-local.mjs");
+    return checkRecovery(request,owner,manager,scope);
+  }
+  if(resume){
+    const {checkResume}=await import("./smoke-resume-access-local.mjs");
+    await checkResume(origin,manager,secret,code=>request("families/home/members",owner,
+      {username:"manager",role:"administrator",code}));
+    return;
+  }
   const grants="books/one/cashiers";
   const list=async(user,status=200)=>(await request(grants+"?familyId=home",user,null,status)).body.grants;
   const issue=async(user,body=scope,status=201)=>
@@ -155,6 +171,22 @@ try {
   assert.deepEqual(await readScope(),candidates[added.findIndex(r=>r.status===201)]);
   await revoke(id,owner,404);
   assert.equal((await books(assistant)).length,1);
+  if(scopes){
+    const {checkCashierEdit}=await import("./smoke-cashier-edit-local.mjs");
+    const previous=current[0].id;
+    await checkCashierEdit(origin,owner,username);
+    assert.deepEqual(await readScope(),["expense","private"]);
+    const edit=(actor,grant,accounts,status)=>request(grants+"/"+grant+"?familyId=home",actor,
+      {accountIds:accounts},status,"PUT");
+    await edit(owner,previous,scope.accountIds,409);
+    const latest=(await list(manager))[0].id;
+    await edit(assistant,latest,scope.accountIds,404);
+    await edit(owner,latest,["private","expense"],422);
+    const results=await Promise.all([owner,manager].map((actor,i)=>edit(actor,latest,candidates[i],[200,409])));
+    assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+    assert.deepEqual(await readScope(),candidates[results.findIndex(r=>r.status===200)]);
+    current[0]=(await list(manager))[0];
+  }
   await revoke(current[0].id,manager,200);
   assert.deepEqual(await books(assistant),[]);
   await readScope(404);
@@ -200,6 +232,7 @@ try {
     await request("invitations/enroll",null,{token:open.path.split("=")[1],username:"former",password:random()},404);
   }
   console.log("OK Wrangler y D1 locales · canje concurrente, aislamiento, revocación, reasignación y nombre único");
+  }
 } finally {
   if(server && server.exitCode===null && !server.signalCode){
     const closed=once(server,"exit");

@@ -164,6 +164,77 @@ test("cash-cut workbook includes all February days or only the chosen dates", as
   assert.doesNotMatch(onlyLaterDate, /attendance-1/);
 });
 
+test("monthly PDF shows each saved close's method totals and preserves non-consecutive selection", async () => {
+  const { buildCashCutFile } = await import("../public/cash-cut.js" as string) as {
+    buildCashCutFile(report: unknown, locale: string, format: string, selectedDates?: Set<string>): Blob;
+  };
+  const close = (date: string, id: string, patch: Record<string, string | number>) => ({
+    date, attentions: 2, itemizedAttentions: 2, closureId: id, closedAt: Date.parse(date + "T18:00:00Z"),
+    currency: "USD", opening: "100", cash: "0", internal: "0", expected: "100", counted: "100", difference: "0",
+    transfer: "0", deposit: "0", creditCard: "0", debitCard: "0", legacyCard: "0", other: "0", ...patch,
+  });
+  const report = {
+    project: "Shop", account: "Cash 1", timeZone: "UTC", from: "2024-02-01", to: "2024-02-03",
+    today: "2024-02-03", generatedAt: "2024-02-04T00:00:00Z", attendances: [], financeMovements: [],
+    days: [
+      close("2024-02-01", "close-1", {opening:"100",cash:"600",internal:"-25",expected:"675",counted:"675",difference:"0",
+        transfer:"400",deposit:"0",creditCard:"200"}),
+      {date:"2024-02-02",attentions:3,attentionRevision:1},
+      close("2024-02-03", "close-3", {opening:"675",cash:"0",internal:"0",expected:"675",counted:"650",difference:"-25"}),
+    ],
+  };
+  const pdfText = async (locale: string, selected?: Set<string>) =>
+    buildCashCutFile(report, locale, "pdf", selected).text();
+  const fullEs = await pdfText("es");
+  for (const phrase of ["Desglose neto por método", "Efectivo neto: 6.00 USD", "Traslados internos netos: -0.25 USD",
+    "Transferencias netas: 4.00 USD", "Tarjeta crédito neta: 2.00 USD", "Tarjeta débito neta: 0.00 USD"])
+    assert.ok(fullEs.includes(Buffer.from(phrase, "latin1").toString("hex")), phrase);
+  const selected = new Set(["2024-02-01", "2024-02-03"]);
+  const selectedEn = await pdfText("en", selected);
+  assert.ok(selectedEn.includes(Buffer.from("Net breakdown by method").toString("hex")));
+  assert.ok(selectedEn.includes(Buffer.from("Net cash: 6.00 USD").toString("hex")));
+  assert.ok(selectedEn.includes(Buffer.from("2024-02-03").toString("hex")));
+  assert.ok(!selectedEn.includes(Buffer.from("2024-02-02").toString("hex")));
+});
+
+test("shared activity PDFs in Spanish and English omit internal identities and finance details", async () => {
+  const { buildCashCutFile, buildCashCutShareFile } = await import("../public/cash-cut.js" as string) as {
+    buildCashCutFile(report: unknown, locale: string, format: string, selectedDates?: Set<string>): Blob;
+    buildCashCutShareFile(report: unknown, locale: string, selectedDates?: Set<string>): Blob;
+  };
+  const privateReport = {
+    project: "PRIVATE_PROJECT_NAME", account: "Dra. Lucía", otherAccount: "PRIVATE_OTHER_ACCOUNT",
+    timeZone: "UTC", from: "2024-02-01", to: "2024-02-01", today: "2024-02-01",
+    generatedAt: "2024-02-02T00:00:00Z", closedByUsername: "PRIVATE_ASSISTANT_NAME",
+    note: "PRIVATE_CLOSURE_NOTE", days: [{date:"2024-02-01",attentions:1,itemizedAttentions:1,
+      closureId:"PRIVATE_CLOSE_ID",closedAt:1706810400000,closedByUsername:"PRIVATE_ASSISTANT_NAME",note:"PRIVATE_CLOSURE_NOTE",
+      currency:"USD",opening:"10000",cash:"600",internal:"0",expected:"10600",counted:"10600",difference:"0",
+      transfer:"400",deposit:"0",creditCard:"0",debitCard:"0",legacyCard:"0",other:"0"}],
+    attendances: [{id:"PRIVATE_ATTENDANCE_ID",originalId:"PRIVATE_ORIGINAL_ID",date:"2024-02-01",amountMinor:"1000",
+      signedMinor:"1000",currency:"USD",recordedAt:1706800000000,isReversed:false,isReversal:false,
+      assistantName:"PRIVATE_ASSISTANT_NAME",note:"PRIVATE_VISIT_NOTE",accountId:"PRIVATE_ACCOUNT_ID",payments:[
+        {method:"cash",amountMinor:"600",signedMinor:"600"},{method:"transfer",amountMinor:"400",signedMinor:"400"}]}],
+    financeMovements: [{id:"PRIVATE_FINANCE_ID",originalId:"PRIVATE_CONTRACT_ID",contractName:"PRIVATE_CONTRACT_NAME",
+      date:"2024-02-01",recordedAt:1706800000000,currency:"USD",operation:"payment",method:"transfer",
+      signedMinor:"-300",principalMinor:"-200",interestMinor:"-80",feeMinor:"-20",isReversed:false,isReversal:false}],
+  };
+  const phrase = (pdf: string, text: string) => pdf.includes(Buffer.from(text, "latin1").toString("hex"));
+  for (const [locale, expected] of [["es", ["Detalle de actividades", "Atención 1", "Efectivo: 6.00 USD", "Transferencia: 4.00 USD"]],
+    ["en", ["Activity details", "Visit 1", "Cash: 6.00 USD", "Transfer: 4.00 USD"]]] as const) {
+    const shared = await buildCashCutShareFile(privateReport, locale).text();
+    for (const text of expected) assert.ok(phrase(shared, text), text);
+    for (const secret of ["PRIVATE_PROJECT_NAME", "PRIVATE_OTHER_ACCOUNT", "PRIVATE_ASSISTANT_NAME", "PRIVATE_CLOSURE_NOTE",
+      "PRIVATE_VISIT_NOTE", "PRIVATE_ACCOUNT_ID", "PRIVATE_CLOSE_ID", "PRIVATE_ATTENDANCE_ID", "PRIVATE_ORIGINAL_ID",
+      "PRIVATE_FINANCE_ID", "PRIVATE_CONTRACT_ID", "PRIVATE_CONTRACT_NAME", "10,000.00", "Opening", "Apertura"])
+      assert.ok(!phrase(shared, secret), secret);
+  }
+  const internal = await buildCashCutFile(privateReport, "es", "pdf").text();
+  assert.ok(phrase(internal, "PRIVATE_PROJECT_NAME"));
+  assert.ok(phrase(internal, "PRIVATE_ATTENDANCE_ID"));
+  assert.ok(phrase(internal, "PRIVATE_FINANCE_ID"));
+  assert.ok(phrase(internal, "Apertura: 100.00 USD"));
+});
+
 test("a cash-cut part must match the requested range before merging", async () => {
   const { validateCashCutPart } = await import("../public/cash-cut.js" as string) as {
     validateCashCutPart(part: unknown, range: { from: string; to: string }): unknown;

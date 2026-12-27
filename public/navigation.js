@@ -1,3 +1,4 @@
+import { createDashboardShortcuts } from "./dashboard-shortcuts.js";
 const groups = [
   ["home", ["workspace-title","entry","entries"]],
   ["records", ["money-calendar","cash-activity","transfer-panel","closure-panel","reconciliation-panel","suppliers-panel","invoice-inbox","inventory"]],
@@ -7,6 +8,9 @@ const groups = [
 ];
 
 const navIcons = {
+  "money-calendar":"M3 5h18v16H3zM7 3v5m10-5v5M3 10h18M8 14h1m5 0h1m-7 3h1",
+  "cash-cut":"M5 3h14v18l-3-2-4 2-4-2-3 2ZM9 8h6m-6 4h6m-6 4h2",
+  budgets:"M10 3a9 9 0 1 0 11 11H10ZM14 3v7h7a9 9 0 0 0-7-7Z",
   home:"M3 10 12 3l9 7v11h-6v-7H9v7H3Z",
   records:"M5 3h14v18H5zM9 8h6M9 12h6M9 16h3",
   analysis:"M3 3v18h18M7 16v-4m6 4V5m6 11V9",
@@ -172,8 +176,10 @@ export function createNavigation() {
     }
     nav.append(section);
   }
+  const dashboard=createDashboardShortcuts(groups,visit,groupIcon);
   function syncAccess() {
     toggle.hidden = workspace.hidden;
+    dashboard.sync(language,text[language]);
     const hideEntry = !!get("entry").closest("[hidden]");
     if (shortcut.hidden !== hideEntry) shortcut.hidden = hideEntry;
     document.body.classList.toggle("signed-in",!workspace.hidden);
@@ -208,13 +214,19 @@ export function createNavigation() {
   });
   highlight(active);
   syncAccess();
-  return locale=>{
+  function renderNavigation(locale){
     if (language===locale) return;
     language=locale;
     const words = text[locale];
+    dashboard.sync(language,words);
     for (const node of document.querySelectorAll("[data-nav-label]")) node.textContent=words[node.dataset.navLabel];
     nav.setAttribute("aria-label",words.nav);
     menu.setAttribute("aria-label",words.nav);
     close.setAttribute("aria-label",words.close);
+  }
+  renderNavigation.selectBook=book=>{
+    dashboard.selectBook(book);
+    dashboard.sync(language,text[language]);
   };
+  return renderNavigation;
 }

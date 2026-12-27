@@ -59,3 +59,13 @@ Las capturas proceden de una cuenta local sintética. Las dos vistas de escritor
 | ![Inicio](capturas/mobile.png) | ![Ocho personajes](capturas/characters.png) | ![Ayuda de caja](capturas/guide.png) |
 
 Para repetir las capturas, iniciar un Worker privado con datos exclusivamente sintéticos en localhost y ejecutar `FINANSAS_SMOKE_PORT=18973 node scripts/screens-local.mjs` indicando el puerto local utilizado. Los archivos quedan bajo `.wrangler/screens`. Revisarlos antes de incluirlos en Git.
+
+## Primeros pasos y búsqueda
+
+Al aceptar la invitación, guarda la dirección estable de Finansas. En la bienvenida de instalación puedes pulsar **Ver mis primeros pasos** para abrir Ayuda. También está disponible desde el menú. Los temas se ordenan según tu función. En caja empieza por las operaciones autorizadas del turno. Si gestionas el proyecto, empieza por preparar cuentas y rubros. Abre un tema y pulsa **Iniciar recorrido** para seguirlo en pantalla. Puedes salir con Escape sin enviar formularios.
+
+En **Buscar en la ayuda** escribe, por ejemplo, «corte profesional» o «incidencias CSV». El buscador revisa títulos y pasos sin distinguir mayúsculas ni tildes. Al cerrar Ayuda o cambiar de espacio se limpia la búsqueda. La mascota ofrece preguntas para la sección activa. Si la ocultaste, puedes volver a mostrarla desde Ayuda.
+
+## Accesos rápidos de Inicio
+
+El titular y los administradores pueden elegir hasta tres módulos debajo de los totales. Pulsa **Personalizar**, elige el orden y guarda. Para recuperar la selección inicial pulsa **Usar sugeridos** y luego **Guardar**. La preferencia se comparte entre sesiones del navegador y solo abre módulos disponibles en el espacio activo. Si el navegador bloquea el almacenamiento, los cambios duran hasta recargar la página.

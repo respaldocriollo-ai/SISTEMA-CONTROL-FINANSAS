@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {normalizeInvoiceEvent,projectInvoiceBatch,type InvoiceScope} from "../src/integrations/invoice.ts";
-const {parseInvoiceCsv,invoiceCsvTemplate,invoiceCsvError}=await import("../public/invoice-csv.js" as string);
+const {parseInvoiceCsv,invoiceCsvTemplate,invoiceCsvError,invoiceCsvIssues,invoiceCsvReport}=await import("../public/invoice-csv.js" as string);
 const today="2024-02-29";
 const scope:InvoiceScope={enabled:true,connectionId:"manual",familyId:"family",bookId:"book",legalEntityId:"holder",
   today,issuerTaxId:"TEST-001",establishment:"001",pointOfSale:"002",currency:"USD"};
@@ -86,4 +86,32 @@ test("CSV error messages include the physical row, never echo raw data, and defe
   const tooMuch=edit(1,{transfer:"10999",amountMinor:"11999"});
   assert.throws(()=>projectInvoiceBatch(scope,read(tooMuch)),/PAYMENT_EXCEEDS_DUE/);
   assert.throws(()=>projectInvoiceBatch({...scope,issuerTaxId:"other"},read(source)),/ISSUER_SCOPE_MISMATCH/);
+});
+
+test("CSV lists one local issue per faulty line, reports only fixed labels and never imports a subset",()=>{
+  const invalid=edit(1,{cash:"=PRIVATE"}).replace("10000,1500","10000,500")
+    .replace("e3,","e1,").replace("e4,","e1,").replace("e5,","PRIVATE,").replace("voided","@PRIVATE");
+  assert.throws(()=>read(invalid),error=>{
+    const issues=invoiceCsvIssues(error);
+    assert.deepEqual(issues.map((item:Error & {row:number,field:string})=>[item.row,item.field,item.message]),
+      [[2,"amountMinor","amount"],[3,"cash","amount"],[5,"eventId","duplicate"],[6,"kind","value"]]);
+    for(const lang of ["es","en"]){
+      const csv=invoiceCsvReport(error,lang);
+      assert.match(csv,lang==="es"?/Corrección/:/Correction/);
+      assert.equal(csv.trim().split("\r\n").length,5);
+      assert.doesNotMatch(csv,/PRIVATE|TEST-001|DEMO|10000|[=@+]/);
+    }
+    return true;
+  });
+  assert.throws(()=>parseInvoiceCsv(source,today,{...scope,pointOfSale:"003"}),error=>{
+    assert.equal(invoiceCsvIssues(error).length,5);
+    assert.match(invoiceCsvReport(error,"es"),/"2","pointOfSale","scope"/);
+    return true;
+  });
+  assert.throws(()=>invoiceCsvReport(new Error("PRIVATE"),"es"));
+  assert.throws(()=>read(source.replace("currency","=PRIVATE")),error=>{
+    assert.match(invoiceCsvReport(error,"en"),/"1","","header"/);
+    assert.doesNotMatch(invoiceCsvReport(error,"en"),/PRIVATE/);
+    return true;
+  });
 });

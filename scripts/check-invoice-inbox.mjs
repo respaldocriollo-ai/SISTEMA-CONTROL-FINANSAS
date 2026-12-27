@@ -76,9 +76,28 @@ export async function checkInvoiceInbox(page,today,{isolatedProject=false}={}) {
     assert.equal(events[0].date,today);
     await field("establishment").fill("001");
     await field("pointOfSale").fill("002");
+    const csvDownload=page.waitForEvent("download");
+    await action("csv").click();
+    const badCsv=readFileSync(await (await csvDownload).path(),"utf8")
+      .replace("10000,1500","10000,500").replace("e2,","=PRIVATE,");
+    await field("file").setInputFiles({name:"PRIVATE.csv",mimeType:"text/csv",buffer:Buffer.from(badCsv)});
+    await action("preview").click();
+    await status("Filas por corregir");
+    const issues=panel.locator(".invoice-issues");
+    assert.equal(await issues.locator("li").count(),2);
+    assert.doesNotMatch(await issues.innerText(),/PRIVATE|DEMO|TEST-001/);
+    await page.selectOption("#locale","en");
+    await status("Rows to correct");
+    const downloadIssues=page.waitForEvent("download");
+    await issues.locator("button").click();
+    const report=readFileSync(await (await downloadIssues).path(),"utf8");
+    assert.match(report,/"3","eventId","value"/);
+    assert.doesNotMatch(report,/PRIVATE|DEMO|TEST-001/);
+    await page.selectOption("#locale","es");
     await upload([{...events[0],customer:"No enviar"}]);
     await action("preview").click();
     await status("Hay campos");
+    assert.ok(await issues.isHidden());
     await upload([{...events[0],issuerTaxId:"OTHER"}]);
     await action("preview").click();
     await status("no coinciden");

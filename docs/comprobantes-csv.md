@@ -37,3 +37,9 @@ La plantilla contiene un ejemplo con cinco movimientos. Primero se emiten 11 500
 - Entre 1 y 20 acciones por archivo y hasta 48 KiB en el CSV y en la solicitud convertida. Para dividir una carga, conserva las versiones y revisa los lotes en orden.
 - El navegador convierte el archivo a eventos internos. Rechaza columnas cambiadas, fórmulas, filas vacías, importes decimales y símbolos monetarios. No incluyas nombres, notas, contraseñas, números de tarjeta ni datos clínicos.
 - La vista previa envía los eventos al servidor para validar permisos, emisor, moneda, historial, versiones y saldos. El archivo CSV original no se adjunta. La confirmación requiere la revisión vigente. No modifiques los identificadores para reintentar un lote.
+
+## Corregir varias filas sin exponer los valores
+
+En **Revisar archivo**, un CSV con errores de formato muestra la primera incidencia local por cada fila afectada. La fila 1 corresponde al encabezado. Si el encabezado no es válido, corrígelo primero para poder interpretar las columnas. Si existe una incidencia, se detiene el lote completo antes de enviar datos a la vista previa. Al corregir una fila pueden aparecer nuevos errores de esa misma fila.
+
+**Descargar incidencias CSV** guarda únicamente el número de fila, el nombre técnico de la columna cuando se conoce, un código de error y la sugerencia en el idioma de la interfaz. El informe omite valores, identificadores de documentos, contribuyentes y el nombre del archivo de origen. Al cambiar el archivo, el establecimiento, el punto de emisión o el proyecto se retira el informe anterior. Las validaciones posteriores del servidor sobre saldos, duplicados históricos y permisos siguen siendo independientes de este control local.

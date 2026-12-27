@@ -44,7 +44,27 @@ const cashierQuestions = [
   },
 ];
 
-const moneyQuestions=[
+const moneyQuestions = [
+  {
+    key:"shortcuts",
+    es:["¿Por qué desaparece un acceso rápido al cambiar de espacio?","Los accesos rápidos solo muestran módulos disponibles en el espacio activo. La selección se guarda en este navegador y no concede permisos."],
+    en:["Why does a quick link disappear when I switch workspaces?","Quick links show only modules available in the active workspace. Your choices are saved in this browser and never grant access."],
+  },
+  {
+    key:"invite",
+    es:["¿Cómo invito a una asistente sin mostrarle el hogar?","Selecciona el proyecto y elige Caja de este proyecto. Marca solo las cajas y rubros necesarios. Comparte el enlace en privado y pide que guarde el acceso estable al terminar."],
+    en:["How can I invite an assistant without sharing household records?","Select the project and choose Cash desk for this project. Allow only the necessary accounts and categories. Share the invitation privately and ask them to save the permanent sign-in page."],
+  },
+  {
+    key:"team",
+    es:["¿Qué hago si el colaborador ya tiene un usuario?","Abre Accesos de caja en su proyecto. Revisa el usuario y autoriza las cajas y rubros que necesite. Revisa por separado cualquier permiso familiar que ya tuviera."],
+    en:["What if a team member already has an account?","Open Cashier access in their project. Verify their username and authorize only the accounts and categories they need. Review any existing household access separately."],
+  },
+  {
+    key:"inbox",
+    es:["¿Cómo corrijo un CSV de comprobantes con varias filas inválidas?","Descarga las incidencias y corrige cada fila señalada en el original. La primera fila es el encabezado. Vuelve a revisar el archivo completo antes de guardar."],
+    en:["How do I fix multiple invoice CSV errors?","Download the issues and fix each indicated row in the original file. The first row is the header. Review the whole file again before saving."],
+  },
   {
     key:"contracts",
     es:["¿Por qué el contrato no cambia mi caja?","El contrato guarda las condiciones pactadas. El capital y el cupo son límites. Un vencimiento solo programa lo pendiente."],

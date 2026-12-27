@@ -181,6 +181,11 @@ export async function identityRoute(request: Request, env: IdentityEnvironment, 
         .bind(now, data.user_id, data.code_hash, operation),
       env.DB.prepare(`UPDATE trusted_devices SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL AND ${applied}`)
         .bind(now, data.user_id, data.code_hash, operation),
+      // The lost device may still control a Telegram chat. Revoke both established
+      // links and pending challenges. Trigger 0037 drops drafts for that link.
+      env.DB.prepare(`UPDATE telegram_links SET revoked_at=?,scope_version=scope_version+1,
+        chat_id=NULL,challenge_hash=NULL,code_hash=NULL WHERE user_id=? AND revoked_at IS NULL AND ${applied}`)
+        .bind(now,data.user_id,data.code_hash,operation),
       env.DB.prepare(`UPDATE recovery_codes SET consumed_at = ? WHERE user_id = ? AND consumed_at IS NULL AND ${applied}`)
         .bind(now, data.user_id, data.code_hash, operation),
       ...backups.map(backup => env.DB.prepare(`INSERT INTO recovery_codes (code_hash, user_id)

@@ -92,7 +92,7 @@ export async function checkPortfolio(page){
   const setCsv=text=>field("file").setInputFiles({name:"ventas.csv",mimeType:"text/csv",buffer:Buffer.from(text)});
   await setCsv(template.replace("11500","=11500"));
   await action("preview").click();
-  await inbox.locator(":scope > [role=status]").filter({hasText:/Fila 2/}).waitFor();
+  await inbox.locator(".invoice-issues li").filter({hasText:/Fila 2/}).waitFor();
   await setCsv(template);
   const previewCsv=page.waitForResponse(r=>r.url().includes("/invoice-inbox/preview"));
   await action("preview").click();

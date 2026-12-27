@@ -1,6 +1,7 @@
 import type { Database } from "./database.ts";
 import { readJsonObject } from "./http.ts";
-import { authenticatedUser } from "./identity/routes.ts";
+import {tokenHash} from "./identity/crypto.ts";
+import { authenticatedUser, authenticatedSessionHash } from "./identity/routes.ts";
 import { currencyInfo } from "./currency.ts";
 
 export async function booksRoute(request: Request, db: Database, headers: Headers): Promise<Response | undefined> {
@@ -33,25 +34,33 @@ export async function booksRoute(request: Request, db: Database, headers: Header
     }
     const { results } = await db.prepare(`WITH accessible AS (
       SELECT books.family_id, books.id, books.name, books.kind, members.role, books.currency, books.time_zone,
-        CASE WHEN members.role IN ('owner','administrator') THEN books.legal_entity_id ELSE NULL END AS legal_entity_id
+        CASE WHEN members.role IN ('owner','administrator') THEN books.legal_entity_id ELSE NULL END AS legal_entity_id, NULL AS permission
       FROM family_memberships AS members JOIN books ON members.family_id = books.family_id
       WHERE members.user_id = ? AND members.revoked_at IS NULL AND books.archived_at IS NULL
       UNION ALL
-      SELECT books.family_id, books.id, books.name, books.kind, 'cashier', books.currency, books.time_zone, NULL AS legal_entity_id
+      SELECT books.family_id, books.id, books.name, books.kind, 'cashier', books.currency, books.time_zone, NULL AS legal_entity_id, grant.id AS permission
       FROM cashier_grants AS grant JOIN books ON grant.family_id = books.family_id AND grant.book_id = books.id
       WHERE grant.user_id = ? AND grant.revoked_at IS NULL AND books.archived_at IS NULL
         AND NOT EXISTS (SELECT 1 FROM family_memberships members WHERE members.family_id = books.family_id
           AND members.user_id = grant.user_id AND members.revoked_at IS NULL)
     )
     SELECT family_id AS familyId, id, name, kind, role, currency, time_zone AS timeZone,
-      legal_entity_id AS legalEntityId,
+      legal_entity_id AS legalEntityId, permission,
       CASE WHEN role <> 'cashier' THEN (SELECT name FROM families WHERE id=accessible.family_id) END AS familyName,
       family_id || ':' || id AS cursor
       FROM accessible WHERE family_id || ':' || id > ? ORDER BY family_id || ':' || id LIMIT 51`).bind(user.id, user.id, after)
-      .all<{ cursor: string; id: string; name: string }>();
+      .all<{ cursor:string; permission:string|null; role:string; id:string; name:string }>();
     const page = results.slice(0, 50);
+    // A revised cashier grant may retain exactly the same book, role and account count.
+    // Emit opaque in-memory validators only to clients asking to recheck access.
+    if(request.headers.get("x-finansas-access")==="1"){
+      const session=await authenticatedSessionHash(request);
+      headers.set("x-finansas-session-view",await tokenHash("view:session:"+session));
+      headers.set("x-finansas-scope-view",await tokenHash(JSON.stringify(
+        page.map(row=>[row.cursor,row.role,row.permission]))));
+    }
     return json({
-      books: page.map(({ cursor: _, ...book }) => book),
+      books: page.map(({ cursor: _, permission, ...book }) => book),
       nextCursor: results.length > 50 ? page.at(-1)?.cursor : null,
     });
   }

@@ -28,3 +28,7 @@
 #invoice-deliveries { min-width: 0; overflow-wrap: anywhere; margin-block: 1rem; }
 #invoice-deliveries article { margin-block: .65rem; }
 #invoice-deliveries button { margin: .35rem .35rem .35rem 0; max-width: 100%; white-space: normal; }
+#invoice-inbox .invoice-issues { border-inline-start: .25rem solid var(--warning); padding: .65rem; background: var(--raised); }
+#invoice-inbox .invoice-issues ul { padding-inline-start: 1.2rem; }
+#invoice-inbox .invoice-issues li { margin-block: .6rem; }
+#invoice-inbox .invoice-issues button { max-width: 100%; white-space: normal; min-height: 44px; }

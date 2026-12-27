@@ -376,3 +376,8 @@ header label { flex-shrink: 1; }
 #pending-invitations li { display:grid; gap:.5rem; border-block-start:1px solid currentColor; padding-block:1rem; overflow-wrap:anywhere; }
 #pending-invitations li button { justify-self:start; }
 #pending-invitations b { text-decoration:underline; }
+
+/* Keep drafts intact behind an opaque access check on return from another tab. */
+body.access-covered > :not(#resume-access) { visibility:hidden !important; }
+#resume-access { max-width:min(26rem,80vw); border:1px solid var(--line); background:var(--panel); color:var(--text); }
+#resume-access::backdrop { background:var(--bg); }

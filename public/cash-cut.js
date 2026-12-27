@@ -8,7 +8,7 @@ const strings = {
     daily: "Un día", week: "Esta semana", month: "Este mes", lastMonth: "Mes anterior",
     chooseMonth: "Elegir mes", custom: "Fechas personalizadas", monthLabel: "Mes y año",
     from: "Desde", to: "Hasta", view: "Consultar cortes", pdf: "Descargar PDF", xlsx: "Descargar Excel",
-    share: "Compartir PDF", date: "Fecha", attentions: "Atenciones", closure: "Cierre",
+    share: "Compartir reporte de actividades", date: "Fecha", attentions: "Atenciones", closure: "Cierre",
     counted: "Contado", difference: "Diferencia", expected: "Esperado", opening: "Apertura",
     cash: "Efectivo neto", internal: "Traslados internos netos", transfer: "Transferencias netas",
     deposit: "Depósitos netos", creditCard: "Tarjeta crédito neta", debitCard: "Tarjeta débito neta",
@@ -25,6 +25,8 @@ const strings = {
     sheetDaily: "Detalle diario", sheetSummary: "Resumen", future: "Fecha futura", revision: "Revisión del conteo", attentionAfter: "Conteo registrado después del cierre",
     timeZone: "Zona horaria", flowTotals: "Flujos netos de cierres guardados",
     reference: "Referencia de cierre", closedAt: "Cierre guardado (UTC)",
+    methodBreakdown: "Desglose neto por método",
+    shareTitle: "Detalle de actividades", shareVisit: "Atención", shareNoDetails: "No hay atenciones con detalle de pago.",
     itemizedCount: "Atenciones con pago detallado", attendanceDetails: "Detalle de atenciones pagadas",
     visitRef: "Referencia de operación", visitAmount: "Importe neto", visitState: "Estado", reversed: "Reversado",
     visitActive: "Vigente", visitReversal: "Reverso de atención", originalRef: "Atención original",
@@ -43,7 +45,7 @@ const strings = {
     daily: "One day", week: "This week", month: "This month", lastMonth: "Last month",
     chooseMonth: "Choose month", custom: "Custom dates", monthLabel: "Month and year",
     from: "From", to: "Through", view: "View closes", pdf: "Download PDF", xlsx: "Download Excel",
-    share: "Share PDF", date: "Date", attentions: "Visits", closure: "Close",
+    share: "Share activity report", date: "Date", attentions: "Visits", closure: "Close",
     counted: "Counted", difference: "Difference", expected: "Expected", opening: "Opening",
     cash: "Net cash", internal: "Net internal transfers", transfer: "Net bank transfers",
     deposit: "Net bank deposits", creditCard: "Net credit cards", debitCard: "Net debit cards",
@@ -60,6 +62,8 @@ const strings = {
     sheetDaily: "Daily detail", sheetSummary: "Summary", future: "Future date", revision: "Visit count revision", attentionAfter: "Visit count recorded after close",
     timeZone: "Time zone", flowTotals: "Net flows from saved closes",
     reference: "Close reference", closedAt: "Close saved (UTC)",
+    methodBreakdown: "Net breakdown by method",
+    shareTitle: "Activity details", shareVisit: "Visit", shareNoDetails: "There are no visits with itemized payments.",
     itemizedCount: "Visits with itemized payments", attendanceDetails: "Paid visit details",
     visitRef: "Transaction reference", visitAmount: "Net amount", visitState: "State", reversed: "Reversed",
     visitActive: "Active", visitReversal: "Visit reversal", originalRef: "Original visit",
@@ -205,7 +209,12 @@ export function buildCashCutFile(report, language, format, selectedDates) {
     const line = [row.date, words.attentions + ": " + (row.attentions ?? words.missingAttention),
       words.itemizedCount + ": " + row.itemizedAttentions, auditStatus(row, words)];
     const display = key => words[key] + ": " + amount(row[key], row.currency) + " " + row.currency;
-    if (!singleDay) return row.closureId ? [line, ["expected", "counted", "difference"].map(display)] : [line];
+    if (!singleDay) {
+      if (!row.closureId) return [line];
+      const methodRows = [];
+      for (let offset = 0; offset < flows.length; offset += 2) methodRows.push(flows.slice(offset, offset + 2).map(display));
+      return [line, ["expected", "counted", "difference"].map(display), [words.methodBreakdown], ...methodRows];
+    }
     const group = [[], line];
     if (row.attentionRevision) group.push([words.revision, String(row.attentionRevision)]);
     if (!row.closureId) return group;
@@ -244,6 +253,46 @@ export function buildCashCutFile(report, language, format, selectedDates) {
     }
   }
   return buildTablePdf(words.title, rows, { repeat: metadata(report, days, words).slice(0, 3), groups });
+}
+
+// A share copy contains only the selected account's visit counts, tender details
+// and signed visit amounts. It deliberately omits close reconciliation, actor and
+// finance data, transaction identifiers, notes and data from any other account.
+export function buildCashCutShareFile(report, language, selectedDates) {
+  const words = strings[language];
+  const days = withCalendar(report).filter(row => !selectedDates || selectedDates.has(row.date));
+  const attendances = (report.attendances ?? []).filter(item => !selectedDates || selectedDates.has(item.date));
+  const visitsByDate = new Map();
+  for (const visit of attendances) {
+    if (!visitsByDate.has(visit.date)) visitsByDate.set(visit.date, []);
+    visitsByDate.get(visit.date).push(visit);
+  }
+  const rows = [
+    [words.account, report.account],
+    [words.from, report.from, words.to, report.to],
+    ...(selectedDates ? [[words.chosen, String(days.length)]] : []),
+    [words.attentionTotal, String(days.reduce((total, day) => total + (day.attentions ?? 0), 0))],
+    [words.itemizedCount, String(days.reduce((total, day) => total + (day.itemizedAttentions ?? 0), 0))],
+  ];
+  if (!attendances.length) rows.push([words.shareNoDetails]);
+  const groups = days.map(day => {
+    const visits = visitsByDate.get(day.date) ?? [];
+    const group = [[day.date, words.attentions + ": " + (day.attentions ?? words.missingAttention),
+      words.itemizedCount + ": " + day.itemizedAttentions]];
+    if (!visits.length) return group;
+    for (const [index, visit] of visits.entries()) {
+      const payments = (visit.payments ?? []).map(payment => paymentName(payment.method, words) + ": " +
+        amount(payment.signedMinor ?? payment.amountMinor, visit.currency) + " " + visit.currency).join("; ");
+      group.push(
+        [words.shareVisit + " " + (index + 1) + " · " + (visit.isReversal ? words.visitReversal : words.attentions)],
+        [words.visitAmount + ": " + amount(visit.signedMinor, visit.currency) + " " + visit.currency],
+        [words.methodsLabel + ": " + payments],
+        [words.visitState + ": " + (visit.isReversal || visit.isReversed ? words.reversed : words.visitActive)],
+      );
+    }
+    return group;
+  });
+  return buildTablePdf(words.shareTitle, rows, { repeat: rows.slice(0, selectedDates ? 3 : 2), groups });
 }
 
 export function validateCashCutPart(part, range) {
@@ -527,6 +576,10 @@ export function createCashCut(locale) {
     return ["corte", account || "caja", current.from, current.to, suffix].filter(Boolean).join("-") + "." + extension;
   }
 
+  function shareFilename(current) {
+    return [(locale() === "es" ? "actividades" : "activities"), current.from, current.to].join("-") + ".pdf";
+  }
+
   exportScope.addEventListener("change", render);
   for (const button of downloads.querySelectorAll("[data-cut-format]")) {
     button.addEventListener("click", () => {
@@ -537,7 +590,7 @@ export function createCashCut(locale) {
     if (!report) return;
     const current = report;
     try {
-      const file = new File([buildCashCutFile(current, locale(), "pdf", exportDates())], filename(current, "pdf"), {type: "application/pdf"});
+      const file = new File([buildCashCutShareFile(current, locale(), exportDates())], shareFilename(current), {type: "application/pdf"});
       if (!navigator.canShare({files: [file]})) {
         save(file, file.name);
         return;

@@ -1,6 +1,11 @@
 import {companion} from "./companion.js";
 const topics = {
   es: {
+    shortcuts:["Personalizar los accesos rápidos",[
+      "En Inicio, debajo de los totales, pulsa Personalizar. Elige hasta tres módulos distintos en el orden en que los usas. Deja en blanco los que no necesites.",
+      "Pulsa Guardar. La selección se comparte en este navegador. Solo aparecen los accesos permitidos en cada espacio.",
+      "Para recuperar Calendario, Cortes por caja y Presupuesto mensual, pulsa Personalizar, Usar sugeridos y Guardar.",
+    ]],
     schedule:["Calcular una tabla de cuotas",[
       "Indica capital, tasa nominal anual, plazo y fecha de la primera cuota. La comisión se cobra cada mes.",
       "Compara cuota fija y capital constante. Revisa la última cuota por posibles ajustes de redondeo. Descargar el cálculo no genera pagos ni deudas.",
@@ -41,6 +46,7 @@ const topics = {
     ]],
     inbox:["Revisar comprobantes",[
       "Selecciona el proyecto de su titular. Usa la plantilla CSV o un archivo JSON. Comprueba el establecimiento y punto de venta antes de importarlo.",
+      "Si hay incidencias CSV, descarga el informe. La fila 1 es el encabezado. Corrige el primer error de cada fila indicada y vuelve a revisar el archivo completo. El informe omite los valores originales.",
       "Revisa documentos y duplicados. La bandeja no crea un cobro ni presenta declaraciones.",
     ]],
     telegram:["Vincular mi Telegram",[
@@ -126,6 +132,7 @@ const topics = {
       "Descarga el PDF para enviar o el Excel para revisar los días. Puedes exportar todo el rango, los días cerrados o solo los que marques.",
     ]],
     invite: ["Dar acceso a una asistente", [
+      "Si la persona ya tiene usuario, usa Accesos de caja para autorizarla sin crear otra identidad. Ese permiso no retira otros accesos familiares que ya tenga.",
       "En el proyecto, genera una invitación de caja. Marca las cajas y rubros que puede usar esa persona.",
       "La invitación dura cinco días hábiles. Después del alta puede volver desde la página estable de Finansas.",
       "En Enlaces pendientes, compara el proyecto y la hora de creación antes de pulsar Cancelar enlace.",
@@ -157,6 +164,11 @@ const topics = {
     ]],
   },
   en: {
+    shortcuts:["Customize quick links",[
+      "On Home, select Customize below the totals. Choose up to three different modules in the order you use them. Leave unwanted positions empty.",
+      "Select Save. This browser shares the selection across sessions. You only see links available in each workspace.",
+      "To restore Calendar, Cash reports and Monthly budget, select Customize, Use suggestions and Save.",
+    ]],
     schedule:["Calculate a payment schedule",[
       "Enter principal, nominal annual rate, term and first payment date. The fee applies every month.",
       "Compare fixed payment and fixed principal. Review rounding adjustments on the last payment. Downloading a projection creates no debt or payments.",
@@ -197,6 +209,7 @@ const topics = {
     ]],
     inbox:["Review invoices",[
       "Select the issuer’s project. Use the CSV template or a JSON file. Verify the establishment and point of sale before importing.",
+      "If the CSV has issues, download the report. Row 1 is the header. Correct the first error on each listed row and review the entire file again. The report omits the original values.",
       "Review documents and duplicates. Importing does not post a payment or file a tax return.",
     ]],
     telegram:["Link my Telegram",[
@@ -282,6 +295,7 @@ const topics = {
       "Download a PDF to send or an Excel file to review daily rows. Export the full period, saved closes or just marked days.",
     ]],
     invite: ["Grant access to a cash desk", [
+      "If the person already has an account, use Cashier access instead of creating another identity. Cashier permissions do not revoke existing household access.",
       "Create a cash desk invitation in the project and choose the accounts and categories the assistant can use.",
       "The invitation lasts five business days. After signing up, the assistant can return from the permanent Finansas page.",
       "In Pending links, check the project and creation time before selecting Cancel link.",
@@ -317,6 +331,7 @@ const topics = {
 const fiscalTopics=["fiscalProfile","fiscalPeriod","filings"];
 const invoiceTopics=["deliveries","matches"];
 const destinations = {
+  shortcuts:"#dashboard-shortcuts",
   fiscalProfile:"#fiscal-profile", fiscalPeriod:"#fiscal-period", filings:"#fiscal-filings",
   deliveries:"#invoice-deliveries", matches:"#invoice-matches",
   schedule:"#loan-schedule", statement:"#account-statement", fiscal:"#fiscal-workpaper", transactions:"#finance-events", balance:"#trial-balance", inbox:"#invoice-inbox", telegram:"#telegram-profile", trusted:"#devices-panel", install:"#install-panel", transfers:"#transfer-panel", reconcile:"#reconciliation-panel", csv:"#history-import-panel", catalog:"#catalog-panel", recover:"#family-devices",
@@ -329,6 +344,48 @@ export function createHelp(locale) {
   const panel = document.querySelector("#workspace-help");
   const list = document.querySelector("#workspace-help-topics");
   const status = document.querySelector("#workspace-help-status");
+  // Reuse the installation welcome and the existing tours. No first-run state
+  // should carry over to another person using the same browser.
+  const welcome=document.getElementById("install-welcome");
+  const begin=document.createElement("button");
+  begin.id="help-start";
+  begin.type="button";
+  begin.hidden=true;
+  begin.setAttribute("aria-controls",panel.id);
+  welcome.after(begin);
+  const intro=document.createElement("p");
+  intro.id="help-intro";
+  const label=document.createElement("label"), caption=document.createElement("span"),search=document.createElement("input");
+  label.id="help-search";
+  search.type="search";
+  search.maxLength=80;
+  search.autocomplete="off";
+  search.spellcheck=false;
+  search.setAttribute("aria-controls",list.id);
+  label.append(caption,search);
+  list.before(intro,label,status);
+  const normalize=text=>text.normalize("NFD").replace(/\p{M}/gu,"").trim().toLowerCase();
+  function filter(){
+    const terms=normalize(search.value).split(/\s+/);
+    let count=0;
+    for(const item of list.children){
+      const content=normalize(item.querySelector("summary").textContent+" "+item.querySelector("ol").textContent);
+      item.hidden=!terms.every(term=>content.includes(term));
+      if(!item.hidden) count++;
+    }
+    status.textContent=!search.value.trim()?"":count?(locale()==="es"?"Temas encontrados: ":"Matching topics: ")+count:
+      (locale()==="es"?"No hay coincidencias. Prueba con otra palabra.":"No matches. Try another word.");
+  }
+  search.addEventListener("input",filter);
+  function resetSearch(){search.value="";filter();}
+  begin.addEventListener("click",()=>{
+    if(panel.hidden || welcome.hidden) return;
+    panel.open=true;
+    resetSearch();
+    panel.querySelector("summary").focus();
+    panel.scrollIntoView({block:"start"});
+  });
+  panel.addEventListener("toggle",()=>{if(!panel.open) resetSearch();});
   let role;
   let kind;
   let renderedKey;
@@ -397,6 +454,10 @@ export function createHelp(locale) {
   }
 
   const updateCompanion = companion(locale,destinations,start);
+  function syncWelcome(){ begin.hidden=!role || welcome.hidden; }
+  new MutationObserver(syncWelcome).observe(welcome,{attributes:true,attributeFilter:["hidden"]});
+  // Keep the restore control close to the instructions when the guide is hidden.
+  label.before(document.getElementById("companion-reset"));
   function render() {
     const words = {...topics[locale()]};
     const es=locale()==="es";
@@ -429,13 +490,22 @@ export function createHelp(locale) {
         "Review cash, balance and result before confirming. Do not duplicate the payment in the journal. A reversal requires a reason and restores the original installment balance.",
       ])];
     }
-    const nextKey = [locale(), role, kind, fiscal, ...localTax, ...billing, transactions,words.canPostFinance].join(":");
+    const shortcuts=manager && visible("shortcuts");
+    const nextKey = [locale(), role, kind, shortcuts, fiscal, ...localTax, ...billing, transactions,words.canPostFinance].join(":");
     if (renderedKey === nextKey) return;
     // Opening the inbox loads its subpanels. Keep the introductory tour alive
     // while their availability changes, but never across profile or locale changes.
     if(!manager || guide.lang!==locale() || guide.parentElement?.id!=="invoice-inbox" || !visible("inbox")) stop();
     renderedKey = nextKey;
     panel.hidden = !role;
+    syncWelcome();
+    begin.textContent=es?"Ver mis primeros pasos":"See my first steps";
+    caption.textContent=es?"Buscar en la ayuda":"Search help";
+    const instruction=role==="cashier"?
+      (es?"Comprueba el proyecto y la caja asignada antes de empezar el turno.":"Check the project and assigned account before starting your shift."):
+      manager?(es?"Empieza por las cajas y los rubros del espacio seleccionado.":"Start with the accounts and categories in the selected workspace."):
+        (es?"Comprueba el espacio y el período antes de consultar informes.":"Check your workspace and dates before viewing reports.");
+    intro.textContent=instruction+" "+(es?"Abre un tema para iniciar su recorrido. El personaje también te orienta en cada pantalla.":"Open a topic for a guided tour. Your guide also offers help on each screen.");
     panel.querySelector("summary").textContent = words.title;
     status.textContent = "";
     const keys = role === "cashier" ? (rights?.cash ?
@@ -455,10 +525,16 @@ export function createHelp(locale) {
         (es?"Solo aparecen los titulares que te autorizaron. Elige su usuario y comparte el enlace en privado. Caduca en 24 horas.":"Only owners who authorized you appear. Choose their username and share the link privately. It expires in 24 hours.");
       words.recover=[words.recover[0],[hint,...words.recover[1]]];
     }
+    if(shortcuts) keys.push("shortcuts");
+    const order=manager?["catalog","project","invite","team","shortcuts","entry","install"]:
+      role==="cashier"?["entry","activity","close","cut","install"]:["small","statement","calendar","install"];
+    const rank=key=>order.includes(key)?order.indexOf(key):order.length;
+    keys.sort((a,b)=>rank(a)-rank(b));
     updateCompanion(words,keys,role);
     list.replaceChildren(...keys.map(key => {
       const [title, steps] = words[key];
       const section = document.createElement("details");
+      section.dataset.helpTopic=key;
       const summary = document.createElement("summary");
       summary.textContent = title;
       const instructions = document.createElement("ol");
@@ -490,12 +566,13 @@ export function createHelp(locale) {
       section.append(summary, instructions, button, walk);
       return section;
     }));
+    filter();
   }
 
   // These panels are created after help and change asynchronously within a workspace.
   queueMicrotask(()=>{
     const observer=new MutationObserver(()=>{if(role) render();});
-    const conditional=["fiscal",...fiscalTopics,"inbox",...invoiceTopics].map(key=>destinations[key]);
+    const conditional=["shortcuts","fiscal",...fiscalTopics,"inbox",...invoiceTopics].map(key=>destinations[key]);
     for(const selector of [...conditional,"#manage-panel","#finance-contracts","#journal"]) {
       const section=document.querySelector(selector);
       if(section) observer.observe(section,{attributes:true,attributeFilter:["hidden"]});
@@ -513,6 +590,7 @@ export function createHelp(locale) {
       renderedKey = undefined;
       stop();
       rights = null;
+      search.value="";
       role = book?.role;
       kind = book?.kind;
       if (!role) panel.open = false;

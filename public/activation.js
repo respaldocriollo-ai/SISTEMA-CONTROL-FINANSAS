@@ -7,6 +7,7 @@ const copy = {
     household:"Crear mi familia independiente","activation-house":"Configura tu hogar","activation-family-name":"Nombre de la familia",
     "activation-home-name":"Nombre del hogar","activation-currency":"Moneda","activation-zone":"Zona horaria",
     "activation-fixed":"Confirmo la moneda del hogar. Será la misma para todos sus miembros y no se convertirá.",
+    recoveryEffect:"Al confirmar se cerrarán las sesiones anteriores y se desvinculará Telegram. Si perdiste tu teléfono, protege tu cuenta de Telegram antes de volver a vincularla.",
     invitation: "Aceptar invitación", recovery: "Recuperar acceso", replacement: "Configurar el nuevo dispositivo", current: "Contraseña actual", deviceName: "Nombre del dispositivo de confianza",
     "activation-user": "Usuario", "activation-password": "Contraseña nueva",
     "activation-backup": "Código de respaldo", "activation-next": "Continuar",
@@ -21,6 +22,7 @@ const copy = {
     household:"Create my independent household","activation-house":"Set up your household","activation-family-name":"Family name",
     "activation-home-name":"Household name","activation-currency":"Currency","activation-zone":"Time zone",
     "activation-fixed":"I confirm the household currency. All members will use it without conversion.",
+    recoveryEffect:"Confirming ends previous sessions and unlinks Telegram. If you lost your phone, secure your Telegram account before linking it again.",
     invitation: "Accept invitation", recovery: "Recover access", replacement: "Set up your new device", current: "Current password", deviceName: "Trusted device name",
     "activation-user": "Username", "activation-password": "New password",
     "activation-backup": "Backup code", "activation-next": "Continue",
@@ -63,6 +65,9 @@ export function createActivation({ locale, enter, back, hide }) {
     document.querySelector("#activation-title").textContent = words[mode];
     for (const [id, value] of Object.entries(words)) {
       if (id.startsWith("activation-")) document.getElementById(id).textContent = value;
+    }
+    if (mode === "replacement" || mode === "recovery") {
+      document.querySelector("#activation-qr-label").textContent+=" "+words.recoveryEffect;
     }
     if (mode === "replacement") document.querySelector("#activation-password").textContent = words.current;
     document.querySelector("#replacement-device-name").textContent = words.deviceName;

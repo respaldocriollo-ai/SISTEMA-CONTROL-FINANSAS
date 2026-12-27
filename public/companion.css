@@ -162,3 +162,13 @@
   #companion-panel [aria-pressed=true] { outline:3px double Highlight; }
   #companion-panel :focus-visible { outline:3px solid CanvasText; }
 }
+#help-intro { max-width: 65ch; }
+#help-search { display: grid; gap: .25rem; margin-block: .75rem; font-weight: 650; }
+#help-search input { width: 100%; }
+#workspace-help-status:empty { display: none; }
+#workspace-help-topics summary, #help-start, #companion-reset {
+  min-height: 48px; white-space: normal; overflow-wrap: anywhere;
+}
+#workspace-help-topics > details { border-top: 1px solid var(--line); }
+#workspace-help-topics > details[open] { background: var(--raised); border-radius: .45rem; padding: 0 .65rem .55rem; }
+#workspace-help-topics button { margin-inline-end: .4rem; }

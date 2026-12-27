@@ -22,16 +22,35 @@ const messages={
   scope:["Usa un solo emisor, establecimiento, punto y moneda.","Use one issuer, establishment, point of sale and currency."]
 };
 class CsvError extends Error {
-  constructor(reason,row){
+  constructor(reason,row,field){
     super(reason);
     this.row=row;
+    this.field=field;
   }
 }
 export function invoiceCsvError(error,locale){
   if(!(error instanceof CsvError)) return "";
   const en=locale==="en";
   const prefix=error.row ? (en?"Row ":"Fila ")+error.row+". " : "";
-  return prefix+messages[error.message][en?1:0];
+  return prefix+(error.field?error.field+" · ":"")+messages[error.message][en?1:0];
+}
+
+// Only trusted labels and physical row numbers can leave this validator.
+// In particular, never reflect the offending cell, an unknown header or the file name.
+export function invoiceCsvIssues(error){
+  if(!(error instanceof CsvError)) return [];
+  const issues=error.issues??[error];
+  return issues.filter(item=>Number.isInteger(item?.row) && item.row>=1 && item.row<=21 &&
+    typeof item.message==="string" && Object.hasOwn(messages,item.message))
+    .map(item=>new CsvError(item.message,item.row,fields.includes(item.field)?item.field:undefined));
+}
+
+export function invoiceCsvReport(error,locale){
+  const en=locale==="en", issues=invoiceCsvIssues(error);
+  if(!issues.length) throw new TypeError("No CSV rows to report");
+  const rows=[en?["Row","Column","Code","Correction"]:["Fila","Columna","Código","Corrección"]];
+  for(const issue of issues) rows.push([issue.row,issue.field??"",issue.message,messages[issue.message][en?1:0]]);
+  return "\uFEFF"+rows.map(row=>row.map(value=>'"'+String(value).replaceAll('"','""')+'"').join(",")).join("\r\n")+"\r\n";
 }
 function validDate(value){
   return typeof value==="string" && /^[1-9]\d{3}-\d{2}-\d{2}$/.test(value) &&
@@ -53,7 +72,7 @@ function cells(line,separator,row){
   });
 }
 
-export function parseInvoiceCsv(source,today){
+export function parseInvoiceCsv(source,today,expected){
   const max=48*1024;
   if(typeof source!=="string" || source.length>max || new TextEncoder().encode(source).length>max)
     throw new CsvError("size");
@@ -65,17 +84,20 @@ export function parseInvoiceCsv(source,today){
   if(!validDate(today)) throw new CsvError("date");
   let scope;
   const seen=new Set();
-  return rows.map((line,i)=>{
+  const issues=[],events=[];
+  function parseRow(line,i){
     const row=i+2;
-    const check=(condition,key="value")=>{if(!condition) throw new CsvError(key,row);};
+    let field="kind";
+    const check=(condition,key="value")=>{if(!condition) throw new CsvError(key,row,field);};
     const values=cells(line,separator,row);
     const data=Object.fromEntries(fields.map((field,index)=>[field,values[index]]));
     const {kind,date,invoiceId}=data;
     check(Object.hasOwn(extras,kind));
     const allowed=[...common,...extras[kind]];
-    check(fields.every(key=>!data[key] || allowed.includes(key)));
+    for(field of fields) check(!data[field] || allowed.includes(field));
     const event={};
     for(const key of allowed){
+      field=key;
       if(methods.includes(key) || (key==="fiscalKey" && !data[key])) continue;
       const value=data[key];
       if(key==="version"){
@@ -91,13 +113,18 @@ export function parseInvoiceCsv(source,today){
       else check(code.test(value));
       event[key]=value;
     }
-    const identity=[event.issuerTaxId,event.establishment,event.pointOfSale,event.currency].join("|");
-    scope??=identity;
-    check(identity===scope,"scope");
-    const claim=key=>{check(!seen.has(key),"duplicate");seen.add(key);};
-    claim("version|"+invoiceId+"|"+event.version);
-    for(const key of ["eventId","number","creditId","refundId","fiscalKey",...(kind==="paid"?["paymentId"]:[])])
-      if(event[key]) claim(key+"|"+event[key]);
+    for(field of ["issuerTaxId","establishment","pointOfSale","currency"]){
+      if(expected) check(event[field]===expected[field],"scope");
+      if(scope) check(event[field]===scope[field],"scope");
+    }
+    const keys=[];
+    for(field of ["version","eventId","number","creditId","refundId","fiscalKey",...(kind==="paid"?["paymentId"]:[])]){
+      if(!event[field]) continue;
+      const id=field==="version"?invoiceId+"|"+event.version:event[field];
+      check(!seen.has(field+"|"+id),"duplicate");
+      keys.push(field+"|"+id);
+    }
+    field="amountMinor";
     if(kind==="issued" || kind==="credit"){
       check(BigInt(event.baseMinor)+BigInt(event.taxMinor)===BigInt(event.amountMinor),"amount");
     }else if(kind==="paid" || kind==="refunded"){
@@ -106,14 +133,31 @@ export function parseInvoiceCsv(source,today){
       for(const method of methods){
         const amountMinor=data[method];
         if(!amountMinor) continue;
+        field=method;
         check(validAmount(amountMinor,false),"amount");
         sum+=BigInt(amountMinor);
         event.lines.push({method,amountMinor});
       }
+      field="amountMinor";
       check(sum===BigInt(event.amountMinor),"amount");
     }
+    // An invalid row must not claim an ID or define the batch scope.
+    scope??=event;
+    for(const key of keys) seen.add(key);
     return event;
+  }
+  rows.forEach((line,i)=>{
+    try { events.push(parseRow(line,i)); }
+    catch(error){
+      if(!(error instanceof CsvError)) throw error;
+      issues.push(error);
+    }
   });
+  if(issues.length){
+    const {message,row,field}=issues[0];
+    throw Object.assign(new CsvError(message,row,field),{issues});
+  }
+  return events;
 }
 function validAmount(value,zero){
   return (zero && value==="0") || (/^[1-9]\d{0,12}$/.test(value) && BigInt(value)<=1_000_000_000_000n);

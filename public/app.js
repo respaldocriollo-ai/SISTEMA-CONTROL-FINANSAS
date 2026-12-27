@@ -5,7 +5,8 @@ import {createTelegramProfile} from "./telegram-profile.js";
 import { apiFetch as fetch, showDiagnostics, clearDiagnostics } from "./diagnostic-log.js";
 import {createFamilyPanel} from "./family.js";
 import {createCashierAccess} from "./cashier-access.js";
-import {loadBookPages,loadAccountPages} from "./book-pages.js";
+import {readWorkspace,observeAccess} from "./resume-access.js";
+import {loadAccountPages} from "./book-pages.js";
 import { createNavigation } from "./navigation.js";
 import { createHelp } from "./help.js";
 import { createConsolidation } from "./consolidation.js";
@@ -166,6 +167,7 @@ const management = createManagement({
 });
 function selectBook(book) {
   selectedBook = book;
+  renderNavigation.selectBook(book);
   telegramProfile.selectBook(book);
   help.open(book);
   cashierAccess.open(book);
@@ -310,9 +312,16 @@ checkConnection();
 
 
 let workspaceVersion = 0;
+let accessView;
+observeAccess({
+  locale:()=>locale.value,
+  signedIn:()=>!workspace.hidden,
+  current:()=>accessView,
+});
 const retryBooks = document.querySelector("#retry-books");
 retryBooks.addEventListener("click",()=>showWorkspace());
 function showSignedOut() {
+  accessView=null;
   platformPanel.reset();
   telegramProfile.reset();
   clearDiagnostics();
@@ -337,8 +346,9 @@ async function showWorkspace(selectedKey) {
   workspace.hidden = false;
   books.replaceChildren();
   try {
-    const data = await loadBookPages();
+    const {books:data,view} = await readWorkspace();
     if (version!==workspaceVersion) return;
+    accessView=view;
     availableBooks = data;
     const groups = new Map();
     for (const book of data) {

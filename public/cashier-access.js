@@ -2,9 +2,16 @@ import { apiFetch as fetch } from "./diagnostic-log.js";
 import {loadAccountPages} from "./book-pages.js";
 const labels = {
   es:{
+    history:"Historial de cambios",back:"Volver a accesos",by:"Modificó",before:"Antes",after:"Después",added:"Añadido",taken:"Retirado",
+    historyHint:"Ediciones de permisos por proyecto, en la hora local del proyecto. Abre un cambio para comparar cajas y rubros.",
+    noHistory:"Aún no hay ediciones de permisos.",historyError:"No se pudo consultar el historial.",older:"Más antiguos",newer:"Más recientes",
+    edit:"Editar permisos",save:"Guardar cambios",saved:"Permisos actualizados.",same:"La selección coincide con el permiso actual.",
+    changed:"Este acceso cambió. Actualiza la lista y revisa los permisos vigentes.",
+    warning:"Se iniciará un turno nuevo. Conviene cerrar primero el turno actual. Los movimientos anteriores se conservan. La persona tendrá que volver a autorizar gastos por Telegram.",
+    archivedHint:"Los permisos archivados se quitarán al guardar.",review:"¿Confirmas los nuevos permisos para",
     title:"Accesos de caja", add:"Autorizar usuario existente", username:"Usuario", submit:"Dar acceso",
     revoke:"Retirar acceso", confirmation:"Se retirará el acceso de caja a este proyecto para", cancel:"Cancelar",
-    scope:"Elige al menos una caja y un rubro. Hasta 20 opciones en total. Para cambiar permisos, retira el acceso anterior y otorga el nuevo.",
+    scope:"Elige al menos una caja y un rubro. Hasta 20 opciones en total.",
     help:"El permiso queda limitado a este proyecto. Para alguien sin usuario, usa Invitar. Retirar acceso conserva los registros previos.",
     cash:"Caja", income:"Ingreso", expense:"Egreso", archived:"Archivado", empty:"Sin accesos de caja activos.",
     error:"No se pudo actualizar el equipo. Revisa el usuario, sus permisos y las cuentas elegidas.",
@@ -12,9 +19,16 @@ const labels = {
     granted:"Acceso otorgado.", removed:"Acceso retirado.", incomplete:"No se cargaron todos los rubros. Revisa el catálogo.",
   },
   en:{
+    history:"Permission history",back:"Back to access",by:"Changed by",before:"Before",after:"After",added:"Added",taken:"Removed",
+    historyHint:"Permission edits in project time. Open an entry to compare cash accounts and categories.",
+    noHistory:"No permission edits yet.",historyError:"Unable to load permission history.",older:"Older",newer:"Newer",
+    edit:"Edit permissions",save:"Save changes",saved:"Permissions updated.",same:"This selection matches the current grant.",
+    changed:"Access has changed. Refresh the list and check current permissions.",
+    warning:"This starts a new shift. Close the current shift first if possible. Previous entries are retained. The user will need to allow Telegram expenses again.",
+    archivedHint:"Archived permissions will be removed on save.",review:"Confirm permissions for",
     title:"Cashier access", add:"Authorize existing user", username:"Username", submit:"Grant access",
     revoke:"Revoke access", confirmation:"Revoke cashier access to this project for", cancel:"Cancel",
-    scope:"Select at least one cash account and one category, up to 20 in total. To change permissions, revoke the previous grant and issue a new one.",
+    scope:"Select at least one cash account and one category, up to 20 in total.",
     help:"Access only applies to this project. Use Invite for a new user. Revoking access preserves past records.",
     cash:"Cash account", income:"Income", expense:"Expense", archived:"Archived", empty:"No active cashier grants.",
     error:"Could not update the team. Check the username, permissions and selected accounts.",
@@ -36,7 +50,7 @@ export function createCashierAccess(locale) {
   status.setAttribute("role","status");
   const content=node("div");
   panel.append(status,content);
-  let book, version=0, language, busy=false, loaded=false, next, message, confirmId;
+  let book, version=0, language, busy=false, loaded=false, next, message, confirmId, editing;
   let rows=[], accounts=[], selected=new Set(), name="";
   const visible=()=>["owner","administrator"].includes(book?.role) && book.kind==="project";
   function path(suffix,after) {
@@ -49,12 +63,70 @@ export function createCashierAccess(locale) {
     if (!response.ok) throw Error("ACCESS_FETCH");
     return response.json();
   }
+  let history=false,pages=[],changes=[],cursor;
+  async function loadHistory(stack=[]){
+    if(!visible() || busy)return;
+    const id=++version;
+    const moveFocus=content.contains(document.activeElement);
+    history=busy=true;
+    message="loading";
+    confirmId=null;
+    render();
+    try{
+      const response=await fetch(path("cashiers",stack.at(-1))+"&history=1",{cache:"no-store"});
+      if(!response.ok)throw Error();
+      const data=await response.json();
+      if(id!==version)return;
+      if(!Array.isArray(data.changes))throw Error();
+      pages=stack;
+      changes=data.changes;
+      cursor=data.nextCursor;
+      message=null;
+    }catch{
+      if(id!==version)return;
+      pages=changes=[];
+      cursor=null;
+      message="historyError";
+    }
+    busy=false;
+    render();
+    if(moveFocus && panel.open && document.activeElement===document.body) content.querySelector("h3")?.focus();
+  }
+  function showHistory(w,button){
+    content.append(button(w.back,()=>{
+      history=false;changes=pages=[];cursor=null;
+      void reload().then(()=>{
+        if(!history && panel.open && document.activeElement===document.body) content.querySelector("[data-history]")?.focus();
+      });
+    }),button(w.retry,()=>loadHistory()));
+    content.append(node("h3",w.history+" · "+book.name),node("p",w.historyHint+" · "+book.timeZone));
+    content.querySelector("h3").tabIndex=-1;
+    if(!message && !changes.length) content.append(node("p",w.noHistory));
+    const format=new Intl.DateTimeFormat(language,{timeZone:book.timeZone,dateStyle:"medium",timeStyle:"medium"});
+    for(const change of changes){
+      const record=node("details");
+      const summary=node("summary",change.username+" · "+format.format(change.changedAt)+" · "+w.by+" "+change.changedBy);
+      record.append(summary);
+      for(const side of ["before","after"]){
+        const list=node("ul");
+        for(const a of change[side]){
+          const item=node("li",w[a.kind]+" · "+a.name+(a.archived?" · "+w.archived:""));
+          if(a.added || a.removed) item.append(node("strong"," · "+(a.added?w.added:w.taken)));
+          list.append(item);
+        }
+        record.append(node("h4",w[side]),list);
+      }
+      content.append(record);
+    }
+    if(pages.length)content.append(button(w.newer,()=>loadHistory(pages.slice(0,-1))));
+    if(cursor)content.append(button(w.older,()=>loadHistory([...pages,cursor])));
+  }
   async function reload(after,success) {
     if (!visible()) return;
     const id=++version;
     busy=true;
     message="loading";
-    confirmId=null;
+    confirmId=editing=null;
     render();
     try {
       const [grants,catalog]=await Promise.all([get("cashiers",after),after?null:loadAccountPages(path("accounts"))]);
@@ -78,14 +150,19 @@ export function createCashierAccess(locale) {
     message="loading";
     render();
     try {
-      const response=await fetch(path("cashiers"+(grant?"/"+encodeURIComponent(grant):"")),grant?
-        {method:"DELETE"}:{method:"POST",headers:{"content-type":"application/json"},
-          body:JSON.stringify({username:name,accountIds:[...selected]})});
+      const target=grant||editing?.id;
+      const response=await fetch(path("cashiers"+(target?"/"+encodeURIComponent(target):"")),grant?
+        {method:"DELETE"}:{method:editing?"PUT":"POST",headers:{"content-type":"application/json"},
+          body:JSON.stringify({...(editing?{}:{username:name}),accountIds:[...selected]})});
       if(id!==version) return;
+      if(editing && response.status===409){
+        selected.clear(); name="";
+        return reload(null,"changed");
+      }
       if(!response.ok) throw Error("GRANT_FAILED");
       selected.clear();
       name="";
-      await reload(null,grant?"removed":"granted");
+      await reload(null,grant?"removed":editing?"saved":"granted");
     } catch {
       if(id!==version) return;
       busy=false;
@@ -94,7 +171,7 @@ export function createCashierAccess(locale) {
       render();
     }
   }
-  function render() {
+  function render(focusGrant,focusEdit=false) {
     language=locale();
     const w=labels[language];
     title.textContent=w.title;
@@ -107,22 +184,50 @@ export function createCashierAccess(locale) {
       el.onclick=action;
       return el;
     }
+    if(history)return showHistory(w,button);
     const description=node("p",w.help);
-    content.append(description,button(w.retry,()=>reload()));
+    content.append(description);
+    if(!editing){
+      const historyButton=button(w.history,()=>loadHistory());
+      historyButton.dataset.history="";
+      content.append(button(w.retry,()=>reload()),historyButton);
+    }
     if(!loaded) return;
     const list=node("ul");
+    let restore;
     for(const row of rows) {
       const item=node("li");
       item.append(node("strong",row.username));
       for(const account of row.accounts) item.append(node("div",w[account.kind]+" · "+account.name+(account.archivedAt?" · "+w.archived:"")));
       if(confirmId===row.id) {
-        item.append(node("p",w.confirmation+" "+row.username+" · "+book.name+"?"),
-          button(w.cancel,()=>{confirmId=null;render();}),button(w.revoke,()=>change(row.id)));
-      } else item.append(button(w.revoke,()=>{confirmId=row.id;render();}));
+        const question=node("p",w.confirmation+" "+row.username+" · "+book.name+"?");
+        question.id="cashier-revoke-question";
+        const cancel=()=>{confirmId=null;render(row.id);};
+        const back=button(w.cancel,cancel),confirm=button(w.revoke,()=>change(row.id));
+        for(const control of [back,confirm]) control.setAttribute("aria-describedby",question.id);
+        item.addEventListener("keydown",event=>{
+          if(event.key==="Escape"){ event.preventDefault();cancel(); }
+        });
+        item.append(question,back,confirm);
+        if(row.id===focusGrant) restore=back;
+      } else {
+        const edit=button(w.edit,()=>{
+          editing=row;
+          confirmId=message=null;
+          name=row.username;
+          selected=new Set(accounts.filter(a=>row.accounts.some(previous=>previous.id===a.id)).map(a=>a.id));
+          render();
+          (content.querySelector("input[type=checkbox]")??content.querySelector("form button[type=button]"))?.focus();
+        });
+        const revoke=button(w.revoke,()=>{confirmId=row.id;render(row.id);});
+        for(const control of [edit,revoke]) control.setAttribute("aria-label",control.textContent+" · "+row.username);
+        item.append(edit,revoke);
+        if(row.id===focusGrant) restore=focusEdit?edit:revoke;
+      }
       list.append(item);
     }
-    content.append(rows.length?list:node("p",w.empty));
-    if(next) content.append(button(w.more,()=>reload(next)));
+    if(!editing) content.append(rows.length?list:node("p",w.empty));
+    if(!editing && next) content.append(button(w.more,()=>reload(next)));
     const form=node("form");
     const label=node("label",w.username);
     const input=node("input");
@@ -133,7 +238,11 @@ export function createCashierAccess(locale) {
     input.value=name;
     input.oninput=()=>{name=input.value;};
     label.append(input);
-    form.append(node("h3",w.add),label,node("p",w.scope));
+    if(editing){
+      form.append(node("h3",w.edit+" · "+name+" · "+book.name),node("p",w.warning));
+      if(editing.accounts.some(a=>a.archivedAt)) form.append(node("p",w.archivedHint));
+    } else form.append(node("h3",w.add),label);
+    form.append(node("p",w.scope));
     for(const account of accounts) {
       const option=node("label");
       option.className="checkbox";
@@ -145,7 +254,12 @@ export function createCashierAccess(locale) {
       option.append(check,w[account.kind]+" · "+account.name);
       form.append(option);
     }
-    form.append(node("button",w.submit));
+    form.append(node("button",editing?w.save:w.submit));
+    if(editing) form.append(button(w.cancel,()=>{
+      const id=editing.id;
+      selected.clear(); name=""; editing=message=null;
+      render(id,true);
+    }));
     form.onsubmit=event=>{
       event.preventDefault();
       const kinds=accounts.filter(a=>selected.has(a.id)).map(a=>a.kind);
@@ -154,11 +268,21 @@ export function createCashierAccess(locale) {
         status.scrollIntoView({block:"center"});
         return;
       }
+      if(editing){
+        if(editing.accounts.length===selected.size && editing.accounts.every(a=>selected.has(a.id))){
+          status.textContent=w.same;
+          status.scrollIntoView({block:"center"});
+          return;
+        }
+        const detail=accounts.filter(a=>selected.has(a.id)).map(a=>w[a.kind]+" · "+a.name).join("\n");
+        if(!window.confirm(w.review+" "+name+" · "+book.name+"?\n"+detail))return;
+      }
       void change();
     };
     content.append(form);
+    restore?.focus();
   }
-  panel.addEventListener("toggle",()=>{if(panel.open && !loaded && !busy) void reload();});
+  panel.addEventListener("toggle",()=>{if(panel.open && !busy){if(history)void loadHistory();else if(!loaded)void reload();}});
   return {
     open(value) {
       ++version;
@@ -168,7 +292,8 @@ export function createCashierAccess(locale) {
       name="";
       selected.clear();
       rows=[]; accounts=[];
-      next=message=confirmId=null;
+      next=message=confirmId=editing=null;
+      history=false;changes=pages=[];cursor=null;
       busy=loaded=false;
       render();
     },

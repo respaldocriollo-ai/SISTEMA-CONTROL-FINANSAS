@@ -1,0 +1,28 @@
+#dashboard-shortcuts { margin-block: .85rem; }
+#dashboard-shortcuts h3 { font-size: 1.1rem; margin: 0; }
+#dashboard-shortcuts p { margin: .45rem 0; }
+#dashboard-shortcuts p:empty, .shortcut-links:empty { display: none; }
+.shortcut-links, .shortcut-slots {
+  display: grid; gap: .55rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,11rem),1fr));
+}
+.shortcut-links button, .shortcut-actions button:not(:first-child) {
+  background: var(--panel); color: var(--accent); border-color: var(--outline);
+}
+.shortcut-links button {
+  display: flex; gap: .55rem; align-items: center; justify-content: flex-start;
+  text-align: start; line-height: 1.35; overflow-wrap: anywhere; padding: .5rem .7rem;
+}
+.shortcut-links svg {
+  width: 1.15rem; height: 1.15rem; fill: none; stroke: currentColor; flex-shrink: 0;
+  stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
+.shortcut-links button:is(:hover,:focus-visible), .shortcut-actions button:not(:first-child):hover { background: var(--raised); }
+#shortcut-editor { background: var(--panel); border: 1px solid var(--line); border-radius: .7rem; padding: .7rem; }
+.shortcut-slots label { display: grid; gap: .25rem; min-width: 0; font-weight: 650; }
+.shortcut-slots select { width: 100%; }
+.shortcut-actions { display: flex; flex-wrap: wrap; gap: .55rem; margin-top: .85rem; }
+@media (prefers-reduced-motion:no-preference) {
+  .shortcut-links button:hover { transform: translateY(-1px); }
+  #shortcut-editor { animation: shortcut-reveal .15s ease-out; }
+  @keyframes shortcut-reveal { from { transform: translateY(-.25rem); opacity: .8; } }
+}
