@@ -156,3 +156,22 @@ test("activity and same-day movements after closure reach the audit feed exactly
     assert.equal(notices.find((n:{kind:string})=>n.kind==="entry_after_close").entryId,saved.body.entry.id);
   } finally {sql.close();}
 });
+
+test("mixed late closures keep only the ten most recent notices across scopes",async()=>{
+  const {sql,call,request}=await setup();
+  try {
+    const saved=[];
+    for(let i=1;i<=15;i++){
+      const date="2024-02-"+String(i).padStart(2,"0");
+      const result=await request(i%3===0?account:"",{...close,date},i%3===1?"a":"c",date);
+      assert.equal(result.status,201);
+      saved.push(result.body.closure);
+    }
+    const rows=(await call("notifications")).body.notifications;
+    assert.equal(rows.length,10);
+    const ordered=saved.sort((a,b)=>b.closedAt-a.closedAt || b.id.localeCompare(a.id)).slice(0,10);
+    assert.deepEqual(rows.map((r:{closureId:string})=>r.closureId),ordered.map(r=>r.id));
+    for(const row of rows) assert.equal(row.accountName,row.closureScope==="account"?"Cash":null);
+    assert.doesNotMatch(JSON.stringify(rows),/Private internal note|Owner|Other/);
+  } finally {sql.close();}
+});

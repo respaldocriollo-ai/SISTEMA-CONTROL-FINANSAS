@@ -63,10 +63,11 @@ try{
   }
   for(const name of list){
     // Isolate D1 writes during login/logout from whole-second read windows.
-    await delay(5100);
+    await delay(11000);
     const start=at();
     const latency=[];
     for(let i=0;i<Number(count);i++){
+      if(i) await delay(500);
       const t=performance.now();
       const value=await call(paths[name]);
       latency.push(Math.round(performance.now()-t));
@@ -86,7 +87,7 @@ try{
   }
 }finally{
   if(cookie){
-    await delay(5100);
+    await delay(11000);
     await call("auth/logout",{});
     console.log(JSON.stringify({closed:true}));
   }
