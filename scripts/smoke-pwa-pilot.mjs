@@ -1,10 +1,12 @@
 // Anonymous verification on the pinned Finansas pilot only. No stored browser profile.
 import assert from "node:assert/strict";
-import {chromium} from "playwright-core";
+import {createRequire} from "node:module";
+const {chromium}=createRequire(import.meta.url)("playwright-core");
 const [revision]=process.argv.slice(2);
 assert.match(revision??"",/^[a-f0-9]{40}$/);
 const origin="https://sistema-control-finansas-piloto.mundo-aventuras-saber.workers.dev";
-const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH??"/usr/bin/chromium",headless:true});
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH??"/usr/bin/chromium",headless:true,
+  ...(process.env.HTTPS_PROXY?{proxy:{server:process.env.HTTPS_PROXY}}:{})});
 try{
   for(const [locale,width,height] of [["es-EC",390,844],["en-US",1024,768]]){
     const context=await browser.newContext({locale,viewport:{width,height},serviceWorkers:"allow"});

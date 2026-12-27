@@ -256,3 +256,24 @@ El verificador de respaldos compara definiciones SQL de objetos, incluidas las d
 ### Recuperación ante interrupción de una migración
 
 En una copia local desechable ejecutar `python3 -O tests/test_upgrade.py` y `python3 -O scripts/rehearse-upgrade.py`. El ensayo parte de 0030 con 4413 filas en 40 tablas, dos familias y doce meses bisiestos. Hasta 0053 probó 224 interrupciones después de sentencias completas de SQLite, comparó el esquema y los datos al revertir y verificó la restauración de la copia de cada versión. El ensayo usa transacciones explícitas solo en SQLite local. No enviar BEGIN ni COMMIT a D1. En remoto conservar respaldos privados y comprobar la versión aplicada antes de reintentar.
+
+### Verificar la PWA publicada
+
+Tras la comprobación pública ejecutar `node scripts/smoke-pwa-pilot.mjs "$sha"` con el SHA completo. Usa dos perfiles efímeros de Chromium y solo el origen fijo del piloto. Comprueba versión antes y después, registro del worker, desconexión simulada con respuesta 503, reintento, ausencia de datos en Cache Storage y rechazo anónimo 401. No sustituye instalar el icono en un dispositivo real.
+
+Si Chromium en Codex Cloud no reconoce el certificado del proxy gestionado, preparar una sesión local aislada usando únicamente la CA del entorno ya configurada para Node. No desactivar la validación TLS. Comprobar primero que NODE_EXTRA_CA_CERTS apunta al certificado oficial configurado para esta sesión.
+
+```sh
+(
+  set -e
+  test "$NODE_EXTRA_CA_CERTS" = /usr/local/share/ca-certificates/environment-proxy-ca.crt
+  HOME=$(mktemp -d)
+  export HOME
+  for path in "$HOME/.pki/nssdb" "$HOME/.local/share/pki/nssdb"; do
+    mkdir -p "$path"
+    certutil -N -d "sql:$path" --empty-password
+    certutil -A -d "sql:$path" -n cloud -t 'C,,' -i "$NODE_EXTRA_CA_CERTS"
+  done
+  node scripts/smoke-pwa-pilot.mjs "$sha"
+)
+```
