@@ -16,7 +16,8 @@ const write=(file,text)=>writeFileSync(join(temp,file),text,{mode:0o600});
 let mf;
 function check(ok){if(!ok)throw Error("failed");}
 function setup(){
-  check(process.argv.length===2);
+  const args=process.argv.slice(2);
+  check(args.length===0||(args.length===1&&args[0]==="--dense"));
   const folder=join(root,"migrations");
   write("schema.sql",readdirSync(folder).filter(file=>file.endsWith(".sql")).sort()
     .map(file=>readFileSync(join(folder,file),"utf8")).join("\n"));
@@ -50,7 +51,10 @@ function meter(db,stats){
   function wrap(raw){
     return {raw,
       bind(...values){return wrap(raw.bind(...values));},
-      async first(){return record(await raw.all()).results[0]??null;},
+      async first(column){
+        const row=record(await raw.all()).results[0]??null;
+        return column&&row?row[column]??null:row;
+      },
       async all(){return record(await raw.all());},
       async run(){return record(await raw.run());}};
   }
@@ -69,15 +73,15 @@ async function bench(){
     "INSERT INTO ledger_accounts(family_id,book_id,id,name,kind) VALUES ('home','one','cash','Cash','cash'),('home','one','income','Service','income')",
   ].map(q=>db.prepare(q)));
   await db.prepare("INSERT INTO sessions(token_hash,user_id,created_at,expires_at) VALUES (?,'a',?,?)")
-    .bind(await tokenHash("a".repeat(64)),Date.now()-60000,Date.now()+120000).run();
+    .bind(await tokenHash("a".repeat(64)),Date.now()-60000,Date.now()+3600000).run();
   const results=[];
   const origin="https://local.invalid",day="2025-02-15";
-  async function pair(operation,resource,body){
+  async function pair(operation,resource,body,key=operation){
     let original;
     for(const replay of [false,true]){
       const stats={operation,replay,statements:0,rows_read:0,rows_written:0};
       const request=new Request(origin+"/api/v1/books/one/"+resource,{method:"POST",body:JSON.stringify(body),
-        headers:{origin,"content-type":"application/json","idempotency-key":"qa-journal-"+operation,
+        headers:{origin,"content-type":"application/json","idempotency-key":"qa-journal-"+key,
           cookie:"__Host-finansas_session="+"a".repeat(64)}});
       const response=await worker.fetch(request,{DB:meter(db,stats)});
       assert.equal(response.status,201,operation+" "+response.status);
@@ -93,6 +97,59 @@ async function bench(){
       results.push(stats);
     }
     return original;
+  }
+  if(process.argv[2]==="--dense"){
+    let initialCash=0;
+    const reversed=[];
+    for(let i=0;i<96;i++){
+      const {entry}=await pair("income","entries?familyId=home",{kind:"income",effectiveDate:day,currency:"USD",
+        amountMinor:"1000",cashAccountId:"cash",categoryAccountId:"income",attendanceRecord:true,
+        note:"Dense ingreso "+(i+1),
+        lateReason:"Benchmark local sintetico",
+        payments:[{accountId:"cash",method:"cash",amountMinor:"600"},{accountId:"cash",method:"transfer",amountMinor:"400"}]},
+      "dense-income-"+String(i+1).padStart(3,"0"));
+      assert.ok(entry.id);
+      initialCash+=600;
+      if(i<2)reversed.push(entry.id);
+    }
+    for(let i=0;i<reversed.length;i++){
+      const reverse=await pair("reverse","entries/"+reversed[i]+"/reverse?familyId=home",
+        {effectiveDate:day,reason:"Reverso de prueba densa"},"dense-reverse-"+String(i+1));
+      assert.equal(reverse.entry.reversalOfEntryId,reversed[i]);
+      initialCash-=600;
+    }
+    const opening=10000;
+    const counted=opening+initialCash;
+    const {closure}=await pair("close","cash-closure?familyId=home&accountId=cash&date="+day,
+      {date:day,openingCashMinor:String(opening),countedCashMinor:String(counted),lateReason:"Cierre de prueba densa"},
+      "dense-close");
+    assert.equal(closure.expectedCashMinor,String(counted));
+    assert.equal(closure.countedCashMinor,String(counted));
+    assert.equal(closure.differenceMinor,"0");
+    const rowCounts={};
+    for(const [table,count] of [["journal_entries",98],["journal_payments",196],["cash_account_closures",1]]){
+      rowCounts[table]=await db.prepare("SELECT count(*) AS n FROM "+table).first("n");
+      assert.equal(rowCounts[table],count);
+    }
+    rowCounts.attendanceEntries=await db.prepare("SELECT count(*) AS n FROM journal_entries WHERE attendance_record=1").first("n");
+    assert.equal(rowCounts.attendanceEntries,96);
+    const maxima={};
+    for(const operation of ["income","reverse","close"]){
+      const samples=results.filter(result=>result.operation===operation);
+      maxima[operation]={};
+      for(const replay of [false,true]){
+        const requests=samples.filter(row=>row.replay===replay);
+        maxima[operation][replay?"replay":"initial"]={samples:requests.length,
+          maxRowsRead:Math.max(...requests.map(row=>row.rows_read)),
+          maxRowsWritten:Math.max(...requests.map(row=>row.rows_written)),
+          maxStatements:Math.max(...requests.map(row=>row.statements))};
+      }
+    }
+    console.log(JSON.stringify({mode:"dense",source:"Miniflare D1 local",incomeCount:96,reversalCount:2,
+      closure:{openingCashMinor:String(opening),expectedCashMinor:closure.expectedCashMinor,
+        countedCashMinor:closure.countedCashMinor,differenceMinor:closure.differenceMinor,
+        rows:rowCounts.cash_account_closures},maxima,rowCounts},null,2));
+    return;
   }
   const {entry}=await pair("income","entries?familyId=home",{kind:"income",effectiveDate:day,currency:"USD",
     amountMinor:"1000",cashAccountId:"cash",categoryAccountId:"income",attendanceRecord:true,

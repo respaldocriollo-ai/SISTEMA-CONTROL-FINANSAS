@@ -39,3 +39,14 @@ El aviso no contiene información del usuario, no incluye formularios y no se al
 `node scripts/check-pwa-upgrade.mjs` requiere Chromium, Node, tar y acceso de lectura al objeto Git local `00d7758`. Sirve por la interfaz local los archivos reales de esa revisión y después los archivos candidatos en el mismo origen, sin borrar la caché HTTP. El servidor reproduce revalidación con ETag y respuestas 304 para activos sin cambios. La API se simula con información sintética.
 
 La revisión inicial no tenía service worker. Una sesión comprueba el primer registro real durante la actualización. Otra introduce deliberadamente un registro anterior y una caché obsoleta sintéticos para verificar la sustitución, el aislamiento respecto de otros nombres de caché y la eliminación tras salir. Se provocan cortes de transporte antes y después de cerrar sesión. Se comprueba la respuesta 503 sin información privada, el retorno por teclado y la respuesta 401 de la API tras salir. El ensayo no verifica cabeceras reales del CDN, un despliegue remoto ni el comportamiento de Safari físico.
+
+## Verificación en teléfono y tableta físicos
+
+Repite el recorrido en cada equipo con datos sintéticos y una segunda sesión de control en escritorio. Usa nombres distintos para identificar los equipos de prueba. El bloqueo afecta al acceso elegido, así que conserva la sesión de escritorio.
+
+1. Instala desde la dirección principal. Cierra el navegador y abre el icono. Comprueba que llega al ingreso o al espacio autorizado sin volver a pedir la invitación. Si exige iniciar sesión, identifica el nuevo acceso con un nombre propio.
+2. En vertical y horizontal, abre el menú y un informe de prueba. Comprueba que puedes leer los importes y cerrar el informe sin que los controles se superpongan.
+3. Cierra la aplicación, desconecta la red y vuelve a abrir el icono. Debe aparecer un aviso de conexión sin datos privados. Restablece la red y verifica el retorno al espacio.
+4. Deja la aplicación en segundo plano. Desde el escritorio bloquea únicamente el acceso identificado en el paso 1. Con conexión, vuelve a la aplicación, pulsa Atrás si está disponible y abre de nuevo el icono. El informe debe permanecer inaccesible y la sesión del escritorio debe seguir funcionando.
+
+Anota por equipo la fecha, versión de la aplicación, sistema operativo, navegador y versiones, tipo de acceso creado y resultado de cada paso. Marca como pendiente cualquier prueba omitida o realizada solo con marcador. Si reaparecen datos tras el bloqueo, detén la validación y registra la secuencia sin capturas privadas, nombres de usuarios, enlaces ni códigos.

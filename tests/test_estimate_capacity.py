@@ -19,6 +19,16 @@ class ScenarioTest(unittest.TestCase):
         self.assertEqual(result["daily"]["rowsWritten"]["remaining"],79985)
         self.assertTrue(result["withinScenario"])
 
+    def test_only_additional_requests(self):
+        self.data.update(perBox={},shared={},additionalPerBox={"requests":3,"rowsRead":10,"rowsWritten":1})
+        result=estimate(self.data,{})
+        self.assertEqual(result["daily"]["requests"]["projected"],7)
+        self.assertEqual(result["daily"]["rowsRead"]["projected"],25)
+        self.assertEqual(result["daily"]["rowsWritten"]["projected"],17)
+        self.data["additionalPerBox"]["requests"]=0
+        with self.assertRaises(ValueError):
+            estimate(self.data,{})
+
     def test_margin(self):
         self.data["otherUsage"]["rowsWritten"]=80000
         self.assertTrue(estimate(self.data,{"summary":10})["withinScenario"])
@@ -64,8 +74,25 @@ class ScenarioTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 estimate({**self.data,"journalPerBox":item},{})
 
-    def test_latest(self):
+    def test_dense(self):
+        with self.assertRaises(ValueError):
+            estimate(self.data,{"summary":10},dense=True)
+        self.data.update(perBox={},shared={},journalPerBox=dict.fromkeys(mod["JOURNAL"],1))
+        result=estimate(self.data,{},dense=True)
+        self.assertEqual(result["localJournalModelPerBox"],{"requests":6,"rowsRead":4488,"rowsWritten":36})
+
+    def test_latest_dense(self):
         costs=mod["rates"](mod["LATEST"].read_text())
+        self.assertEqual(len(costs),21)
+        self.assertEqual(costs["workpaper"],43)
+        scenario=json.loads((mod["TABLE"].parents[1]/"scripts/fixtures/volume-shared-example.json").read_text())
+        result=estimate(scenario,costs,dense=True)
+        self.assertEqual(result["daily"]["rowsRead"]["projected"],3409721)
+        self.assertEqual(result["daily"]["rowsWritten"]["projected"],22190)
+        self.assertEqual(result["daily"]["requests"]["projected"],6943)
+
+    def test_base_december(self):
+        costs=mod["rates"](mod["DECEMBER_BASE"].read_text())
         self.assertEqual(len(costs),21)
         self.assertEqual([costs[k] for k in ("report","loan-report","portfolio","workpaper")],[2062,100,30,36])
 

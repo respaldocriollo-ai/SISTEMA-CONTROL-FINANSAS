@@ -6,7 +6,8 @@ import re
 
 TABLE = Path(__file__).resolve().parents[1] / "docs/capacidad-e669ec1.md"
 PREVIOUS = TABLE.with_name("capacidad-1a737a5.md")
-LATEST = TABLE.with_name("medicion-00d7758.md")
+DECEMBER_BASE = TABLE.with_name("medicion-00d7758.md")
+LATEST = TABLE.with_name("medicion-fbc7904.md")
 LIMITS = {"requests": 100_000, "rowsRead": 5_000_000, "rowsWritten": 100_000}
 
 
@@ -37,19 +38,23 @@ JOURNAL = {"mixedIncome": (23,16), "retryIncome": (5,0), "reverse": (20,16),
            "retryReverse": (7,0), "close": (53,4), "retryClose": (59,0)}
 
 
-def journal_cost(counts):
+DENSE_JOURNAL = {**JOURNAL, "mixedIncome": (24,16), "close": (2165,4), "retryClose": (2267,0)}
+
+
+def journal_cost(counts, dense=False):
     if not isinstance(counts,dict) or set(counts)-set(JOURNAL):
         raise ValueError("Revisar operaciones por caja")
+    prices = DENSE_JOURNAL if dense else JOURNAL
     result=dict.fromkeys(LIMITS,0)
     for key,count in counts.items():
-        reads,writes=JOURNAL[key]
+        reads,writes=prices[key]
         result["requests"]+=integer(count)
         result["rowsRead"]+=reads*count
         result["rowsWritten"]+=writes*count
     return result
 
 
-def estimate(scenario, costs):
+def estimate(scenario, costs, dense=False):
     required = {"boxes", "perBox", "shared", "otherUsage", "reservePercent"}
     if not isinstance(scenario, dict) or set(scenario) - {"additionalPerBox","journalPerBox"} != required:
         raise ValueError("Revisar campos del escenario")
@@ -64,7 +69,9 @@ def estimate(scenario, costs):
     if not isinstance(extra, dict) or set(extra) != set(LIMITS):
         raise ValueError("Indicar los tres consumos adicionales por caja")
     per_box = {key: integer(extra[key]) for key in LIMITS}
-    local = journal_cost(scenario.get("journalPerBox",{}))
+    local = journal_cost(scenario.get("journalPerBox",{}), dense)
+    if dense and not local["requests"]:
+        raise ValueError("El modelo denso requiere operaciones del diario")
     for key in per_box:
         per_box[key] += local[key]
     for key, amount in per_box.items():
@@ -81,8 +88,8 @@ def estimate(scenario, costs):
             detail[route] = detail.get(route, 0) + n
             totals["requests"] += n
             totals["rowsRead"] += n * costs[route]
-    if not sum(detail.values()) and not local["requests"]:
-        raise ValueError("Faltan solicitudes de lectura")
+    if not sum(detail.values()) and not per_box["requests"]:
+        raise ValueError("Faltan solicitudes por modelar")
     budgets = {}
     for key, limit in LIMITS.items():
         allowed = limit * (100-reserve)//100
@@ -117,13 +124,16 @@ if __name__ == "__main__":
     parser.add_argument("scenario", type=Path)
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--previous", action="store_true", help="Reproducir 1a737a5")
+    group.add_argument("--base-00d7758", action="store_true", help="Reproducir 00d7758")
     group.add_argument("--latest", action="store_true",
-                        help="Usar la muestra de 21 rutas del Worker 00d7758")
+                        help="Usar la muestra de 21 rutas del Worker fbc7904")
+    parser.add_argument("--dense", action="store_true", help="Usar los máximos del ensayo local con 96 ingresos y dos reversos")
     args = parser.parse_args()
     try:
         data = json.loads(args.scenario.read_text(), object_pairs_hook=unique)
-        table = LATEST if args.latest else PREVIOUS if args.previous else TABLE
-        result = estimate(data, rates(table.read_text()))
+        table = LATEST if args.latest else DECEMBER_BASE if args.base_00d7758 else PREVIOUS if args.previous else TABLE
+        result = estimate(data, rates(table.read_text()), args.dense)
+        result["journalBenchmark"] = "dense-96" if args.dense else "single"
         result["evidence"] = table.name
     except (OSError, TypeError, ValueError):
         parser.error("Revisar escenario y tabla de capacidad. Ver docs/escenarios-capacidad.md")

@@ -145,4 +145,4 @@ Los documentos fiscales son internos. Consultar [declaraciones](declaraciones-in
 | Revisar y descargar estados fiscales | public/fiscal-filings.js | src/fiscal-filings.ts | scripts/check-fiscal.mjs |
 | Revalidar papel de trabajo mensual o período | public/fiscal-workpaper.js y fiscal-period.js | src/fiscal-workpaper.ts | scripts/check-fiscal-download.ts y check-report-isolation.mjs |
 | Revalidar cartera PDF o Excel | public/invoice-portfolio.js | src/integrations/invoice-portfolio.ts | scripts/check-portfolio-pdf.mjs y tests/report-isolation.test.ts |
-| Estimar cuota restante en un escenario | scripts/estimate-capacity.py | docs/capacidad-1a737a5.md con --latest | tests/test_estimate_capacity.py |
+| Estimar cuota restante en un escenario | scripts/estimate-capacity.py | docs/medicion-fbc7904.md con --latest | tests/test_estimate_capacity.py |

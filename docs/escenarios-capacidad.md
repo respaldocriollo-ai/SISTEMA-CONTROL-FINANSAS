@@ -28,7 +28,7 @@ Con `python3 scripts/estimate-capacity.py scripts/fixtures/volume-example.json -
 
 ## Piloto 00d7758
 
-Con `--latest` se utiliza [la tabla de diciembre](medicion-00d7758.md). El ejemplo arroja 10 120 solicitudes, 581 722 filas leídas y 15 000 escritas. El corte anual sintético de baja densidad consume 27 solicitudes y 9090 filas adicionales si se incluye manualmente en otherUsage.
+Con `--base-00d7758` se utiliza [la tabla de diciembre](medicion-00d7758.md). El ejemplo arroja 10 120 solicitudes, 581 722 filas leídas y 15 000 escritas. El corte anual sintético de baja densidad consume 27 solicitudes y 9090 filas adicionales si se incluye manualmente en otherUsage.
 
 El campo perBoxIncrement muestra lo que agrega una caja idéntica en lecturas. readOnlyBoxCeilingAtFixedOtherUsage calcula hasta cuántas cabrían aritméticamente manteniendo fijos los consumos compartidos y adicionales. Si esos consumos ya agotan el margen y exceden el presupuesto, devuelve cero. Si ninguna lectura depende del número de cajas y el consumo fijo cabe, devuelve null. El resultado de 166 en el ejemplo excluye el crecimiento de escrituras, sesiones, usuarios simultáneos y tamaño del diario. No usarlo como aforo operativo.
 
@@ -66,7 +66,7 @@ La métrica más utilizada en la segunda ventana fue D1 con 61,87 % de las filas
 
 ### Sensibilidad a la actividad de caja
 
-Ejecutar `python3 scripts/estimate-capacity.py scripts/fixtures/volume-shared-example.json --latest`. El ejemplo añade doce cajas hipotéticas a la actividad ya observada hasta las 21:34 UTC del 27 de diciembre. Cada una registra 96 ingresos mixtos, dos reversos y un cierre, con 14 reintentos de ingreso, uno de reverso y uno de cierre. La parte de lectura usa la referencia publicada de 00d7758 para poder reproducir este cálculo. Las cifras del diario proceden del [ensayo con D1 local](amplificacion-diario.md). Se mantiene una reserva del 25 %.
+Ejecutar `python3 scripts/estimate-capacity.py scripts/fixtures/volume-shared-example.json --base-00d7758`. El ejemplo añade doce cajas hipotéticas a la actividad ya observada hasta las 21:34 UTC del 27 de diciembre. Cada una registra 96 ingresos mixtos, dos reversos y un cierre, con 14 reintentos de ingreso, uno de reverso y uno de cierre. La parte de lectura usa la referencia publicada de 00d7758 para poder reproducir este cálculo. Las cifras del diario proceden del [ensayo con D1 local](amplificacion-diario.md). Se mantiene una reserva del 25 %.
 
 | Recurso | Proyección acumulada | Margen tras la reserva |
 |---|---:|---:|
@@ -75,3 +75,9 @@ Ejecutar `python3 scripts/estimate-capacity.py scripts/fixtures/volume-shared-ex
 | Filas escritas | 22 190 | 52 810 |
 
 En journalPerBox, mixedIncome, reverse y close cuentan operaciones por caja. retryIncome, retryReverse y retryClose cuentan reintentos adicionales. No duplicar estos eventos en additionalPerBox. Usar additionalPerBox para incluir las consultas del corte, inicios de sesión y otras llamadas que el escenario no recoge. El cierre de un diario con más actividad puede leer muchas más filas que en la muestra de una sola venta. Esta proyección es una prueba de sensibilidad sobre una ventana incompleta. No acredita disponibilidad para el resto del día, número máximo de cajas, consumo del bot, límites de CPU o capacidad de producción.
+
+### Cierre de 96 atenciones por caja
+
+Con `python3 scripts/estimate-capacity.py scripts/fixtures/volume-shared-example.json --latest --dense` se aplican los máximos por operación del [ensayo de 96 atenciones](amplificacion-diario.md) y las lecturas de [fbc7904](medicion-fbc7904.md). Se conservan los reintentos del escenario, aunque el ensayo repite cada operación para verificar su comportamiento.
+
+Para doce cajas hipotéticas se estiman 6 943 solicitudes, 3 409 721 filas leídas y 22 190 escritas. Quedarían 340 279 lecturas antes del margen del 25 %. El cálculo añade 49 528 lecturas frente al ejemplo previo. El diario añade 52 992 y la nueva muestra de calendarios resta 3464. La mayor parte de la diferencia corresponde a cerrar y repetir el cierre. El parámetro denso usa costos fijos medidos para este tamaño de diario, sin extrapolar el costo del cierre a otros tamaños.

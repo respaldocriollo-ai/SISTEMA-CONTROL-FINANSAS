@@ -50,3 +50,15 @@ Con Miniflare 5.20261216.0, cada solicitud se ejecutó por separado, en este ord
 Se suman `meta.rows_read` y `meta.rows_written` de cada sentencia, incluidos los controles de acceso, excluyendo preparación y comprobaciones finales. Para recuperar metadatos de las consultas de primera fila, el adaptador ejecuta la sentencia una sola vez mediante `all()` y devuelve el primer resultado. El ensayo falla si falta un contador, se repite una escritura, cambia el recibo o el saldo de caja no cuadra. Se verifican dos movimientos, cuatro pagos y un solo cierre.
 
 El mantenimiento de índices también consume escrituras. Para esta alta mixta D1 local informa 16 filas escritas frente a las cuatro inserciones lógicas de SQLite. Repetir el cierre consume más lecturas porque debe recuperar el recibo existente. El escenario usa un solo proyecto y un diario inicialmente vacío. El tamaño del historial, las consultas, las migraciones y la versión del emulador pueden cambiar el resultado. Las cifras no acreditan consumo remoto, facturación, CPU ni capacidad diaria disponible.
+
+## Cierre con 96 atenciones
+
+Ejecutar `node scripts/bench-d1-journal.mjs --dense` con D1 desechable. Cada atención tiene USD 6 en efectivo y USD 4 en transferencia. Tras dos reversos quedan 94 ingresos vigentes. El efectivo esperado y contado es USD 664, incluidos USD 100 de apertura. Las transferencias suman USD 376. Hay 98 asientos, 196 líneas de pago y un único cierre. Se repite cada solicitud con su clave original y se comprueban la respuesta y la ausencia de nuevas escrituras.
+
+| Operación | Máximo leído inicial | Máximo leído al repetir | Máximo escrito inicial | Máximo escrito al repetir |
+|---|---:|---:|---:|---:|
+| Ingreso mixto | 24 | 5 | 16 | 0 |
+| Reverso | 20 | 7 | 16 | 0 |
+| Cierre | 2165 | 2267 | 4 | 0 |
+
+El costo de lectura del cierre depende de la actividad. Repetir el cierre también vuelve a consultar el diario. Estos valores locales sirven para contrastar escenarios con `--dense`. No son cotas para otros volúmenes ni mediciones de CPU remota.
