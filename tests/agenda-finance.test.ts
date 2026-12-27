@@ -46,6 +46,20 @@ test("calendar separates actual financing cash from income, expenses, principal,
     assert.deepEqual(feb.financeCash,[{date:"2024-02-01",method:"cash",movements:2,incomingMinor:"11000",outgoingMinor:"6000"}]);
     assert.deepEqual(feb.days,[{date:"2024-02-01",movements:1,incomeMinor:"0",expenseMinor:"-1000"}]);
     assert.doesNotMatch(JSON.stringify(jan),/Private party|Private note/);
+    // A journal entry may share an ID with a financing event. Count them as
+    // distinct sources while counting the fee + interest of one payment once.
+    sql.prepare(`INSERT INTO journal_entries(family_id,book_id,id,actor_id,effective_date,created_at,currency,amount_minor,
+      kind,cash_account_id,category_account_id,idempotency_key,request_hash,reversal_of_entry_id,reversal_reason)
+      VALUES('home','one',?,'a','2024-01-07',1,'USD',105,'expense','cash','expense','original','h',NULL,NULL),
+        ('home','one','reversed','a','2024-01-08',2,'USD',105,'income','cash','expense','reverse','h',?,'Correction')`)
+      .run(payment.id,payment.id);
+    const merged=(await call("calendar?month=2024-01","GET",undefined,"b")).body;
+    assert.deepEqual(merged.days,[
+      {date:"2024-01-07",movements:3,incomeMinor:"0",expenseMinor:"7105"},
+      {date:"2024-01-08",movements:1,incomeMinor:"0",expenseMinor:"-105"},
+    ]);
+    assert.deepEqual(merged.financeCash,jan.financeCash);
+    assert.deepEqual(merged.dues,jan.dues);
     assert.deepEqual((await call("calendar?month=2024-01","GET",undefined,"a","k","two")).body.financeCash,[]);
     sql.exec("INSERT INTO cashier_grants VALUES ('g','home','one','c','a',1,NULL)");
     assert.equal((await call("calendar?month=2024-01","GET",undefined,"c")).status,404);

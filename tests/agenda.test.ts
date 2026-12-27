@@ -28,7 +28,10 @@ test("calendar isolates families and readers, validates dates and records comple
     assert.deepEqual((await call("calendar?month=2024-02")).body.pending,[]);
     assert.deepEqual(await call("notes/k1","PATCH",{completed:true}),completed);
     assert.equal(sql.prepare("SELECT COUNT(*) n FROM journal_entries").get()?.n,0);
-    const plan=sql.prepare("EXPLAIN QUERY PLAN "+monthlyFlows).all("home","one","2024-02-01","2024-02-29");
+    const bounds=["home","one","2024-02-01","2024-02-29"];
+    const plan=sql.prepare("EXPLAIN QUERY PLAN "+monthlyFlows).all(...bounds,...bounds);
+    assert.doesNotMatch(JSON.stringify(plan),/count\(DISTINCT\)/i);
+    assert.match(JSON.stringify(plan),/finance_by_date/);
     assert.match(JSON.stringify(plan),/journal_by_date/);
   } finally {sql.close();}
 });

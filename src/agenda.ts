@@ -12,30 +12,33 @@ const access = `SELECT b.currency, m.role FROM books b JOIN family_memberships m
   WHERE b.family_id=? AND b.id=? AND b.archived_at IS NULL AND m.user_id=?`;
 const editor = access + " AND m.role IN ('owner','administrator')";
 
-// The two result legs of result_lines_v2. Avoid reading payment splits,
-// transfers or contract principal to build the calendar. A financing payment
-// with both interest and fees still counts as one movement.
-export const monthlyFlows = `WITH bounds AS (SELECT ? AS family,? AS book,? AS start,? AS end),
-results AS (
-  SELECT e.effective_date AS date,'entry' AS source,e.id,a.kind,
-    CASE WHEN e.kind=a.kind THEN e.amount_minor ELSE -e.amount_minor END AS amount
-  FROM bounds b CROSS JOIN journal_entries e ON e.family_id=b.family AND e.book_id=b.book
-    AND e.effective_date BETWEEN b.start AND b.end
-  CROSS JOIN ledger_accounts a ON a.family_id=e.family_id AND a.book_id=e.book_id AND a.id=e.category_account_id
-  WHERE a.kind IN ('income','expense')
-  UNION ALL
-  SELECT e.effective_date,'finance',e.id,a.kind,
-    CASE WHEN (a.kind='expense')=(p.side='debit') THEN p.amount_minor ELSE -p.amount_minor END
-  FROM bounds b CROSS JOIN finance_events e ON e.family_id=b.family AND e.book_id=b.book
-    AND e.effective_date BETWEEN b.start AND b.end
+// Each entry has a single category, so summarize in date-index order without
+// sorting all IDs. Financing can have several result legs per event. Collapse
+// these before counting movements. Only daily rows enter the final merge.
+export const monthlyFlows = `WITH finance AS (
+  SELECT e.effective_date AS date,e.id,
+    SUM(CASE WHEN a.kind='income' THEN CASE p.side WHEN 'credit' THEN p.amount_minor ELSE -p.amount_minor END ELSE 0 END) AS income,
+    SUM(CASE WHEN a.kind='expense' THEN CASE p.side WHEN 'debit' THEN p.amount_minor ELSE -p.amount_minor END ELSE 0 END) AS expense
+  FROM finance_events e
   CROSS JOIN finance_postings p ON p.family_id=e.family_id AND p.book_id=e.book_id AND p.event_id=e.id
   CROSS JOIN ledger_accounts a ON a.family_id=p.family_id AND a.book_id=p.book_id AND a.id=p.account_id
-  WHERE a.kind IN ('income','expense')
+  WHERE e.family_id=? AND e.book_id=? AND e.effective_date BETWEEN ? AND ?
+    AND a.kind IN ('income','expense')
+  GROUP BY e.effective_date,e.id
+), daily AS (
+  SELECT e.effective_date AS date,COUNT(*) AS movements,
+    SUM(CASE WHEN a.kind='income' THEN CASE e.kind WHEN 'income' THEN e.amount_minor ELSE -e.amount_minor END ELSE 0 END) AS income,
+    SUM(CASE WHEN a.kind='expense' THEN CASE e.kind WHEN 'expense' THEN e.amount_minor ELSE -e.amount_minor END ELSE 0 END) AS expense
+  FROM journal_entries e
+  CROSS JOIN ledger_accounts a ON a.family_id=e.family_id AND a.book_id=e.book_id AND a.id=e.category_account_id
+  WHERE e.family_id=? AND e.book_id=? AND e.effective_date BETWEEN ? AND ?
+    AND a.kind IN ('income','expense')
+  GROUP BY e.effective_date
+  UNION ALL
+  SELECT date,COUNT(*),SUM(income),SUM(expense) FROM finance GROUP BY date
 )
-SELECT date,COUNT(DISTINCT source||':'||id) AS movements,
-  CAST(SUM(CASE WHEN kind='income' THEN amount ELSE 0 END) AS TEXT) AS incomeMinor,
-  CAST(SUM(CASE WHEN kind='expense' THEN amount ELSE 0 END) AS TEXT) AS expenseMinor
-FROM results GROUP BY date ORDER BY date`;
+SELECT date,SUM(movements) AS movements,CAST(SUM(income) AS TEXT) AS incomeMinor,CAST(SUM(expense) AS TEXT) AS expenseMinor
+FROM daily GROUP BY date ORDER BY date`;
 
 // Read only the cash leg of each financing event. Principal never enters income
 // or expenses. Group independently of installment allocations and category legs.
@@ -111,7 +114,7 @@ export async function agendaRoute(request: Request, db: Database, headers: Heade
     const pair=[validFamily?family:"",book];
     const bounds=[...pair,month+"-01",month+"-31"];
     const row=await db.prepare(calendarSnapshot).bind(hash,Date.now(),...pair,...bounds,...pair,
-      Number(validFamily),month,month,...bounds,...bounds,...bounds).first<{payload:string}>();
+      Number(validFamily),month,month,...bounds,...bounds,...bounds,...bounds).first<{payload:string}>();
     if(!row) return error("INTERNAL_ERROR",500);
     const {payload}=row;
     if(payload==="AUTH_REQUIRED") return error(payload,401);

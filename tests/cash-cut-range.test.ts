@@ -97,6 +97,7 @@ test("accept a balanced reversal of a mixed payment", async () => {
     const data = sample(part);
     const visit = data.attendances[0];
     visit.isReversal = true;
+    Object.assign(visit, {originalId:"prior-period", isReversed:true});
     for (const line of [visit, ...visit.payments]) line.signedMinor = "-" + line.amountMinor;
     return data;
   }, new AbortController().signal);

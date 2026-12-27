@@ -27,6 +27,7 @@ const strings = {
     timeZone: "Zona horaria", flowTotals: "Flujos netos de cierres guardados",
     reference: "Referencia de cierre", closedAt: "Cierre guardado (UTC)",
     methodBreakdown: "Desglose neto por método",
+    reversalCount: "Reversos", changedVisits: "Los pagos y sus reversos no coinciden. Vuelve a consultar el corte antes de exportar.",
     shareTitle: "Detalle de actividades", shareVisit: "Atención", shareNoDetails: "No hay atenciones con detalle de pago.",
     discrepancyFilter: "Filtrar descuadres", allCloseDates: "Todas las fechas", mismatchDates: "Fechas con descuadre",
     shortageDates: "Solo faltantes", surplusDates: "Solo sobrantes", shortage: "Faltante", surplus: "Sobrante",
@@ -70,6 +71,7 @@ const strings = {
     timeZone: "Time zone", flowTotals: "Net flows from saved closes",
     reference: "Close reference", closedAt: "Close saved (UTC)",
     methodBreakdown: "Net breakdown by method",
+    reversalCount: "Reversals", changedVisits: "Payments and reversals do not match. Reload the cash close report before exporting.",
     shareTitle: "Activity details", shareVisit: "Visit", shareNoDetails: "There are no visits with itemized payments.",
     discrepancyFilter: "Filter discrepancies", allCloseDates: "All dates", mismatchDates: "Dates with a discrepancy",
     shortageDates: "Shortages only", surplusDates: "Surpluses only", shortage: "Shortage", surplus: "Surplus",
@@ -247,7 +249,9 @@ export function buildCashCutFile(report, language, format, selectedDates) {
     return group;
   });
   if (attendances.length) {
-    groups.push([[words.attendanceDetails + " (" + attendances.length + ")"]]);
+    const reversals = attendances.filter(visit => visit.isReversal).length;
+    groups.push([[words.attendanceDetails + " (" + (attendances.length - reversals) + ")",
+      words.reversalCount + ": " + reversals]]);
     for (const visit of attendances) {
       const payments = (visit.payments ?? []).map(payment => paymentName(payment.method, words) + ": " +
         amount(payment.signedMinor ?? payment.amountMinor, visit.currency) + " " + visit.currency).join("; ");
@@ -302,11 +306,12 @@ export function buildCashCutShareFile(report, language, selectedDates) {
     const group = [[day.date, words.attentions + ": " + (day.attentions ?? words.missingAttention),
       words.itemizedCount + ": " + day.itemizedAttentions]];
     if (!visits.length) return group;
-    for (const [index, visit] of visits.entries()) {
+    let visitNumber = 0, reversalNumber = 0;
+    for (const visit of visits) {
       const payments = (visit.payments ?? []).map(payment => paymentName(payment.method, words) + ": " +
         amount(payment.signedMinor ?? payment.amountMinor, visit.currency) + " " + visit.currency).join("; ");
       group.push(
-        [words.shareVisit + " " + (index + 1) + " · " + (visit.isReversal ? words.visitReversal : words.attentions)],
+        [visit.isReversal ? words.visitReversal + " " + (++reversalNumber) : words.shareVisit + " " + (++visitNumber), visit.date],
         [words.visitAmount + ": " + amount(visit.signedMinor, visit.currency) + " " + visit.currency],
         [words.methodsLabel + ": " + payments],
         [words.visitState + ": " + (visit.isReversal || visit.isReversed ? words.reversed : words.visitActive)],
@@ -370,14 +375,14 @@ export async function loadCashCutRange(from, to, readRange, signal) {
   const attendances = parts.flatMap(part => part.attendances);
   const financeMovements = parts.flatMap(part => part.financeMovements);
   const byDate = new Map(days.map(day => [day.date, day.currency]));
-  const ids = new Set();
+  const byId = new Map();
   const invalid = () => { throw new Error("INVALID_REPORT_RESPONSE"); };
   if (byDate.size !== days.length || new Set(byDate.values()).size > 1) invalid();
   for (const visit of attendances) {
-    if (typeof visit.id !== "string" || !visit.id || ids.has(visit.id) ||
+    if (typeof visit.id !== "string" || !visit.id || byId.has(visit.id) ||
         !visit.currency || byDate.get(visit.date) !== visit.currency ||
         typeof visit.isReversal !== "boolean" || !visit.payments.length) invalid();
-    ids.add(visit.id);
+    byId.set(visit.id, visit);
     const signed = line => {
       if (typeof line?.amountMinor !== "string" || !/^[1-9][0-9]*$/.test(line.amountMinor) ||
           line.signedMinor !== (visit.isReversal ? "-" : "") + line.amountMinor) invalid();
@@ -389,6 +394,22 @@ export async function loadCashCutRange(from, to, readRange, signal) {
       total += signed(payment);
     }
     if (total !== signed(visit)) invalid();
+  }
+  // A reversal may have arrived between two date segments. Never export
+  // an active original beside its refund, or two refunds for one payment.
+  const reversed = new Set();
+  for (const visit of attendances) {
+    if (!visit.isReversal) continue;
+    const original = byId.get(visit.originalId);
+    if (typeof visit.originalId !== "string" || !visit.originalId || visit.isReversed !== true ||
+        reversed.has(visit.originalId) || (original && (
+      original.isReversal || original.isReversed !== true || original.amountMinor !== visit.amountMinor ||
+      original.payments.length !== visit.payments.length ||
+      original.payments.some((line, i) => line.method !== visit.payments[i].method ||
+        line.amountMinor !== visit.payments[i].amountMinor)
+    ))) throw Object.assign(new Error("INCONSISTENT_REVERSAL"), {code:"INCONSISTENT_REVERSAL"});
+    // An original outside the reporting period is valid.
+    reversed.add(visit.originalId);
   }
   const financeIds = new Set();
   for (const movement of financeMovements) {
@@ -658,7 +679,8 @@ export function createCashCut(locale) {
     } catch (error) {
       controller.abort();
       if (request === epoch) message = error.code === "ATTENDANCE_REPORT_LIMIT" ? "attendanceLimit" :
-        error.code === "FINANCE_REPORT_LIMIT" ? "financeLimit" : "error";
+        error.code === "FINANCE_REPORT_LIMIT" ? "financeLimit" :
+        error.code === "INCONSISTENT_REVERSAL" ? "changedVisits" : "error";
     } finally {
       if (request === epoch) {
         pendingRequest = undefined;
