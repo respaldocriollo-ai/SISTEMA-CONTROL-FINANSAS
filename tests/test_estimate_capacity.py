@@ -34,10 +34,25 @@ class ScenarioTest(unittest.TestCase):
             json.loads('{"boxes":1,"boxes":2}',object_pairs_hook=mod["unique"])
 
     def test_current_release(self):
-        costs=mod["rates"](mod["LATEST"].read_text())
+        costs=mod["rates"](mod["PREVIOUS"].read_text())
         self.assertEqual(len(costs),21)
         self.assertEqual(costs["workpaper"],31)
         self.assertEqual(costs["portfolio"],36)
+
+    def test_latest(self):
+        costs=mod["rates"](mod["LATEST"].read_text())
+        self.assertEqual(len(costs),21)
+        self.assertEqual([costs[k] for k in ("report","loan-report","portfolio","workpaper")],[2062,100,30,36])
+
+    def test_read_ceiling(self):
+        def ceiling(cost=10):
+            return estimate(self.data,{"summary":cost})["readOnlyBoxCeilingAtFixedOtherUsage"]
+        self.assertEqual(ceiling(),(80000-2)//3)
+        self.assertEqual(ceiling(1000),(4000000-1005)//3000)
+        self.data["perBox"]={}
+        self.assertIsNone(ceiling())
+        self.data["otherUsage"]["rowsWritten"]=80001
+        self.assertEqual(ceiling(),0)
 
     def test_evidence(self):
         costs=mod["rates"](mod["TABLE"].read_text())

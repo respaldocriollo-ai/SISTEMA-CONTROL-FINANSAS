@@ -24,4 +24,10 @@ La estimación utiliza los [límites de referencia](cloudflare.md) del plan grat
 
 ## Comparar la siguiente versión
 
-Con `python3 scripts/estimate-capacity.py scripts/fixtures/volume-example.json --latest` se utiliza la [medición de 21 rutas](capacidad-1a737a5.md). La salida identifica la tabla usada en evidence. El escenario admite además las claves workpaper y portfolio. Una consulta anual de doce meses del papel de trabajo y su posterior descarga implican 24 solicitudes al revalidar los doce meses. Medir otra vez con el volumen previsto antes de planificar el lanzamiento.
+Con `python3 scripts/estimate-capacity.py scripts/fixtures/volume-example.json --previous` se utiliza la [medición de 21 rutas](capacidad-1a737a5.md). La salida identifica la tabla usada en evidence. El escenario admite además las claves workpaper y portfolio. Una consulta anual de doce meses del papel de trabajo y su posterior descarga implican 24 solicitudes al revalidar los doce meses. Medir otra vez con el volumen previsto antes de planificar el lanzamiento.
+
+## Piloto 00d7758
+
+Con `--latest` se utiliza [la tabla de diciembre](medicion-00d7758.md). El ejemplo arroja 10 120 solicitudes, 581 722 filas leídas y 15 000 escritas. El corte anual sintético de baja densidad consume 27 solicitudes y 9090 filas adicionales si se incluye manualmente en otherUsage.
+
+El campo perBoxIncrement muestra lo que agrega una caja idéntica en lecturas. readOnlyBoxCeilingAtFixedOtherUsage calcula hasta cuántas cabrían aritméticamente manteniendo fijos los consumos compartidos y adicionales. Si esos consumos ya agotan el margen y exceden el presupuesto, devuelve cero. Si ninguna lectura depende del número de cajas y el consumo fijo cabe, devuelve null. El resultado de 166 en el ejemplo excluye el crecimiento de escrituras, sesiones, usuarios simultáneos y tamaño del diario. No usarlo como aforo operativo.

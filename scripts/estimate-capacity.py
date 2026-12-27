@@ -5,7 +5,8 @@ import json
 import re
 
 TABLE = Path(__file__).resolve().parents[1] / "docs/capacidad-e669ec1.md"
-LATEST = TABLE.with_name("capacidad-1a737a5.md")
+PREVIOUS = TABLE.with_name("capacidad-1a737a5.md")
+LATEST = TABLE.with_name("medicion-00d7758.md")
 LIMITS = {"requests": 100_000, "rowsRead": 5_000_000, "rowsWritten": 100_000}
 
 
@@ -41,12 +42,16 @@ def estimate(scenario, costs):
         raise ValueError("Revisar número de cajas, margen y uso adicional")
     totals = {k: integer(usage[k]) for k in LIMITS}
     detail = {}
+    per_box = {key: 0 for key in LIMITS}
     for key, factor in (("perBox", boxes), ("shared", 1)):
         part = scenario[key]
         if not isinstance(part, dict) or set(part) - set(costs):
             raise ValueError("Ruta desconocida o cantidades inválidas")
         for route, calls in part.items():
             n = factor * integer(calls)
+            if key == "perBox":
+                per_box["requests"] += calls
+                per_box["rowsRead"] += calls * costs[route]
             detail[route] = detail.get(route, 0) + n
             totals["requests"] += n
             totals["rowsRead"] += n * costs[route]
@@ -57,7 +62,16 @@ def estimate(scenario, costs):
         allowed = limit * (100-reserve)//100
         budgets[key] = {"projected": totals[key], "limit": limit, "afterReserve": allowed,
                         "remaining": allowed - totals[key]}
-    return {"boxes": boxes, "routes": {k: {"calls": n, "rowsRead": n * costs[k]} for k,n in sorted(detail.items())},
+    # Marginal read load only. Other account activity stays fixed in this projection.
+    ceilings = {}
+    for key, unit in per_box.items():
+        remaining = budgets[key]["remaining"]
+        if unit:
+            ceilings[key] = max(0, boxes + remaining // unit)
+        elif remaining < 0:
+            ceilings[key] = 0
+    return {"boxes": boxes, "readOnlyBoxCeilingAtFixedOtherUsage": min(ceilings.values(), default=None),
+            "perBoxIncrement": per_box, "routes": {k: {"calls": n, "rowsRead": n * costs[k]} for k,n in sorted(detail.items())},
             "daily": budgets, "withinScenario": all(b["remaining"] >= 0 for b in budgets.values())}
 
 
@@ -71,12 +85,14 @@ def unique(pairs):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("scenario", type=Path)
-    parser.add_argument("--latest", action="store_true",
-                        help="Usar la muestra de 21 rutas del Worker 1a737a5")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--previous", action="store_true", help="Reproducir 1a737a5")
+    group.add_argument("--latest", action="store_true",
+                        help="Usar la muestra de 21 rutas del Worker 00d7758")
     args = parser.parse_args()
     try:
         data = json.loads(args.scenario.read_text(), object_pairs_hook=unique)
-        table = LATEST if args.latest else TABLE
+        table = LATEST if args.latest else PREVIOUS if args.previous else TABLE
         result = estimate(data, rates(table.read_text()))
         result["evidence"] = table.name
     except (OSError, TypeError, ValueError):
