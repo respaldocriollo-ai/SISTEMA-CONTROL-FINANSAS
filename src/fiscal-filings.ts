@@ -44,20 +44,45 @@ const guarded=`WITH scope AS MATERIALIZED (SELECT * FROM (${access}) WHERE holde
   AND identity_version=? AND country='EC' AND length(tax_identifier)=13 AND tax_identifier NOT GLOB '*[^0-9]*')`;
 const columns=`e.obligation,e.period,e.revision,e.state,e.status_date AS date,e.reference,
   CAST(e.amount_minor AS TEXT) AS amountMinor,e.recorded_at AS recordedAt`;
-// Up to four obligations x fifteen periods. Seek the last revision by PK even with long histories.
-const annual=`${guarded}
-  SELECT ${columns} FROM scope s CROSS JOIN json_each(s.obligations) k CROSS JOIN json_each(?) p
+// One snapshot. No actor row means 401. A valid actor without a permitted
+// (family, holder) row gets 404. Keep the profile view inside a scoped CTE:
+// a LEFT JOIN directly to that view can materialize unrelated families.
+const readScope=`WITH actor AS MATERIALIZED (
+    SELECT u.id FROM sessions t JOIN users u ON u.id=t.user_id
+    WHERE t.token_hash=? AND t.revoked_at IS NULL AND t.expires_at>MAX(?,unixepoch('subsec')*1000)
+      AND u.disabled_at IS NULL
+  ), permitted AS MATERIALIZED (
+    SELECT h.* FROM actor a CROSS JOIN family_memberships m CROSS JOIN fiscal_filing_scope h
+    WHERE m.user_id=a.id AND m.family_id=? AND m.role IN ('owner','administrator') AND m.revoked_at IS NULL
+      AND h.family_id=m.family_id AND h.legal_entity_id=?
+  )`;
+// Annual reads perform at most 4 x 15 indexed seeks for the most recent
+// revision. The history cursor uses the same primary key in descending order.
+const annual=`SELECT ${columns} FROM json_each(s.obligations) k CROSS JOIN json_each(?) p
   CROSS JOIN fiscal_filing_events e
-  WHERE e.family_id=s.family_id AND e.legal_entity_id=s.legal_entity_id AND e.identity_version=s.identity_version
-    AND e.obligation=k.value AND e.period=p.value AND e.revision=(SELECT MAX(revision) FROM fiscal_filing_events prev
-      WHERE prev.family_id=s.family_id AND prev.legal_entity_id=s.legal_entity_id AND prev.identity_version=s.identity_version
-        AND prev.obligation=k.value AND prev.period=p.value)
+  WHERE e.rowid=(SELECT prev.rowid FROM fiscal_filing_events prev
+    WHERE prev.family_id=s.family_id AND prev.legal_entity_id=s.legal_entity_id AND prev.identity_version=s.identity_version
+      AND prev.obligation=k.value AND prev.period=p.value ORDER BY prev.revision DESC LIMIT 1)
   ORDER BY e.period DESC,e.obligation LIMIT 60`;
-const history=`${guarded}
-  SELECT ${columns} FROM scope s CROSS JOIN fiscal_filing_events e
+const history=`SELECT ${columns} FROM fiscal_filing_events e
   WHERE e.family_id=s.family_id AND e.legal_entity_id=s.legal_entity_id AND e.identity_version=s.identity_version
-    AND e.obligation=? AND e.period=? AND e.revision<? AND e.obligation IN (SELECT value FROM json_each(s.obligations))
+    AND e.obligation=? AND e.period=? AND e.revision<?
   ORDER BY e.revision DESC LIMIT 21`;
+
+function readQuery(mode:"annual"|"history"){
+  return `${readScope}
+    SELECT s.country,s.tax_identifier,s.holder_version,s.profile_revision,s.identity_version,s.obligations,
+      CASE WHEN ? AND s.country='EC' AND length(s.tax_identifier)=13 AND s.tax_identifier NOT GLOB '*[^0-9]*'
+        AND s.holder_version IS NOT NULL AND s.profile_revision>0 AND s.identity_version IS NOT NULL
+        AND s.obligations IS NOT NULL
+        ${mode==="history"?"AND EXISTS(SELECT 1 FROM json_each(s.obligations) WHERE value=?)":""}
+      THEN (SELECT json_group_array(json_object(
+        'obligation',obligation,'period',period,'revision',revision,'state',state,'date',date,
+        'reference',reference,'amountMinor',amountMinor,'recordedAt',recordedAt
+      )) FROM (${mode==="history"?history:annual})) END AS filings
+    FROM actor LEFT JOIN permitted s ON 1`;
+}
+const annualQuery=readQuery("annual"),historyQuery=readQuery("history");
 
 export async function fiscalFilingsRoute(request:Request,db:Database,headers:Headers) {
   const url=new URL(request.url);
@@ -68,6 +93,36 @@ export async function fiscalFilingsRoute(request:Request,db:Database,headers:Hea
   const error=(code:string,status=400)=>json({code,requestId:headers.get("x-request-id")},status);
   const conflict=()=>error("FISCAL_FILING_CONFLICT",409);
   if (request.method!=="GET" && request.method!=="POST") return error("METHOD_NOT_ALLOWED",405);
+  if (request.method==="GET") {
+    const session=await authenticatedSessionHash(request);
+    if (!session) return error("AUTH_REQUIRED",401);
+    const q=url.searchParams;
+    const year=q.get("year")??"",obligation=q.get("obligation"),period=q.get("period"),before=q.get("before");
+    // Preserve authorization and profile errors ahead of invalid filters. Do not
+    // pass arbitrary or oversized invalid strings to D1 or read filing details.
+    const valid=isYear(year) && ["year","obligation","period","before"].every(k=>q.getAll(k).length<=1) &&
+      (obligation===null ? period===null && before===null :
+        kinds.includes(obligation) && !!period && isPeriod(period) && period.startsWith(year)) &&
+      (before===null || (/^[1-9]\d{0,15}$/.test(before) && Number.isSafeInteger(Number(before))));
+    const params=[session,Date.now(),family,holderId,Number(valid)];
+    const query=valid && obligation
+      ?db.prepare(historyQuery).bind(...params,obligation,obligation,period,before?Number(before):Number.MAX_SAFE_INTEGER)
+      :db.prepare(annualQuery).bind(...params,valid?JSON.stringify(suffixes.map(s=>year+s)):"[]");
+    const row=await query.first<Access & {filings:string|null}>();
+    if (!row) return error("AUTH_REQUIRED",401);
+    if (!row.country) return error("NOT_FOUND",404);
+    if (row.country!=="EC") return error("ECUADOR_ONLY",422);
+    if (!row.tax_identifier || !/^\d{13}$/.test(row.tax_identifier)) return error("RUC_REQUIRED",422);
+    if (!row.holder_version || !row.profile_revision || !row.identity_version || !row.obligations)
+      return error("FISCAL_PROFILE_REQUIRED",422);
+    if (!valid) return error("INVALID_INPUT");
+    const obligations:string[]=JSON.parse(row.obligations);
+    if (obligation && !obligations.includes(obligation)) return error("FISCAL_OBLIGATION_REQUIRED",422);
+    if (row.filings===null) return error("FISCAL_PROFILE_REQUIRED",422);
+    const results:{revision:number}[]=JSON.parse(row.filings);
+    return json({holderId,holderVersion:row.holder_version,profileRevision:row.profile_revision,year,currency:"USD",obligations,
+      filings:obligation?results.slice(0,20):results,nextBefore:obligation && results.length>20?results[19].revision:null});
+  }
   const user=await authenticatedUser(request,db);
   if (!user) return error("AUTH_REQUIRED",401);
   const identity=[await authenticatedSessionHash(request),family,holderId,user.id];
@@ -79,20 +134,6 @@ export async function fiscalFilingsRoute(request:Request,db:Database,headers:Hea
     return error("FISCAL_PROFILE_REQUIRED",422);
   const obligations:string[]=JSON.parse(row.obligations);
   const args=[...identity,row.holder_version,row.profile_revision,row.identity_version];
-  if (request.method==="GET") {
-    const q=url.searchParams;
-    const year=q.get("year")??"",obligation=q.get("obligation"),period=q.get("period"),before=q.get("before");
-    if (!isYear(year) || ["year","obligation","period","before"].some(k=>q.getAll(k).length>1) ||
-        (obligation===null ? period!==null || before!==null :
-          !kinds.includes(obligation) || !period || !isPeriod(period) || !period.startsWith(year)) ||
-        (before!==null && (!/^[1-9]\d{0,15}$/.test(before) || !Number.isSafeInteger(Number(before))))) return error("INVALID_INPUT");
-    if (obligation && !obligations.includes(obligation)) return error("FISCAL_OBLIGATION_REQUIRED",422);
-    const statement=obligation?db.prepare(history).bind(...args,obligation,period,before?Number(before):Number.MAX_SAFE_INTEGER):
-      db.prepare(annual).bind(...args,JSON.stringify(suffixes.map(s=>year+s)));
-    const {results}=await statement.all<{revision:number}>();
-    return json({holderId,holderVersion:row.holder_version,profileRevision:row.profile_revision,year,currency:"USD",obligations,
-      filings:obligation?results.slice(0,20):results,nextBefore:obligation && results.length>20?results[19].revision:null});
-  }
   if (request.headers.get("origin")!==url.origin) return error("ORIGIN_REQUIRED",403);
   const key=request.headers.get("idempotency-key")??"";
   if (!id.test(key)) return error("IDEMPOTENCY_KEY_REQUIRED");

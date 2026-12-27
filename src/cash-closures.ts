@@ -1,6 +1,6 @@
 import type { Database } from "./database.ts";
 import { readJsonObject } from "./http.ts";
-import { authenticatedUser } from "./identity/routes.ts";
+import { authenticatedUser, authenticatedSessionHash } from "./identity/routes.ts";
 
 interface CashClosure {
   id: string;
@@ -64,9 +64,47 @@ export async function cashClosuresRoute(request: Request, db: Database, headers:
   const bookId = match[1];
   const json = (value: unknown, status = 200) => Response.json(value, { status, headers });
   const error = (code: string, status: number) => json({ code, requestId: headers.get("x-request-id") }, status);
+  const familyId = url.searchParams.get("familyId") ?? "";
+  const shifts=url.searchParams.get("shifts");
+  if(shifts!==null){
+    // Authorize and read the page in one snapshot. The LEFT JOIN preserves the
+    // distinction between an empty page, a missing session and a denied scope.
+    const token=await authenticatedSessionHash(request);
+    if(!token) return error("AUTH_REQUIRED",401);
+    const date=url.searchParams.get("date")??"";
+    const offset=url.searchParams.get("offset")??"0";
+    const validFamily=/^[a-zA-Z0-9_-]{1,128}$/.test(familyId);
+    const valid=request.method==="GET" && validFamily && validDate(date) && shifts==="1" &&
+      !url.searchParams.has("shiftId") && !url.searchParams.has("accountId") &&
+      ["shifts","offset","familyId","date"].every(k=>url.searchParams.getAll(k).length<=1) &&
+      /^(0|[1-9]\d{0,8})$/.test(offset);
+    const {results}=await db.prepare(`WITH actor AS MATERIALIZED (
+      SELECT u.id FROM sessions s JOIN users u ON u.id=s.user_id
+      WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>unixepoch('subsec')*1000 AND u.disabled_at IS NULL
+    ), scope AS MATERIALIZED (
+      SELECT b.family_id,b.id FROM actor JOIN family_memberships m ON m.user_id=actor.id
+        JOIN books b ON b.family_id=m.family_id
+      WHERE b.family_id=? AND b.id=? AND b.archived_at IS NULL AND m.revoked_at IS NULL AND m.role IN ('owner','administrator')
+    ), page AS MATERIALIZED (
+      SELECT s.id,s.effective_date AS date,u.username AS closedByUsername,s.closed_at AS closedAt,
+        s.late_reason IS NOT NULL AS late
+      FROM scope CROSS JOIN cashier_shift_closures s JOIN users u ON u.id=s.closed_by
+      WHERE s.family_id=scope.family_id AND s.book_id=scope.id AND s.effective_date=?
+      ORDER BY s.closed_at DESC,s.id DESC LIMIT 21 OFFSET ?
+    ) SELECT scope.id AS authorized,page.* FROM actor LEFT JOIN scope ON 1 LEFT JOIN page ON 1
+      ORDER BY page.closedAt DESC,page.id DESC`).bind(token,validFamily?familyId:"",bookId,valid?date:"",valid?Number(offset):0)
+      .all<{authorized:string|null;id:string|null;late:number}>();
+    if(!results.length) return error("AUTH_REQUIRED",401);
+    if(!validFamily) return error("INVALID_INPUT",400);
+    if(!results[0].authorized) return error("NOT_FOUND",404);
+    if(request.method!=="GET") return error("METHOD_NOT_ALLOWED",405);
+    if(!valid) return error("INVALID_INPUT",400);
+    return json({date,shifts:results.slice(0,20).filter(s=>s.id!==null)
+      .map(({authorized:_,...row})=>({...row,late:Boolean(row.late)})),
+      nextOffset:results.length>20?Number(offset)+20:null});
+  }
   const user = await authenticatedUser(request, db);
   if (!user) return error("AUTH_REQUIRED", 401);
-  const familyId = url.searchParams.get("familyId") ?? "";
   if (!/^[a-zA-Z0-9_-]{1,128}$/.test(familyId)) return error("INVALID_INPUT", 400);
 
   const book = await db.prepare(`SELECT books.time_zone AS timeZone,
@@ -82,32 +120,19 @@ export async function cashClosuresRoute(request: Request, db: Database, headers:
   const accountId = url.searchParams.get("accountId");
   if (accountId !== null && !/^[a-zA-Z0-9_-]{1,128}$/.test(accountId)) return error("INVALID_INPUT", 400);
   const shiftId = url.searchParams.get("shiftId");
-  const shifts = url.searchParams.get("shifts");
   if (["accountId","shiftId","shifts","date","offset","familyId"].some(k=>url.searchParams.getAll(k).length>1) ||
-      (url.searchParams.has("offset") && shifts===null)) return error("INVALID_INPUT",400);
+      url.searchParams.has("offset")) return error("INVALID_INPUT",400);
   const managerScope = `EXISTS (SELECT 1 FROM books b JOIN family_memberships m ON m.family_id=b.family_id
     WHERE b.family_id=? AND b.id=? AND b.archived_at IS NULL AND m.user_id=? AND m.revoked_at IS NULL
       AND m.role IN ('owner','administrator'))`;
   const managerArgs = [familyId,bookId,user.id];
   const manager = book.grantId===null;
   let grantId = book.grantId;
-  if (shiftId!==null || shifts!==null) {
+  if (shiftId!==null) {
     if (!manager) return error("NOT_FOUND",404);
     if (request.method!=="GET") return error("METHOD_NOT_ALLOWED",405);
     const date = url.searchParams.get("date");
-    if (!validDate(date) || accountId!==null || (shifts!==null && shiftId!==null)) return error("INVALID_INPUT",400);
-    if (shifts!==null) {
-      const offset=url.searchParams.get("offset")??"0";
-      if (shifts!=="1" || !/^(0|[1-9]\d{0,8})$/.test(offset)) return error("INVALID_INPUT",400);
-      const {results}=await db.prepare(`SELECT s.id,s.effective_date AS date,u.username AS closedByUsername,
-        s.closed_at AS closedAt,s.late_reason IS NOT NULL AS late
-        FROM cashier_shift_closures s JOIN users u ON u.id=s.closed_by
-        WHERE s.family_id=? AND s.book_id=? AND s.effective_date=? AND ${managerScope}
-        ORDER BY s.closed_at DESC,s.id DESC LIMIT 21 OFFSET ?`)
-        .bind(familyId,bookId,date,...managerArgs,Number(offset)).all<{late:number}>();
-      return json({date,shifts:results.slice(0,20).map(row=>({...row,late:Boolean(row.late)})),
-        nextOffset:results.length>20?Number(offset)+20:null});
-    }
+    if (!validDate(date) || accountId!==null) return error("INVALID_INPUT",400);
     if (!shiftId || !/^[\w-]{1,128}$/.test(shiftId)) return error("INVALID_INPUT",400);
     const shift=await db.prepare(`SELECT grant_id FROM cashier_shift_closures
       WHERE id=? AND family_id=? AND book_id=? AND effective_date=? AND ${managerScope}`)

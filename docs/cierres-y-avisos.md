@@ -17,7 +17,10 @@ Una repetición idéntica del mismo responsable recupera el cierre existente. Un
 - `late_closure` identifica cierres tardíos de cuenta, turno o proyecto, incluidos los previos a la migración. Incluye motivo, fecha efectiva, hora registrada, identificador y alcance. La nota y la identidad del operador quedan en la consulta del recibo.
 - `cash_activity` identifica revisiones del recuento o registros de actividad con motivo.
 - `entry_after_close` identifica los asientos ordinarios del día insertados tras cerrar el proyecto, el turno del empleado o una de las cuentas afectadas. Se genera desde la migración 0048 y usa el orden real de inserción. Un asiento con motivo tardío conserva su único aviso anterior `late_entry`.
-- Se mantienen los avisos existentes de financiación. Las transferencias internas y otros hechos posteriores se comprueban en el recibo o el corte. No todos los movimientos tienen un aviso independiente.
+- `transfer_after_close` avisa de un traslado interno registrado tras cerrar la caja de origen, la de destino o el proyecto para la misma fecha efectiva. Un traslado produce un solo aviso aunque afecte dos cajas cerradas. El traslado no altera el total conjunto del proyecto. El recibo de cada cuenta afectada permite revisar los movimientos posteriores. El turno no incluye traslados internos.
+- `finance_after_close` avisa de un movimiento de financiación del día con entrada o salida de dinero después del cierre de su caja, del proyecto o de un turno que incluía esa cuenta. Una operación tardía o un reverso conserva su aviso financiero original y no recibe uno adicional. Las operaciones sin movimiento de caja no generan este aviso.
+
+Los avisos nuevos de traslado y financiación están disponibles para registros posteriores a la migración 0049. El registro usa el orden de inserción incluso cuando coinciden los milisegundos. No reconstruye avisos previos ni altera los importes de los cierres. Estos dos tipos de aviso omiten importes, motivos, notas, nombres de cuenta o contrato, referencias externas y datos del responsable. El usuario autorizado puede consultar el documento en su módulo correspondiente.
 
 ## Consulta de gestores
 
@@ -36,7 +39,9 @@ La lista y el detalle por `shiftId` requieren permisos de gestión vigentes. No 
 
 La migración 0048 crea índices para avisos y turnos, protege contra el borrado de cierres históricos y registra una referencia por asiento posterior al cierre. Los proyectos con cierre por cuenta o recuento de actividad ya no pueden cambiar de titular aunque no existan asientos. La retirada del permiso comprueba el identificador actualizado directamente, incluso cuando también se desactiva una autorización de Telegram.
 
-Ejecutar `node --test tests/cash*.test.ts tests/finance-events.test.ts tests/journal.test.ts` en Node 24. Se comprueban permisos, cierre fuera de fecha, aviso sin duplicados, consulta de turnos, separación entre proyectos y familias, acceso tras revocación, efectos de los pagos mixtos y conservación de los registros.
+Ejecutar `node --test tests/after-close.test.ts tests/cash*.test.ts tests/finance-events.test.ts tests/journal.test.ts` en Node 24. Se comprueban permisos, cierre fuera de fecha, aviso sin duplicados, consulta de turnos, separación entre proyectos y familias, acceso tras revocación, efectos de los pagos mixtos y conservación de los registros.
+
+Para verificar el límite de cinco términos por consulta compuesta con D1 local, ejecutar `node scripts/smoke-after-close-local.mjs`. El ensayo levanta un Worker desechable en la interfaz local, carga dos cajas de prueba, registra cierres y comprueba que reintentar un traslado y un desembolso solo genera dos avisos. La cuenta y los datos de prueba se eliminan al finalizar.
 
 ## Recibos y cortes
 
@@ -44,4 +49,4 @@ En Cierre de caja elige la caja, el turno propio o el proyecto según los permis
 
 Para ver el detalle de las atenciones y sus medios de pago, usa el informe de cortes por caja. Para revisar un turno del personal, el gestor abre Turnos del personal, elige fecha y pulsa Consultar turnos. Los resultados se muestran de veinte en veinte. También puede abrir directamente un cierre tardío desde Avisos del diario.
 
-La consulta de avisos agrupa las fuentes de cierre en una subconsulta para respetar el máximo de cinco términos por SELECT compuesto de D1. En Wrangler local se reprodujo el fallo con siete términos y se verificó la corrección con cuentas de responsable y personal de caja. El listado de avisos muestra los diez más recientes.
+La consulta de avisos agrupa las fuentes de cierre y operaciones posteriores en una subconsulta para respetar el máximo de cinco términos por SELECT compuesto de D1. En Wrangler local se reprodujo el fallo con siete términos y se verificó la corrección con cuentas de responsable y personal de caja. El listado de avisos muestra los diez más recientes.

@@ -40,7 +40,7 @@ async function setup() {
   const base={...active,revision:0,obligation:subject,period,date,reviewed:true};
   const submitted={...base,state:"submitted",amountMinor:"1450",reference:"INT-1"};
   const paid={...submitted,revision:1,state:"paid",reference:"PAY-1"};
-  return {sql,call,profile,base,submitted,paid};
+  return {sql,db,call,profile,base,submitted,paid};
 }
 
 test("reviewed filing and payment history is immutable, year-scoped and separate from money",async()=>{
@@ -168,4 +168,80 @@ test("history cursor returns only previous revisions of one period",async()=>{
     assert.equal(last.nextBefore,null);
     assert.deepEqual(last.filings.map((e:{revision:number})=>e.revision),[2,1]);
   } finally {sql.close();}
+});
+
+test("GET keeps authentication, authorization and validation precedence with one D1 call or none without a cookie",async()=>{
+  const {sql,db,call,submitted}=await setup();
+  try{
+    assert.equal((await call(submitted)).status,201);
+    const original=db.prepare;
+    let statements=0,reads=0;
+    db.prepare=query=>{
+      statements++;
+      const binding=original(query),first=binding.first;
+      binding.first=async<T>()=>{reads++;return first<T>();};
+      return binding;
+    };
+    const verify=async(user:string,query:string,holder:string,status:number,code?:string)=>{
+      statements=reads=0;
+      const output=await call(undefined,"k",query,user,holder);
+      assert.equal(output.status,status);
+      assert.equal(statements,user?1:0);
+      assert.equal(reads,statements);
+      if(code) assert.deepEqual(output.body,{code,requestId:null});
+      return output.body;
+    };
+    for(const query of [history,"year=2024","year=bad","year=2024&year=2022"]){
+      await verify("",query,"ec",401,"AUTH_REQUIRED");
+      await verify("d",query,"ec",401,"AUTH_REQUIRED");
+      await verify("b",query,"ec",404,"NOT_FOUND");
+      await verify("c",query,"ec",404,"NOT_FOUND");
+      await verify("a",query,"unknown",404,"NOT_FOUND");
+      await verify("a",query,"pe",422,"ECUADOR_ONLY");
+      await verify("a",query,"invalid",422,"RUC_REQUIRED");
+      await verify("a",query,"other",422,"FISCAL_PROFILE_REQUIRED");
+    }
+    await verify("a","year=2024&year=2024","ec",400,"INVALID_INPUT");
+    await verify("a","year=2024&obligation=withholding&period=2024","ec",422,"FISCAL_OBLIGATION_REQUIRED");
+    const annual=await verify("a","year=2024","ec",200);
+    assert.equal(annual.filings.length,1);
+    assert.deepEqual(await verify("a",history,"ec",200),annual);
+    assert.deepEqual((await verify("a","year=2023","ec",200)).filings,[]);
+    sql.exec("UPDATE family_memberships SET role='administrator' WHERE user_id='b'");
+    assert.deepEqual(await verify("b",history,"ec",200),annual);
+    sql.exec("UPDATE family_memberships SET revoked_at=1 WHERE user_id='b'");
+    await verify("b",history,"ec",404,"NOT_FOUND");
+    sql.exec("UPDATE users SET disabled_at=1 WHERE id='a'");
+    await verify("a",history,"ec",401,"AUTH_REQUIRED");
+    sql.exec("UPDATE users SET disabled_at=NULL WHERE id='a'; UPDATE sessions SET revoked_at=1 WHERE user_id='a'");
+    await verify("a","year=2024","ec",401,"AUTH_REQUIRED");
+    sql.exec("UPDATE sessions SET revoked_at=NULL,created_at=1,expires_at=2 WHERE user_id='a'");
+    await verify("a","year=2024","ec",401,"AUTH_REQUIRED");
+  }finally{sql.close();}
+});
+
+test("annual GET returns latest records for 60 separate periods and obligations in one stable projection",async()=>{
+  const {sql,profile,call,base}=await setup();
+  try{
+    const choices=["ats","income","vat","withholding"];
+    const version=await profile(choices);
+    const periods=["2024","2024-S1","2024-S2",...Array.from({length:12},(_,i)=>"2024-"+String(i+1).padStart(2,"0"))];
+    for(const period of periods) for(const obligation of choices){
+      const input={...base,...version,obligation,period,date:"2025-01-01",state:"pending"};
+      const key=obligation+"-"+period;
+      assert.equal((await call(input,key)).status,201);
+      if(obligation==="vat"){
+        assert.equal((await call({...input,revision:1,state:"prepared",amountMinor:"1000000000000"},key+"-next")).status,201);
+      }
+    }
+    const {body}=await call();
+    assert.equal(body.nextBefore,null);
+    assert.deepEqual(body.filings.map((row:{period:string;obligation:string})=>[row.period,row.obligation]),
+      periods.sort().reverse().flatMap(p=>choices.map(k=>[p,k])));
+    for(const row of body.filings){
+      assert.equal(row.revision,row.obligation==="vat"?2:1);
+      assert.equal(row.amountMinor,row.obligation==="vat"?"1000000000000":null);
+      assert.deepEqual(Object.keys(row).sort(),["amountMinor","date","obligation","period","recordedAt","reference","revision","state"]);
+    }
+  }finally{sql.close();}
 });

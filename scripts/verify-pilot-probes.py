@@ -13,8 +13,8 @@ import sys
 minimum={"calendar":1,"statement":2,"trial":2,"alerts":3,"contracts":3,
          "consolidated":2,"summary":3,"report":3,"loan-calendar":1,
          "events":3,"loan-statement":3,"loan-report":3,"installments":2,
-         "shifts":3,"deliveries":2,"fiscal-profile":2,"filings":3,
-         "filing-history":3,"match-daily":3}
+         "shifts":1,"deliveries":2,"fiscal-profile":2,"filings":1,
+         "filing-history":1,"match-daily":3}
 
 def windows(records):
     if not 2<=len(records)<=9 or records[-1]!={"closed":True}:

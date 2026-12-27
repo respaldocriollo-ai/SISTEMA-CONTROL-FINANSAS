@@ -14,6 +14,20 @@ const closures = [
   FROM ${table} c WHERE c.family_id=? AND c.book_id=? AND c.late_reason IS NOT NULL
   ORDER BY c.closed_at DESC,c.id DESC LIMIT 10
 )`);
+// D1 supports five terms per compound SELECT. Group the three closure
+// scopes with these two minimal post-close sources in one nested union.
+const cashSources=[...closures,
+  `SELECT * FROM (
+    SELECT 'transfer:'||n.transfer_id,'transfer_after_close',n.created_at,t.effective_date,NULL,NULL,NULL,NULL,NULL
+    FROM transfer_after_close n JOIN journal_transfers t ON t.family_id=n.family_id AND t.book_id=n.book_id AND t.id=n.transfer_id
+    WHERE n.family_id=? AND n.book_id=? ORDER BY n.created_at DESC,n.transfer_id DESC LIMIT 10
+  )`,
+  `SELECT * FROM (
+    SELECT 'finance:'||n.event_id,'finance_after_close',n.recorded_at,f.effective_date,NULL,NULL,NULL,NULL,NULL
+    FROM finance_after_close n JOIN finance_events f ON f.family_id=n.family_id AND f.book_id=n.book_id AND f.id=n.event_id
+    WHERE n.family_id=? AND n.book_id=? ORDER BY n.recorded_at DESC,n.event_id DESC LIMIT 10
+  )`,
+];
 const feed=`WITH notices AS MATERIALIZED (
   SELECT * FROM (
     SELECT n.entry_id AS entryId,n.kind,n.created_at AS createdAt,j.effective_date AS effectiveDate,
@@ -39,7 +53,7 @@ const feed=`WITH notices AS MATERIALIZED (
     SELECT n.entry_id,'entry_after_close',n.created_at,j.effective_date,j.reversal_reason,NULL,NULL,NULL,NULL
     FROM journal_after_close n JOIN journal_entries j ON j.family_id=n.family_id AND j.book_id=n.book_id AND j.id=n.entry_id
     WHERE n.family_id=? AND n.book_id=? ORDER BY n.created_at DESC,n.entry_id DESC LIMIT 10
-  ) UNION ALL SELECT * FROM (${closures.join(" UNION ALL ")})
+  ) UNION ALL SELECT * FROM (${cashSources.join(" UNION ALL ")})
 )
 SELECT n.*,a.name AS accountName FROM notices n
 LEFT JOIN ledger_accounts a ON a.family_id=? AND a.book_id=? AND a.id=n.accountId
@@ -48,7 +62,7 @@ WHERE EXISTS (SELECT 1 FROM family_memberships m WHERE m.family_id=? AND m.user_
 ORDER BY n.createdAt DESC,n.entryId DESC LIMIT 10`;
 
 export async function journalNotices(db:Database,family:string,book:string,user:string) {
-  const pairs=Array.from({length:5+closures.length},()=>[family,book]).flat();
+  const pairs=Array.from({length:5+cashSources.length},()=>[family,book]).flat();
   const {results}=await db.prepare(feed).bind(...pairs,family,user).all();
   return results;
 }
