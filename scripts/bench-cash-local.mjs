@@ -69,10 +69,10 @@ try{
       assert.equal(report.attendances.length,366*density);
       assert.equal(report.attendances.reduce((n,row)=>n+BigInt(row.signedMinor),0n),366n*BigInt(density)*1400n);
       assert.ok(report.attendances.every(row=>row.id.startsWith(box+"-") && row.payments.length===2));
-      if(i===0 && round===0 && process.env.FINANSAS_BENCH_DIR){
+      if(round===0 && process.env.FINANSAS_BENCH_DIR){
         for(const format of ["xlsx","pdf"]){
           const blob=buildCashCutFile(report,"es",format);
-          writeFileSync(process.env.FINANSAS_BENCH_DIR+"/annual."+format,new Uint8Array(await blob.arrayBuffer()));
+          writeFileSync(process.env.FINANSAS_BENCH_DIR+"/annual-"+box+"."+format,new Uint8Array(await blob.arrayBuffer()));
         }
       }
     }

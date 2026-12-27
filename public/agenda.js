@@ -2,6 +2,8 @@ import {createCalendarExport} from "./calendar-export.js";
 import { apiFetch as fetch } from "./diagnostic-log.js";
 const labels = {
   es: {
+    listView:"Lista de días con texto grande", notes:"Anotaciones", quiet:"Sin actividad",
+    keys:"Usa las flechas para moverte por el mes y pulsa Intro para consultar un día.",
     pending: "Recordatorios y vencimientos pendientes", firstTen: "Primeros 10 por fecha",
     calendar: "Calendario financiero", month: "Mes", today: "Hoy", previous: "Mes anterior", next: "Mes siguiente",
     payable:"Por pagar", receivable:"Por cobrar", outstanding:"Vencimientos abiertos",
@@ -23,6 +25,8 @@ const labels = {
     saved: "Guardado.", required: "Escribe un texto válido.", retry: "Reintentar", movements: "Movimientos de ingresos y gastos",
   },
   en: {
+    listView:"Large-text day list", notes:"Notes", quiet:"No activity",
+    keys:"Use the arrow keys to move within this month and press Enter to review a day.",
     pending: "Open reminders and due dates", firstTen: "First 10 by date",
     calendar: "Financial calendar", month: "Month", today: "Today", previous: "Previous month", next: "Next month",
     payable:"Payable", receivable:"Receivable", outstanding:"Open due dates",
@@ -90,6 +94,38 @@ export function createAgenda(locale, formatAmount, route, openReport) {
     return result;
   }
 
+  const grid = get("calendar-grid");
+  const large = button("",()=>{
+    const list = grid.classList.toggle("day-list");
+    large.setAttribute("aria-pressed",String(list));
+    calendar.querySelector('[data-agenda="legend"]').hidden = list;
+  });
+  large.id = "calendar-list-mode";
+  large.setAttribute("aria-controls",grid.id);
+  large.setAttribute("aria-pressed","false");
+  const keys = element("p","");
+  keys.id = "calendar-keys";
+  grid.setAttribute("role","group");
+  grid.setAttribute("aria-describedby",keys.id);
+  grid.before(large,keys);
+  // One tab stop for the month. Browsing dates must not change the report or a draft note.
+  grid.addEventListener("keydown",event=>{
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const cells = [...grid.querySelectorAll("button")];
+    const index = cells.indexOf(event.target);
+    if(index<0) return;
+    const step = grid.classList.contains("day-list") ? 1 : 7;
+    const jumps = new Map([["ArrowLeft",-1],["ArrowRight",1],["ArrowUp",-step],["ArrowDown",step],
+      ["Home",-index],["End",cells.length-1-index]]);
+    if(!jumps.has(event.key)) return;
+    event.preventDefault();
+    const next = cells[index+jumps.get(event.key)];
+    if (!next) return;
+    cells[index].tabIndex = -1;
+    next.tabIndex = 0;
+    next.focus();
+  });
+
   async function call(path, extra, method="GET", body, key) {
     const response = await fetch(route(path,extra), {method,headers:body ? {
       "content-type":"application/json", ...(key ? {"idempotency-key":key} : {}),
@@ -151,7 +187,10 @@ export function createAgenda(locale, formatAmount, route, openReport) {
       }),element("span",w[item.kind]+" · "+item.body));
       return li;
     }));
-    const grid = get("calendar-grid");
+    grid.setAttribute("aria-label",new Intl.DateTimeFormat(locale(),{month:"long",year:"numeric",timeZone:"UTC"})
+      .format(new Date(data.month+"-01T00:00:00Z")));
+    large.textContent = w.listView;
+    keys.textContent = w.keys;
     grid.replaceChildren();
     const week = new Intl.DateTimeFormat(locale(),{weekday:"short",timeZone:"UTC"});
     for (let i=0;i<7;i++) grid.append(element("span",week.format(new Date(Date.UTC(2024,0,1+i)))));
@@ -168,6 +207,7 @@ export function createAgenda(locale, formatAmount, route, openReport) {
       if (!notes.has(note.date)) notes.set(note.date,[]);
       notes.get(note.date).push(note);
     }
+    const full = new Intl.DateTimeFormat(locale(),{dateStyle:"full",timeZone:"UTC"});
     for (const [index,date] of dates.entries()) {
       const row = byDay.get(date);
       const count = notes.get(date)?.length ?? 0;
@@ -176,16 +216,22 @@ export function createAgenda(locale, formatAmount, route, openReport) {
         selected = date;
         noteStatus = undefined;
         renderDay();
-        get("calendar-date").focus({preventScroll:true});
+        get("calendar-date").focus();
       });
+      cell.tabIndex = date===selected ? 0 : -1;
       if (!index) cell.style.gridColumnStart = String(offset+1);
       cell.setAttribute("aria-pressed",String(date===selected));
       if (date===today) cell.setAttribute("aria-current","date");
       const dueCount = byDue.get(date)?.count ?? 0;
       const cashCount=byCash.get(date)?.reduce((n,item)=>n+item.movements,0)??0;
-      cell.setAttribute("aria-label",displayDate(date)+", "+w.movements+" "+(row?.movements ?? 0)+", "+w.note+" "+count+
-        (cashCount ? ", "+w.finance+" "+cashCount : "")+
-        (dueCount ? ", "+w.outstanding+" "+dueCount : ""));
+      const dayLabel = full.format(new Date(date));
+      const activity = [dueCount && w.outstanding+": "+dueCount,row?.movements && w.movements+": "+row.movements,
+        cashCount && w.finance+": "+cashCount,count && w.notes+": "+count].filter(Boolean).join(" · ") || w.quiet;
+      const label = (date===today ? w.today+" · " : "") + dayLabel;
+      cell.setAttribute("aria-label",label+", "+activity);
+      const text = element("span",label);
+      text.append(element("span",activity));
+      cell.replaceChildren(element("b",String(index+1)),text);
       const marks=element("small","");
       for(const mark of [dueCount?"◆":"",row?"●":"",cashCount?"↕":"",count?"✎"+count:""]) {
         if(mark) marks.append(document.createElement("wbr"),mark);

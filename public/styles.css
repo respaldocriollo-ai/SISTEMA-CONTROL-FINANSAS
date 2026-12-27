@@ -396,3 +396,33 @@ body.access-covered > :not(#resume-access) { visibility:hidden !important; }
 :is(#devices, #family-device-list) li { padding-block:.75rem; border-block-start:1px solid var(--line); }
 :is(#devices, #family-device-list) button { margin-block-start:.45rem; margin-inline-end:.45rem; }
 #devices form, #devices input { max-width:100%; min-width:0; box-sizing:border-box; }
+
+#cashier-choice, #cashier-review {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  padding: .55rem .75rem;
+  border-inline-start: .2rem solid var(--accent);
+  background: var(--well);
+  color: var(--text);
+}
+/* One focus stop per month, with a large-text alternative to seven narrow columns. */
+#calendar-grid > span { font-size: .9rem; }
+#calendar-grid button { border-color: var(--outline); scroll-margin-block: 4rem; }
+#calendar-grid button, #calendar-list-mode { transition-property: box-shadow, transform; }
+#calendar-grid small { font-size: .9rem; overflow-wrap: anywhere; }
+#calendar-grid button:focus-visible { z-index: 1; outline: 3px solid currentColor; outline-offset: -4px; }
+#calendar-grid button > span, #calendar-grid.day-list > span,
+#calendar-grid.day-list button > :is(b,small) { display: none; }
+#calendar-grid.day-list { display: flex; flex-direction: column; gap: .55rem; }
+#calendar-grid.day-list button {
+  text-align: start;
+  padding: .8rem;
+  font-size: 1.1rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+#calendar-grid.day-list button span { display: block; }
+#calendar-grid.day-list button span span { font-size: 1rem; font-weight: 500; }
+#calendar-list-mode[aria-pressed="false"] { background: var(--well); color: var(--accent); }
+#calendar-date { scroll-margin-block: 4rem; }
+#calendar-keys { margin-block: .6rem; }

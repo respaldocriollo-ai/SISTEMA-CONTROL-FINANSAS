@@ -17,7 +17,8 @@ const strings = {
     incomplete: "Pagos sin clasificar", invalid: "Elige un rango válido de hasta 366 días.",
     empty: "No hay cierres ni atenciones en este rango.", loading: "Consultando…",
     error: "No se pudo consultar el corte.", shareError: "No se pudo compartir. Puedes descargar el PDF.",
-    project: "Proyecto", generatedAt: "Generado (UTC)", attentionTotal: "Atenciones registradas",
+    project: "Proyecto", generatedAt: "Generado (UTC)", attentionTotal: "Atenciones registradas", partialCount: "Conteo manual parcial",
+    shareFallback: "Este navegador o permiso no permite compartir archivos. Se descargó el PDF para compartirlo manualmente.",
     registeredDays: "Días con conteo", closedDays: "Días con cierre", documentedDays: "Días del período",
     exportScope: "Días a exportar", allDays: "Todo el período", onlyClosed: "Solo días con cierre guardado",
     selectedDays: "Días que marque", selectDay: "Incluir", includeDate: "Incluir fecha",
@@ -59,7 +60,8 @@ const strings = {
     incomplete: "Unclassified payments", invalid: "Choose a valid range of up to 366 days.",
     empty: "There are no closes or visits for this range.", loading: "Loading…",
     error: "Could not load the cash close report.", shareError: "Could not share. You can download the PDF.",
-    project: "Project", generatedAt: "Generated (UTC)", attentionTotal: "Recorded visits",
+    project: "Project", generatedAt: "Generated (UTC)", attentionTotal: "Recorded visits", partialCount: "Partial manual count",
+    shareFallback: "This browser or permission cannot share files. The PDF was downloaded so you can share it manually.",
     registeredDays: "Days with visit counts", closedDays: "Days with closes", documentedDays: "Days in period",
     exportScope: "Days to export", allDays: "Entire period", onlyClosed: "Only days with saved closes",
     selectedDays: "Days I select", selectDay: "Include", includeDate: "Include date",
@@ -129,9 +131,17 @@ function amount(value, currency) {
   catch { return value + " [minor]"; }
 }
 
+function manualCount(days, words) {
+  const recorded = days.filter(day => day.attentions != null);
+  if (!recorded.length) return [words.attentionTotal, words.missingAttention];
+  const partial = days.some(day => day.attentions == null && !day.future);
+  return [partial ? words.partialCount : words.attentionTotal,
+    String(recorded.reduce((total, day) => total + day.attentions, 0))];
+}
+
 function coverage(days, words, periodDays = days.length) {
   return [
-    [words.attentionTotal, String(days.reduce((total, day) => total + (day.attentions ?? 0), 0))],
+    manualCount(days, words),
     [words.itemizedCount, String(days.reduce((total, day) => total + (day.itemizedAttentions ?? 0), 0))],
     [words.registeredDays, String(days.filter(day => day.attentions !== null).length)],
     [words.closedDays, String(days.filter(day => day.closureId).length)],
@@ -283,7 +293,7 @@ export function buildCashCutShareFile(report, language, selectedDates) {
     [words.account, report.account],
     [words.from, report.from, words.to, report.to],
     ...(selectedDates ? [[words.chosen, String(days.length)]] : []),
-    [words.attentionTotal, String(days.reduce((total, day) => total + (day.attentions ?? 0), 0))],
+    manualCount(days, words),
     [words.itemizedCount, String(days.reduce((total, day) => total + (day.itemizedAttentions ?? 0), 0))],
   ];
   if (!attendances.length) rows.push([words.shareNoDetails]);
@@ -470,7 +480,6 @@ export function createCashCut(locale) {
     status.textContent = words[message] ?? "";
     downloads.hidden = !report;
     explanation.hidden = !report?.days.length;
-    share.hidden = typeof navigator.share !== "function" || typeof navigator.canShare !== "function";
     const manual = Boolean(report) && exportScope.value === "selected";
     checkHeading.hidden = !manual;
     table.hidden = !manual && !report?.days.length;
@@ -658,15 +667,43 @@ export function createCashCut(locale) {
   share.addEventListener("click", async () => {
     if (!report) return;
     const current = report;
+    message = undefined;
+    status.textContent = "";
+    const dates = exportDates();
+    if (dates?.size === 0) return;
+    const chosen = dates && [...dates].sort().join(",");
+    const filename = shareFilename(current);
+    let pdf, file;
     try {
-      const file = new File([buildCashCutShareFile(current, locale(), exportDates())], shareFilename(current), {type: "application/pdf"});
-      if (!navigator.canShare({files: [file]})) {
-        save(file, file.name);
-        return;
-      }
+      pdf = buildCashCutShareFile(current, locale(), dates);
+    } catch {
+      message = "shareError";
+      render();
+      return;
+    }
+    let canShareFile = false;
+    try {
+      file = new File([pdf], filename, {type: "application/pdf"});
+      canShareFile = typeof navigator.share === "function" && typeof navigator.canShare === "function" &&
+        navigator.canShare({files: [file]});
+    } catch { /* Unsupported file types use the accessible download fallback. */ }
+    const downloadFallback = () => {
+      const now = exportDates();
+      if (report !== current || chosen !== (now && [...now].sort().join(","))) return;
+      save(pdf, filename);
+      message = "shareFallback";
+      render();
+    };
+    if (!canShareFile) {
+      downloadFallback();
+      return;
+    }
+    try {
       await navigator.share({files: [file]});
     } catch (error) {
-      if (error.name !== "AbortError" && report === current) { message = "shareError"; render(); }
+      if (error?.name === "AbortError") return;
+      if (error?.name === "NotAllowedError" || error?.name === "TypeError") downloadFallback();
+      else if (report === current) { message = "shareError"; render(); }
     }
   });
   form.addEventListener("input", () => {

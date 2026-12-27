@@ -34,7 +34,7 @@
       </select></label>
       <button type="button" data-cut-format="pdf" data-cut="pdf">Descargar PDF</button>
       <button type="button" data-cut-format="xlsx" data-cut="xlsx">Descargar Excel</button>
-      <button type="button" id="cash-cut-share" data-cut="share" hidden>Compartir reporte de actividades</button>
+      <button type="button" id="cash-cut-share" data-cut="share">Compartir reporte de actividades</button>
     </div>
     <p id="cash-cut-selection" role="status" hidden></p>
     <div id="cash-cut-table" class="table-scroll" hidden>
@@ -84,7 +84,8 @@ window.fetch = async input => {
 </script>
 <script type="module">
   import { createCashCut } from "/public/cash-cut.js";
-  const cashCut = createCashCut(() => "es");
+  const language = new URL(location.href).searchParams.get("lang") === "en" ? "en" : "es";
+  const cashCut = createCashCut(() => language);
   cashCut.open({id:"book",familyId:"family",role:"owner"},[{id:"cash",name:"Caja 1"}],"2024-03-03");
   document.querySelector("#cash-cut").open = true;
   const form = document.querySelector("#cash-cut-form");

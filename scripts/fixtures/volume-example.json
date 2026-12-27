@@ -1,0 +1,7 @@
+{
+  "boxes": 4,
+  "perBox": {"summary": 12, "statement": 2, "report": 2, "calendar": 3, "alerts": 6, "shifts": 2},
+  "shared": {"trial": 2, "consolidated": 4, "contracts": 4, "loan-calendar": 2},
+  "otherUsage": {"requests": 10000, "rowsRead": 500000, "rowsWritten": 15000},
+  "reservePercent": 25
+}

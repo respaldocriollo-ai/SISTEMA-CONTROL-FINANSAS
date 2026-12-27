@@ -19,6 +19,23 @@ for value in ("2024-03-01", "2024-03-03", "visit-1", "visit-3", "c1", "c3", "Des
 for value in ("2024-03-02", "visit-2", "c2"):
     if value in pdf:
         raise AssertionError(f"PDF download contains unselected {value}")
+for filename, title, selected_only in (("shared-fallback.pdf", "Detalle de actividades", True),
+                                       ("permission-fallback.pdf", "Activity details", False),
+                                       ("unsupported-fallback.pdf", "Detalle de actividades", False)):
+    shared_path = root / filename
+    if not shared_path.is_file() or shared_path.stat().st_size == 0:
+        raise AssertionError(f"Missing accessible share fallback {filename}")
+    shared = subprocess.run(["pdftotext", "-layout", str(shared_path), "-"], check=True,
+                            capture_output=True, text=True, encoding="utf-8").stdout
+    methods = ("Efectivo:", "Transferencia:") if title.startswith("Detalle") else ("Cash:", "Transfer:")
+    for value in (title, "Caja 1", *methods):
+        if value not in shared:
+            raise AssertionError(f"{filename} missing {value}")
+    for private in ("visit-1", "visit-2", "visit-3", "Proyecto |", "Movimientos de financiamiento", "Referencia de cierre"):
+        if private in shared:
+            raise AssertionError(f"{filename} exposed internal content {private}")
+    if selected_only and ("2024-03-02" in shared or "2024-03-03" not in shared):
+        raise AssertionError("Shared fallback did not preserve the selected non-consecutive dates")
 workbook = load_workbook(xlsx_path, data_only=True, read_only=True)
 daily = list(workbook["Detalle diario"].iter_rows(values_only=True))
 if {row[0] for row in daily[1:]} != {"2024-03-01", "2024-03-03"}:

@@ -1,5 +1,10 @@
 const words={
   es:{
+    active:"Ver equipos activos",history:"Ver bloqueos de los últimos 30 días",blocked:"Confianza retirada",
+    expired:"La confianza venció, pero sigue abierta una sesión. Puedes bloquear el acceso.",
+    historyHelp:"Bloqueos de los últimos 30 días, incluidos los de recuperación de cuenta. Solo aparecen personas a las que aún puedes ayudar. Para volver a confiar se necesita una nueva autenticación.",
+    sessionHelp:"Una sesión vigente no indica actividad en este instante. Si pierden un dispositivo, bloquéalo y revisen Telegram por separado.",
+    withSession:"Con sesión vigente",withoutSession:"Sin sesiones vigentes",noneBlocked:"Sin bloqueos en los últimos 30 días.",
     current:"Esta sesión",empty:"Sin dispositivos de confianza activos.",created:"Alta",expires:"Vence",unnamed:"Sin nombre",
     rename:"Cambiar nombre",save:"Guardar nombre",cancel:"Cancelar",name:"Nombre del dispositivo",block:"Bloquear",
     saved:"Nombre actualizado. Se mantiene el vencimiento.",removed:"Dispositivo bloqueado.",busy:"Consultando…",
@@ -11,6 +16,11 @@ const words={
     retry:"Actualizar dispositivos",next:"Más antiguos",back:"Más recientes",failed:"No se pudo verificar el cambio. Actualiza la lista antes de repetirlo."
   },
   en:{
+    active:"Show active devices",history:"Show blocks from the past 30 days",blocked:"Trust revoked",
+    expired:"Trust expired, but a session is still open. You can block access.",
+    historyHelp:"Blocks from the past 30 days, including account recovery. Only people you can still assist are shown. Restoring trust requires fresh authentication.",
+    sessionHelp:"A valid session does not imply activity right now. For a lost device, block access and check Telegram separately.",
+    withSession:"Valid session",withoutSession:"No valid sessions",noneBlocked:"No blocks in the past 30 days.",
     current:"This session",empty:"No active trusted devices.",created:"Added",expires:"Expires",unnamed:"Unnamed",
     rename:"Rename",save:"Save name",cancel:"Cancel",name:"Device name",block:"Block",
     saved:"Name updated. The expiry date is unchanged.",removed:"Device blocked.",busy:"Checking…",
@@ -33,13 +43,14 @@ export function createDeviceList(api,locale,own){
   if(!own)list.before(status);
   status.setAttribute("role","status");
   const help=node("p");
-  if(own)list.before(help);
+  const filter=node("div");
+  list.before(filter,help);
   list.after(controls);
   const root=own?"auth/devices":"device-management";
-  let query,rows=[],stack=[],next,version=0,message,busy,editing,draft,language;
+  let ownerView,query,rows=[],stack=[],next,version=0,message,busy,editing,draft,language;
   function reset(){
     ++version;
-    query=next=editing=draft=message=null;
+    ownerView=query=next=editing=draft=message=null;
     busy=false;
     rows=[];stack=[];
     render();
@@ -52,8 +63,10 @@ export function createDeviceList(api,locale,own){
     render();
     try{
       const after=pages.length?(query?"&":"?")+"after="+encodeURIComponent(pages.at(-1)):"";
-      const data=await api(root+query+after,"GET");
+      const data=await api(root+query+(ownerView?"&view="+ownerView:"")+after,"GET");
       if(version!==id)return;
+      if(ownerView && data.devices.some(row=>typeof row.hasSession!=="boolean" ||
+          (ownerView==="blocked")!==Number.isSafeInteger(row.blockedAt)))throw Error();
       rows=data.devices;
       stack=pages;
       next=data.nextCursor;
@@ -95,16 +108,26 @@ export function createDeviceList(api,locale,own){
     language=locale();
     const w=words[language];
     controls.replaceChildren();list.replaceChildren();
-    help.hidden=!own || query==null;
-    help.textContent=w.help;
-    status.textContent=query==null?"":busy?w.busy:message?w[message]:rows.length?"":w.empty;
+    const blocked=ownerView==="blocked";
+    filter.replaceChildren();
+    help.hidden=(!own && !ownerView) || query==null;
+    help.textContent=own?w.help:blocked?w.historyHelp:w.sessionHelp;
+    if(ownerView && !busy)filter.append(button(blocked?w.active:w.history,()=>{
+      ownerView=blocked?"active":"blocked";
+      rows=[];stack=[];next=message=null;
+      void load();
+    }));
+    status.textContent=query==null?"":busy?w.busy:message?w[message]:rows.length?"":blocked?w.noneBlocked:w.empty;
     if(query==null||busy)return;
     const format=new Intl.DateTimeFormat(language,{dateStyle:"medium",timeStyle:"long"});
     for(const device of rows){
       const item=node("li");
       const description=[device.username,device.label||w.unnamed,device.current?w.current:null].filter(Boolean).join(" · ");
-      const dates=w.created+" "+format.format(device.createdAt)+" · "+w.expires+" "+format.format(device.expiresAt);
+      const dates=blocked?w.blocked+" "+format.format(device.blockedAt):w.created+" "+format.format(device.createdAt)+" · "+w.expires+" "+format.format(device.expiresAt);
       item.append(node("strong",description),node("div",dates));
+      if(ownerView)item.append(node("span",device.hasSession?w.withSession:w.withoutSession));
+      if(device.trustExpired)item.append(node("p",w.expired));
+      if(blocked){list.append(item);continue;}
       if(own && editing===device.id){
         const form=node("form"),label=node("label",w.name);
         const input=Object.assign(node("input"),{required:true,maxLength:80,name:"deviceLabel",value:draft,autocomplete:"off"});
@@ -122,7 +145,7 @@ export function createDeviceList(api,locale,own){
         };
         item.append(form);
       }else if(!editing){
-        if(own)item.append(button(w.rename,()=>{
+        if(own && !device.trustExpired)item.append(button(w.rename,()=>{
           editing=device.id;draft=device.label;message=null;
           render();
           list.querySelector("input").focus();
@@ -139,7 +162,7 @@ export function createDeviceList(api,locale,own){
     controls.append(button(w.retry,()=>load()));
   }
   return {
-    reset,open(suffix=""){reset();query=suffix;return load();},
+    reset,open(suffix="",owner=false){reset();query=suffix;ownerView=!own && owner?"active":null;return load();},
     render(){if(language!==locale())render();}
   };
 }

@@ -734,7 +734,7 @@ export function createManagement({ locale, refresh }) {
       if (epoch !== deviceEpoch) return;
       delegation.show(permissions,path);
       if (permissions.role !== "owner" && !permissions.members.length) return;
-      if(book===selected)await supervisedDevices.open(scope(book));
+      if(book===selected)await supervisedDevices.open(scope(book),permissions.role==="owner");
     } catch {
       if (epoch === deviceEpoch && book === selected) familyStatus.textContent = translations[locale()].failed;
     }

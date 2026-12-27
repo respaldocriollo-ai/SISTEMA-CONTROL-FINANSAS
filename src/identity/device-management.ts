@@ -1,4 +1,4 @@
-import {listDevices} from "./device-list.ts";
+import {canBlockDevice,listDevices} from "./device-list.ts";
 import type { Database } from "../database.ts";
 import { readJsonObject } from "../http.ts";
 import { authenticatedSessionHash, authenticatedUser } from "./routes.ts";
@@ -17,13 +17,15 @@ export async function deviceManagement(request: Request, db: Database, headers: 
 
   const session=await authenticatedSessionHash(request);
   if (request.method === "GET" && !path[1]) {
-    const page=await listDevices(db,session,actor.id,url.searchParams.get("after")??"",familyId);
+    const views=url.searchParams.getAll("view");
+    if(views.length>1 || views[0]==="" || url.searchParams.getAll("familyId").length!==1)return error("INVALID_INPUT",400);
+    const page=await listDevices(db,session,actor.id,url.searchParams.get("after")??"",familyId,views[0]);
     return page?json(page):error("INVALID_INPUT",400);
   }
   if (request.headers.get("origin") !== url.origin) return error("ORIGIN_REQUIRED", 403);
   if (request.method === "DELETE" && path[1]) {
     const result = await db.prepare(`UPDATE trusted_devices SET revoked_at = ? WHERE public_id = ?
-      AND revoked_at IS NULL AND expires_at>unixepoch('subsec')*1000
+      AND revoked_at IS NULL AND ${canBlockDevice}
       AND EXISTS(SELECT 1 FROM sessions WHERE token_hash=? AND user_id=? AND revoked_at IS NULL AND expires_at>unixepoch('subsec')*1000)
       AND EXISTS (SELECT 1 FROM device_supervisors scope WHERE scope.target_id = trusted_devices.user_id
       AND scope.owner_id = ? AND scope.family_id = ?) RETURNING public_id`).bind(Date.now(), path[1], session, actor.id, actor.id, familyId).first();

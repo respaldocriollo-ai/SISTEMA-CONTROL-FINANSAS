@@ -1,6 +1,11 @@
 import { apiFetch as fetch } from "./diagnostic-log.js";
 const words = {
   es:{
+    simulate:"Simular una reserva adicional",reserve:"Importe que quieres dejar intacto",
+    percentage:"Porcentaje de cobros que esperas recibir",collected:"Cobros simulados",margin:"Margen tras pagos y reserva",
+    deficit:"Faltante para pagos y reserva",reset:"Restablecer simulación",
+    caution:"Esta simulación no mueve dinero. Un cobro puede llegar después del vencimiento. La reserva se suma a lo que ya apartaste en metas.",
+    invalid:"Introduce un importe no negativo con los decimales de la moneda, sin separadores de miles.",
     title:"Capacidad de pago", horizon:"Días desde mañana", refresh:"Actualizar", loading:"Revisando saldos y vencimientos…",
     retry:"Reintentar", error:"No se pudo verificar el informe. Intenta actualizarlo.", updated:"Informe de vencimientos actualizado.",
     today:"Hoy", through:"Hasta", overdue:"Vencido", upcoming:"Desde mañana", payable:"Por pagar", receivable:"Por cobrar",
@@ -17,6 +22,11 @@ const words = {
     navigate:"Revisar obligaciones", count:"Obligaciones", postings:"Líneas de caja registradas",
   },
   en:{
+    simulate:"Simulate an additional reserve",reserve:"Amount to keep untouched",
+    percentage:"Share of receivables you expect to collect",collected:"Simulated collections",margin:"Margin after payments and reserve",
+    deficit:"Shortfall for payments and reserve",reset:"Reset simulation",
+    caution:"This simulation does not move money. Collections may arrive after payments are due. The reserve is in addition to existing goals.",
+    invalid:"Enter a nonnegative amount using the currency’s decimal places and no grouping separators.",
     title:"Payment capacity", horizon:"Days starting tomorrow", refresh:"Refresh", loading:"Checking balances and due dates…",
     retry:"Retry", error:"Could not verify this report. Try refreshing it.", updated:"Due date report updated.",
     today:"Today", through:"Through", overdue:"Overdue", upcoming:"Starting tomorrow", payable:"Payables", receivable:"Receivables",
@@ -73,7 +83,14 @@ function node(tag,text="") {
   return el;
 }
 
-export function createOutlook(locale,formatAmount,route) {
+// Rounding down avoids treating a fraction of a minor unit as collected cash.
+export function simulateReserve(after, receivables, percent, reserve) {
+  requireValid(typeof after==="bigint" && Number.isInteger(percent) && percent>=0 && percent<=100);
+  const collected=amount(receivables)*BigInt(percent)/100n;
+  return {collected, margin:after+collected-amount(reserve)};
+}
+
+export function createOutlook(locale,formatAmount,route,parseAmount) {
   const panel = document.getElementById("outlook");
   const toolbar = node("div"), label = node("label"), title = node("span"), days = node("select");
   toolbar.className = "outlook-controls";
@@ -90,6 +107,64 @@ export function createOutlook(locale,formatAmount,route) {
 
   function line(list,key,value) {
     list.append(node("dt",words[language][key]),node("dd",value));
+  }
+
+  let reserveText="", percentage=0;
+  function scenario() {
+    const w=words[language];
+    const group=node("fieldset");
+    group.className="outlook-scenario";
+    const reserve=node("input"), share=node("input");
+    reserve.type="text";
+    reserve.inputMode="decimal";
+    reserve.maxLength=24;
+    reserve.placeholder="0";
+    reserve.value=reserveText;
+    reserve.autocomplete="off";
+    const label=node("label",w.reserve+" ("+book.currency+")");
+    label.append(reserve);
+    const slider=node("label",w.percentage);
+    const percent=node("span");
+    share.type="range";
+    share.min="0";
+    share.max="100";
+    share.step="1";
+    share.value=String(percentage);
+    slider.append(percent,share);
+    slider.hidden=data.receivable.count===0;
+    const reset=node("button",w.reset);
+    reset.type="button";
+    const status=node("div");
+    status.setAttribute("role","status");
+    function calculate() {
+      reserveText=reserve.value;
+      percentage=Number(share.value);
+      percent.textContent=percentage+" %";
+      share.setAttribute("aria-valuetext",percent.textContent);
+      const value=parseAmount(reserveText.trim() || "0",book.currency,true);
+      reserve.setAttribute("aria-invalid",String(value===null));
+      status.replaceChildren();
+      if(value===null) {
+        status.append(node("p",w.invalid));
+        return;
+      }
+      const {collected,margin}=simulateReserve(result.after,data.receivable.totalMinor,percentage,value);
+      const list=node("dl");
+      if(!slider.hidden) line(list,"collected",money(collected));
+      line(list,margin<0n?"deficit":"margin",money(margin<0n?-margin:margin));
+      status.append(list);
+    }
+    reserve.addEventListener("input",calculate);
+    share.addEventListener("input",calculate);
+    reset.addEventListener("click",()=>{
+      reserve.value="";
+      share.value="0";
+      calculate();
+      reserve.focus();
+    });
+    group.append(node("legend",w.simulate),node("p",w.caution),label,slider,status,reset);
+    calculate();
+    return group;
   }
 
   function breakdown(key) {
@@ -154,11 +229,13 @@ export function createOutlook(locale,formatAmount,route) {
       line(list,"available",money(data.availableMinor));
       const calculation = node("details");
       calculation.append(node("summary",w.available+" · "+money(data.availableMinor)),list,node("p",w.method));
-      content.append(calculation);
+      content.append(calculation,scenario());
     }
   }
 
   function clear() {
+    reserveText="";
+    percentage=0;
     controller?.abort();
     controller = data = message = result = undefined;
   }

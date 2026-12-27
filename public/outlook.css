@@ -20,3 +20,13 @@
 #outlook :is(dt,dd) { border-bottom: 1px solid var(--line); padding-block: .35rem; }
 #outlook dd { margin: 0; padding-inline-start: .5rem; font-weight: 650; text-align: end; }
 #outlook > button { margin-top: .7rem; }
+#outlook .outlook-scenario {
+  min-inline-size: 0; margin: 1rem 0; border: 1px solid var(--line);
+  padding: .8rem; border-radius: .55rem;
+}
+#outlook .outlook-scenario legend { max-width: 100%; font-weight: 750; }
+#outlook .outlook-scenario label:not([hidden]) { display: grid; gap: .35rem; margin-block: .7rem; }
+#outlook .outlook-scenario input { min-width: 0; width: 100%; }
+#outlook .outlook-scenario input[type="range"] { accent-color: var(--accent); min-height: 44px; }
+#outlook .outlook-scenario [aria-invalid=true] { border-color: var(--warning); }
+#outlook .outlook-scenario dd { font-weight: 750; }

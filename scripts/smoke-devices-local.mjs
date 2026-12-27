@@ -87,6 +87,7 @@ export async function checkDeviceLabels(origin,session){
     await others.locator("summary").click();
     const phone=others.locator("#family-device-list li").filter({hasText:"Phone 51"});
     await phone.waitFor();
+    await phone.getByText("Valid session",{exact:true}).waitFor();
     assert.equal(await phone.getByRole("button",{name:"Rename"}).count(),0);
     page.once("dialog",d=>d.dismiss());
     await phone.getByRole("button",{name:"Block"}).click();
@@ -94,6 +95,18 @@ export async function checkDeviceLabels(origin,session){
     page.once("dialog",d=>d.accept());
     await phone.getByRole("button",{name:"Block"}).click();
     await others.getByText("Device blocked.",{exact:true}).waitFor();
+    await others.getByRole("button",{name:"Show blocks from the past 30 days"}).click();
+    await phone.getByText("No valid sessions",{exact:true}).waitFor();
+    assert.match(await phone.innerText(),/Trust revoked/);
+    assert.equal(await phone.locator("button").count(),0);
+    await page.selectOption("#locale","es");
+    await phone.getByText("Sin sesiones vigentes",{exact:true}).waitFor();
+    assert.match(await phone.innerText(),/Confianza retirada/);
+    assert.equal(await others.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+    await others.getByRole("button",{name:"Ver equipos activos"}).click();
+    await others.getByText("Sin dispositivos de confianza activos.",{exact:true}).waitFor();
+    assert.equal(await phone.count(),0);
+    await page.selectOption("#locale","en");
     if(!await own.isVisible())await panel.locator("summary").click();
     page.once("dialog",d=>d.accept());
     await own.getByRole("button",{name:"Block"}).click();

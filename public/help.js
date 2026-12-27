@@ -101,6 +101,7 @@ const topics = {
       "Elige un horizonte. Se incluyen las deudas vencidas, las de hoy y las de los días siguientes en la moneda del proyecto.",
       "Del saldo registrado se apartan los saldos positivos reservados en planes y los de cuentas archivadas. Los saldos negativos reducen el disponible.",
       "Resta los pagos pendientes al disponible. Un resultado negativo indica cuánto falta. No se da por cobrado lo que aún te deben.",
+      "Prueba una reserva adicional y ajusta el porcentaje de cobros esperados. El resultado es hipotético. Al actualizar o cambiar de plazo se reinicia.",
     ]],
     obligations:["Revisar qué falta cobrar o pagar",[
       "Consulta los saldos pendientes del espacio. Filtra por dirección o estado para revisar cada vencimiento.",
@@ -269,6 +270,7 @@ const topics = {
       "Choose a horizon. Overdue amounts, payments due today and upcoming payments are included in the project currency.",
       "Positive balances in reserved and archived accounts are set aside. Negative balances reduce available funds.",
       "Subtract payments due from available funds. A negative result is the shortfall. Outstanding receivables are not treated as cash.",
+      "Try an extra reserve and adjust expected collections. This is a simulation. Refreshing or changing the horizon resets it.",
     ]],
     obligations:["Review receivables and payables",[
       "Review the outstanding amounts for this space. Filter by direction or status to inspect due dates.",

@@ -1,4 +1,4 @@
-import {deviceLabel,listDevices} from "./device-list.ts";
+import {canBlockDevice,deviceLabel,listDevices} from "./device-list.ts";
 import type { PasswordExecutorBinding } from "./password-executor.ts";
 import { readJsonObject } from "../http.ts";
 import type { Database } from "../database.ts";
@@ -87,7 +87,8 @@ export async function identityRoute(request: Request, env: IdentityEnvironment, 
     }
     if (!deviceId || !["DELETE","PATCH"].includes(request.method)) return error("METHOD_NOT_ALLOWED",405);
     if (request.headers.get("origin") !== url.origin) return error("ORIGIN_REQUIRED",403);
-    const live=`user_id=? AND public_id=? AND revoked_at IS NULL AND expires_at>unixepoch('subsec')*1000
+    const live=`user_id=? AND public_id=? AND revoked_at IS NULL
+      AND ${request.method==="DELETE"?canBlockDevice:"expires_at>unixepoch('subsec')*1000"}
       AND EXISTS(SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id AND u.disabled_at IS NULL
         WHERE s.token_hash=? AND s.user_id=trusted_devices.user_id AND s.revoked_at IS NULL
           AND s.expires_at>unixepoch('subsec')*1000)`;

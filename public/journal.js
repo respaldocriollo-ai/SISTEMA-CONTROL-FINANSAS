@@ -330,6 +330,41 @@ export function createJournal(locale) {
   const importPreviewButton = document.querySelector("#import-preview-button");
   const importConfirmButton = document.querySelector("#import-confirm-button");
   const fields = form.elements;
+  const cashHint = document.createElement("span");
+  cashHint.id = "cashier-choice";
+  cashHint.setAttribute("role", "status");
+  fields.cash.parentElement.after(cashHint);
+  const cashReview = document.createElement("strong");
+  cashReview.id = "cashier-review";
+  document.querySelector("#entry-button").before(cashReview);
+  let multipleCash = false;
+  let secondChosen = false;
+
+  function renderCashChoice() {
+    const es = locale() === "es";
+    const selected = fields.cash.selectedOptions[0];
+    cashHint.hidden = !multipleCash;
+    cashReview.hidden = !multipleCash || !fields.cash.value;
+    if (!multipleCash) {
+      cashHint.textContent = cashReview.textContent = "";
+      fields.cash.removeAttribute("aria-describedby");
+      document.querySelector("#entry-button").removeAttribute("aria-describedby");
+      return;
+    }
+    fields.cash.setAttribute("aria-describedby", cashHint.id);
+    document.querySelector("#entry-button").setAttribute("aria-describedby", cashReview.id);
+    fields.cash.options[0].textContent = es ? "Elige una caja" : "Choose a cash account";
+    document.querySelector("#cash-label").textContent = es ? "Caja o profesional" : "Cash account or professional";
+    cashHint.textContent = fields.cash.value ?
+      (es ? "Caja seleccionada: " : "Selected account: ") + selected.textContent :
+      (es ? "Elige la caja de esta operación. Para otra persona, cambia de caja antes de registrar." :
+        "Choose the account for this transaction. Switch accounts before recording for another person.");
+    const split = fields.mixed.checked && fields.secondAccount.value !== fields.cash.value;
+    cashReview.textContent = !fields.cash.value ? "" : split ?
+      (es ? "Primer pago: " : "First payment: ") + selected.textContent +
+      (es ? " · Segundo pago: " : " · Second payment: ") + fields.secondAccount.selectedOptions[0].textContent :
+      (es ? "Registrar en: " : "Save to: ") + selected.textContent;
+  }
   const budgets = createBudgets(locale, parseAmount, formatAmount, route);
   const financeContracts = createFinanceContracts(locale,parseAmount,formatAmount,route,() => {
     invalidateReport();
@@ -340,7 +375,7 @@ export function createJournal(locale) {
   const financePreview = createFinancePreview(locale,parseAmount,formatAmount);
   const invoiceInbox = createInvoiceInbox(locale,formatAmount,route);
   const inventory = createInventory(locale, route);
-  const outlook = createOutlook(locale, formatAmount, route);
+  const outlook = createOutlook(locale, formatAmount, route, parseAmount);
   const savings = createSavings(locale, parseAmount, formatAmount, route, () => outlook.refresh());
   const statement=createStatement(locale,route,formatAmount);
   const trial = createTrialBalance(locale,formatAmount,route);
@@ -579,6 +614,7 @@ export function createJournal(locale) {
     for (const select of [fields.method, fields.secondMethod]) {
       for (const option of select.options) option.textContent = words[option.value];
     }
+    renderCashChoice();
     const cashier = book?.role === "cashier";
     document.querySelector("#overview").hidden = !book || cashier || !totals;
     document.querySelector("#net-label").textContent = words.reportTotalNet;
@@ -847,6 +883,10 @@ export function createJournal(locale) {
     transferPending = undefined;
     reconciliationPending = undefined;
     reversalPending.clear();
+    multipleCash = false;
+    secondChosen = false;
+    fields.cash.replaceChildren();
+    fields.secondAccount.replaceChildren();
     form.reset();
     closureForm.reset();
     transferForm.reset();
@@ -878,7 +918,8 @@ export function createJournal(locale) {
       cashCut.open(opened, cash, to);
       selectItems(closureForm.elements.account, [{ id: "", name: "" }, ...cash]);
       if (cash.length === 1) closureForm.elements.account.value = cash[0].id;
-      selectItems(fields.cash, cash);
+      multipleCash = opened.role === "cashier" && cash.length > 1;
+      selectItems(fields.cash, multipleCash ? [{ id: "", name: "" }, ...cash] : cash);
       selectItems(fields.secondAccount, cash);
       selectItems(transferForm.elements.fromAccount, cash);
       selectItems(transferForm.elements.toAccount, cash);
@@ -910,10 +951,21 @@ export function createJournal(locale) {
   });
   fields.method.addEventListener("change", render);
   fields.secondMethod.addEventListener("change", render);
-  fields.mixed.addEventListener("change", render);
-  fields.attendanceRecord.addEventListener("change", render);
+  fields.secondAccount.addEventListener("change", () => {
+    secondChosen = true;
+    renderCashChoice();
+  });
+  fields.mixed.addEventListener("change", () => {
+    secondChosen = false;
+    if (multipleCash && fields.mixed.checked && fields.cash.value) fields.secondAccount.value = fields.cash.value;
+    render();
+  });
+  fields.attendanceRecord.addEventListener("change", () => {
+    secondChosen = false;
+    render();
+  });
   fields.cash.addEventListener("change", () => {
-    if (fields.attendanceRecord.checked) fields.secondAccount.value = fields.cash.value;
+    if ((multipleCash && !secondChosen) || fields.attendanceRecord.checked) fields.secondAccount.value = fields.cash.value;
     render();
   });
   transferForm.addEventListener("submit", async event => {
@@ -1256,6 +1308,7 @@ export function createJournal(locale) {
         fields.reason.value = "";
         fields.secondAmount.value = "";
         fields.mixed.checked = false;
+        secondChosen = false;
         fields.attendanceRecord.checked = false;
         invalidateReport();
         reportMessage = undefined;

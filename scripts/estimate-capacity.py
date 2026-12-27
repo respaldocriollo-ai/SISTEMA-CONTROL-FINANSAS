@@ -1,0 +1,80 @@
+"""Offline quota scenario. Reads only the published, redacted pilot measurements."""
+from pathlib import Path
+import argparse
+import json
+import re
+
+TABLE = Path(__file__).resolve().parents[1] / "docs/capacidad-e669ec1.md"
+LIMITS = {"requests": 100_000, "rowsRead": 5_000_000, "rowsWritten": 100_000}
+
+
+def integer(value):
+    if type(value) is not int or not 0 <= value <= 10**9:
+        raise ValueError("Se esperan cantidades enteras entre 0 y 1 000 000 000")
+    return value
+
+
+def rates(text):
+    costs = {}
+    for line in text.splitlines():
+        if not re.match(r"^\| \d{4}-", line):
+            continue
+        _, _, key, count, p95, peak, queries, rows, _ = map(str.strip, line.split("|"))
+        n, rows = integer(int(count)), integer(int(rows))
+        if not n or not re.fullmatch("[a-z-]+", key) or int(queries) < n or not 0 <= float(p95) < 7 or not float(p95) <= float(peak) <= 10:
+            raise ValueError("Medición fuera del objetivo")
+        costs[key] = max(costs.get(key, 0), (rows + n - 1)//n)
+    if not costs:
+        raise ValueError("Falta la tabla de mediciones")
+    return costs
+
+
+def estimate(scenario, costs):
+    required = {"boxes", "perBox", "shared", "otherUsage", "reservePercent"}
+    if set(scenario) != required or not isinstance(scenario, dict):
+        raise ValueError("Revisar campos del escenario")
+    boxes = integer(scenario["boxes"])
+    reserve = integer(scenario["reservePercent"])
+    usage = scenario["otherUsage"]
+    if not boxes or reserve >= 100 or not isinstance(usage, dict) or set(usage) != set(LIMITS):
+        raise ValueError("Revisar número de cajas, margen y uso adicional")
+    totals = {k: integer(usage[k]) for k in LIMITS}
+    detail = {}
+    for key, factor in (("perBox", boxes), ("shared", 1)):
+        part = scenario[key]
+        if not isinstance(part, dict) or set(part) - set(costs):
+            raise ValueError("Ruta desconocida o cantidades inválidas")
+        for route, calls in part.items():
+            n = factor * integer(calls)
+            detail[route] = detail.get(route, 0) + n
+            totals["requests"] += n
+            totals["rowsRead"] += n * costs[route]
+    if not sum(detail.values()):
+        raise ValueError("Faltan solicitudes de lectura")
+    budgets = {}
+    for key, limit in LIMITS.items():
+        allowed = limit * (100-reserve)//100
+        budgets[key] = {"projected": totals[key], "limit": limit, "afterReserve": allowed,
+                        "remaining": allowed - totals[key]}
+    return {"boxes": boxes, "routes": {k: {"calls": n, "rowsRead": n * costs[k]} for k,n in sorted(detail.items())},
+            "daily": budgets, "withinScenario": all(b["remaining"] >= 0 for b in budgets.values())}
+
+
+def unique(pairs):
+    data = dict(pairs)
+    if len(data) != len(pairs):
+        raise ValueError("Hay campos duplicados")
+    return data
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("scenario", type=Path)
+    args = parser.parse_args()
+    try:
+        data = json.loads(args.scenario.read_text(), object_pairs_hook=unique)
+        result = estimate(data, rates(TABLE.read_text()))
+    except (OSError, TypeError, ValueError):
+        parser.error("Revisar escenario y tabla de capacidad. Ver docs/escenarios-capacidad.md")
+    print(json.dumps(result, indent=2))
+    raise SystemExit(0 if result["withinScenario"] else 2)

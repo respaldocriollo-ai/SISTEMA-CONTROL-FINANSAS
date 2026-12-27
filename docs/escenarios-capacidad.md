@@ -1,0 +1,23 @@
+# Estimar el consumo diario de Finansas
+
+Usar Python 3.11 o superior. El cálculo es local. No se conecta a Cloudflare, no lee credenciales y no crea usuarios ni movimientos.
+
+```sh
+python3 scripts/estimate-capacity.py scripts/fixtures/volume-example.json
+```
+
+Para simular otra operación copiar el JSON de ejemplo fuera del repositorio. Utilizar únicamente conteos agregados y evitar nombres de cuentas o personas.
+
+| Campo | Uso |
+|---|---|
+| boxes | Número de cajas activas en el día |
+| perBox | Solicitudes por caja para cada ruta de lectura |
+| shared | Solicitudes del conjunto, por ejemplo informes generales del propietario |
+| otherUsage | Consumo total adicional en solicitudes del Worker, filas leídas y escritas en D1. Incluir el resto de la cuenta compartida y operaciones sin modelar como sesiones, escrituras, importaciones, descargas de cortes y reintentos |
+| reservePercent | Porcentaje entero de cada límite que se desea mantener libre |
+
+Las 19 etiquetas de lectura y sus mediciones figuran en [la tabla del piloto](capacidad-e669ec1.md). Para cada ruta se toma el mayor promedio observado de filas por solicitud, redondeado hacia arriba. Una pantalla puede hacer varias solicitudes. Al descargar otra copia de un archivo ya generado en memoria no se vuelve a cargar el informe. La consulta del corte anual de 366 días con una atención diaria hizo 27 solicitudes y leyó 9 063 filas en el piloto e669ec1. Si se añade ese caso al ejemplo, sumar esos importes una sola vez por consulta anual a otherUsage.
+
+Los valores de ejemplo son hipotéticos. Cuatro cajas generan 120 lecturas HTTP entre todas y 81 674 filas leídas. Con el uso adicional propuesto, el escenario suma 10 120 solicitudes, 581 674 filas leídas y 15 000 escritas. El margen del 25 % en el ejemplo es configurable. Cada saldo remaining es la diferencia frente al límite reducido por el margen. Una cifra negativa significa que habría que revisar el escenario. Se devuelve estado 2 si no cabe o la entrada es inválida.
+
+La estimación utiliza los [límites de referencia](cloudflare.md) del plan gratuito. No determina el plan contratado, la capacidad restante real, el costo de Durable Objects, el almacenamiento ni la CPU por operación. La densidad de movimientos, el período y los índices cambian el consumo. Repetir las sondas antes de extrapolar a otras cargas. No se aprueba la salida por el resultado de una simulación.
