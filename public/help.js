@@ -36,6 +36,7 @@ const topics = {
     filings:["Registrar declaraciones y pagos",[
       "Consulta el año del titular. Para registrar cambios necesitas un perfil fiscal activo y la obligación seleccionada.",
       "Selecciona la obligación y el período. Comprueba el estado, la fecha y la referencia interna. Verifica los datos antes de guardar. El ATS no requiere importe.",
+      "Descarga el PDF o Excel del año para revisar el último estado de cada obligación. El historial conserva las versiones anteriores.",
       "Para registrar un pago utiliza el importe declarado en USD y una referencia distinta. Consulta el historial para ver los cambios. El registro no envía declaraciones al SRI ni mueve dinero.",
     ]],
     inbox:["Revisar comprobantes",[
@@ -50,7 +51,7 @@ const topics = {
     fiscal:["Preparar la revisión mensual por RUC",[
       "Elige el titular de Ecuador y el mes. Comprueba el RUC de 13 dígitos antes de pulsar Preparar revisión.",
       "Revisa los proyectos del titular. Compara el diario con los documentos importados por separado. Sumar ambas cifras podría duplicar una venta.",
-      "Descarga el Excel y revisa cada moneda por separado con tu contador. Este informe interno no verifica el RUC, no calcula impuestos ni presenta declaraciones al SRI.",
+      "Descarga el PDF o el Excel y revisa cada moneda por separado con tu contador. Este informe interno no verifica el RUC, no calcula impuestos ni presenta declaraciones al SRI.",
     ]],
     transactions:["Revisar movimientos de financiación",[
       "Comprueba la contraparte, el saldo por cobrar o pagar y el historial. La fecha efectiva puede ser anterior a la del registro.",
@@ -190,6 +191,7 @@ const topics = {
     filings:["Record returns and payments",[
       "Review the year for this legal entity. Recording changes requires an active tax profile with the relevant obligation selected.",
       "Choose the obligation and period. Check the status, date and internal reference. Verify the details before saving. ATS does not require an amount.",
+      "Download the annual PDF or Excel file for the latest status of each obligation. History retains earlier versions.",
       "Record payments using the declared USD amount and a separate reference. Review history to track changes. This record does not file with the SRI or move money.",
     ]],
     inbox:["Review invoices",[
@@ -204,7 +206,7 @@ const topics = {
     fiscal:["Prepare a monthly review by RUC",[
       "Choose the Ecuadorian entity and month. Check the 13-digit RUC before selecting Prepare review.",
       "Review the entity’s projects. Compare the journal with imported documents separately. Adding them could count a sale twice.",
-      "Download Excel and review each currency separately with your accountant. This internal report does not verify the RUC, calculate taxes or file returns with the SRI.",
+      "Download PDF or Excel and review each currency separately with your accountant. This internal report does not verify the RUC, calculate taxes or file returns with the SRI.",
     ]],
     transactions:["Review financing transactions",[
       "Check the counterparty, amount payable or receivable and history. The effective date can be earlier than the recording date.",

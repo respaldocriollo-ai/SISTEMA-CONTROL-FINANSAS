@@ -8,15 +8,16 @@ type Row={id:string|null;name:string;kind:string;opening:string;debit:string;cre
 // Cast before crossing D1's JS boundary. Fail closed on oversized or broken books.
 // Filter the union before grouping. Joining the whole view to access causes
 // SQLite to materialize other books before filtering on some query plans.
+// Stream the capped lines once. Count postings from the smaller per-account groups.
 export const trial=`WITH access AS MATERIALIZED (
   SELECT b.family_id,b.id,b.name,b.currency FROM books b JOIN family_memberships m
     ON m.family_id=b.family_id AND m.user_id=? AND m.revoked_at IS NULL
   WHERE b.family_id=? AND b.id=? AND b.archived_at IS NULL
-), lines AS MATERIALIZED (
+), lines AS NOT MATERIALIZED (
   SELECT p.account_id,p.effective_date,p.side,p.amount_minor FROM book_postings_v2 p
     WHERE p.family_id=? AND p.book_id=? AND p.effective_date<=?
       AND EXISTS(SELECT 1 FROM access) LIMIT 50001
-), balances AS (
+), balances AS MATERIALIZED (
   SELECT account_id,COUNT(*) AS n,
     SUM(CASE WHEN effective_date<? THEN CASE side WHEN 'debit' THEN amount_minor ELSE -amount_minor END ELSE 0 END) AS opening,
     SUM(CASE WHEN effective_date>=? AND side='debit' THEN amount_minor ELSE 0 END) AS debit,
@@ -26,7 +27,7 @@ export const trial=`WITH access AS MATERIALIZED (
 SELECT b.name AS bookName,b.currency,v.account_id AS id,COALESCE(a.name,c.name) AS name,
    COALESCE(a.kind,CASE WHEN c.kind='lent' THEN 'asset' ELSE 'liability' END) AS kind,
    (a.archived_at IS NOT NULL OR h.revision IS NOT NULL) AS archived,
-   (SELECT COUNT(*) FROM lines) AS total,v.n AS count,CAST(v.opening AS TEXT) AS opening,
+   (SELECT COALESCE(SUM(n),0) FROM balances) AS total,v.n AS count,CAST(v.opening AS TEXT) AS opening,
    CAST(v.debit AS TEXT) AS debit,CAST(v.credit AS TEXT) AS credit
 FROM access b LEFT JOIN balances v ON 1
 LEFT JOIN ledger_accounts a ON a.family_id=b.family_id AND a.book_id=b.id AND v.account_id LIKE 'ledger:%' AND a.id=substr(v.account_id,8)

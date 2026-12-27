@@ -1,4 +1,4 @@
-import {buildTableXlsx,decimalAmount,save} from "./report-export.js";
+import {buildTablePdf,buildTableXlsx,decimalAmount,save} from "./report-export.js";
 
 const fields=["incomeMinor","expenseMinor","netMinor","issuedMinor","creditedMinor","voidedMinor","documentNetMinor","collectedMinor","refundedMinor"];
 const copy={
@@ -94,7 +94,7 @@ function tables(data,w){
 }
 
 const range=months=>months.length===1?months[0]:months[0]+" – "+months.at(-1);
-export function fiscalPeriodFile(map,entity,month,period,locale,checkFiscal){
+export function fiscalPeriodFile(map,entity,month,period,locale,checkFiscal,format="xlsx"){
   const data=groupFiscalPeriod(map,entity,month,period,checkFiscal);
   ensure(data.projects.length);
   const w=copy[locale];
@@ -106,6 +106,20 @@ export function fiscalPeriodFile(map,entity,month,period,locale,checkFiscal){
     summary.push([w.currency,row.currency],[w.projects,String(row.bookCount)],[w.count,String(row.invoiceCount)]);
     fields.forEach((key,i)=>summary.push([w.labels[i],{decimal:decimalAmount(row[key],row.currency)}]));
   }
+  if(format==="pdf"){
+    const header=summary.slice(0,6);
+    function section(title,row,details){
+      const amounts=fields.map((key,i)=>[w.labels[i],decimalAmount(row[key],row.currency)]);
+      return [[title,row.currency,...details],[w.count,String(row.invoiceCount)],...amounts,[" "]];
+    }
+    const groups=[
+      ...data.totals.map(row=>section(w.summary,row,[w.projects,String(row.bookCount)])),
+      ...data.monthly.map(row=>section(w.month,row,[row.month,w.projects,String(row.bookCount)])),
+      ...data.projects.map(row=>section(w.project,row,[row.bookName,row.archived?w.archived:w.active]))
+    ];
+    return buildTablePdf(w.title,header,{repeat:header,groups,lineWidth:76});
+  }
+  ensure(format==="xlsx");
   const widths=[16,38,19,...Array(10).fill(24)];
   return buildTableXlsx(monthly,{name:w.months,columns:widths.length,widths,freeze:true,
     summary:{name:w.summary,rows:summary},details:{name:w.projects,rows:projects,widths}});
@@ -134,7 +148,7 @@ export function createFiscalPeriod(anchor,api,checkFiscal){
   panel.id="fiscal-period";
   anchor.after(panel);
   const guide=node("p"),notice=node("p"),form=node("form"),period=node("select"),month=node("input");
-  const run=node("button"),download=node("button"),status=node("p"),body=node("div");
+  const run=node("button"),download=node("button"),pdf=node("button"),status=node("p"),body=node("div");
   const field=control=>{
     const label=node("label"),caption=node("span");
     label.append(caption,control);
@@ -147,19 +161,20 @@ export function createFiscalPeriod(anchor,api,checkFiscal){
   month.required=true;
   month.name="month";
   run.type="submit";
-  change.type=download.type="button";
+  pdf.type=change.type=download.type="button";
   run.dataset.period="run";
+  pdf.dataset.period="pdf";
   download.dataset.period="download";
   status.setAttribute("role","status");
   form.append(run);
-  panel.append(heading,identity,change,guide,notice,form,status,body,download);
-  panel.hidden=download.hidden=true;
+  panel.append(heading,identity,change,guide,notice,form,status,body,download,pdf);
+  panel.hidden=pdf.hidden=download.hidden=true;
   let version=0,scope,holder,language,w,report;
   function clear(){
     version++;
     report=null;
     status.textContent="";
-    download.hidden=true;
+    pdf.hidden=download.hidden=true;
     body.replaceChildren();
     run.disabled=!/^\d{13}$/.test(holder?.taxIdentifier??"");
     if(run.disabled && w && !panel.hidden) status.textContent=w.invalid;
@@ -203,17 +218,17 @@ export function createFiscalPeriod(anchor,api,checkFiscal){
       body.append(table(w.months,monthly),table(w.projects,projects));
       report={map,ref,kind,months};
       status.textContent=w.ready;
-      download.hidden=false;
+      pdf.hidden=download.hidden=false;
     }catch{
       if(turn===version){clear();status.textContent=w.error;}
     }finally{if(turn===version) run.disabled=false;}
   };
-  download.onclick=()=>{
+  for(const [control,format] of [[download,"xlsx"],[pdf,"pdf"]]) control.onclick=()=>{
     if(!available() || !report || report.ref!==month.value || report.kind!==period.value) return;
     try{
       const {map,ref,kind,months}=report;
-      const file=fiscalPeriodFile(map,holder,ref,kind,language,checkFiscal);
-      save(file,"EC-"+months[0]+(months.length>1?"_"+months.at(-1):"")+".xlsx");
+      const file=fiscalPeriodFile(map,holder,ref,kind,language,checkFiscal,format);
+      save(file,"EC-"+months[0]+(months.length>1?"_"+months.at(-1):"")+"."+format);
     }catch{clear();status.textContent=w.error;}
   };
   return (book,entity,locale)=>{
@@ -239,6 +254,7 @@ export function createFiscalPeriod(anchor,api,checkFiscal){
     period.value=same && prior?prior:"half";
     if(!same) month.value=new Intl.DateTimeFormat("sv-SE",{year:"numeric",month:"2-digit",timeZone:"America/Guayaquil"}).format();
     run.textContent=w.run;
+    pdf.textContent=language==="es"?"Descargar PDF del período":"Download period as PDF";
     download.textContent=w.download;
   };
 }

@@ -227,6 +227,14 @@ async function checkFilings(page){
   for(const value of ["PAGO-01","<v>37.25</v>"]) assert.ok(bytes.includes(value));
   assert.equal(bytes.includes("TEST-01"),false);
   await xlsx.delete();
+  const pendingPdf=page.waitForEvent("download");
+  await panel.getByRole("button",{name:"PDF de declaraciones"}).click();
+  const pdf=await pendingPdf;
+  const pdfBytes=readFileSync(await pdf.path());
+  assert.ok(pdfBytes.includes("%PDF-"));
+  for(const value of ["PAGO-01","37.25","Control interno"]) assert.ok(pdfBytes.includes(Buffer.from(value).toString("hex")));
+  assert.ok(!pdfBytes.includes(Buffer.from("TEST-01").toString("hex")));
+  await pdf.delete();
   await panel.getByRole("button",{name:"Ver historial"}).click();
   await panel.locator("article").filter({hasText:"TEST-01"}).waitFor();
   assert.equal(await panel.locator("article").count(),3);
@@ -245,6 +253,7 @@ async function checkPeriod(page,lang){
     await panel.getByText(/No se pudo comprobar el período completo/).waitFor();
     assert.equal(await panel.locator("table").count(),0);
     assert.ok(await panel.locator("[data-period=download]").isHidden());
+    assert.ok(await panel.locator("[data-period=pdf]").isHidden());
   }
   await panel.locator("[data-period=run]").click();
   await panel.locator("table").first().waitFor({timeout:30000});
@@ -255,6 +264,14 @@ async function checkPeriod(page,lang){
   assert.equal(file.suggestedFilename(),"EC-2024-01_2024-"+(lang==="es"?"06":"12")+".xlsx");
   const bytes=readFileSync(await file.path());
   for(const value of ["Proyecto fiscal","2024-01","sheet3.xml"]) assert.ok(bytes.includes(value));
+  const pendingPdf=page.waitForEvent("download");
+  await panel.locator("[data-period=pdf]").click();
+  const pdf=await pendingPdf;
+  assert.equal(pdf.suggestedFilename(),file.suggestedFilename().replace(".xlsx",".pdf"));
+  const pdfBytes=readFileSync(await pdf.path());
+  for(const value of ["Proyecto fiscal","2024-01",lang==="es"?"2024-06":"2024-12"])
+    assert.ok(pdfBytes.includes(Buffer.from(value).toString("hex")));
+  await pdf.delete();
   await file.delete();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
 }

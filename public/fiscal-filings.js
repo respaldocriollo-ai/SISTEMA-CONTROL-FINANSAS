@@ -1,8 +1,8 @@
 import {apiFetch} from "./diagnostic-log.js";
-import {decimalAmount,buildTableXlsx,save as saveFile} from "./report-export.js";
+import {decimalAmount,buildTablePdf,buildTableXlsx,save as saveFile} from "./report-export.js";
 
 const labels={
-  es:{download:"Excel de declaraciones",title:"Declaraciones y pagos",guide:"Registro interno por titular en USD. Elige el período que corresponda según tu revisión. No se envían datos al SRI ni se generan movimientos en el diario.",
+  es:{pdf:"PDF de declaraciones",internal:"Control interno · Sin validez como comprobante del SRI",download:"Excel de declaraciones",title:"Declaraciones y pagos",guide:"Registro interno por titular en USD. Elige el período que corresponda según tu revisión. No se envían datos al SRI ni se generan movimientos en el diario.",
     year:"Año",period:"Período",annual:"Anual",first:"Primer semestre",second:"Segundo semestre",obligation:"Obligación",
     vat:"IVA",income:"Impuesto a la renta",withholding:"Retenciones",ats:"ATS",state:"Estado",pending:"Pendiente",prepared:"Preparada",submitted:"Presentada",paid:"Pagada",correction:"Sustitutiva presentada",
     date:"Fecha del estado",amount:"Importe en USD",reference:"Código interno de referencia",hint:"Usa de 3 a 40 letras, números, guiones o guiones bajos. Evita datos personales. Para un pago usa su propia referencia.",
@@ -10,7 +10,7 @@ const labels={
     empty:"Sin declaraciones registradas para el año.",current:"Últimos estados",version:"Revisión",choose:"Nueva declaración",close:"Cerrar",none:"El perfil no tiene obligaciones seleccionadas.",
     busy:"Consultando…",saving:"Guardando…",saved:"Estado guardado.",error:"No se pudo verificar el registro. Consulta el año de nuevo.",invalid:"Revisa la fecha, el importe y la referencia.",
     conflict:"La ficha cambió. Vuelve a consultar el año antes de guardar.",required:"Activa y revisa el perfil fiscal del titular para gestionar declaraciones.",recorded:"Registrada"},
-  en:{download:"Download returns",title:"Returns and payments",guide:"Internal records by entity in USD. Choose the period according to your review. No information is sent to the SRI and no journal entries are created.",
+  en:{pdf:"Download returns as PDF",internal:"Internal use only · Not an official SRI receipt",download:"Download returns",title:"Returns and payments",guide:"Internal records by entity in USD. Choose the period according to your review. No information is sent to the SRI and no journal entries are created.",
     year:"Year",period:"Period",annual:"Annual",first:"First semester",second:"Second semester",obligation:"Obligation",
     vat:"VAT",income:"Income tax",withholding:"Withholdings",ats:"ATS",state:"Status",pending:"Pending",prepared:"Prepared",submitted:"Filed",paid:"Paid",correction:"Amendment filed",
     date:"Status date",amount:"Amount in USD",reference:"Internal reference",hint:"Enter 3 to 40 letters, digits, hyphens or underscores. Avoid personal details. Use the payment’s own reference.",
@@ -42,9 +42,9 @@ export function filingAmount(value){
   return String(minor);
 }
 
-export function filingsFile(data,holder,year,language){
+export function filingsFile(data,holder,year,language,format="xlsx"){
   const w=labels[language],seen=new Set();
-  if(!w || data.holderId!==holder.id || data.year!==year || data.currency!=="USD" ||
+  if(!w || !["xlsx","pdf"].includes(format) || data.nextBefore!=null || data.holderId!==holder.id || data.year!==year || data.currency!=="USD" ||
      !Array.isArray(data.filings) || !data.filings.length || data.filings.length>60) throw Error();
   const headings=[w.obligation,w.period,w.state,w.date,w.amount,w.reference,w.version,w.recorded+" (UTC)"];
   const rows=[headings];
@@ -55,9 +55,24 @@ export function filingsFile(data,holder,year,language){
       !/^\d{4}(-(?:S[12]|0[1-9]|1[0-2]))?$/.test(period) || period.slice(0,4)!==year ||
       !Number.isSafeInteger(item.revision) || item.revision<1 || !Number.isSafeInteger(item.recordedAt) ||
       (amountMinor!==null && (obligation==="ats" || !/^(0|[1-9]\d{0,12})$/.test(amountMinor)))) throw Error();
+    const formal=["paid","submitted","correction"].includes(state);
+    if(typeof item.date!=="string" || !/^\d{4}-\d{2}-\d{2}$/.test(item.date) ||
+      !Number.isFinite(Date.parse(item.date)) || new Date(item.date).toISOString().slice(0,10)!==item.date ||
+      (item.reference!=null && (typeof item.reference!=="string" || !/^[\w-]{3,40}$/.test(item.reference) || /\d{10}/.test(item.reference))) ||
+      (formal && (!item.reference || (obligation!=="ats" && amountMinor===null))) ||
+      (amountMinor!==null && (typeof amountMinor!=="string" || BigInt(amountMinor)>1000000000000n)) ||
+      (state==="paid" && (obligation==="ats" || amountMinor==="0"))) throw Error();
     seen.add(key);
     rows.push([w[obligation],period,w[state],item.date,amountMinor===null?"":{decimal:decimalAmount(amountMinor,"USD")},
       item.reference??"",String(item.revision),new Date(item.recordedAt).toISOString()]);
+  }
+  if(format==="pdf"){
+    const header=[[w.internal],[holder.name],[holder.taxIdentifier,year,"USD"],[w.current,String(rows.length-1)]];
+    const groups=rows.slice(1).map(([tax,period,state,date,amount,reference,revision,stamp])=>[
+      [tax,period,state],[w.date,date,w.amount,amount||"—"],
+      [w.reference,reference||"—"],[w.version,revision,w.recorded+" (UTC)",stamp],[" "]
+    ]);
+    return buildTablePdf(w.title,header,{repeat:header,groups,lineWidth:76});
   }
   return buildTableXlsx(rows,{name:w.title,columns:headings.length,freeze:true,decimalPlaces:2,
     widths:[36,16,26,18,20,36,14,32],summary:{name:year,rows:[[holder.name,holder.taxIdentifier],[w.guide]]}});
@@ -200,8 +215,8 @@ export function createFilings(anchor){
     if(saved) status.textContent=w.saved;
     if(data.obligations.length) list.append(button(w.choose,()=>edit()));
     else list.append(node("p",w.none));
-    if(data.filings.length) list.append(button(w.download,()=>{
-      try{saveFile(filingsFile(data,holder,year.value,language),"EC-"+year.value+"-estados.xlsx");}
+    if(data.filings.length) for(const format of ["xlsx","pdf"]) list.append(button(format==="pdf"?w.pdf:w.download,()=>{
+      try{saveFile(filingsFile(data,holder,year.value,language,format),"EC-"+year.value+"-estados."+format);}
       catch{status.textContent=w.error;}
     }));
     list.append(node("h4",w.current));

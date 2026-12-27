@@ -70,9 +70,34 @@ test("trial query scopes each posting branch by family, book and end date before
     const plan=sql.prepare("EXPLAIN QUERY PLAN "+trial).all("a","home","one","home","one","2024-02-29",
       "2024-02-01","2024-02-01","2024-02-01").map(r=>String(r.detail));
     assert.ok(!plan.includes("MATERIALIZE book_postings_v2"));
+    assert.ok(!plan.includes("MATERIALIZE lines"));
     for(const [index,expected] of [["journal_by_date",2],["journal_transfers_by_date",2],["finance_by_date",1]] as const){
       const searches=plan.filter(line=>line.includes(index) && line.includes("family_id=? AND book_id=? AND effective_date<"));
       assert.equal(searches.length,expected,index);
     }
   } finally { sql.close(); }
+});
+
+test("trial preserves the empty book and rejects the 50001st posting even in a single group",async()=>{
+  const {sql,call}=await fixture();
+  try{
+    const empty=await call(report);
+    assert.equal(empty.status,200);
+    assert.equal(empty.body.postingCount,0);
+    assert.deepEqual(empty.body.rows,[]);
+    // A temporary view only in this isolated connection exercises the read cap
+    // without generating 50,001 unrelated journal writes.
+    sql.exec(`CREATE TEMP VIEW book_postings_v2 AS
+      WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<50001)
+      SELECT 'home' family_id,'one' book_id,'ledger:cash' account_id,
+        CASE WHEN n=50001 THEN '2024-02-29' ELSE '2024-02-01' END effective_date,
+        CASE WHEN n%2=0 THEN 'credit' ELSE 'debit' END side,1000000000000 amount_minor FROM seq`);
+    const full=await call(report.replace("02-29","02-28"));
+    assert.equal(full.status,200);
+    assert.equal(full.body.postingCount,50000);
+    assert.equal(full.body.totals.debitMinor,"25000000000000000");
+    const exceeded=await call(report);
+    assert.equal(exceeded.status,422);
+    assert.equal(exceeded.body.code,"TRIAL_CAPACITY");
+  }finally{sql.close();}
 });

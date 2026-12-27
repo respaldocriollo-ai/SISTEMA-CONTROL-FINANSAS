@@ -82,3 +82,17 @@ test("Excel contains a bilingual monthly, summary and project breakdown with saf
     assert.ok(!bytes.includes("<f>"));
   }
 });
+
+test("period PDF identifies the entity and currency in every group and refuses partial months",async()=>{
+  for(const lang of ["es","en"]){
+    const map=fixture("year");
+    const download=()=>fiscalPeriodFile(map,entity,"2024-02","year",lang,checkFiscal,"pdf");
+    const pdf=download();
+    assert.equal(pdf.type,"application/pdf");
+    const raw=Buffer.from(await pdf.arrayBuffer()).toString("latin1");
+    for(const text of ["2024-12","2024-01","USD","JPY",entity.taxIdentifier,"Equipo","Dos","Tres","276.00"])
+      assert.ok(raw.includes(Buffer.from(text).toString("hex")),text);
+    map.delete("2024-11");
+    assert.throws(download);
+  }
+});
