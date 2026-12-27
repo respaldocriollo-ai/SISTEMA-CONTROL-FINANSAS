@@ -99,10 +99,10 @@ export async function financeContractsRoute(request:Request,db:Database,headers:
       const result=await db.prepare(`INSERT INTO finance_contracts
         (family_id,book_id,id,kind,name,counterparty,currency,start_date,limit_minor,cut_day,due_day,last4,
          actor_id,created_at,idempotency_key,fingerprint)
-        SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ${unusedKey}`)
+        SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ${unusedKey} RETURNING id`)
         .bind(family,book,contractId,data.kind,data.name,data.counterparty,currency,data.startDate,Number(data.limitMinor),
-          data.cutDay,data.dueDay,data.last4,user.id,now,key,fingerprint,...scope).run();
-      if (result.meta.changes===1) return json({id:contractId,revision:1},201);
+          data.cutDay,data.dueDay,data.last4,user.id,now,key,fingerprint,...scope).first<{id:string}>();
+      if (result?.id===contractId) return json({id:contractId,revision:1},201);
     } else {
       const {revision,archived}=input;
       const reason=label(input.reason,180);

@@ -145,12 +145,12 @@ export async function financeEventRoute(request:Request,db:Database,headers:Head
        external_reference,idempotency_key,fingerprint,principal_minor,interest_minor,fee_minor,cash_account_id,
        purchase_account_id,interest_category_id,fee_category_id,method,purchase_event_id,reversal_of_event_id,local_today,
        obligation_id,obligation_revision)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`)
       .bind(family,book,event,contract,sequence,currency,part.operation,effectiveDate,now,user.id,reason.trim()||null,
         reference.trim()||null,key,fingerprint,part.principalMinor,part.interestMinor,part.feeMinor,part.cashId,
         part.purchaseId,part.interestId,part.feeId,part.method,part.purchaseEventId,reversalOf,today,
-        obligationId,obligationRevision).run();
-    if(result.meta.changes===1) return json({id:event,sequence},201);
+        obligationId,obligationRevision).first<{id:string}>();
+    if(result?.id===event) return json({id:event,sequence},201);
   } catch(cause) {
     if(!(cause instanceof Error) || !/FINANCE_|UNIQUE constraint failed|CHECK constraint failed|FOREIGN KEY constraint failed/.test(cause.message)) throw cause;
     const prior=await replay();
