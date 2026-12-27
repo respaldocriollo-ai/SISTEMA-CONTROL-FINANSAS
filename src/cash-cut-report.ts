@@ -185,18 +185,21 @@ export async function cashCutReportRoute(request: Request, db: Database, headers
     SELECT a.effective_date FROM cash_activity a JOIN permitted USING(family_id,book_id,account_id)
       WHERE a.effective_date BETWEEN ? AND ?
     UNION
-    SELECT e.effective_date FROM journal_entries e JOIN permitted p
+    -- Start with the authorized account. Otherwise SQLite can scan attendance
+    -- and reversal indexes for every family before filtering the requested days.
+    SELECT e.effective_date FROM permitted p CROSS JOIN journal_entries e
       ON p.family_id = e.family_id AND p.book_id = e.book_id AND p.account_id = e.cash_account_id
       WHERE e.attendance_record = 1 AND e.reversal_of_entry_id IS NULL AND e.effective_date BETWEEN ? AND ?
     UNION
-    SELECT reversal.effective_date FROM journal_entries reversal JOIN journal_entries original
+    SELECT reversal.effective_date FROM permitted p CROSS JOIN journal_entries reversal
+      ON reversal.family_id = p.family_id AND reversal.book_id = p.book_id
+      CROSS JOIN journal_entries original
       ON original.family_id = reversal.family_id AND original.book_id = reversal.book_id
-        AND original.id = reversal.reversal_of_entry_id JOIN permitted p
-      ON p.family_id = original.family_id AND p.book_id = original.book_id AND p.account_id = original.cash_account_id
+        AND original.id = reversal.reversal_of_entry_id AND p.account_id = original.cash_account_id
       WHERE original.attendance_record = 1 AND reversal.reversal_of_entry_id IS NOT NULL
         AND reversal.effective_date BETWEEN ? AND ?
     UNION
-    SELECT event.effective_date FROM finance_events event JOIN permitted p
+    SELECT event.effective_date FROM permitted p CROSS JOIN finance_events event
       ON p.family_id = event.family_id AND p.book_id = event.book_id AND p.account_id = event.cash_account_id
       WHERE event.effective_date BETWEEN ? AND ?
   )
