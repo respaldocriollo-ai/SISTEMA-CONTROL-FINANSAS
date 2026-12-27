@@ -1,0 +1,58 @@
+"""Read Cloudflare counters for the exact intervals from probe-pilot-reads.mjs."""
+import argparse
+import datetime as dt
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+
+def windows(records):
+    if not 2<=len(records)<=9 or records[-1]!={"closed":True}:
+        raise ValueError("Missing logout or invalid sample size")
+    previous=None
+    seen=set()
+    for sample in records[:-1]:
+        name=sample["name"]
+        if name not in ("statement","trial","alerts","contracts","calendar","summary","consolidated","report") or name in seen:
+            raise ValueError("Unexpected route label")
+        seen.add(name)
+        count=sample["count"]
+        if type(count) is not int or not 1<=count<=10 or len(sample["latency"])!=count:
+            raise ValueError("Unexpected request count")
+        start,end=[dt.datetime.fromisoformat(sample[key]) for key in ("start","end")]
+        if not all(x.utcoffset()==dt.timedelta(0) for x in (start,end)) or not start<end:
+            raise ValueError("Expected UTC timestamps")
+        if previous and (start-previous).total_seconds()<5:
+            raise ValueError("Overlapping measurements")
+        previous=end
+        # The probe reserves at least 5.1 seconds around each group of requests.
+        yield name,count,start.replace(microsecond=0)-dt.timedelta(seconds=2),end.replace(microsecond=0)+dt.timedelta(seconds=3)
+
+
+def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument("samples",type=Path)
+    parser.add_argument("version")
+    args=parser.parse_args()
+    if not re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}",args.version):
+        parser.error("Expected a Worker version UUID")
+    data=[json.loads(line) for line in args.samples.read_text().splitlines()]
+    checks=list(windows(data))
+    passed=True
+    for name,count,start,end in checks:
+        command=[sys.executable,str(Path(__file__).with_name("pilot-capacity.py")),
+                 "--from",start.isoformat(),"--to",end.isoformat(),
+                 "--expected-requests",str(count),"--verify-read-version",args.version]
+        call=subprocess.run(command,capture_output=True,text=True)
+        if call.returncode not in (0,2):
+            raise SystemExit("Telemetry unavailable for "+name)
+        result=json.loads(call.stdout)
+        print(json.dumps({"route":name,**result}),flush=True)
+        passed=passed and result["readStatus"]=="verified_read_sample"
+    return 0 if passed else 2
+
+
+if __name__=="__main__":
+    raise SystemExit(main())

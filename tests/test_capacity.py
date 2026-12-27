@@ -9,6 +9,19 @@ window = module["smoke_window"]
 
 
 class CapacityTest(unittest.TestCase):
+    def test_probe_isolation(self):
+        windows = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/verify-pilot-probes.py"))["windows"]
+        sample = dict(name="trial", start="2026-12-27T06:13:31.694Z", end="2026-12-27T06:13:32.884Z", count=2, latency=[242,411])
+        second = dict(sample,name="statement",start="2026-12-27T06:13:38.100Z",end="2026-12-27T06:13:41.150Z")
+        closed = dict(closed=True)
+        intervals=list(windows([sample,second,closed]))
+        self.assertLess(intervals[0][3],intervals[1][2])
+        for records in ([sample], [sample,dict(closed=False)], [dict(sample,count=5),closed],
+                        [dict(sample,name="user/private"),closed], [sample,dict(second,name="trial"),closed],
+                        [sample,dict(second,start="2026-12-27T06:13:33.000Z"),closed]):
+            with self.assertRaises(ValueError):
+                list(windows(records))
+
     def test_window(self):
         run = dict(reportStartedAtUtc="2026-12-26T21:12:21.623Z", reportFinishedAtUtc="2026-12-26T21:12:25.588Z",
                    reportRequestCount=10, repetitions=10, sessionRevoked=True, results=[{"status": 200}] * 10)

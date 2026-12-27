@@ -204,3 +204,31 @@ python scripts/check-currency-exports.py "$directorio" 179
 Ejecutar `python3 scripts/rehearse-upgrade.py` con Python y SQLite recientes. El ensayo crea únicamente datos sintéticos en memoria y copias temporales. Usa dos familias con los mismos identificadores de proyecto y monedas distintas, un año bisiesto completo, pagos mixtos, obligaciones e inventario. Comprueba integridad, referencias, lectura de vistas y huellas por tabla de los datos previos en cada migración. Restaura cada copia en otra conexión y contrasta esquema y datos. La prueba se detiene si aparece una migración que transforma datos previos. Una transformación intencional requiere definir la equivalencia que se comprobará antes de actualizar esa prueba.
 
 El ensayo no reemplaza el respaldo del entorno de destino, su restauración verificada, la prueba de recuperación del Worker ni la autorización del propietario. El 27 de diciembre de 2026 se verificaron 40 tablas y 4 413 filas de la base sintética inicial en los pasos 0031–0041. Ninguna operación de esta prueba lee el piloto.
+
+### Versión con financiación limitada a la familia de prueba
+
+Hasta terminar la revisión de capacidad, mantener en el archivo privado del piloto `FINANCE_EVENTS_ENABLED="true"` y `FINANCE_EVENTS_FAMILY="synthetic-pilot-finansas"`. Si se omite el segundo identificador, el primero habilita movimientos en todas las familias autorizadas por rol. Para detener nuevas altas dejando visible la consulta en la familia de prueba, conservar el filtro y activar `FINANCE_EVENTS_READ_ONLY="true"`. Conservar la configuración de autenticación existente. Nunca mover credenciales a la configuración compartida.
+
+Verificar el respaldo antes de aplicar el esquema. Los comandos siguientes asumen que se exportó SQL de una base del piloto en 0030 o posterior a una ruta privada fuera de Git. Verificar el resumen SHA-256 antes de restaurar. El script no aplica SQL en la nube. Ejecuta el respaldo de confianza en memoria y prueba todas las migraciones restantes. Si se pasa un segundo respaldo, compara esquema e identidad de filas originales columna por columna. Obtener esa copia justo después de migrar y antes de iniciar pruebas autenticadas.
+
+```sh
+python scripts/check-pilot-backup.py "$ANTES"
+python scripts/check-pilot-backup.py "$ANTES" "$DESPUES"
+```
+
+El ensayo financiero utiliza una identidad preexistente verificada y un proyecto de prueba con marcador local. Registra solo en ese proyecto, se puede repetir y rechaza actividad ajena. Ejecutar un único ensayo por vez. Tras el acceso de titular usar el siguiente período del autenticador antes de volver a iniciar sesión.
+
+```sh
+node scripts/smoke-finance-pilot.mjs --local
+NODE_USE_ENV_PROXY=1 node scripts/smoke-finance-pilot.mjs --pilot "$sha"
+```
+
+Para medir lecturas de la cuenta sintética separar los grupos por ruta y utilizar únicamente muestras con cierre de sesión confirmado. No ejecutar simultáneamente otros recorridos remotos. Las pruebas locales no afectan la telemetría. Esperar a que Cloudflare publique contadores de D1 y Workers antes de consultar. Si hay muestreo incompleto no declarar éxito. Reportar también las muestras lentas.
+
+```sh
+umask 077
+NODE_USE_ENV_PROXY=1 node scripts/probe-pilot-reads.mjs "$sha" trial,statement,calendar,consolidated,alerts,contracts,summary,report 5 > "$MUESTRA"
+python scripts/verify-pilot-probes.py "$MUESTRA" "$VERSION_WORKER" > "$CONTADORES"
+```
+
+`MUESTRA` y `CONTADORES` son rutas de archivos privados fuera del repositorio. Cada línea de contadores informa la ruta, número de solicitudes, tiempos en microsegundos y actividad D1. El estado verified_read_sample requiere que coincidan versión y número de solicitudes, sin errores ni escrituras, con filas leídas, p95 por debajo de 7 ms y máximo de 10 ms. La prueba de lectura de contratos en el proyecto base no sustituye al recorrido de un préstamo real en el proyecto sintético aislado.
