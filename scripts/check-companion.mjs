@@ -33,6 +33,13 @@ export async function checkCompanion(page) {
   for(const key of ["calendar","obligations","finance","contracts"])
     assert.equal(await box.locator("[data-companion-topic="+key+"]").count(),1);
   assert.equal(await box.locator("[data-companion-topic=transactions]").count(),0);
+  const search=box.getByRole("searchbox",{name:"Buscar en preguntas y respuestas"});
+  await search.fill("ATENCION");
+  assert.ok(await box.locator("[data-companion-topic=activity]:visible").count()>0);
+  await search.fill("sin_coincidencia");
+  assert.equal(await box.locator("details details:visible").count(),0);
+  assert.match(await box.innerText(),/Sin resultados/);
+  await search.fill("");
   const question = box.getByText("¿Qué incluyo al contar el efectivo?",{exact:true});
   await question.click();
   await box.getByText(/Cuenta los billetes/).waitFor();
@@ -43,6 +50,15 @@ export async function checkCompanion(page) {
   await page.click("#closure-panel > summary");
   await amount.focus();
   await trigger.click();
+  const size=box.locator(".companion-size");
+  const font=()=>box.evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
+  const regular=await font();
+  await size.click();
+  assert.ok(await font()>regular*1.15);
+  await page.keyboard.press("Escape");
+  await trigger.click();
+  assert.equal(await size.getAttribute("aria-pressed"),"true");
+  assert.equal(await box.evaluate(()=>localStorage.getItem("finansas.guide.large")),"1");
   await box.getByText("Elegir personaje").click();
   const options=box.locator(".characters button");
   assert.equal(await options.count(),8);
@@ -75,6 +91,9 @@ export async function checkCompanion(page) {
       }
     }
   }
+  assert.equal(await box.evaluate(el=>getComputedStyle(el).animationName),"none");
+  await size.click();
+  assert.equal(await font(),regular);
   await page.emulateMedia({reducedMotion:"no-preference"});
   await box.getByText("Iniciar recorrido",{exact:true}).click();
   await page.locator("#guided-tour").waitFor();
@@ -106,6 +125,9 @@ export async function checkCompanion(page) {
   await page.selectOption("#locale","en");
   await trigger.click();
   assert.match(await box.innerText(),/Available tours/);
+  await box.getByText("Frequently asked questions").click();
+  await box.getByRole("searchbox",{name:"Search questions and answers"}).fill("payment");
+  assert.match(await box.innerText(),/Matches: [1-9]/);
   await page.keyboard.press("Escape");
   await page.selectOption("#locale","es");
   console.log("Companion avatars, positions, tours, validation, restoration and locale verified.");

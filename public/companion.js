@@ -109,7 +109,9 @@ export function companion(locale, destinations, start) {
   const avatar = button("",()=>panel.hidden ? show() : close());
   avatar.id = "companion-toggle";
   avatar.setAttribute("aria-controls",panel.id);
+  let hidden=Boolean(preference("hidden",2)), large=Boolean(preference("large",2));
   const reset = button("",()=>{
+    hidden=false;
     remember("hidden",0);
     root.hidden = false;
     reset.hidden = true;
@@ -166,14 +168,14 @@ export function companion(locale, destinations, start) {
   }
   for (const type of ["focusin","click"]) workspace.addEventListener(type,event=>locate(event.target));
   workspace.addEventListener("invalid",event=>{
-    if (invalid && !invalid.validity.valid && invalid.isConnected) return;
+    if (invalid && !invalid.validity?.valid && invalid.isConnected) return;
     issue=null;
     invalid = event.target;
     locate(invalid);
     refresh();
   },true);
   workspace.addEventListener("input",event=>{
-    if(invalid && ((event.target===invalid && invalid.validity.valid) ||
+    if(invalid && !root.contains(event.target) && ((event.target===invalid && invalid.validity?.valid) ||
       (issue && event.target.form===invalid.form))) {
       issue=invalid=null; refresh();
       if(!panel.hidden) close(false);
@@ -204,7 +206,19 @@ export function companion(locale, destinations, start) {
     const header = element("div");
     header.className="companion-heading";
     header.append(portrait(selected),element("strong",names[selected]),button(t[1],()=>close()));
-    panel.replaceChildren(header);
+    const spanish=locale()==="es";
+    const resize=button(spanish?"Letra grande":"Large text",()=>{
+      large=!large;
+      remember("large",Number(large));
+      applySize();
+    });
+    resize.className="companion-size";
+    function applySize() {
+      panel.classList.toggle("large-text",large);
+      resize.setAttribute("aria-pressed",String(large));
+    }
+    applySize();
+    panel.replaceChildren(header,resize);
     if (invalid && (!invalid.isConnected || invalid.closest("[hidden]") || invalid.disabled ||
       (!issue && invalid.validity.valid))) issue=invalid=null;
     if (invalid) {
@@ -252,6 +266,35 @@ export function companion(locale, destinations, start) {
       item.append(element("summary",q),element("p",a),tour(question.key,words.guide+" · "+words[question.key][0]));
       faq.append(item);
     }
+    // Search only rendered, permitted help. Keep the query in this panel only.
+    const filter=element("label",spanish?"Buscar en preguntas y respuestas":"Search questions and answers");
+    const search=element("input");
+    search.type="search";
+    search.autocomplete="off";
+    search.maxLength=100;
+    search.spellcheck=false;
+    filter.append(search);
+    const status=element("span");
+    status.setAttribute("role","status");
+    faq.firstChild.after(filter,status);
+    // Keep the filter and its results together even when opened near the bottom.
+    faq.addEventListener("toggle",()=>{
+      if(faq.open && faq.isConnected) faq.firstChild.scrollIntoView({block:"start",inline:"nearest"});
+    });
+    const normalize=value=>value.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().trim();
+    const entries=Array.from(faq.querySelectorAll("details"),item=>({
+      item,content:normalize(item.querySelector("summary").textContent+" "+item.querySelector("p").textContent)
+    }));
+    search.addEventListener("input",()=>{
+      const term=normalize(search.value);
+      let count=0;
+      for(const {item,content} of entries) {
+        item.hidden=!content.includes(term);
+        if(!item.hidden) count++;
+      }
+      status.textContent=!term ? "" : count ? (spanish?"Coincidencias: ":"Matches: ")+count :
+        (spanish?"Sin resultados. Prueba otra palabra.":"No matches. Try another word.");
+    });
     const tours=element("details");
     tours.append(element("summary",t[7]));
     for (const key of allowed) tours.append(tour(key,words[key][0]));
@@ -290,7 +333,7 @@ export function companion(locale, destinations, start) {
     position.onchange=()=>{corner=Number(position.value);remember("corner",corner);refresh();};
     label.append(position);
     panel.append(faq,tours,settings,label,button(t[4],()=>{
-      close(false);root.hidden=true;remember("hidden",1);reset.hidden=false;
+      close(false);root.hidden=hidden=true;remember("hidden",1);reset.hidden=false;
       document.querySelector("#workspace-help > summary").focus();
     }));
     refresh();
@@ -301,9 +344,9 @@ export function companion(locale, destinations, start) {
     words=copy;keys=topics;role=access;issue=invalid=context=null;
     // A panel may finish loading after focus has reached its heading.
     if(role) locate(document.activeElement);
-    root.hidden=!role || Boolean(preference("hidden",2));
+    root.hidden=!role || hidden;
     reset.textContent=text()[5];
-    reset.hidden=!root.hidden;
+    reset.hidden=!role || !hidden;
     close(false);
   };
 }

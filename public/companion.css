@@ -135,3 +135,30 @@
   #companion-panel { animation:guide-in .18s ease-out; }
   @keyframes guide-in { from { opacity:0; transform:translateY(6px); } }
 }
+
+/* Keep a single primary action for the current tour or field. */
+#companion-panel :is(.companion-heading button,.companion-size),
+#companion-panel > button:last-child {
+  background:var(--well);
+  color:var(--text);
+  border:1px solid var(--outline);
+}
+#companion-panel .companion-heading strong { font-size:1.15em; color:var(--accent); }
+#companion-panel .companion-size { justify-self:start; padding:.35em .8em; }
+#companion-panel .companion-size[aria-pressed=true] {
+  background:var(--raised); box-shadow:inset 0 0 0 2px var(--accent);
+}
+#companion-panel .companion-size[aria-pressed=true]::before { content:"✓ "; }
+#companion-panel.large-text { font-size:1.24rem; }
+#companion-panel.large-text :is(p,label,input,button,select,summary,span) { font-size:inherit; }
+#companion-panel details label { display:grid; gap:.4rem; margin:.6rem 0; }
+#companion-panel input[type=search] { min-height:48px; width:100%; min-width:0; }
+#companion-panel summary { padding-block:.55rem; line-height:1.45; }
+#companion-panel :focus-visible { outline:3px solid var(--focus); }
+@media(prefers-reduced-motion:reduce) {
+  #companion, #companion * { animation:none!important; transition:none!important; scroll-behavior:auto; }
+}
+@media(forced-colors:active) {
+  #companion-panel [aria-pressed=true] { outline:3px double Highlight; }
+  #companion-panel :focus-visible { outline:3px solid CanvasText; }
+}
