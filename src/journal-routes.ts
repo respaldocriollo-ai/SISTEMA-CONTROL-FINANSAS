@@ -1,3 +1,4 @@
+import {reportSql} from "./category-report.ts";
 import { paymentLines } from "./domain/payment-splits.ts";
 import type { Database } from "./database.ts";
 import { readJsonObject } from "./http.ts";
@@ -199,81 +200,18 @@ export async function journalRoute(request: Request, db: Database, headers: Head
     }
 
     if (resource === "report") {
-      const { results: categoryRows } = await db.prepare(`WITH movements AS (
-          SELECT ledger_account_id AS category_id,account_kind AS kind,signed_minor
-          FROM result_lines_v2
-          WHERE family_id=? AND book_id=? AND effective_date BETWEEN ? AND ?
-        )
-        SELECT account.id AS accountId, account.name, account.kind,
-          CAST(COALESCE(SUM(CASE WHEN movements.kind = 'income' THEN movements.signed_minor ELSE 0 END), 0) AS TEXT) AS incomeMinor,
-          CAST(COALESCE(SUM(CASE WHEN movements.kind = 'expense' THEN movements.signed_minor ELSE 0 END), 0) AS TEXT) AS expenseMinor,
-          CAST(COUNT(*) AS TEXT) AS entryCount
-        FROM movements JOIN ledger_accounts account ON account.family_id = ? AND account.book_id = ?
-          AND account.id = movements.category_id
-        GROUP BY account.id, account.name, account.kind
-        ORDER BY account.name COLLATE NOCASE, account.id LIMIT 1001`)
-        .bind(familyId, bookId, from, to, familyId, bookId)
-        .all<{ accountId: string; name: string; kind: string; incomeMinor: string; expenseMinor: string; entryCount: string }>();
-      if (categoryRows.length > 1000) return error("REPORT_CATEGORY_LIMIT", 422);
-      const categories = categoryRows.map(category => ({ ...category,
-        netMinor: String(BigInt(category.incomeMinor) - BigInt(category.expenseMinor)) }));
-      const incomeMinor = categories.reduce((total, category) => total + BigInt(category.incomeMinor), 0n).toString();
-      const expenseMinor = categories.reduce((total, category) => total + BigInt(category.expenseMinor), 0n).toString();
-      const { results: transactionRows } = await db.prepare(`SELECT entry.id AS id, entry.effective_date AS effectiveDate,
-          CASE WHEN original.id IS NULL THEN entry.kind ELSE original.kind END AS kind,
-          CAST(entry.amount_minor AS TEXT) AS amountMinor,
-          CAST(CASE WHEN original.id IS NULL THEN entry.amount_minor ELSE -entry.amount_minor END AS TEXT) AS signedMinor,
-          entry.supplier_id AS supplierId, entry.supplier_name AS supplierName,
-          entry.note, entry.late_reason AS lateReason, entry.created_at AS createdAt,
-          entry.reversal_of_entry_id AS reversalOfEntryId, entry.reversal_reason AS reversalReason,
-          entry.import_batch_id AS importBatchId, entry.import_row_number AS importRowNumber,
-          CASE WHEN original.id IS NULL THEN entry.attendance_record ELSE original.attendance_record END AS attendanceRecord,
-          (SELECT reversal.id FROM journal_entries reversal WHERE reversal.family_id = entry.family_id
-            AND reversal.book_id = entry.book_id AND reversal.reversal_of_entry_id = entry.id LIMIT 1) AS reversedByEntryId,
-          category.name AS categoryName, entry.payment_lines AS paymentsJson, NULL AS financeOperation
-        FROM journal_entries entry LEFT JOIN journal_entries original
-          ON original.family_id = entry.family_id AND original.book_id = entry.book_id
-          AND original.id = entry.reversal_of_entry_id
-        JOIN ledger_accounts category ON category.family_id = entry.family_id AND category.book_id = entry.book_id
-          AND category.id = entry.category_account_id
-        WHERE entry.family_id = ? AND entry.book_id = ? AND entry.effective_date BETWEEN ? AND ?
-        UNION ALL
-        SELECT 'finance:'||f.id||':'||p.ordinal, f.effective_date, a.kind,
-          CAST(p.amount_minor AS TEXT),
-          CAST(CASE WHEN (p.side='debit')=(a.kind='expense') THEN p.amount_minor ELSE -p.amount_minor END AS TEXT),
-          NULL,NULL,c.name,CASE WHEN f.reversal_of_event_id IS NULL THEN f.reason END,f.recorded_at,
-          'finance:'||f.reversal_of_event_id||':'||p.ordinal,CASE WHEN f.reversal_of_event_id IS NOT NULL THEN f.reason END,
-          NULL,NULL,NULL,'finance:'||r.id||':'||p.ordinal,a.name,
-          json_array(json_object('method',COALESCE(f.method,'own_card_accrual'),'amountMinor',CAST(p.amount_minor AS TEXT))),
-          f.operation
-        FROM finance_events f JOIN finance_postings p ON p.family_id=f.family_id AND p.book_id=f.book_id AND p.event_id=f.id
-        JOIN ledger_accounts a ON a.family_id=p.family_id AND a.book_id=p.book_id AND a.id=p.account_id
-          AND a.kind IN ('income','expense')
-        JOIN finance_contracts c ON c.family_id=f.family_id AND c.book_id=f.book_id AND c.id=f.contract_id
-        LEFT JOIN finance_events r ON r.family_id=f.family_id AND r.book_id=f.book_id AND r.reversal_of_event_id=f.id
-        WHERE f.family_id=? AND f.book_id=? AND f.effective_date BETWEEN ? AND ?
-        ORDER BY effectiveDate,createdAt,id LIMIT 1001`)
-        .bind(familyId, bookId, from, to, familyId,bookId,from,to).all<{
-          id: string; effectiveDate: string; kind: string; amountMinor: string; signedMinor: string; note: string;
-          lateReason: string | null; createdAt: number; reversalOfEntryId: string | null; reversalReason: string | null;
-          importBatchId: string | null; importRowNumber: number | null;
-          reversedByEntryId: string | null; categoryName: string; paymentsJson: string | null;
-        }>();
-      if (transactionRows.length > 1000) return error("REPORT_ENTRY_LIMIT", 422);
-      const transactions = transactionRows.map(({ paymentsJson, createdAt, ...entry }) => {
-        const paymentLines = paymentsJson ? JSON.parse(paymentsJson) as { method: string; amountMinor: number }[] :
-          [{ method: "unspecified", amountMinor: Number(entry.amountMinor) }];
-        const isReversal = Boolean(entry.reversalOfEntryId);
-        return { ...entry, createdAt: new Date(createdAt).toISOString(),
-          isReversal, isReversed: Boolean(entry.reversedByEntryId),
-          payments: paymentLines.map(line => {
-            const amountMinor = String(line.amountMinor);
-            return { method: line.method, amountMinor,
-              signedMinor: entry.signedMinor.startsWith("-") ? "-" + amountMinor : amountMinor };
-          }) };
-      });
-      return json({ from, to, currency: book.currency, incomeMinor, expenseMinor,
-        netMinor: String(BigInt(incomeMinor) - BigInt(expenseMinor)), categories, transactions });
+      const {results}=await db.prepare(reportSql)
+        .bind(familyId,bookId,from,to,familyId,bookId,from,to)
+        .all<{part:number;n:number;incomeMinor:string;expenseMinor:string;payload:string}>();
+      const [totals,...groups]=results;
+      if(totals.n>1000) return error("REPORT_CATEGORY_LIMIT",422);
+      if(groups.reduce((n,g)=>n+g.n,0)>1000) return error("REPORT_ENTRY_LIMIT",422);
+      const {incomeMinor,expenseMinor}=totals;
+      const meta=JSON.stringify({from,to,currency:book.currency,incomeMinor,expenseMinor,
+        netMinor:String(BigInt(incomeMinor)-BigInt(expenseMinor))});
+      const transactions=groups.map(g=>g.payload.slice(1,-1)).join(",");
+      headers.set("content-type","application/json");
+      return new Response(meta.slice(0,-1)+',"categories":'+totals.payload+',"transactions":['+transactions+']}',{headers});
     }
 
     const cursor = url.searchParams.get("after") ?? "";

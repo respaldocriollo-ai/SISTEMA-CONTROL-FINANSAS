@@ -1,6 +1,6 @@
 import type { Database } from "./database.ts";
 import { readJsonObject } from "./http.ts";
-import { authenticatedUser } from "./identity/routes.ts";
+import { authenticatedSessionHash, authenticatedUser } from "./identity/routes.ts";
 
 const identifier = /^[\w-]{1,128}$/;
 const validDate = (value: unknown): value is string => typeof value === "string" &&
@@ -12,13 +12,30 @@ const access = `SELECT b.currency, m.role FROM books b JOIN family_memberships m
   WHERE b.family_id=? AND b.id=? AND b.archived_at IS NULL AND m.user_id=?`;
 const editor = access + " AND m.role IN ('owner','administrator')";
 
-export const monthlyFlows = `SELECT effective_date AS date,
-  COUNT(DISTINCT source_kind||':'||source_id) AS movements,
-  CAST(SUM(CASE WHEN account_kind='income' THEN signed_minor ELSE 0 END) AS TEXT) AS incomeMinor,
-  CAST(SUM(CASE WHEN account_kind='expense' THEN signed_minor ELSE 0 END) AS TEXT) AS expenseMinor
-  FROM result_lines_v2
-  WHERE family_id=? AND book_id=? AND effective_date BETWEEN ? AND ?
-  GROUP BY effective_date ORDER BY effective_date`;
+// The two result legs of result_lines_v2. Avoid reading payment splits,
+// transfers or contract principal to build the calendar. A financing payment
+// with both interest and fees still counts as one movement.
+export const monthlyFlows = `WITH bounds AS (SELECT ? AS family,? AS book,? AS start,? AS end),
+results AS (
+  SELECT e.effective_date AS date,'entry' AS source,e.id,a.kind,
+    CASE WHEN e.kind=a.kind THEN e.amount_minor ELSE -e.amount_minor END AS amount
+  FROM bounds b CROSS JOIN journal_entries e ON e.family_id=b.family AND e.book_id=b.book
+    AND e.effective_date BETWEEN b.start AND b.end
+  CROSS JOIN ledger_accounts a ON a.family_id=e.family_id AND a.book_id=e.book_id AND a.id=e.category_account_id
+  WHERE a.kind IN ('income','expense')
+  UNION ALL
+  SELECT e.effective_date,'finance',e.id,a.kind,
+    CASE WHEN (a.kind='expense')=(p.side='debit') THEN p.amount_minor ELSE -p.amount_minor END
+  FROM bounds b CROSS JOIN finance_events e ON e.family_id=b.family AND e.book_id=b.book
+    AND e.effective_date BETWEEN b.start AND b.end
+  CROSS JOIN finance_postings p ON p.family_id=e.family_id AND p.book_id=e.book_id AND p.event_id=e.id
+  CROSS JOIN ledger_accounts a ON a.family_id=p.family_id AND a.book_id=p.book_id AND a.id=p.account_id
+  WHERE a.kind IN ('income','expense')
+)
+SELECT date,COUNT(DISTINCT source||':'||id) AS movements,
+  CAST(SUM(CASE WHEN kind='income' THEN amount ELSE 0 END) AS TEXT) AS incomeMinor,
+  CAST(SUM(CASE WHEN kind='expense' THEN amount ELSE 0 END) AS TEXT) AS expenseMinor
+FROM results GROUP BY date ORDER BY date`;
 
 // Read only the cash leg of each financing event. Principal never enters income
 // or expenses. Group independently of installment allocations and category legs.
@@ -40,6 +57,43 @@ SELECT due_date AS date,COUNT(*) AS count,
   CAST(SUM(CASE WHEN direction='receivable' THEN amount ELSE 0 END) AS TEXT) AS receivableMinor
 FROM remaining WHERE amount>0 GROUP BY due_date ORDER BY due_date`;
 
+// One D1 snapshot including authorization. CASE is lazy in SQLite: denied
+// requests never read note bodies or run the aggregate subqueries. Every user
+// string is escaped by json_object. Money has already been cast to TEXT.
+export const calendarSnapshot = `WITH actor AS (
+  SELECT u.id FROM sessions s JOIN users u ON u.id=s.user_id AND u.disabled_at IS NULL
+  WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>?
+), allowed AS (
+  SELECT b.currency FROM actor u JOIN family_memberships m ON m.user_id=u.id AND m.revoked_at IS NULL
+  JOIN books b ON b.family_id=m.family_id AND b.archived_at IS NULL WHERE b.family_id=? AND b.id=?
+), notes AS MATERIALIZED (
+  SELECT id,effective_date AS date,kind,body,created_at AS createdAt,completed_at AS completedAt
+  FROM financial_notes WHERE family_id=? AND book_id=? AND effective_date BETWEEN ? AND ?
+  ORDER BY effective_date,created_at,id LIMIT 201
+), pending AS MATERIALIZED (
+  SELECT id,effective_date AS date,kind,body FROM financial_notes WHERE family_id=? AND book_id=?
+    AND completed_at IS NULL AND kind IN ('reminder','due') ORDER BY effective_date,id LIMIT 11
+)
+SELECT CASE
+  WHEN NOT EXISTS(SELECT 1 FROM actor) THEN 'AUTH_REQUIRED'
+  WHEN ?=0 THEN 'INVALID_INPUT'
+  WHEN NOT EXISTS(SELECT 1 FROM allowed) THEN 'NOT_FOUND'
+  WHEN ? IS NULL THEN 'INVALID_MONTH'
+  WHEN (SELECT COUNT(*) FROM notes)>200 THEN 'NOTES_LIMIT'
+  ELSE json_object('month',?,'currency',(SELECT currency FROM allowed),
+    'days',json((SELECT json_group_array(json_object('date',date,'movements',movements,
+      'incomeMinor',incomeMinor,'expenseMinor',expenseMinor)) FROM (${monthlyFlows}))),
+    'financeCash',json((SELECT json_group_array(json_object('date',date,'method',method,'movements',movements,
+      'incomingMinor',incomingMinor,'outgoingMinor',outgoingMinor)) FROM (${monthlyFinanceCash}))),
+    'dues',json((SELECT json_group_array(json_object('date',date,'count',count,
+      'payableMinor',payableMinor,'receivableMinor',receivableMinor)) FROM (${monthlyDues}))),
+    'notes',json((SELECT json_group_array(json_object('id',id,'date',date,'kind',kind,'body',body,
+      'createdAt',createdAt,'completedAt',completedAt)) FROM (SELECT * FROM notes ORDER BY date,createdAt,id))),
+    'pending',json((SELECT json_group_array(json_object('id',id,'date',date,'kind',kind,'body',body))
+      FROM (SELECT * FROM pending ORDER BY date,id LIMIT 10))),
+    'hasMore',json(CASE WHEN (SELECT COUNT(*) FROM pending)>10 THEN 'true' ELSE 'false' END)
+  ) END AS payload`;
+
 export async function agendaRoute(request: Request, db: Database, headers: Headers) {
   const url = new URL(request.url);
   const match = /^\/api\/v1\/books\/([\w-]{1,128})\/(calendar|notes|suppliers)(?:\/([\w-]{1,128}))?$/.exec(url.pathname);
@@ -47,31 +101,35 @@ export async function agendaRoute(request: Request, db: Database, headers: Heade
   const [, book, resource, id] = match;
   const json = (data: unknown, status = 200) => Response.json(data,{headers,status});
   const error = (code: string, status = 400) => json({code, requestId:headers.get("x-request-id")},status);
+  const family = url.searchParams.get("familyId") ?? "";
+  if (request.method==="GET" && resource==="calendar" && !id) {
+    const hash=await authenticatedSessionHash(request);
+    if (!hash) return error("AUTH_REQUIRED",401);
+    const input=url.searchParams.get("month");
+    const month=input && validDate(input+"-01") ? input : null;
+    const validFamily=identifier.test(family);
+    const pair=[validFamily?family:"",book];
+    const bounds=[...pair,month+"-01",month+"-31"];
+    const row=await db.prepare(calendarSnapshot).bind(hash,Date.now(),...pair,...bounds,...pair,
+      Number(validFamily),month,month,...bounds,...bounds,...bounds).first<{payload:string}>();
+    if(!row) return error("INTERNAL_ERROR",500);
+    const {payload}=row;
+    if(payload==="AUTH_REQUIRED") return error(payload,401);
+    if(payload==="NOT_FOUND") return error(payload,404);
+    if(payload==="NOTES_LIMIT") return error(payload,422);
+    if(payload==="INVALID_MONTH" || payload==="INVALID_INPUT") return error(payload);
+    if(!payload.startsWith("{")) return error("INTERNAL_ERROR",500);
+    const responseHeaders=new Headers(headers);
+    responseHeaders.set("content-type","application/json");
+    return new Response(payload,{headers:responseHeaders});
+  }
   const actor = await authenticatedUser(request,db);
   if (!actor) return error("AUTH_REQUIRED",401);
-  const family = url.searchParams.get("familyId") ?? "";
   if (!identifier.test(family)) return error("INVALID_INPUT");
   const scope = [family,book,actor.id];
   const canRead = request.method === "GET";
   const permission = await db.prepare(canRead ? access : editor).bind(...scope).first<{currency:string;role:string}>();
   if (!permission) return error("NOT_FOUND",404);
-  if (canRead && resource === "calendar" && !id) {
-    const month = url.searchParams.get("month");
-    if (!month || !validDate(month+"-01")) return error("INVALID_MONTH");
-    const bounds = [family,book,month+"-01",month+"-31"];
-    const {results:days} = await db.prepare(monthlyFlows).bind(...bounds).all();
-    const {results:financeCash} = await db.prepare(monthlyFinanceCash).bind(...bounds).all();
-    const {results:notes} = await db.prepare(`SELECT id,effective_date AS date,kind,body,created_at AS createdAt,
-      completed_at AS completedAt FROM financial_notes
-      WHERE family_id=? AND book_id=? AND effective_date BETWEEN ? AND ?
-      ORDER BY effective_date,created_at,id LIMIT 201`).bind(...bounds).all();
-    if (notes.length>200) return error("NOTES_LIMIT",422);
-    const {results:pending} = await db.prepare(`SELECT id,effective_date AS date,kind,body
-      FROM financial_notes WHERE family_id=? AND book_id=? AND completed_at IS NULL
-      AND kind IN ('reminder','due') ORDER BY effective_date,id LIMIT 11`).bind(family,book).all();
-    const {results:dues}=await db.prepare(monthlyDues).bind(...bounds).all();
-    return json({month,currency:permission.currency,days,financeCash,dues,notes,pending:pending.slice(0,10),hasMore:pending.length>10});
-  }
   if (canRead && resource === "suppliers" && !id) {
     const {results:suppliers} = await db.prepare(`SELECT id,name,revision,archived_at AS archivedAt FROM suppliers
       WHERE family_id=? AND book_id=? ORDER BY name_key,id`).bind(family,book).all();

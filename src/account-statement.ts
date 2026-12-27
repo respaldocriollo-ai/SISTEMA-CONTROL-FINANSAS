@@ -43,16 +43,14 @@ export const accountStatementSql=`WITH scope AS MATERIALIZED (
     CAST(COALESCE(SUM(CASE WHEN effectiveDate<s.startDate THEN amount ELSE 0 END),0) AS TEXT) AS openingMinor,
     COUNT(*) FILTER(WHERE m.currency<>s.currency) AS mismatches
   FROM scope s CROSS JOIN movements m
-), detail AS (
-  SELECT m.* FROM movements m WHERE effectiveDate>=(SELECT startDate FROM scope)
-    AND (SELECT periodCount FROM summary)<=500 AND (SELECT historyCount FROM summary)<=20000 LIMIT 500
 ), ordered AS (
   SELECT d.*,COALESCE(c.name,a.name) AS description,
     SUM(d.amount) OVER (ORDER BY d.effectiveDate,d.createdAt,d.sourceKind,d.sourceId,d.ordinal
       ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS running
-  FROM scope s CROSS JOIN detail d
+  FROM scope s CROSS JOIN movements d
   LEFT JOIN ledger_accounts a ON d.sourceKind<>'finance' AND a.family_id=s.family_id AND a.book_id=s.id AND a.id=d.otherId
   LEFT JOIN finance_contracts c ON d.sourceKind='finance' AND c.family_id=s.family_id AND c.book_id=s.id AND c.id=d.otherId
+  WHERE d.effectiveDate>=s.startDate AND (SELECT periodCount FROM summary)<=500 AND (SELECT historyCount FROM summary)<=20000
   ORDER BY d.effectiveDate,d.createdAt,d.sourceKind,d.sourceId,d.ordinal
 ), packed AS (
   SELECT COUNT(*) AS lineCount,
