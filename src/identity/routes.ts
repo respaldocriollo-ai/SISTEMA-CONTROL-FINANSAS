@@ -250,9 +250,10 @@ export async function identityRoute(request: Request, env: IdentityEnvironment, 
   if (!account || !verified) return error("INVALID_CREDENTIALS", 401);
 
   const device = cookie(request, "__Host-finansas_device");
-  const trusted = device && await env.DB.prepare(`SELECT expires_at, revoked_at FROM trusted_devices
+  const deviceHash=device ? await tokenHash(device) : null;
+  const trusted = deviceHash && await env.DB.prepare(`SELECT expires_at, revoked_at FROM trusted_devices
     WHERE token_hash = ? AND user_id = ?`)
-    .bind(await tokenHash(device), account.id).first<{ expires_at: number; revoked_at: number | null }>();
+    .bind(deviceHash, account.id).first<{ expires_at: number; revoked_at: number | null }>();
   if (trusted && trusted.revoked_at !== null) return error("DEVICE_REVOKED", 403);
   const activeTrust = trusted && trusted.expires_at > now;
   const deviceName = deviceLabel(body.deviceName);
@@ -272,14 +273,19 @@ export async function identityRoute(request: Request, env: IdentityEnvironment, 
 
   const session = randomToken();
   const sessionHash = await tokenHash(session);
-  const trustedHash = activeTrust && device ? await tokenHash(device) : null;
+  // A known device may be blocked while its expired trust is being renewed
+  // with TOTP. Recheck revocation in both paths. Password-only entry also
+  // requires trust to remain valid at the instant the session is written.
+  const knownHash = trusted ? deviceHash : null;
+  const trustedHash = activeTrust ? knownHash : null;
   const writes = [
     env.DB.prepare(`INSERT INTO sessions (token_hash, user_id, created_at, expires_at)
       SELECT ?, id, ?, ? FROM users WHERE id = ? AND password_verifier = ? AND disabled_at IS NULL
       AND (? IS NULL OR EXISTS (SELECT 1 FROM trusted_devices WHERE token_hash = ?
-        AND user_id = users.id AND expires_at > ? AND revoked_at IS NULL))`)
+        AND user_id = users.id AND revoked_at IS NULL
+        AND (? = 0 OR expires_at > unixepoch('subsec')*1000)))`)
       .bind(sessionHash, now, now + sessionLifetime * 1000, account.id, account.password_verifier,
-        trustedHash, trustedHash, now),
+        knownHash, knownHash, activeTrust ? 1 : 0),
   ];
   const previousSession = cookie(request, "__Host-finansas_session");
   if (previousSession) {

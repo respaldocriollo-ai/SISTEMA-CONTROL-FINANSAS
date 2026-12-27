@@ -86,5 +86,6 @@ jobs:
           node scripts/smoke-cash-cut-ui-chromium.mjs
           node scripts/check-portfolio-pdf.mjs
           node scripts/check-delivery-ui.mjs
+          node scripts/check-install-platforms.mjs
           node scripts/check-report-isolation.mjs
           node --test scripts/check-fiscal-download.ts

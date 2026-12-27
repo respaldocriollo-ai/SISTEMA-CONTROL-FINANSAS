@@ -1,3 +1,4 @@
+import {createInstallation} from "./install.js";
 import {protectInvitation} from "./invitation-session.js";
 import {createFamilyMembers} from "./family-members.js";
 import {pendingInvitations} from "./pending-invitations.js";
@@ -41,12 +42,6 @@ const messages = {
     login: "Entrar",
     logout: "Cerrar sesión",
     workspaceTitle: "Tus espacios",
-    installTitle: "Instalar acceso rápido",
-    installWelcome: "Tu cuenta ya está lista. Guarda el acceso de Finansas para volver a entrar.",
-    stableLogin: "Página de ingreso de Finansas",
-    installHelp: "Instala este acceso en tu dispositivo. Los datos financieros requieren conexión y no se guardan sin conexión.",
-    installButton: "Instalar aplicación",
-    installAccepted: "Solicitud aceptada. Busca el icono de Finansas en tu dispositivo.", installDismissed: "Instalación cancelada.", installDone: "Esta aplicación ya está instalada.",
     totpRequired: "Ingresa el código del autenticador.",
     invalidCredentials: "No se pudo verificar el acceso.",
     rateLimit: "Demasiados intentos. Espera antes de volver a probar.",
@@ -81,12 +76,6 @@ const messages = {
     login: "Sign in",
     logout: "Sign out",
     workspaceTitle: "Your spaces",
-    installTitle: "Install quick access",
-    installWelcome: "Your account is ready. Save the Finansas shortcut to sign in again.",
-    stableLogin: "Finansas sign-in page",
-    installHelp: "Install this shortcut on your device. Financial data requires a connection and is not stored offline.",
-    installButton: "Install app",
-    installAccepted: "Request accepted. Look for the Finansas icon on your device.", installDismissed: "Installation cancelled.", installDone: "This app is already installed.",
     totpRequired: "Enter the code from your authenticator.",
     invalidCredentials: "Could not verify access.",
     rateLimit: "Too many attempts. Wait before trying again.",
@@ -124,12 +113,9 @@ const activation = createActivation({
   },
 });
 const workspace = document.querySelector("#workspace");
-const installPanel = document.querySelector("#install-panel");
-const welcome = document.querySelector("#install-welcome");
-const installButton = document.querySelector("#install-button");
-const installStatus = document.querySelector("#install-status");
-let pendingInstallPrompt;
-let installMessage;
+const installation=createInstallation(()=>locale.value);
+window.addEventListener("beforeinstallprompt",installation.capture);
+window.addEventListener("appinstalled",installation.installed);
 const login = document.querySelector("#login");
 function syncTrustedName() {
   const trust = login.elements.trust.checked;
@@ -232,12 +218,7 @@ function render() {
   status.textContent = copy[state];
   for (const [id, key] of Object.entries(labels)) document.getElementById(id).textContent = copy[key];
   document.querySelector("#access-status").textContent = accessMessage ? copy[accessMessage] : "";
-  document.querySelector("#install-title").textContent = copy.installTitle;
-  document.querySelector("#stable-login-link").textContent = copy.stableLogin;
-  welcome.textContent = copy.installWelcome;
-  document.querySelector("#install-help").textContent = installHelp(locale.value);
-  installButton.textContent = copy.installButton;
-  installStatus.textContent = installMessage ? copy[installMessage] : "";
+  installation.render();
   journal.render();
   activation.render();
   management.render();
@@ -251,61 +232,6 @@ function render() {
   }
   updateInviteButton();
 }
-
-function installHelp(language) {
-  if(window.matchMedia("(display-mode: standalone)").matches || navigator.standalone===true || installMessage==="installDone") {
-    return language==="es" ? "Abre Finansas desde su icono. Necesitas conexión para consultar los datos." :
-      "Open Finansas from its icon. You need a connection to view your data.";
-  }
-  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) ||
-    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  if (ios) return language === "es"
-    ? "En Safari, toca Compartir y elige Añadir a pantalla de inicio."
-    : "In Safari, tap Share, then choose Add to Home Screen.";
-  if (/android/i.test(navigator.userAgent)) return language === "es"
-    ? "Abre el menú del navegador y elige Instalar aplicación o Añadir a pantalla de inicio."
-    : "Open the browser menu and choose Install app or Add to Home screen.";
-  if(/safari/i.test(navigator.userAgent) && !/chrome|chromium|edg/i.test(navigator.userAgent)) return language==="es"
-    ? "En Safari para Mac, abre Archivo y elige Añadir al Dock si está disponible. También puedes guardar la página de ingreso en Favoritos."
-    : "In Safari for Mac, choose File, then Add to Dock if available. You can also bookmark the sign-in page.";
-  if(!/chrome|chromium|edg/i.test(navigator.userAgent)) return language==="es"
-    ? "Si no aparece Instalar, guarda la página de ingreso en Marcadores para volver sin usar la invitación."
-    : "If Install is unavailable, bookmark the sign-in page to return without using the invitation.";
-  return language === "es"
-    ? "En Chrome o Edge, usa el icono Instalar de la barra de direcciones o el menú del navegador."
-    : "In Chrome or Edge, use the Install icon in the address bar or the browser menu.";
-}
-
-window.addEventListener("beforeinstallprompt", event => {
-  event.preventDefault();
-  pendingInstallPrompt = event;
-  installButton.hidden = false;
-});
-
-window.addEventListener("appinstalled", () => {
-  pendingInstallPrompt = undefined;
-  installButton.hidden = true;
-  installMessage = "installDone";
-  render();
-});
-
-installButton.addEventListener("click", async () => {
-  if (!pendingInstallPrompt) return;
-  installButton.disabled = true;
-  const prompt = pendingInstallPrompt;
-  pendingInstallPrompt = undefined;
-  try {
-    await prompt.prompt();
-    const choice = await prompt.userChoice;
-    if (installMessage !== "installDone") installMessage = choice.outcome === "accepted" ? "installAccepted" : "installDismissed";
-  } catch {
-    installMessage = "installDismissed";
-  } finally {
-    installButton.hidden = true;
-    installButton.disabled = false;
-    render();
-  }
-});
 
 async function checkConnection() {
   state = "pending";
@@ -341,8 +267,7 @@ function showSignedOut() {
   clearDiagnostics();
   ++workspaceVersion;
   retryBooks.hidden = true;
-  welcome.hidden = true;
-  installPanel.open = false;
+  installation.reset();
   access.hidden = false;
   workspace.hidden = true;
   books.replaceChildren();
@@ -405,12 +330,7 @@ async function refreshSession(offerInstall = false) {
     if (response.ok) {
       await showWorkspace();
       platformPanel.open();
-      const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
-      if (offerInstall && !standalone) {
-        welcome.hidden = false;
-        installPanel.open = true;
-        installPanel.querySelector("summary").focus();
-      }
+      if (offerInstall) installation.offer();
     } else showSignedOut();
   } catch {
     showSignedOut();
