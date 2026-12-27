@@ -12,10 +12,15 @@ BASELINE = 30
 MIGRATIONS = sorted((ROOT / "migrations").glob("[0-9][0-9][0-9][0-9]_*.sql"))
 
 
+def require(condition, label):
+    if not condition:
+        raise RuntimeError(label)
+
+
 def check(db):
-    assert db.execute("PRAGMA foreign_keys").fetchone() == (1,)
-    assert db.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
-    assert not db.execute("PRAGMA foreign_key_check").fetchall()
+    require(db.execute("PRAGMA foreign_keys").fetchone() == (1,), "Foreign keys disabled")
+    require(db.execute("PRAGMA integrity_check").fetchall() == [("ok",)], "Integrity failure")
+    require(not db.execute("PRAGMA foreign_key_check").fetchall(), "Orphaned rows")
     for name, in db.execute("SELECT name FROM sqlite_schema WHERE type='view'"):
         db.execute(f'SELECT * FROM "{name}" LIMIT 0')
 
@@ -75,11 +80,38 @@ def restore(db, path):
         copy.backup(restored)
         restored.execute("PRAGMA foreign_keys=ON")
         check(restored)
-        assert snapshot(restored) == expected
+        require(snapshot(restored) == expected, "Restore mismatch")
+
+
+def interrupt_and_retry(db, script):
+    # Only the disposable rehearsal wraps the SQL. Never send transaction
+    # statements to the D1 API. Exercise an interruption after each statement.
+    before = snapshot(db)
+    prefix = ""
+    steps = 0
+    start = 0
+    for pos, char in enumerate(script):
+        if char != ";" or not sqlite3.complete_statement(script[start:pos+1]):
+            continue
+        prefix = script[:pos+1]
+        start = pos+1
+        db.executescript("BEGIN;\n" + prefix)
+        require(db.in_transaction, "Unexpected migration commit")
+        db.rollback()
+        require(snapshot(db) == before, "Rollback changed schema or data")
+        steps += 1
+    require(steps > 0, "No complete migration statement")
+    # Include any remaining comment or SQL accepted without a final semicolon.
+    db.executescript("BEGIN;\n" + script)
+    require(db.in_transaction, "Migration escaped its transaction")
+    check(db)
+    db.commit()
+    return steps
 
 
 def main():
-    assert [int(p.name[:4]) for p in MIGRATIONS] == list(range(1,len(MIGRATIONS)+1))
+    require(len(MIGRATIONS)>=53 and [int(p.name[:4]) for p in MIGRATIONS] == list(range(1,len(MIGRATIONS)+1)), "Missing migrations")
+    interruptions = 0
     with TemporaryDirectory() as directory, closing(sqlite3.connect(":memory:")) as db:
         db.execute("PRAGMA foreign_keys=ON")
         for migration in MIGRATIONS[:BASELINE]:
@@ -89,16 +121,17 @@ def main():
         baseline = fingerprint(db,tables(db))
         restore(db,Path(directory)/"baseline.db")
         for migration in MIGRATIONS[BASELINE:]:
-            db.executescript(migration.read_text())
+            interruptions += interrupt_and_retry(db, migration.read_text())
             check(db)
-            assert fingerprint(db,baseline) == baseline,migration.name
+            require(fingerprint(db,baseline) == baseline, migration.name)
             restore(db,Path(directory)/migration.with_suffix(".db").name)
             print(migration.name,"verified")
         for family in ("demo","second"):
             for view,column in [("cash_lines_v2","signed_minor"),("result_lines_v2","result_minor")]:
                 total=db.execute(f"SELECT SUM({column}) FROM {view} WHERE family_id=?",(family,)).fetchone()[0]
-                assert total == 366*700
-            assert db.execute("SELECT paid_minor,revision FROM obligation_status WHERE family_id=?",(family,)).fetchone()==(0,1)
+                require(total == 366*700, "Wrong net balance")
+            require(db.execute("SELECT paid_minor,revision FROM obligation_status WHERE family_id=?",(family,)).fetchone()==(0,1), "Wrong obligation status")
+        print(interruptions, "interruption points verified")
         print(len(baseline),"prior tables unchanged,",sum(n for n,_ in baseline.values()),"rows checked")
 
 

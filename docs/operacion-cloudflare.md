@@ -252,3 +252,7 @@ Ejecutar los recorridos que generan credenciales de prueba en copias distintas s
 ### Validación reforzada de respaldos y configuración
 
 El verificador de respaldos compara definiciones SQL de objetos, incluidas las de disparadores con el mismo nombre, y comprueba datos de tablas y columnas creadas por la migración. Las comprobaciones también se ejecutan con Python optimizado. Las diferencias de representación de SQL entre exportadores pueden requerir revisión manual. Ejecutar solo con exportaciones de confianza y en rutas privadas. Nunca subir el SQL a Git. Antes de cualquier lanzamiento consultar el [control de configuración](preflight-release.md).
+
+### Recuperación ante interrupción de una migración
+
+En una copia local desechable ejecutar `python3 -O tests/test_upgrade.py` y `python3 -O scripts/rehearse-upgrade.py`. El ensayo parte de 0030 con 4413 filas en 40 tablas, dos familias y doce meses bisiestos. Hasta 0053 probó 224 interrupciones después de sentencias completas de SQLite, comparó el esquema y los datos al revertir y verificó la restauración de la copia de cada versión. El ensayo usa transacciones explícitas solo en SQLite local. No enviar BEGIN ni COMMIT a D1. En remoto conservar respaldos privados y comprobar la versión aplicada antes de reintentar.
