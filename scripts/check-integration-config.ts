@@ -1,7 +1,8 @@
 // Synthetic preflight only. Never read environment variables, Wrangler files or
 // network services. Return fixed labels only, even for malformed input.
 import {currencyInfo} from "../src/currency.ts";
-import {randomBytes} from "node:crypto";
+import type {Database} from "../src/database.ts";
+import {createHmac,randomBytes} from "node:crypto";
 import {pathToFileURL} from "node:url";
 
 const fields=["TELEGRAM_ENABLED","TELEGRAM_COMMANDS_ENABLED","TELEGRAM_BOT_USERNAME","TELEGRAM_WEBHOOK_SECRET",
@@ -85,6 +86,39 @@ function synthetic(){
   });
 }
 
+// Demo only. No externally supplied secrets, requests, DB operations or responses.
+export async function rehearseWebhooks(){
+  const {telegramLinkRoute}=await import("../src/integrations/telegram-link.ts");
+  const {invoiceConnectorRoute}=await import("../src/integrations/invoice-connector.ts");
+  const env=JSON.parse(synthetic());
+  const db=new Proxy({} as Database,{get(){throw Error("Unexpected database access");}});
+  const telegram=async(secret:string)=>{
+    const request=new Request("https://local.invalid/api/v1/telegram/webhook",{method:"POST",
+      headers:{"content-type":"application/json","x-telegram-bot-api-secret-token":secret},body:"{}"});
+    const res=await telegramLinkRoute(request,db,new Headers(),env);
+    return res?.status===200 && (await res.json()).ok===true ? "accepted" : res?.status;
+  };
+  const now=Math.floor(Date.now()/1000);
+  const body='{"events":[]}';
+  const invoice=async(timestamp:number,actual=body,delivery="demo")=>{
+    const signature=createHmac("sha256",Buffer.from(env.INVOICE_CONNECTOR_SECRET,"hex"))
+      .update(timestamp+".demo."+body,"utf8").digest("hex");
+    const request=new Request("https://local.invalid/api/v1/integrations/invoices/v1",{method:"POST",body:actual,
+      headers:{"content-type":"application/json","x-invoice-timestamp":String(timestamp),
+        "x-invoice-delivery":delivery,"x-invoice-signature":"v1="+signature}});
+    const res=await invoiceConnectorRoute(request,db,new Headers(),env);
+    return [res?.status,(await res?.json())?.code].join("/");
+  };
+  const secret=env.TELEGRAM_WEBHOOK_SECRET;
+  const altered=(secret[0]==="a"?"b":"a")+secret.slice(1);
+  const rejected="401/INVALID_SIGNATURE";
+  // A valid signature reaches the empty-event rejection, before any D1 operation.
+  return await telegram(secret)==="accepted" && await telegram(altered)===403 &&
+    await invoice(now)==="400/INVALID_INPUT" && await invoice(now,body+" ")===rejected &&
+    await invoice(now,body,"other")===rejected && await invoice(now-360)===rejected &&
+    await invoice(now+360)===rejected;
+}
+
 async function stdin(){
   if(process.stdin.isTTY)throw Error();
   const chunks:Buffer[]=[];
@@ -105,6 +139,11 @@ async function main(){
     return;
   }
   const result=diagnose(mode==="--demo"?synthetic():await stdin(),target);
+  if(mode==="--demo"){
+    const verified=await rehearseWebhooks().catch(()=>false);
+    result.lines.push(verified?"Webhooks simulados · verificación correcta":"Webhooks simulados · revisar autenticación antes de activar.");
+    if(!verified)result.exit=1;
+  }
   console.log(["Simulación local · sin cambios ni conexiones",...result.lines].join("\n"));
   process.exitCode=result.exit;
 }

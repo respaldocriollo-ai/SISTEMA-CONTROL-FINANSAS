@@ -65,3 +65,11 @@ Esta variante usa la función local del mismo comprobador para que los datos sim
 Un formato válido no acredita titularidad, aleatoriedad de los secretos, alcance activo en D1, firma de entregas reales, permisos del usuario, recepción del mensaje, consumo de CPU o conexión con un proveedor. Los adaptadores vuelven a comprobar la configuración en ejecución. En particular, una entrega firmada va a la bandeja previa y requiere revisión. Para detalles operativos consulta [Telegram](telegram.md) y [facturación](conector-facturacion-v1.md).
 
 La regresión `node --test tests/integration-config-cli.test.ts` compara el resultado con las rutas reales invocadas en memoria, sin red ni base de datos. También comprueba que argumentos inválidos, campos desconocidos, JSON incorrecto y datos demasiado grandes no aparezcan en los mensajes del programa. Actualiza las pruebas y el comprobador junto con los contratos de los adaptadores cuando cambien.
+
+## Ensayo de autenticación de webhooks
+
+En modo `--demo` el programa verifica ambos receptores reales en memoria, con claves aleatorias exclusivas del ensayo. El comprobador falla con código 1 si la autenticación no se comporta como se espera. En modo `--stdin` se mantiene solo la validación de formato.
+
+- Telegram recibe un objeto vacío con el encabezado correcto y debe acusar recibo sin iniciar una vinculación. Al cambiar un carácter del secreto debe responder 403.
+- Para facturación, Node firma el texto exacto en UTF-8 precedido por la marca de tiempo y el identificador de entrega, separados por puntos. El receptor WebCrypto valida la firma y debe rechazar la lista vacía con 400. Un espacio adicional, un identificador diferente o una marca de tiempo firmada seis minutos atrasada o adelantada deben dar 401.
+- El ensayo falla si intenta consultar la base de datos. No envía mensajes, no procesa facturas y no valida la conectividad externa.

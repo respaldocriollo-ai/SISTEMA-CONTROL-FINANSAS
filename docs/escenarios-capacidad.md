@@ -51,3 +51,15 @@ Con la sesión de Wrangler activa según [operación](operacion-cloudflare.md), 
 | 2026-12-26 | 1078 | 0 | 493822 | 3569 | 7.718 | 15.946 | Sí |
 
 Incluye todas las operaciones del piloto y versiones de ese día. La señal de revisión se activa ante errores, p95 de al menos 7 ms, máximo superior a 10 ms o alcanzar límites diarios de referencia. El origen se filtra al Worker y D1 de Finansas. La tabla excluye los demás proyectos y no permite deducir la cuota disponible de toda la cuenta. Evitar contar dos veces estas lecturas al usar el simulador.
+
+## Consumo de la cuenta compartida
+
+El 27 de diciembre se habilitó la consulta agregada de solo lectura con la sesión existente de Wrangler. Ejecutar `python3 scripts/shared-usage.py 2026-12-27` desde la raíz con la configuración privada del piloto. Solo se consultan sumas de cuenta, sin dimensiones, usuarios ni nombres de otros recursos. El script usa la cuenta y base verificadas, rechaza respuestas incompletas y redirecciones, y conserva quince minutos para la llegada de contadores.
+
+| Intervalo UTC | Workers | D1 leídas | D1 escritas | Solicitudes Durable Objects |
+|---|---:|---:|---:|---:|
+| 26 de diciembre de 2026, día completo | 1 871 | 1 608 970 | 6 009 | 36 |
+| 27 de diciembre de 2026, hasta 21:34 | 5 227 | 3 093 691 | 3 326 | 100 |
+| Margen aritmético del segundo corte frente a Free | 94 773 | 1 906 309 | 96 674 | 99 900 |
+
+La métrica más utilizada en la segunda ventana fue D1 con 61,87 % de las filas leídas. Con un margen de planificación del 25 % quedan 656 309 filas antes del umbral de 3 750 000 en ese corte parcial. Son sumas adaptativas del API de analítica que incluyen al piloto. No sumar otra vez el piloto. Los recuentos de invocaciones pueden incluir eventos que se facturan de otra forma. Esto no comprueba la suscripción, almacenamiento, duración de objetos, consumo por llamada o capacidad futura. Para dimensionar el lanzamiento se necesitan los volúmenes diarios elegidos y una comparación con días completos representativos.

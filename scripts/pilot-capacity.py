@@ -7,6 +7,8 @@ from pathlib import Path
 import tomllib
 import urllib.error
 import urllib.request
+import runpy as _runpy
+telemetry = _runpy.run_path(str(Path(__file__).with_name("telemetry_http.py")))
 
 QUERY = """
 query PilotCapacity($account: string, $worker: string, $database: string, $start: Time, $end: Time) {
@@ -144,11 +146,10 @@ def main():
         except (OSError, KeyError, TypeError, ValueError, OverflowError):
             parser.error("Se necesita una prueba anual o repetida válida con sesión cerrada.")
     config = json.loads(args.config.read_text())
-    if config.get("name") != "sistema-control-finansas-piloto":
-        raise SystemExit("La configuración debe corresponder al Worker piloto de Finansas.")
-    database = next(binding for binding in config["d1_databases"] if binding["binding"] == "DB")
-    if database.get("database_name") != config["name"]:
-        raise SystemExit("La configuración no apunta a la base D1 del piloto.")
+    try:
+        database = telemetry["validate_target"](config)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        raise SystemExit("Revisar el destino del piloto.") from None
     profile = Path(os.environ.get("XDG_CONFIG_HOME", "/workspace/scratch/finansas-wrangler"))
     session = profile / ".wrangler" / "config" / "default.toml"
     token = tomllib.loads(session.read_text()).get("oauth_token") if session.is_file() else None
@@ -176,21 +177,15 @@ def main():
         "account": config["account_id"], "worker": config["name"], "database": database["database_id"],
         "start": start.isoformat(), "end": end.isoformat(),
     }
-    request = urllib.request.Request(
-        "https://api.cloudflare.com/client/v4/graphql", method="POST",
-        data=json.dumps({"query": QUERY, "variables": variables}).encode(),
-        headers={"Content-Type": "application/json", "Authorization": "Bearer " + token},
-    )
     try:
-        with urllib.request.urlopen(request, timeout=20) as response:
-            metrics = json.load(response)
+        metrics = telemetry["read"](QUERY, variables, token)
     except urllib.error.HTTPError as error:
         raise SystemExit(f"Cloudflare GraphQL devolvió HTTP {error.code}. Verifica la sesión o sus permisos.") from None
     except (TimeoutError, urllib.error.URLError):
         raise SystemExit("No se pudo consultar la telemetría en 20 segundos.") from None
 
-    for error in metrics.get("errors") or []:
-        print(error.get("message", "Error de Cloudflare GraphQL"))
+    if metrics.get("errors"):
+        raise SystemExit("Respuesta parcial o error en la telemetría de Cloudflare.")
     viewer = (metrics.get("data") or {}).get("viewer") or {}
     accounts = viewer.get("accounts") or []
     if not accounts:

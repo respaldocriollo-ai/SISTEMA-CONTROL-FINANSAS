@@ -83,8 +83,8 @@ test("CLI ignores environment and never prints input, unknown arguments, keys, t
     return output;
   }
   assert.match(run("{}",0),/Telegram · apagado/);
-  run("",0,["--demo","--expect","all"]);
-  run(raw,0);
+  assert.match(run("",0,["--demo","--expect","all"]),/Webhooks simulados · verificación correcta/);
+  assert.doesNotMatch(run(raw,0),/Webhooks simulados/);
   run(raw,1,["--stdin","--expect","commands"]);
   run('{"'+marker+'":'+marker,2);
   run(JSON.stringify({[marker]:marker}),2);
