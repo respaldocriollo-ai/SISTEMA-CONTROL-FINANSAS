@@ -131,7 +131,7 @@ async function browserReports(page,{id,currency,cashId,minor},date) {
   const calendar=await open("#money-calendar");
   const finance=calendar.locator("#calendar-finance");
   await finance.waitFor();
-  assert.match(await calendar.locator('[aria-pressed=true]').getAttribute("aria-label"),/Financiación en caja y bancos 2/);
+  assert.match(await calendar.locator('[aria-pressed=true]').getAttribute("aria-label"),/Financiación en caja y bancos: 2/);
   for(const [key,n] of [["incoming",1000],["outgoing",110],["change",890]]) {
     const text=await finance.locator('[data-flow="'+key+'"] strong').innerText();
     assert.equal(text.replace(/\s+/g," "),value(n).replace(".",",")+" "+currency);

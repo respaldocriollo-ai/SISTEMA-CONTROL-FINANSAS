@@ -78,3 +78,6 @@ jobs:
           python -m pip install openpyxl==3.1.5
           bash scripts/validate-cash-cut-exports.sh
           node scripts/smoke-cash-cut-ui-chromium.mjs
+          node scripts/check-portfolio-pdf.mjs
+          node scripts/check-report-isolation.mjs
+          node --test scripts/check-fiscal-download.ts

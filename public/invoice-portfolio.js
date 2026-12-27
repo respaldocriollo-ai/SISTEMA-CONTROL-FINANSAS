@@ -1,17 +1,17 @@
 import {apiFetch} from "./diagnostic-log.js";
-import {buildTableXlsx,decimalAmount,save} from "./report-export.js";
+import {buildTableXlsx,buildTablePdf,printablePdfText,decimalAmount,save} from "./report-export.js";
 
 const labels={
   es:{title:"Cartera de comprobantes",guide:"Saldos de documentos importados a la fecha de corte. Se revisan por separado del diario y de las cuentas por cobrar. Un saldo cero no confirma la conciliación bancaria.",
     date:"Fecha de corte",state:"Estado",all:"Todos",pending:"Por vencer o para hoy",overdue:"Vencidos",settled:"Saldo cero",refund_due:"Por devolver",
-    run:"Consultar cartera",previous:"Anterior",next:"Siguiente",download:"Descargar Excel",busy:"Consultando…",empty:"Sin documentos para este filtro.",
+    run:"Consultar cartera",previous:"Anterior",next:"Siguiente",download:"Descargar Excel",pdf:"Descargar PDF",busy:"Consultando…",empty:"Sin documentos para este filtro.",
     error:"No se pudo comprobar la cartera. Actualiza la bandeja e inténtalo de nuevo.",capacity:"Hay demasiados documentos. Ajusta la fecha de corte o el estado.",
     invoiceCount:"Comprobantes",dueMinor:"Por cobrar",overdueMinor:"De los cuales vencidos",refundDueMinor:"Por devolver",
     netMinor:"Neto documental",netCollectedMinor:"Cobro neto",number:"Número",dueDate:"Vencimiento",issued:"Emisión",point:"Punto",site:"Establecimiento",
     summary:"Resumen",currency:"Moneda",issuer:"Emisor",page:"Página",project:"Proyecto",unknown:"Sin fecha"},
   en:{title:"Invoice balances",guide:"Imported document balances at the cutoff date. These are separate from the journal and receivables. A zero balance does not confirm bank reconciliation.",
     date:"As of",state:"Status",all:"All",pending:"Due today or later",overdue:"Overdue",settled:"Zero balance",refund_due:"Refund due",
-    run:"Review balances",previous:"Previous",next:"Next",download:"Download Excel",busy:"Loading…",empty:"No documents for this filter.",
+    run:"Review balances",previous:"Previous",next:"Next",download:"Download Excel",pdf:"Download PDF",busy:"Loading…",empty:"No documents for this filter.",
     error:"Could not verify balances. Refresh the inbox and retry.",capacity:"Too many documents. Change the cutoff date or status.",
     invoiceCount:"Documents",dueMinor:"Outstanding",overdueMinor:"Of which overdue",refundDueMinor:"Refund due",
     netMinor:"Net invoice",netCollectedMinor:"Net received",number:"Number",dueDate:"Due date",issued:"Issued",point:"Point",site:"Establishment",
@@ -72,12 +72,33 @@ export function portfolioFile(data,scope,locale){
       ...totals.map(key=>[w[key],money(data.totals[key])]),[w.guide]]}});
 }
 
+export function portfolioPdf(data,scope,locale){
+  verifyPortfolio(data,scope,true);
+  const w=labels[locale];
+  const money=value=>{
+    const amount=decimalAmount(value,data.currency);
+    return locale==="es"?amount.replace(".",","):amount;
+  };
+  // Only the same fields as the spreadsheet. Each document stays together across page breaks.
+  const repeat=[[w.date,data.asOf,w.currency,data.currency],[w.state,w[data.state],w.issuer,printablePdfText(data.issuerTaxId)]];
+  const summary=[[w.project,printablePdfText(scope.bookName)],[w.issuer,printablePdfText(data.holderName)],
+    ...repeat,[w.invoiceCount,String(data.totals.invoiceCount)],...totals.map(key=>[w[key],money(data.totals[key])]),[w.guide]];
+  const groups=data.invoices.map((row,index)=>[
+    [String(index+1)+". "+w.number,printablePdfText(row.number),w[row.state]],
+    [w.site,printablePdfText(row.establishment),w.point,printablePdfText(row.pointOfSale)],
+    [w.issued,row.date,w.dueDate,row.dueDate??w.unknown],
+    [w.netMinor,money(row.netMinor),w.netCollectedMinor,money(row.netCollectedMinor)],
+    [w.dueMinor,money(row.dueMinor),w.refundDueMinor,money(row.refundDueMinor)],[""]
+  ]);
+  return buildTablePdf(w.title,summary,{repeat,groups,lineWidth:52});
+}
+
 export function createPortfolio(parent,locale,route,formatAmount){
   const panel=node("details"),heading=node("summary"),hint=node("p"),form=node("form");
   panel.id="invoice-portfolio";
   const date=node("input"),state=node("select"),run=node("button");
   const status=node("output"),body=node("div");
-  const previous=node("button"),next=node("button"),excel=node("button");
+  const previous=node("button"),next=node("button"),excel=node("button"),pdf=node("button");
   const dateText=node("span"),stateText=node("span");
   const dateLabel=node("label"),stateLabel=node("label");
   date.type="date";
@@ -86,7 +107,10 @@ export function createPortfolio(parent,locale,route,formatAmount){
   dateLabel.append(dateText,date);
   stateLabel.append(stateText,state);
   form.append(dateLabel,stateLabel,run);
-  panel.append(heading,hint,form,status,body,previous,next,excel);
+  const actions=node("div");
+  actions.className="invoice-actions";
+  actions.append(previous,next,excel,pdf);
+  panel.append(heading,hint,form,status,body,actions);
   parent.append(panel);
   let book,source,w,language,controller,page,offset=0;
   function clear(){
@@ -95,7 +119,7 @@ export function createPortfolio(parent,locale,route,formatAmount){
     page=undefined;
     body.replaceChildren();
     status.textContent="";
-    previous.hidden=next.hidden=excel.hidden=true;
+    previous.hidden=next.hidden=excel.hidden=pdf.hidden=true;
     run.disabled=false;
   }
   function show(data){
@@ -114,7 +138,7 @@ export function createPortfolio(parent,locale,route,formatAmount){
     for(const item of data.invoices){
       const card=node("article");
       card.append(node("h4",[item.number,w[item.state]].join(" · ")),
-        node("p",[item.establishment,item.pointOfSale,item.date].join(" · ")),node("p",w.dueDate+" "+item.dueDate));
+        node("p",[item.establishment,item.pointOfSale,item.date].join(" · ")),node("p",w.dueDate+" "+(item.dueDate??w.unknown)));
       for(const key of amounts){
         if(item[key]==="0" && key==="refundDueMinor") continue;
         card.append(node("p",w[key]+" "+money(item[key])));
@@ -124,10 +148,11 @@ export function createPortfolio(parent,locale,route,formatAmount){
     body.replaceChildren(summary,cards);
     previous.hidden=offset===0;
     next.hidden=data.nextOffset===null;
-    excel.hidden=!data.invoices.length;
+    excel.hidden=pdf.hidden=!data.invoices.length;
     page=data;
   }
-  async function request(start,download=false){
+  async function request(start,format){
+    const download=Boolean(format);
     if(!book || !source?.ready || !panel.open || !form.reportValidity()) return;
     const scope={bookId:book.id,bookName:book.name,currency:book.currency,issuerTaxId:source.issuerTaxId,
       asOf:date.value,state:state.value,offset:start};
@@ -144,10 +169,12 @@ export function createPortfolio(parent,locale,route,formatAmount){
       if(!response.ok) throw Error(data.code);
       verifyPortfolio(data,scope,download);
       if(download){
-        if(!snapshot || snapshot.holderId!==data.holderId ||
+        if(!snapshot || snapshot.holderId!==data.holderId || snapshot.holderName!==data.holderName ||
+            !panel.open || date.value!==scope.asOf || state.value!==scope.state || locale()!==language ||
             [...totals,"invoiceCount"].some(field=>snapshot.totals[field]!==data.totals[field]) ||
             JSON.stringify(snapshot.invoices)!==JSON.stringify(data.invoices.slice(offset,offset+25))) throw Error();
-        save(portfolioFile(data,scope,language),"cartera-"+scope.asOf+".xlsx");
+        const make=format==="pdf"?portfolioPdf:portfolioFile;
+        save(make(data,scope,language),"cartera-"+scope.asOf+"."+format);
         show(snapshot);
       }else{
         offset=start;
@@ -167,7 +194,8 @@ export function createPortfolio(parent,locale,route,formatAmount){
   state.addEventListener("change",clear);
   previous.onclick=()=>request(Math.max(0,offset-25));
   next.onclick=()=>request(page.nextOffset);
-  excel.onclick=()=>request(0,true);
+  excel.onclick=()=>request(0,"xlsx");
+  pdf.onclick=()=>request(0,"pdf");
   panel.addEventListener("toggle",()=>{if(!panel.open) clear();});
   return (active,inbox,today)=>{
     if(active===book && inbox===source && language===locale()) return;
@@ -189,5 +217,6 @@ export function createPortfolio(parent,locale,route,formatAmount){
     previous.textContent=w.previous;
     next.textContent=w.next;
     excel.textContent=w.download;
+    pdf.textContent=w.pdf;
   };
 }

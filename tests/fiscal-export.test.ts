@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 
-const {checkFiscal,fiscalFile}=await import("../public/fiscal-workpaper.js" as string);
+const {checkFiscal,fiscalFile,fiscalPdf}=await import("../public/fiscal-workpaper.js" as string);
 const holder={country:"EC",name:"Example",id:"holder",taxIdentifier:"0000000000001",archived:false};
 const month="2024-02";
 const common={currency:"USD",invoiceCount:1,incomeMinor:"550",expenseMinor:"50",netMinor:"500",
@@ -21,6 +21,27 @@ test("fiscal review exports distinct document and book worksheets without execut
   }
 });
 
+test("fiscal PDF keeps exact currency totals, separate journal/documents and an explicit non-official warning in ES/EN",async()=>{
+  for(const locale of ["es","en"]){
+    const blob=fiscalPdf(sample,holder,month,locale);
+    const xlsx=Buffer.from(await fiscalFile(sample,holder,month,locale).arrayBuffer());
+    assert.equal(blob.type,"application/pdf");
+    const bytes=Buffer.from(await blob.arrayBuffer());
+    assert.ok(bytes.subarray(0,8).toString("ascii").startsWith("%PDF-1."));
+    const contains=(text:string)=>bytes.includes(Buffer.from(text).toString("hex"));
+    for(const marker of [
+      "0000000000001", "2024-02", "USD", "JPY", "5.50", "0.50", "5.00", "5.80", "4.00", "0.10",
+      "=1+1", "Archive", "Total", locale==="es"?"Diario":"Journal", locale==="es"?"Documentos":"Documents",
+      locale==="es"?"No es un documento oficial":"This is not an official document",
+      locale==="es"?"verificado con el SRI":"verified with the SRI",
+      locale==="es"?"calcula impuestos":"calculate taxes",
+      locale==="es"?"conversiones":"No conversions"
+    ]) assert.ok(contains(marker),marker);
+    for(const amount of ["5.50","0.50","5.00","5.80","4.00","0.10","550","500","580"])
+      assert.ok(xlsx.includes(`<v>${amount}</v>`),`Excel total ${amount}`);
+  }
+});
+
 test("review refuses a reused report after scope or date changes and detects total discrepancies",()=>{
   assert.throws(()=>checkFiscal(sample,holder,"2024-03"));
   assert.throws(()=>checkFiscal(sample,{...holder,id:"another"},month));
@@ -29,5 +50,6 @@ test("review refuses a reused report after scope or date changes and detects tot
     {totals:[{...sample.totals[0],collectedMinor:"401"},sample.totals[1]]},
     {projects:[{...sample.projects[0],netMinor:"580"},sample.projects[1]]}]){
     assert.throws(()=>fiscalFile({...sample,...patch},holder,month,"es"));
+    assert.throws(()=>fiscalPdf({...sample,...patch},holder,month,"es"));
   }
 });

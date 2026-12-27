@@ -1,12 +1,12 @@
 import type {Database} from "./database.ts";
-import {authenticatedUser} from "./identity/routes.ts";
+import {authenticatedSessionHash,authenticatedUserSql} from "./identity/routes.ts";
 
 // Use scoped, date-indexed branches of result_lines_v2. Joining the full UNION view
 // once per holder can materialize unrelated families, payments and transfers.
 // Monetary aggregates stay INTEGER in SQLite and cross the D1 boundary as TEXT.
-export const fiscalWorkpaperSql=`WITH holder AS MATERIALIZED (
+export const fiscalWorkpaperSql=`WITH actor AS MATERIALIZED (${authenticatedUserSql}), holder AS MATERIALIZED (
   SELECT l.family_id,l.id,l.name,l.country,l.tax_identifier,l.archived_at
-  FROM legal_entities l JOIN family_memberships m ON m.family_id=l.family_id AND m.user_id=?
+  FROM legal_entities l JOIN family_memberships m ON m.family_id=l.family_id AND m.user_id=(SELECT id FROM actor)
   WHERE l.family_id=? AND l.id=? AND m.revoked_at IS NULL AND m.role IN ('owner','administrator')
 ), projects AS MATERIALIZED (
   SELECT b.family_id,b.id,b.name,b.currency,b.archived_at,
@@ -59,7 +59,7 @@ export const fiscalWorkpaperSql=`WITH holder AS MATERIALIZED (
     SUM(CASE WHEN action='refunded' THEN amount ELSE 0 END) AS refunded
   FROM commercial WHERE event_date BETWEEN ? AND ? GROUP BY book_id
 )
-SELECT h.name AS holderName,h.tax_identifier AS taxIdentifier,h.country,h.archived_at IS NOT NULL AS holderArchived,
+SELECT h.id IS NOT NULL AS authorized,h.name AS holderName,h.tax_identifier AS taxIdentifier,h.country,h.archived_at IS NOT NULL AS holderArchived,
   (SELECT COUNT(*) FROM projects)>100 OR (SELECT COUNT(*) FROM lines)>20000 OR (SELECT COUNT(*) FROM history)>5000 AS overflow,
   EXISTS (SELECT 1 FROM history WHERE mismatch) OR EXISTS (SELECT 1 FROM lines WHERE mismatch) AS mismatch,
   p.id AS bookId,p.name AS bookName,p.currency,p.archived_at IS NOT NULL AS archived,
@@ -67,13 +67,14 @@ SELECT h.name AS holderName,h.tax_identifier AS taxIdentifier,h.country,h.archiv
   COALESCE(d.issued_count,0) AS invoiceCount,CAST(COALESCE(d.issued,0) AS TEXT) AS issuedMinor,
   CAST(COALESCE(d.credited,0) AS TEXT) AS creditedMinor,CAST(COALESCE(d.voided,0) AS TEXT) AS voidedMinor,
   CAST(COALESCE(d.collected,0) AS TEXT) AS collectedMinor,CAST(COALESCE(d.refunded,0) AS TEXT) AS refundedMinor
-FROM holder h LEFT JOIN projects p ON 1
+FROM actor LEFT JOIN holder h ON 1 LEFT JOIN projects p ON 1
 LEFT JOIN ledger l ON l.book_id=p.id LEFT JOIN documents d ON d.book_id=p.id
 ORDER BY p.currency,p.name COLLATE NOCASE,p.id`;
 
 const amounts=["incomeMinor","expenseMinor","issuedMinor","creditedMinor","voidedMinor","collectedMinor","refundedMinor"] as const;
 type Values=Record<typeof amounts[number],string>;
 type Row=Values & {
+  authorized:number;
   holderName:string;country:string;taxIdentifier:string|null;holderArchived:number;overflow:number;mismatch:number;
   bookId:string|null;bookName:string;currency:string;archived:number;invoiceCount:number;
 };
@@ -89,16 +90,19 @@ export async function fiscalWorkpaperRoute(request:Request,db:Database,headers:H
   if(!match) return;
   const error=(code:string,status:number)=>Response.json({code,requestId:headers.get("x-request-id")},{status,headers});
   if(request.method!=="GET") return error("METHOD_NOT_ALLOWED",405);
-  const user=await authenticatedUser(request,db);
-  if(!user) return error("AUTH_REQUIRED",401);
+  const session=await authenticatedSessionHash(request);
+  if(!session) return error("AUTH_REQUIRED",401);
   const month=url.searchParams.get("month")??"";
   if(!/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month) || url.searchParams.getAll("month").length!==1)
     return error("INVALID_MONTH",400);
   const [,family,entity]=match;
   const [year,number]=month.split("-").map(Number);
   const period=[month+"-01",new Date(Date.UTC(year,number,0)).toISOString().slice(0,10)];
-  const {results}=await db.prepare(fiscalWorkpaperSql).bind(user.id,family,entity,...period,...period,...period).all<Row>();
-  if(!results.length) return error("NOT_FOUND",404);
+  const {results}=await db.prepare(fiscalWorkpaperSql).bind(session,Date.now(),family,entity,...period,...period,...period).all<Row>();
+  // Empty actor means the account or session is no longer live. The outer
+  // join retains a single null scope for a live actor without report access.
+  if(!results.length) return error("AUTH_REQUIRED",401);
+  if(!results[0].authorized) return error("NOT_FOUND",404);
   const {country,holderName,taxIdentifier,holderArchived,overflow,mismatch}=results[0];
   if(country!=="EC") return error("ECUADOR_ONLY",422);
   if(!taxIdentifier || !/^\d{13}$/.test(taxIdentifier)) return error("RUC_REQUIRED",422);

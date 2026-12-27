@@ -8,7 +8,7 @@ const copy={
     guide:"El semestre abarca enero a junio o julio a diciembre. El año incluye los doce meses. Cada moneda se revisa por separado.",
     notice:"Uso interno. El RUC no está verificado con el SRI. No se calculan impuestos ni se presentan declaraciones.",
     separation:"Los documentos y el diario se muestran por separado. No sumes sus resultados.",
-    loading:"Consultando",error:"No se pudo comprobar el período completo. Revisa el titular y vuelve a consultar.",
+    rechecking:"Verificando acceso y cifras de",loading:"Consultando",error:"No se pudo comprobar el período completo. Revisa el titular y vuelve a consultar.",
     invalid:"Se requiere un RUC de 13 dígitos.",empty:"Este titular no tiene proyectos.",ready:"Revisión del período lista",
     summary:"Resumen",months:"Meses",projects:"Proyectos",currency:"Moneda",entity:"Titular",status:"Estado",
     project:"Proyecto",active:"Activo",archived:"Archivado",count:"Emisiones",
@@ -20,7 +20,7 @@ const copy={
     guide:"Half years run from January through June or July through December. A year includes all twelve months. Each currency is reviewed separately.",
     notice:"For internal use. The RUC has not been verified with the SRI. This review does not calculate taxes or submit a return.",
     separation:"Documents and journal entries are shown separately. Do not add their results together.",
-    loading:"Loading",error:"Could not verify the entire period. Check the legal entity and try again.",
+    rechecking:"Checking access and figures for",loading:"Loading",error:"Could not verify the entire period. Check the legal entity and try again.",
     invalid:"A 13-digit RUC is required.",empty:"This entity has no projects.",ready:"Period review ready",
     summary:"Summary",months:"Months",projects:"Projects",currency:"Currency",entity:"Legal entity",status:"Status",
     project:"Project",active:"Active",archived:"Archived",count:"Issued invoices",
@@ -173,6 +173,7 @@ export function createFiscalPeriod(anchor,api,checkFiscal){
   function clear(){
     version++;
     report=null;
+    pdf.disabled=download.disabled=false;
     status.textContent="";
     pdf.hidden=download.hidden=true;
     body.replaceChildren();
@@ -189,6 +190,25 @@ export function createFiscalPeriod(anchor,api,checkFiscal){
     anchor.open=true;
     anchor.querySelector('select[name="holder"]')?.focus();
   };
+  // Re-read every included month before creating a file. A permission,
+  // assignment or amount may have changed since the preview.
+  async function readPeriod(months,turn,preview){
+    const map=new Map();
+    const path="families/"+encodeURIComponent(scope.familyId)+"/legal-entities/"+encodeURIComponent(holder.id)+"/fiscal-workpaper?month=";
+    let roster;
+    for(const date of months){
+      status.textContent=(preview?w.rechecking:w.loading)+" "+date;
+      const result=await api(path+date,"GET");
+      ensure(turn===version && available());
+      const key=scopeKey(checkFiscal(result,holder,date));
+      roster??=key;
+      ensure(roster===key);
+      if(preview) ensure(report===preview && preview.ref===month.value && preview.kind===period.value &&
+        JSON.stringify(result)===JSON.stringify(preview.map.get(date)));
+      map.set(date,result);
+    }
+    return map;
+  }
   form.onsubmit=async event=>{
     event.preventDefault();
     clear();
@@ -196,18 +216,9 @@ export function createFiscalPeriod(anchor,api,checkFiscal){
     const turn=version,ref=month.value,kind=period.value;
     run.disabled=true;
     try{
-      const months=fiscalMonths(ref,kind),map=new Map();
-      const path="families/"+encodeURIComponent(scope.familyId)+"/legal-entities/"+encodeURIComponent(holder.id)+"/fiscal-workpaper?month=";
-      let roster;
-      for(const date of months){
-        status.textContent=w.loading+" "+date;
-        const result=await api(path+date,"GET");
-        if(turn!==version || !available()) return;
-        const key=scopeKey(checkFiscal(result,holder,date));
-        roster??=key;
-        ensure(roster===key);
-        map.set(date,result);
-      }
+      const months=fiscalMonths(ref,kind);
+      const map=await readPeriod(months,turn);
+      if(turn!==version || !available()) return;
       const data=groupFiscalPeriod(map,holder,ref,kind,checkFiscal);
       if(!data.projects.length){status.textContent=w.empty;return;}
       body.append(node("h4",range(months)),node("p",w.separation));
@@ -223,13 +234,22 @@ export function createFiscalPeriod(anchor,api,checkFiscal){
       if(turn===version){clear();status.textContent=w.error;}
     }finally{if(turn===version) run.disabled=false;}
   };
-  for(const [control,format] of [[download,"xlsx"],[pdf,"pdf"]]) control.onclick=()=>{
-    if(!available() || !report || report.ref!==month.value || report.kind!==period.value) return;
+  for(const [control,format] of [[download,"xlsx"],[pdf,"pdf"]]) control.onclick=async()=>{
+    if(run.disabled || !available() || !report || report.ref!==month.value || report.kind!==period.value) return;
+    const turn=version,preview=report;
+    run.disabled=pdf.disabled=download.disabled=true;
     try{
-      const {map,ref,kind,months}=report;
+      const {ref,kind,months}=preview;
+      const map=await readPeriod(months,turn,preview);
+      ensure(turn===version && report===preview && available() && ref===month.value && kind===period.value);
       const file=fiscalPeriodFile(map,holder,ref,kind,language,checkFiscal,format);
       save(file,"EC-"+months[0]+(months.length>1?"_"+months.at(-1):"")+"."+format);
-    }catch{clear();status.textContent=w.error;}
+      status.textContent=w.ready;
+    }catch{
+      if(turn===version){clear();status.textContent=w.error;}
+    }finally{
+      if(turn===version) run.disabled=pdf.disabled=download.disabled=false;
+    }
   };
   return (book,entity,locale)=>{
     const same=scope===book && holder?.id===entity?.id;

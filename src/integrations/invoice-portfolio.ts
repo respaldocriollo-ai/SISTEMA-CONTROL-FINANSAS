@@ -1,17 +1,17 @@
 import type {Database} from "../database.ts";
-import {authenticatedUser} from "../identity/routes.ts";
+import {authenticatedSessionHash,authenticatedUserSql} from "../identity/routes.ts";
 
 // Only the last event of each imported invoice in each batch has a projection.
 // If a cut falls within a batch, reconstruct that prefix from its validated events.
 // Read scope, totals and page in one SQLite snapshot to keep their revisions aligned.
-export const invoicePortfolioSql=`WITH scope AS MATERIALIZED (
+export const invoicePortfolioSql=`WITH actor AS MATERIALIZED (${authenticatedUserSql}), scope AS MATERIALIZED (
   SELECT b.family_id,b.id,b.currency,b.time_zone AS timeZone,l.id AS holderId,l.name AS holderName,
     l.tax_identifier AS issuerTaxId,(SELECT id FROM book_legal_entity_events h
       WHERE h.family_id=b.family_id AND h.book_id=b.id ORDER BY h.rowid DESC LIMIT 1) AS assignmentId,
     ? AS cutoff, ? AS selection
   FROM books b JOIN family_memberships m ON m.family_id=b.family_id
   LEFT JOIN legal_entities l ON l.family_id=b.family_id AND l.id=b.legal_entity_id AND l.archived_at IS NULL
-  WHERE b.family_id=? AND b.id=? AND b.archived_at IS NULL AND m.user_id=?
+  WHERE b.family_id=? AND b.id=? AND b.archived_at IS NULL AND m.user_id=(SELECT id FROM actor)
     AND m.revoked_at IS NULL AND m.role IN ('owner','administrator')
 ), history AS MATERIALIZED (
   SELECT e.invoice_id,e.version,e.establishment,e.point_of_sale,e.projection,
@@ -54,15 +54,16 @@ export const invoicePortfolioSql=`WITH scope AS MATERIALIZED (
 ), page AS (
   SELECT * FROM filtered ORDER BY dueDate,invoiceId LIMIT ? OFFSET ?
 )
-SELECT s.currency,s.holderId,s.holderName,s.issuerTaxId,s.assignmentId,s.timeZone,t.*,
+SELECT s.id IS NOT NULL AS authorized,s.currency,s.holderId,s.holderName,s.issuerTaxId,s.assignmentId,s.timeZone,t.*,
   (SELECT COUNT(*) FROM history)>5000 AS overflow,
   EXISTS(SELECT 1 FROM history WHERE mismatch) OR EXISTS(SELECT 1 FROM classified WHERE incomplete) AS mismatch,
   p.invoiceId,p.number,p.establishment,p.pointOfSale,p.date,p.dueDate,p.state,
   CAST(p.netMinor AS TEXT) AS netMinor,CAST(p.netCollectedMinor AS TEXT) AS netCollectedMinor,
   CAST(p.dueMinor AS TEXT) AS dueMinor,CAST(p.refundDueMinor AS TEXT) AS refundDueMinor
-FROM scope s CROSS JOIN totals t LEFT JOIN page p ON 1 ORDER BY p.dueDate,p.invoiceId`;
+FROM actor LEFT JOIN scope s ON 1 CROSS JOIN totals t LEFT JOIN page p ON 1 ORDER BY p.dueDate,p.invoiceId`;
 
 interface Row {
+  authorized:number;
   currency:string;holderId:string|null;holderName:string|null;issuerTaxId:string|null;assignmentId:string|null;timeZone:string;
   invoiceCount:number;totalDue:string;overdue:string;totalRefund:string;overflow:number;mismatch:number;
   invoiceId:string|null;number:string;establishment:string;pointOfSale:string;date:string;dueDate:string;state:string;
@@ -75,8 +76,8 @@ export async function invoicePortfolioRoute(request:Request,db:Database,headers:
   if(!match) return;
   const error=(code:string,status:number)=>Response.json({code,requestId:headers.get("x-request-id")},{status,headers});
   if(request.method!=="GET") return error("METHOD_NOT_ALLOWED",405);
-  const user=await authenticatedUser(request,db);
-  if(!user) return error("AUTH_REQUIRED",401);
+  const session=await authenticatedSessionHash(request);
+  if(!session) return error("AUTH_REQUIRED",401);
   const bookId=match[1];
   const params=url.searchParams;
   const family=params.get("familyId")??"",asOf=params.get("asOf")??"";
@@ -89,8 +90,11 @@ export async function invoicePortfolioRoute(request:Request,db:Database,headers:
     !/^[1-9]\d{3}-\d\d-\d\d$/.test(asOf) || !Number.isFinite(Date.parse(asOf)) ||
     new Date(asOf).toISOString().slice(0,10)!==asOf) return error("INVALID_INPUT",400);
   const offset=Number(raw);
-  const {results}=await db.prepare(invoicePortfolioSql).bind(asOf,state,family,bookId,user.id,exporting?500:25,offset).all<Row>();
-  if(!results.length) return error("NOT_FOUND",404);
+  const {results}=await db.prepare(invoicePortfolioSql).bind(session,Date.now(),asOf,state,family,bookId,exporting?500:25,offset).all<Row>();
+  // Empty actor means the account or session is no longer live. The outer
+  // join retains a single null scope for a live actor without report access.
+  if(!results.length) return error("AUTH_REQUIRED",401);
+  if(!results[0].authorized) return error("NOT_FOUND",404);
   const {currency,holderId,holderName,issuerTaxId,assignmentId,timeZone,invoiceCount,totalDue,overdue,totalRefund,overflow,mismatch}=results[0];
   if(!holderId || !assignmentId || !issuerTaxId || !/^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$/.test(issuerTaxId))
     return error("INBOX_HOLDER_REQUIRED",422);

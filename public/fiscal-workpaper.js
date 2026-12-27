@@ -1,33 +1,37 @@
 import {createFiscalPeriod} from "./fiscal-period.js";
 import {createFiscalProfile} from "./fiscal-profile.js";
-import {buildTableXlsx,decimalAmount,save} from "./report-export.js";
+import {buildTablePdf,buildTableXlsx,decimalAmount,save} from "./report-export.js";
 import {currencyDigits} from "./currency-catalog.js";
 
 const fields=["incomeMinor","expenseMinor","netMinor","issuedMinor","creditedMinor","voidedMinor","documentNetMinor","collectedMinor","refundedMinor"];
 const text={
   es:{
-    title:"Ecuador · Revisión mensual por RUC",entity:"Titular",month:"Mes",run:"Preparar revisión",download:"Descargar Excel",
+    title:"Ecuador · Revisión mensual por RUC",entity:"Titular",month:"Mes",run:"Preparar revisión",download:"Descargar Excel",pdfDownload:"Descargar PDF",
     guide:"Compara el diario con los documentos importados de todos los proyectos del titular. Los documentos se muestran aparte para evitar contar una venta dos veces.",
-    notice:"Uso interno. El RUC no se ha verificado con el SRI. Este archivo no calcula impuestos ni presenta una declaración.",
+    notice:"Uso interno. No es un documento oficial ni una declaración. El RUC no se ha verificado con el SRI. Este archivo no calcula impuestos ni presenta declaraciones.",
     source:"Diario",docs:"Documentos",summary:"Revisión",project:"Proyecto",currency:"Moneda",count:"Emisiones",
     labels:["Ingresos","Gastos","Resultado","Emitido","Notas de crédito","Anulado","Neto documental","Cobros","Reembolsos"],
     archived:"Archivado",foreign:"Revisa las monedas distintas de USD por separado. No se aplicaron conversiones.",
     empty:"Este titular no tiene proyectos.",loading:"Preparando revisión…",error:"No se pudo comprobar el informe. Revisa el titular y vuelve a consultar.",
     RUC_REQUIRED:"Registra un RUC de 13 dígitos en Titulares jurídicos.",FISCAL_CAPACITY:"El volumen supera el límite de revisión. No se generaron cifras parciales.",
     FISCAL_SCOPE_CHANGED:"Hay comprobantes cuya asignación cambió. Revisa el historial del titular antes de continuar.",
-    total:"Total",ready:"Revisión lista",status:"Estado",active:"Activo",books:"Proyectos",period:"Período"
+    total:"Total",ready:"Revisión lista",status:"Estado",active:"Activo",books:"Proyectos",period:"Período",
+    exportRefresh:"La autorización o las cifras cambiaron. Se retiró la revisión anterior; vuelve a prepararla antes de exportar.",
+    rechecking:"Comprobando de nuevo autorización y cifras…"
   },
   en:{
-    title:"Ecuador · Monthly review by RUC",entity:"Legal entity",month:"Month",run:"Prepare review",download:"Download Excel",
+    title:"Ecuador · Monthly review by RUC",entity:"Legal entity",month:"Month",run:"Prepare review",download:"Download Excel",pdfDownload:"Download PDF",
     guide:"Compare the journal with imported documents from all projects for this entity. Documents are shown separately to avoid counting a sale twice.",
-    notice:"For internal use. The RUC has not been verified with the SRI. This file does not calculate taxes or submit a tax return.",
+    notice:"For internal use. This is not an official document or tax return. The RUC has not been verified with the SRI. This file does not calculate taxes or submit returns.",
     source:"Journal",docs:"Documents",summary:"Review",project:"Project",currency:"Currency",count:"Issued invoices",
     labels:["Income","Expenses","Result","Issued","Credit notes","Voided","Net documents","Collections","Refunds"],
     archived:"Archived",foreign:"Review currencies other than USD separately. No conversions were applied.",
     empty:"This entity has no projects.",loading:"Preparing review…",error:"Could not verify the report. Check the legal entity and try again.",
     RUC_REQUIRED:"Enter a 13-digit RUC under Legal entities.",FISCAL_CAPACITY:"The review limit was exceeded. No partial figures were generated.",
     FISCAL_SCOPE_CHANGED:"Some documents have changed assignments. Review the legal entity history before continuing.",
-    total:"Total",ready:"Review ready",status:"Status",active:"Active",books:"Projects",period:"Period"
+    total:"Total",ready:"Review ready",status:"Status",active:"Active",books:"Projects",period:"Period",
+    exportRefresh:"The authorization or figures changed. The old review was cleared; prepare it again before exporting.",
+    rechecking:"Rechecking authorization and figures…"
   }
 };
 
@@ -88,6 +92,28 @@ export function fiscalFile(data,entity,month,locale){
     summary:{name:w.summary,rows:notes},details:{name:w.docs,rows:rows(data,w,true),widths:[38,18,15,18,22,22,22,22,22,22]}});
 }
 
+export function fiscalPdf(data,entity,month,locale){
+  checkFiscal(data,entity,month);
+  const w=text[locale];
+  if(!w) throw Error("INVALID_WORKPAPER");
+  const header=[[w.entity,data.holder.name],["RUC",data.holder.taxIdentifier],[w.period,month],
+    [w.status,data.holder.archived?w.archived:w.active],[w.notice],[w.guide]];
+  if(data.totals.some(row=>row.currency!=="USD")) header.push([w.foreign]);
+  const groups=[];
+  for(const row of data.totals){
+    groups.push([[w.total,row.currency],[w.books,String(row.bookCount)],[w.count,String(row.invoiceCount)],
+      ...fields.map((key,index)=>[w.labels[index],decimalAmount(row[key],row.currency)])]);
+  }
+  groups.push([[w.source,String(data.projects.length)],[w.project,w.status,w.currency,...w.labels.slice(0,3)],
+    ...data.projects.map(row=>[row.bookName,row.archived?w.archived:w.active,row.currency,
+      ...fields.slice(0,3).map(key=>decimalAmount(row[key],row.currency))])]);
+  groups.push([[w.docs,String(data.projects.length)],[w.project,w.status,w.currency,w.count,...w.labels.slice(3)],
+    ...data.projects.map(row=>[row.bookName,row.archived?w.archived:w.active,row.currency,String(row.invoiceCount),
+      ...fields.slice(3).map(key=>decimalAmount(row[key],row.currency))])]);
+  const repeated=header.slice(0,5);
+  return buildTablePdf(w.title,header,{repeat:repeated,groups,lineWidth:78});
+}
+
 const node=(tag,value="")=>Object.assign(document.createElement(tag),{textContent:value});
 export function createFiscalPanel(api){
   const panel=node("details");
@@ -95,7 +121,7 @@ export function createFiscalPanel(api){
   document.querySelector("#legal-entity-panel").after(panel);
   const profile=createFiscalProfile(panel);
   const heading=node("summary"),guide=node("p"),notice=node("p"),form=node("form");
-  const choose=node("select"),month=node("input"),run=node("button"),download=node("button");
+  const choose=node("select"),month=node("input"),run=node("button"),download=node("button"),pdf=node("button");
   const status=node("p"),body=node("div");
   const label=control=>{
     const wrapper=node("label"),caption=node("span");
@@ -110,10 +136,10 @@ export function createFiscalPanel(api){
   choose.name="holder";
   month.name="month";
   run.type="submit";
-  download.type="button";
+  download.type=pdf.type="button";
   status.setAttribute("role","status");
   form.append(run);
-  panel.append(heading,guide,notice,form,status,body,download);
+  panel.append(heading,guide,notice,form,status,body,download,pdf);
   const periodView=createFiscalPeriod(panel,api,checkFiscal);
   let scope,source,entities=[],language,w,version=0,report;
   function clear(){
@@ -121,7 +147,8 @@ export function createFiscalPanel(api){
     report=undefined;
     body.replaceChildren();
     status.textContent="";
-    download.hidden=true;
+    download.hidden=pdf.hidden=true;
+    download.disabled=pdf.disabled=false;
     run.disabled=false;
   }
   function table(title,values){
@@ -177,7 +204,7 @@ export function createFiscalPanel(api){
       table(w.docs,rows(result,w,true));
       report={result,holder,period};
       status.textContent=w.ready;
-      download.hidden=false;
+      download.hidden=pdf.hidden=false;
     }catch(error){
       if(turn===version){
         clear();
@@ -185,11 +212,49 @@ export function createFiscalPanel(api){
       }
     }finally{if(turn===version) run.disabled=false;}
   });
-  download.addEventListener("click",()=>{
-    if(!report || report.period!==month.value || report.holder.id!==choose.value) return;
-    try{save(fiscalFile(report.result,report.holder,report.period,language),"EC-"+report.period+".xlsx");}
-    catch{clear();status.textContent=w.error;}
-  });
+  const signature=data=>JSON.stringify({month:data.month,reviewRequired:data.reviewRequired,
+    holder:[data.holder.id,data.holder.name,data.holder.country,data.holder.taxIdentifier,data.holder.archived],
+    projects:data.projects.map(row=>[row.bookId,row.bookName,row.archived,row.currency,row.invoiceCount,...fields.map(key=>row[key])])
+      .sort((a,b)=>String(a[0]).localeCompare(String(b[0]))),
+    totals:data.totals.map(row=>[row.currency,row.bookCount,row.invoiceCount,...fields.map(key=>row[key])])
+      .sort((a,b)=>String(a[0]).localeCompare(String(b[0]))),warnings:[...(data.warnings??[])].sort()});
+  async function exportCurrent(format){
+    const current=report;
+    if(!current || current.period!==month.value || current.holder.id!==choose.value || !scope || panel.hidden || !panel.open) return;
+    if(!["owner","administrator"].includes(scope.role)){
+      clear();
+      status.textContent=w.exportRefresh;
+      return;
+    }
+    const book=scope,holder=current.holder,period=current.period,turn=version;
+    download.disabled=pdf.disabled=true;
+    status.textContent=w.rechecking;
+    try{
+      const path="families/"+encodeURIComponent(book.familyId)+"/legal-entities/"+encodeURIComponent(holder.id)+
+        "/fiscal-workpaper?"+new URLSearchParams({month:period});
+      const fresh=await api(path,"GET");
+      if(turn!==version || report!==current || scope!==book || !panel.open || panel.hidden ||
+          choose.value!==holder.id || month.value!==period) return;
+      checkFiscal(fresh,holder,period);
+      if(signature(fresh)!==signature(current.result)){
+        clear();
+        status.textContent=w.exportRefresh;
+        return;
+      }
+      const file=format==="pdf"?fiscalPdf(fresh,holder,period,language):fiscalFile(fresh,holder,period,language);
+      save(file,"EC-"+period+"."+format);
+      status.textContent=w.ready;
+    }catch{
+      if(turn===version && report===current){
+        clear();
+        status.textContent=w.exportRefresh;
+      }
+    }finally{
+      if(turn===version && report===current) download.disabled=pdf.disabled=false;
+    }
+  }
+  download.addEventListener("click",()=>exportCurrent("xlsx"));
+  pdf.addEventListener("click",()=>exportCurrent("pdf"));
   return (book,all,locale)=>{
     if(scope===book && language===locale && source===all) return;
     clear();
@@ -214,6 +279,7 @@ export function createFiscalPanel(api){
     monthLabel.textContent=w.month;
     run.textContent=w.run;
     download.textContent=w.download;
+    pdf.textContent=w.pdfDownload;
     syncProfile();
   };
 }

@@ -564,3 +564,9 @@ Incidencia RES-405 resuelta el 27 de diciembre antes de desplegar. La prueba fin
 - Pasaron las [pruebas de 8 cajas](verificacion-anual-densa.md) con 6 y 12 atenciones diarias. En e669ec1 el año sintético de 366 días con una atención diaria requirió 27 solicitudes, 108 consultas D1 y 9 063 filas leídas, CPU p95 3,865 ms, máximo 4,748 ms, cero errores y escrituras en el intervalo de lecturas.
 - Los propietarios pueden consultar [bloqueos de 30 días](estado-dispositivos.md) y cerrar las sesiones todavía vigentes de equipos cuya confianza ya venció. El calendario admite lista y teclado. Capacidad de pago permite simular reservas adicionales y cobros parciales, sin asientos y con redondeo conservador.
 - Se añaden [escenarios de cuota](escenarios-capacidad.md) y [diagnóstico de configuración sintética](diagnostico-integraciones.md). Ninguno activa canales reales.
+
+### Exportaciones de cartera y Ecuador
+
+- Se añadieron PDF de cartera y del papel de trabajo mensual junto al Excel. La cartera usa todas las páginas del filtro y conserva fecha de corte y emisor. La revisión mensual separa monedas y distingue los totales contables de documentos. No verifica el RUC, calcula impuestos ni presenta declaraciones.
+- Al descargar se vuelven a consultar permisos y datos. El informe de período comprueba cada mes de nuevo, con 1, 6 o 12 solicitudes según el alcance. Si algún mes falla o cambia, se cancela el archivo completo. En declaraciones se comprueba de nuevo el año. Las lecturas de cartera y papel de trabajo verifican sesión, membresía y titular en la consulta del informe.
+- Se resolvieron antes de publicar dos desajustes de pruebas. La etiqueta accesible del calendario separa el concepto del valor con dos puntos y las nuevas descargas se identifican por formato. Se cubre retirada de permisos, cambio de cifras y respuestas atrasadas en scripts/check-report-isolation.mjs y scripts/check-fiscal-download.ts.

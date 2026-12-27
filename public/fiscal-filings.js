@@ -8,6 +8,7 @@ const labels={
     date:"Fecha del estado",amount:"Importe en USD",reference:"Código interno de referencia",hint:"Usa de 3 a 40 letras, números, guiones o guiones bajos. Evita datos personales. Para un pago usa su propia referencia.",
     reviewed:"Verifiqué el titular, el período y los datos registrados.",save:"Guardar estado",run:"Consultar año",history:"Ver historial",more:"Versiones anteriores",edit:"Actualizar",
     empty:"Sin declaraciones registradas para el año.",current:"Últimos estados",version:"Revisión",choose:"Nueva declaración",close:"Cerrar",none:"El perfil no tiene obligaciones seleccionadas.",
+    stale:"Los datos cambiaron. Consulta el año otra vez antes de descargar.",
     busy:"Consultando…",saving:"Guardando…",saved:"Estado guardado.",error:"No se pudo verificar el registro. Consulta el año de nuevo.",invalid:"Revisa la fecha, el importe y la referencia.",
     conflict:"La ficha cambió. Vuelve a consultar el año antes de guardar.",required:"Activa y revisa el perfil fiscal del titular para gestionar declaraciones.",recorded:"Registrada"},
   en:{pdf:"Download returns as PDF",internal:"Internal use only · Not an official SRI receipt",download:"Download returns",title:"Returns and payments",guide:"Internal records by entity in USD. Choose the period according to your review. No information is sent to the SRI and no journal entries are created.",
@@ -16,6 +17,7 @@ const labels={
     date:"Status date",amount:"Amount in USD",reference:"Internal reference",hint:"Enter 3 to 40 letters, digits, hyphens or underscores. Avoid personal details. Use the payment’s own reference.",
     reviewed:"I verified the entity, period and recorded details.",save:"Save status",run:"Review year",history:"View history",more:"Older revisions",edit:"Update",
     empty:"No returns recorded for this year.",current:"Latest statuses",version:"Revision",choose:"New return",close:"Close",none:"No obligations selected in the tax profile.",
+    stale:"The data changed. Reload the year before downloading.",
     busy:"Loading…",saving:"Saving…",saved:"Status saved.",error:"Could not verify this record. Reload the year.",invalid:"Check the date, amount and reference.",
     conflict:"The record changed. Reload the year before saving.",required:"Enable and review the entity’s tax profile to manage returns.",recorded:"Recorded"}
 };
@@ -215,8 +217,17 @@ export function createFilings(anchor){
     if(saved) status.textContent=w.saved;
     if(data.obligations.length) list.append(button(w.choose,()=>edit()));
     else list.append(node("p",w.none));
-    if(data.filings.length) for(const format of ["xlsx","pdf"]) list.append(button(format==="pdf"?w.pdf:w.download,()=>{
-      try{saveFile(filingsFile(data,holder,year.value,language,format),"EC-"+year.value+"-estados."+format);}
+    if(data.filings.length) for(const format of ["xlsx","pdf"]) list.append(button(format==="pdf"?w.pdf:w.download,async()=>{
+      const snapshot=data;
+      if(!snapshot || request || !panel.open || panel.hidden) return;
+      const latest=await call({year:year.value});
+      if(!latest || data!==snapshot || !panel.open || panel.hidden) return;
+      if(JSON.stringify(snapshot)!==JSON.stringify(latest)){
+        clear();
+        status.textContent=w.stale;
+        return;
+      }
+      try{saveFile(filingsFile(latest,holder,year.value,language,format),"EC-"+year.value+"-estados."+format);}
       catch{status.textContent=w.error;}
     }));
     list.append(node("h4",w.current));

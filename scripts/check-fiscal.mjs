@@ -61,15 +61,21 @@ export async function checkFiscal(page){
     assert.equal(await panel.locator("table").count(),2);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
     const pending=page.waitForEvent("download");
-    await panel.locator("button[type=button]").click();
+    await panel.getByRole("button",{name:/Excel/}).click();
     const file=await pending;
     const data=readFileSync(await file.path());
     assert.equal(file.suggestedFilename(),"EC-2024-02.xlsx");
     for(const marker of ["0000000000001","Proyecto fiscal","sheet3.xml","2024-02"]) assert.ok(data.includes(marker));
     await file.delete();
+    const waitingPdf=page.waitForEvent("download");
+    await panel.getByRole("button",{name:/PDF/}).click();
+    const fiscalPdf=await waitingPdf;
+    assert.equal(fiscalPdf.suggestedFilename(),"EC-2024-02.pdf");
+    assert.ok(readFileSync(await fiscalPdf.path()).includes("%PDF-"));
+    await fiscalPdf.delete();
     await panel.locator('input[type="month"]').fill("2024-03");
     assert.equal(await panel.locator("table").count(),0);
-    assert.ok(await panel.locator("button[type=button]").isHidden());
+    assert.equal(await panel.locator("button[type=button]:visible").count(),0);
   }
   console.log("Local D1 Ecuador workpaper verified at 320 and 1024 px, both languages, 3 Excel sheets and period change.");
 }
@@ -132,6 +138,11 @@ export async function checkPortfolio(page){
   const bytes=readFileSync(await file.path());
   for(const marker of ["001-002-0007","<v>65.00</v>","<v>50.00</v>"]) assert.ok(bytes.includes(marker));
   await file.delete();
+  const pdfPending=page.waitForEvent("download");
+  await panel.getByRole("button",{name:"Descargar PDF"}).click();
+  const pdfFile=await pdfPending;
+  assert.ok(readFileSync(await pdfFile.path()).includes("%PDF-"));
+  await pdfFile.delete();
   await panel.locator("select").selectOption("settled");
   assert.equal(await panel.locator("article").count(),0);
   await checkInvoiceMatch(page,events[1]);
@@ -238,6 +249,27 @@ async function checkFilings(page){
   await panel.getByRole("button",{name:"Ver historial"}).click();
   await panel.locator("article").filter({hasText:"TEST-01"}).waitFor();
   assert.equal(await panel.locator("article").count(),3);
+  const unexpected=[];
+  const catchDownload=file=>unexpected.push(file);
+  page.on("download",catchDownload);
+  try {
+    const path=/fiscal-filings\?year=\d{4}$/;
+    await page.route(path,async route=>{
+      const response=await route.fetch();
+      const result=await response.json();
+      await route.fulfill({json:{...result,profileRevision:result.profileRevision+1}});
+    },{times:1});
+    await panel.getByRole("button",{name:"PDF de declaraciones"}).click();
+    await panel.getByText(/Los datos cambiaron/).waitFor();
+    assert.equal(await panel.locator("article").count(),0);
+    await panel.getByRole("button",{name:"Consultar año"}).click();
+    await panel.getByRole("button",{name:"Excel de declaraciones"}).waitFor();
+    await page.route(path,route=>route.fulfill({status:404,json:{code:"NOT_FOUND"}}),{times:1});
+    await panel.getByRole("button",{name:"Excel de declaraciones"}).click();
+    await panel.getByText(/No se pudo verificar el registro/).waitFor();
+    assert.equal(await panel.locator("article").count(),0);
+    assert.equal(unexpected.length,0);
+  } finally {page.off("download",catchDownload);}
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
 }
 
