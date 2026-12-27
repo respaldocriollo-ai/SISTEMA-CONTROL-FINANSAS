@@ -19,7 +19,8 @@ test("synthetic Ecuador report independently reconciles USD and MXN by RUC witho
   assert.deepEqual([usd.issuedMinor,usd.creditedMinor,usd.voidedMinor,usd.documentNetMinor,usd.collectedMinor,usd.refundedMinor],
     ["25000","13000","5000","7000","11000","1000"]);
   assert.notEqual(usd.netMinor,usd.documentNetMinor,"journal result and net documents must remain separate measures");
-  assert.equal(result.checks.length,9);
+  assert.equal(result.checks.length,10);
+  assert.ok(result.checks.includes("collection/refund method sums reconciled by currency"));
 });
 
 test("anomalous RUC, mixed issuer and reassigned project all block unsafe totals",async()=>{

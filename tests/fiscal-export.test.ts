@@ -5,7 +5,9 @@ const {checkFiscal,fiscalFile,fiscalPdf}=await import("../public/fiscal-workpape
 const holder={country:"EC",name:"Example",id:"holder",taxIdentifier:"0000000000001",archived:false};
 const month="2024-02";
 const common={currency:"USD",invoiceCount:1,incomeMinor:"550",expenseMinor:"50",netMinor:"500",
-  issuedMinor:"700",creditedMinor:"120",voidedMinor:"0",documentNetMinor:"580",collectedMinor:"400",refundedMinor:"10"};
+  issuedMinor:"700",creditedMinor:"120",voidedMinor:"0",documentNetMinor:"580",collectedMinor:"400",refundedMinor:"10",
+  collectionsByMethod:[{method:"cash",amountMinor:"100"},{method:"transfer",amountMinor:"300"}],
+  refundsByMethod:[{method:"cash",amountMinor:"10"}]};
 const sample={month,holder,reviewRequired:true,projects:[
   {...common,bookId:"a",bookName:"=1+1",archived:false},
   {...common,bookId:"b",bookName:"Archive",currency:"JPY",archived:true}
@@ -42,12 +44,29 @@ test("fiscal PDF keeps exact currency totals, separate journal/documents and an 
   }
 });
 
+test("optional workpaper method detail reconciles collection and refund values in PDF and Excel",async()=>{
+  for(const locale of ["es","en"]){
+    const xlsx=Buffer.from(await fiscalFile(sample,holder,month,locale,true).arrayBuffer());
+    const pdf=Buffer.from(await fiscalPdf(sample,holder,month,locale,true).arrayBuffer());
+    const contains=(text:string)=>pdf.includes(Buffer.from(text).toString("hex"));
+    for(const value of [locale==="es"?"Cobros y devoluciones documentales por método":"Document collections and refunds by method",
+      locale==="es"?"Efectivo":"Cash",locale==="es"?"Transferencia":"Transfer",locale==="es"?"Devolución":"Refund"])
+      assert.ok(xlsx.includes(value),value);
+    for(const value of [locale==="es"?"Cobros":"Collections",locale==="es"?"Efectivo":"Cash",
+      locale==="es"?"Transferencia":"Transfer",locale==="es"?"Cobro":"Collection","1.00","3.00","0.10"])
+      assert.ok(contains(value),value);
+    const defaultXlsx=Buffer.from(await fiscalFile(sample,holder,month,locale).arrayBuffer());
+    assert.equal(defaultXlsx.includes(locale==="es"?"Cobros y devoluciones documentales por método":"Document collections and refunds by method"),false);
+  }
+});
+
 test("review refuses a reused report after scope or date changes and detects total discrepancies",()=>{
   assert.throws(()=>checkFiscal(sample,holder,"2024-03"));
   assert.throws(()=>checkFiscal(sample,{...holder,id:"another"},month));
   assert.throws(()=>checkFiscal(sample,{...holder,taxIdentifier:"0000000000002"},month));
   for(const patch of [{projects:[]},{totals:[]},{reviewRequired:false},{projects:[...sample.projects,...sample.projects]},
     {totals:[{...sample.totals[0],collectedMinor:"401"},sample.totals[1]]},
+    {projects:[{...sample.projects[0],collectionsByMethod:[{method:"cash",amountMinor:"399"}]},sample.projects[1]]},
     {projects:[{...sample.projects[0],netMinor:"580"},sample.projects[1]]}]){
     assert.throws(()=>fiscalFile({...sample,...patch},holder,month,"es"));
     assert.throws(()=>fiscalPdf({...sample,...patch},holder,month,"es"));

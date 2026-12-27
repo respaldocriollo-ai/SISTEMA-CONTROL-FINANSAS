@@ -17,6 +17,7 @@ jobs:
       - run: python3 tests/test_capacity.py
       - run: python3 tests/test_backup_restore.py
       - run: node scripts/validate-fiscal-ecuador.mjs
+      - run: node scripts/validate-fiscal-year-ecuador.mjs
       - run: python3 tests/test_capacity_report.py
       - run: python3 tests/test_estimate_capacity.py
       - run: npm run build
@@ -81,5 +82,6 @@ jobs:
           bash scripts/validate-cash-cut-exports.sh
           node scripts/smoke-cash-cut-ui-chromium.mjs
           node scripts/check-portfolio-pdf.mjs
+          node scripts/check-delivery-ui.mjs
           node scripts/check-report-isolation.mjs
           node --test scripts/check-fiscal-download.ts

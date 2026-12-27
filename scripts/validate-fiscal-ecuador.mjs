@@ -14,6 +14,7 @@ export const fiscalMonth="2024-02";
 const origin="https://fiscal-validation.local";
 const fields=["incomeMinor","expenseMinor","netMinor","issuedMinor","creditedMinor","voidedMinor",
   "documentNetMinor","collectedMinor","refundedMinor"];
+const settlementMethods=["cash","transfer","deposit","credit_card","debit_card","card","other","unclassified"];
 const inPeriod=date=>date>="2024-02-01" && date<="2024-02-29";
 const sum=(items,select)=>items.reduce((total,item)=>total+select(item),0n);
 
@@ -56,6 +57,8 @@ function independentlyExpected(project){
     a.invoiceId.localeCompare(b.invoiceId)||a.version-b.version);
   const residual=new Map();
   const docs={invoiceCount:0n,issuedMinor:0n,creditedMinor:0n,voidedMinor:0n,collectedMinor:0n,refundedMinor:0n};
+  const methods={collectionsByMethod:new Map(settlementMethods.map(method=>[method,0n])),
+    refundsByMethod:new Map(settlementMethods.map(method=>[method,0n]))};
   for(const row of invoiceRows){
     const current=residual.get(row.invoiceId)??0n;
     const amount=BigInt(row.amountMinor??"0");
@@ -67,8 +70,15 @@ function independentlyExpected(project){
       if(inPeriod(row.date)) docs.creditedMinor+=amount;
     }else if(row.kind==="voided"){
       if(inPeriod(row.date)) docs.voidedMinor+=current;
-    }else if(row.kind==="paid" && inPeriod(row.date)) docs.collectedMinor+=amount;
-    else if(row.kind==="refunded" && inPeriod(row.date)) docs.refundedMinor+=amount;
+    }else if(row.kind==="paid" && inPeriod(row.date)){
+      docs.collectedMinor+=amount;
+      for(const line of row.lines??[]) methods.collectionsByMethod.set(line.method,methods.collectionsByMethod.get(line.method)+BigInt(line.amountMinor));
+      if(!row.lines) methods.collectionsByMethod.set("unclassified",methods.collectionsByMethod.get("unclassified")+amount);
+    }else if(row.kind==="refunded" && inPeriod(row.date)){
+      docs.refundedMinor+=amount;
+      for(const line of row.lines??[]) methods.refundsByMethod.set(line.method,methods.refundsByMethod.get(line.method)+BigInt(line.amountMinor));
+      if(!row.lines) methods.refundsByMethod.set("unclassified",methods.refundsByMethod.get("unclassified")+amount);
+    }
   }
   return {
     bookId:project.id,bookName:project.name,currency:project.currency,archived:false,
@@ -77,6 +87,8 @@ function independentlyExpected(project){
     issuedMinor:String(docs.issuedMinor),creditedMinor:String(docs.creditedMinor),voidedMinor:String(docs.voidedMinor),
     documentNetMinor:String(docs.issuedMinor-docs.creditedMinor-docs.voidedMinor),
     collectedMinor:String(docs.collectedMinor),refundedMinor:String(docs.refundedMinor),
+    collectionsByMethod:settlementMethods.map(method=>({method,amountMinor:String(methods.collectionsByMethod.get(method))})),
+    refundsByMethod:settlementMethods.map(method=>({method,amountMinor:String(methods.refundsByMethod.get(method))})),
   };
 }
 
@@ -84,10 +96,17 @@ function independentTotals(projectRows){
   const groups=new Map();
   for(const row of projectRows){
     const current=groups.get(row.currency)??{currency:row.currency,bookCount:0,invoiceCount:0,
-      ...Object.fromEntries(fields.map(key=>[key,0n]))};
+      ...Object.fromEntries(fields.map(key=>[key,0n])),
+      collectionsByMethod:settlementMethods.map(method=>({method,amountMinor:"0"})),
+      refundsByMethod:settlementMethods.map(method=>({method,amountMinor:"0"}))};
     current.bookCount++;
     current.invoiceCount+=row.invoiceCount;
     for(const key of fields) current[key]+=BigInt(row[key]);
+    for(const key of ["collectionsByMethod","refundsByMethod"]){
+      const amounts=new Map(current[key].map(entry=>[entry.method,BigInt(entry.amountMinor)]));
+      for(const entry of row[key]) amounts.set(entry.method,amounts.get(entry.method)+BigInt(entry.amountMinor));
+      current[key]=settlementMethods.map(method=>({method,amountMinor:String(amounts.get(method))}));
+    }
     groups.set(row.currency,current);
   }
   return [...groups.values()].map(row=>Object.fromEntries(Object.entries(row).map(([key,value])=>
@@ -156,6 +175,8 @@ function assertExpectedReport(actual,expected){
     assert.ok(got,"missing project "+want.bookId);
     for(const key of ["currency","bookName","archived","invoiceCount",...fields])
       assert.equal(got[key],want[key],`${want.bookId}.${key}`);
+    assert.deepEqual(got.collectionsByMethod,want.collectionsByMethod,`${want.bookId}.collectionsByMethod`);
+    assert.deepEqual(got.refundsByMethod,want.refundsByMethod,`${want.bookId}.refundsByMethod`);
   }
   assert.deepEqual(actual.totals,independentTotals(expected));
 }
@@ -220,8 +241,10 @@ export async function runFiscalValidation(){
       status:"PASS",scenario:"synthetic internal Ecuador workpaper",month:fiscalMonth,
       taxIdentifier:"synthetic-format-only-not-verified",projects:expected.length,
       currencies:result.body.totals.map(row=>row.currency),
-      totals:result.body.totals.map(row=>Object.fromEntries(["currency","bookCount","invoiceCount",...fields].map(key=>[key,row[key]]))),
+      totals:result.body.totals.map(row=>Object.fromEntries(["currency","bookCount","invoiceCount",...fields,
+        "collectionsByMethod","refundsByMethod"].map(key=>[key,row[key]]))),
       checks:["independent integer reducer per project and currency","journal/document separation","credit and residual void handling",
+        "collection/refund method sums reconciled by currency",
         "payment/refund flows by event date","client validator detects tampered totals","wrong issuer RUC rejected without echo",
         "malformed RUC has no totals","reassigned project blocks report","invoice intake does not post journal entries"],
       anomalies,

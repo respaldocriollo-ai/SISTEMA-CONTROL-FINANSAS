@@ -4,16 +4,21 @@ const {checkFiscal}=await import("../public/fiscal-workpaper.js" as string);
 const {fiscalMonths,groupFiscalPeriod,fiscalPeriodFile}=await import("../public/fiscal-period.js" as string);
 const entity={country:"EC",id:"synthetic",name:"Equipo",taxIdentifier:"0000000000001",archived:false};
 const values={invoiceCount:1,incomeMinor:"1200",expenseMinor:"50",netMinor:"1150",
-  issuedMinor:"1200",creditedMinor:"100",voidedMinor:"50",documentNetMinor:"1050",collectedMinor:"900",refundedMinor:"0"};
+  issuedMinor:"1200",creditedMinor:"100",voidedMinor:"50",documentNetMinor:"1050",collectedMinor:"900",refundedMinor:"0",
+  collectionsByMethod:[{method:"cash",amountMinor:"600"},{method:"transfer",amountMinor:"300"}],
+  refundsByMethod:[{method:"cash",amountMinor:"0"}]};
 const projects=[
   {...values,bookId:"one",bookName:"=1+1",archived:false,currency:"USD"},
   {...values,bookId:"two",bookName:"Dos",archived:true,currency:"USD"},
-  {...values,bookId:"three",bookName:"Tres",archived:false,currency:"JPY"}
+  {...values,bookId:"three",bookName:"Tres",archived:false,currency:"JPY",
+    collectionsByMethod:[{method:"deposit",amountMinor:"900"}],refundsByMethod:[{method:"transfer",amountMinor:"0"}]}
 ];
 const totals=[
   {currency:"USD",bookCount:2,invoiceCount:2,incomeMinor:"2400",expenseMinor:"100",netMinor:"2300",
-    issuedMinor:"2400",creditedMinor:"200",voidedMinor:"100",documentNetMinor:"2100",collectedMinor:"1800",refundedMinor:"0"},
-  {currency:"JPY",bookCount:1,...values}
+    issuedMinor:"2400",creditedMinor:"200",voidedMinor:"100",documentNetMinor:"2100",collectedMinor:"1800",refundedMinor:"0",
+    collectionsByMethod:[{method:"cash",amountMinor:"1200"},{method:"transfer",amountMinor:"600"}],refundsByMethod:[{method:"cash",amountMinor:"0"}]},
+  {currency:"JPY",bookCount:1,...values,collectionsByMethod:[{method:"deposit",amountMinor:"900"}],
+    refundsByMethod:[{method:"transfer",amountMinor:"0"}]}
 ];
 const sample=(month:string)=>structuredClone({month,reviewRequired:true,holder:entity,projects,totals});
 const fixture=(kind="half")=>new Map<string,ReturnType<typeof sample>>(
@@ -80,6 +85,22 @@ test("Excel contains a bilingual monthly, summary and project breakdown with saf
     for(const marker of ["sheet3.xml","=1+1","0000000000001","2024-01","2024-06","<v>138.00</v>","<v>6900</v>",
       lang==="es"?"Proyectos":"Projects"]) assert.ok(bytes.includes(marker),marker);
     assert.ok(!bytes.includes("<f>"));
+  }
+});
+
+test("optional period export reconciles method splits by currency for annual totals and projects",async()=>{
+  for(const lang of ["es","en"]){
+    const map=fixture("year");
+    const xlsx=Buffer.from(await fiscalPeriodFile(map,entity,"2024-02","year",lang,checkFiscal,"xlsx",true).arrayBuffer());
+    const pdf=Buffer.from(await fiscalPeriodFile(map,entity,"2024-02","year",lang,checkFiscal,"pdf",true).arrayBuffer());
+    for(const marker of [lang==="es"?"Cobros y devoluciones documentales por método":"Document collections and refunds by method",
+      lang==="es"?"Efectivo":"Cash",lang==="es"?"Transferencia":"Transfer",lang==="es"?"Depósito":"Deposit","72.00","10800"])
+      assert.ok(xlsx.includes(marker),marker);
+    const raw=pdf.toString("latin1");
+    for(const marker of [lang==="es"?"Cobros":"Collections",lang==="es"?"Efectivo":"Cash",lang==="es"?"Transferencia":"Transfer"])
+      assert.ok(raw.includes(Buffer.from(marker).toString("hex")),marker);
+    const defaultBytes=Buffer.from(await fiscalPeriodFile(map,entity,"2024-02","year",lang,checkFiscal,"xlsx").arrayBuffer());
+    assert.equal(defaultBytes.includes(lang==="es"?"Cobros y devoluciones documentales por método":"Document collections and refunds by method"),false);
   }
 });
 

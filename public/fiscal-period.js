@@ -1,6 +1,7 @@
 import {buildTablePdf,buildTableXlsx,decimalAmount,save} from "./report-export.js";
 
 const fields=["incomeMinor","expenseMinor","netMinor","issuedMinor","creditedMinor","voidedMinor","documentNetMinor","collectedMinor","refundedMinor"];
+const settlementMethods=["cash","transfer","deposit","credit_card","debit_card","card","other","unclassified"];
 const copy={
   es:{
     title:"Ecuador · Revisión por período",change:"Cambiar titular",type:"Período",reference:"Mes de referencia",
@@ -12,7 +13,12 @@ const copy={
     invalid:"Se requiere un RUC de 13 dígitos.",empty:"Este titular no tiene proyectos.",ready:"Revisión del período lista",
     summary:"Resumen",months:"Meses",projects:"Proyectos",currency:"Moneda",entity:"Titular",status:"Estado",
     project:"Proyecto",active:"Activo",archived:"Archivado",count:"Emisiones",
-    labels:["Ingresos","Gastos","Resultado del diario","Emitido","Notas de crédito","Anulado","Neto documental","Cobros","Reembolsos"]
+    labels:["Ingresos","Gastos","Resultado del diario","Emitido","Notas de crédito","Anulado","Neto documental","Cobros","Reembolsos"],
+    includeSettlement:"Incluir desglose por método de cobros y devoluciones documentales",settlementTitle:"Cobros y devoluciones documentales por método",
+    settlementType:"Movimiento",method:"Método",amount:"Importe",collections:"Cobro",refunds:"Devolución",
+    settlementCaution:"El total por moneda ya incluye los proyectos; no sumes ambas filas de detalle.",
+    methodNames:{cash:"Efectivo",transfer:"Transferencia",deposit:"Depósito",credit_card:"Tarjeta de crédito",
+      debit_card:"Tarjeta de débito",card:"Tarjeta",other:"Otro",unclassified:"Sin desglose (registro antiguo)"}
   },
   en:{
     title:"Ecuador · Period review",change:"Change legal entity",type:"Period",reference:"Reference month",
@@ -24,7 +30,12 @@ const copy={
     invalid:"A 13-digit RUC is required.",empty:"This entity has no projects.",ready:"Period review ready",
     summary:"Summary",months:"Months",projects:"Projects",currency:"Currency",entity:"Legal entity",status:"Status",
     project:"Project",active:"Active",archived:"Archived",count:"Issued invoices",
-    labels:["Income","Expenses","Journal result","Issued","Credit notes","Voided","Net documents","Collections","Refunds"]
+    labels:["Income","Expenses","Journal result","Issued","Credit notes","Voided","Net documents","Collections","Refunds"],
+    includeSettlement:"Include document collections and refunds by payment method",settlementTitle:"Document collections and refunds by method",
+    settlementType:"Movement",method:"Method",amount:"Amount",collections:"Collection",refunds:"Refund",
+    settlementCaution:"The currency total already includes the project rows; do not add both levels together.",
+    methodNames:{cash:"Cash",transfer:"Transfer",deposit:"Deposit",credit_card:"Credit card",debit_card:"Debit card",
+      card:"Card",other:"Other",unclassified:"Unclassified (legacy record)"}
   }
 };
 function ensure(ok){
@@ -53,6 +64,12 @@ function merge(groups,key,source,meta){
   row.invoiceCount+=source.invoiceCount;
   ensure(Number.isSafeInteger(row.invoiceCount));
   for(const field of fields) row[field]=String(BigInt(row[field]??0)+BigInt(source[field]));
+  for(const [key,totalKey] of [["collectionsByMethod","collectedMinor"],["refundsByMethod","refundedMinor"]]){
+    const sourceValues=source[key]??[{method:"unclassified",amountMinor:source[totalKey]}];
+    const previous=new Map((row[key]??[]).map(entry=>[entry.method,BigInt(entry.amountMinor)]));
+    for(const entry of sourceValues) previous.set(entry.method,(previous.get(entry.method)??0n)+BigInt(entry.amountMinor));
+    row[key]=settlementMethods.map(method=>({method,amountMinor:String(previous.get(method)??0n)}));
+  }
   groups.set(key,row);
 }
 
@@ -93,8 +110,20 @@ function tables(data,w){
   ];
 }
 
+function paymentRows(row,w,subject){
+  const rows=[];
+  for(const [key,label,totalKey] of [["collectionsByMethod",w.collections,"collectedMinor"],["refundsByMethod",w.refunds,"refundedMinor"]]){
+    const entries=row[key]??[{method:"unclassified",amountMinor:row[totalKey]}];
+    for(const entry of entries){
+      if(BigInt(entry.amountMinor)!==0n) rows.push([subject,row.currency,label,w.methodNames[entry.method]??entry.method,
+        {decimal:decimalAmount(entry.amountMinor,row.currency)}]);
+    }
+  }
+  return rows;
+}
+
 const range=months=>months.length===1?months[0]:months[0]+" – "+months.at(-1);
-export function fiscalPeriodFile(map,entity,month,period,locale,checkFiscal,format="xlsx"){
+export function fiscalPeriodFile(map,entity,month,period,locale,checkFiscal,format="xlsx",includeSettlement=false){
   const data=groupFiscalPeriod(map,entity,month,period,checkFiscal);
   ensure(data.projects.length);
   const w=copy[locale];
@@ -105,6 +134,11 @@ export function fiscalPeriodFile(map,entity,month,period,locale,checkFiscal,form
   for(const row of data.totals){
     summary.push([w.currency,row.currency],[w.projects,String(row.bookCount)],[w.count,String(row.invoiceCount)]);
     fields.forEach((key,i)=>summary.push([w.labels[i],{decimal:decimalAmount(row[key],row.currency)}]));
+  }
+  if(includeSettlement){
+    summary.push([w.settlementTitle],[w.settlementCaution],[w.project,w.currency,w.settlementType,w.method,w.amount]);
+    for(const row of data.totals) summary.push(...paymentRows(row,w,w.total));
+    for(const row of data.projects) summary.push(...paymentRows(row,w,row.bookName));
   }
   if(format==="pdf"){
     const header=summary.slice(0,6);
@@ -117,6 +151,9 @@ export function fiscalPeriodFile(map,entity,month,period,locale,checkFiscal,form
       ...data.monthly.map(row=>section(w.month,row,[row.month,w.projects,String(row.bookCount)])),
       ...data.projects.map(row=>section(w.project,row,[row.bookName,row.archived?w.archived:w.active]))
     ];
+    if(includeSettlement) groups.push([[w.settlementTitle],[w.settlementCaution],[w.total,w.currency,w.settlementType,w.method,w.amount],
+      ...data.totals.flatMap(row=>paymentRows(row,w,w.total)),
+      ...data.projects.flatMap(row=>paymentRows(row,w,row.bookName))]);
     return buildTablePdf(w.title,header,{repeat:header,groups,lineWidth:76});
   }
   ensure(format==="xlsx");
@@ -148,14 +185,15 @@ export function createFiscalPeriod(anchor,api,checkFiscal){
   panel.id="fiscal-period";
   anchor.after(panel);
   const guide=node("p"),notice=node("p"),form=node("form"),period=node("select"),month=node("input");
-  const run=node("button"),download=node("button"),pdf=node("button"),status=node("p"),body=node("div");
+  const settlement=node("input"),run=node("button"),download=node("button"),pdf=node("button"),status=node("p"),body=node("div");
   const field=control=>{
     const label=node("label"),caption=node("span");
     label.append(caption,control);
     form.append(label);
     return caption;
   };
-  const typeLabel=field(period),monthLabel=field(month);
+  const typeLabel=field(period),monthLabel=field(month),settlementLabel=field(settlement);
+  settlement.type="checkbox";
   period.name="period";
   month.type="month";
   month.required=true;
@@ -184,6 +222,7 @@ export function createFiscalPeriod(anchor,api,checkFiscal){
     return !panel.hidden && panel.open && holder?.country==="EC" && ["owner","administrator"].includes(scope?.role);
   }
   month.addEventListener("input",clear);
+  settlement.addEventListener("change",clear);
   period.addEventListener("change",clear);
   panel.addEventListener("toggle",()=>{if(!panel.open) clear();});
   change.onclick=()=>{
@@ -242,7 +281,7 @@ export function createFiscalPeriod(anchor,api,checkFiscal){
       const {ref,kind,months}=preview;
       const map=await readPeriod(months,turn,preview);
       ensure(turn===version && report===preview && available() && ref===month.value && kind===period.value);
-      const file=fiscalPeriodFile(map,holder,ref,kind,language,checkFiscal,format);
+      const file=fiscalPeriodFile(map,holder,ref,kind,language,checkFiscal,format,settlement.checked);
       save(file,"EC-"+months[0]+(months.length>1?"_"+months.at(-1):"")+"."+format);
       status.textContent=w.ready;
     }catch{
@@ -269,6 +308,8 @@ export function createFiscalPeriod(anchor,api,checkFiscal){
     notice.textContent=w.notice;
     typeLabel.textContent=w.type;
     monthLabel.textContent=w.reference;
+    settlementLabel.textContent=w.includeSettlement;
+    settlement.checked=false;
     const prior=period.value;
     period.replaceChildren(...["month","half","year"].map(key=>new Option(w[key],key)));
     period.value=same && prior?prior:"half";

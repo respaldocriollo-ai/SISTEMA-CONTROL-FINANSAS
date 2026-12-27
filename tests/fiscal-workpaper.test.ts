@@ -120,10 +120,76 @@ test("document events have their own date, credits reduce the subsequent cancell
     assert.equal(feb.creditedMinor,"5750");
     assert.equal(feb.voidedMinor,"5750");
     assert.equal(feb.collectedMinor,"6000");
+    assert.deepEqual(feb.collectionsByMethod.map((row:{method:string;amountMinor:string})=>[row.method,row.amountMinor] as const)
+      .filter(([,amount]:readonly [string,string])=>amount!=="0"),[["transfer","6000"]]);
     assert.equal(feb.documentNetMinor,"-11500");
     assert.equal(feb.netMinor,"0");
     assert.equal(mar.refundedMinor,"6000");
+    assert.deepEqual(mar.refundsByMethod.map((row:{method:string;amountMinor:string})=>[row.method,row.amountMinor] as const)
+      .filter(([,amount]:readonly [string,string])=>amount!=="0"),[["transfer","6000"]]);
     assert.equal(mar.documentNetMinor,"0");
+  }finally{sql.close();}
+});
+
+test("settlement method details reconcile by currency, keep legacy amounts unclassified and reject inconsistent lines",async()=>{
+  const {sql,read,post}=await setup();
+  try{
+    const source={establishment:"001",pointOfSale:"002"};
+    const common={...source,issuerTaxId,currency:"USD",date:"2024-04-01"};
+    const issue=async(invoiceId:string,eventId:string,number:string)=>{
+      const body={...source,events:[{...common,invoiceId,eventId,kind:"issued",version:1,number,
+        baseMinor:"900",taxMinor:"100",amountMinor:"1000",dueDate:"2024-04-30"}],
+      };
+      const key=`issue-${invoiceId}`;
+      const preview=await post("invoice-inbox/preview",body,key+"-preview");
+      return post("invoice-inbox",{...body,previewHash:preview.previewHash},key);
+    };
+    await issue("mixed","mixed-issue","001-002-0010");
+    const mixedBatch=sql.prepare("SELECT id FROM invoice_inbox_batches WHERE family_id='home' AND book_id='one' AND idempotency_key='issue-mixed'").get() as {id:string};
+    const addHistoricalEvent=sql.prepare(`INSERT INTO invoice_inbox_events
+      (family_id,book_id,legal_entity_id,batch_id,received_at,event_id,invoice_id,version,establishment,point_of_sale,event,projection)
+      VALUES('home','one','ec',?,1,?,?,2,'001','002',?,NULL)`);
+    addHistoricalEvent.run(mixedBatch.id,"mixed-paid","mixed",JSON.stringify({...common,eventId:"mixed-paid",invoiceId:"mixed",version:2,
+      kind:"paid",paymentId:"mixed-pay",amountMinor:"1000",lines:[
+        {method:"cash",amountMinor:"250"},{method:"transfer",amountMinor:"500"},{method:"credit_card",amountMinor:"250"},
+      ]}));
+    const report=await read("2024-04");
+    assert.equal(report.status,200);
+    const project=report.projects.find((row:{bookId:string})=>row.bookId==="one");
+    assert.ok(project);
+    assert.equal(project.collectedMinor,"1000");
+    assert.deepEqual(project.collectionsByMethod.map((row:{method:string;amountMinor:string})=>[row.method,row.amountMinor] as const)
+      .filter(([,amount]:readonly [string,string])=>amount!=="0"),[["cash","250"],["transfer","500"],["credit_card","250"]]);
+    assert.deepEqual(report.totals[0].collectionsByMethod,project.collectionsByMethod);
+    for(const privateValue of ["mixed-pay","mixed-paid","mixed-issue","paymentId","eventId","invoiceId"])
+      assert.equal(JSON.stringify(report).includes(privateValue),false,`report exposed internal invoice data ${privateValue}`);
+
+    await issue("legacy","legacy-issue","001-002-0011");
+    const legacyBatch=sql.prepare("SELECT id FROM invoice_inbox_batches WHERE family_id='home' AND book_id='one' AND idempotency_key='issue-legacy'").get() as {id:string};
+    addHistoricalEvent.run(legacyBatch.id,"legacy-paid","legacy",JSON.stringify({...common,eventId:"legacy-paid",invoiceId:"legacy",version:2,
+      kind:"paid",paymentId:"legacy-pay",amountMinor:"321"}));
+    const legacyReport=await read("2024-04");
+    assert.equal(legacyReport.status,200);
+    const legacyProject=legacyReport.projects.find((row:{bookId:string})=>row.bookId==="one");
+    assert.ok(legacyProject);
+    assert.equal(legacyProject.collectedMinor,"1321");
+    assert.equal(legacyProject.collectionsByMethod.find((row:{method:string})=>row.method==="unclassified")?.amountMinor,"321");
+    assert.equal(legacyProject.collectionsByMethod.reduce((sum:bigint,row:{amountMinor:string})=>sum+BigInt(row.amountMinor),0n),1321n);
+
+    await issue("bad","bad-issue","001-002-0012");
+    const badBatch=sql.prepare("SELECT id FROM invoice_inbox_batches WHERE family_id='home' AND book_id='one' AND idempotency_key='issue-bad'").get() as {id:string};
+    addHistoricalEvent.run(badBatch.id,"bad-paid","bad",JSON.stringify({...common,eventId:"bad-paid",invoiceId:"bad",version:2,
+      kind:"paid",paymentId:"bad-pay",amountMinor:"500",lines:[{method:"cash",amountMinor:"499"}]}));
+    const rejected=await read("2024-04");
+    assert.equal(rejected.status,409);
+    assert.equal(rejected.code,"FISCAL_SETTLEMENT_CHANGED");
+    await issue("bad-shape","bad-shape-issue","001-002-0013");
+    const shapeBatch=sql.prepare("SELECT id FROM invoice_inbox_batches WHERE family_id='home' AND book_id='one' AND idempotency_key='issue-bad-shape'").get() as {id:string};
+    addHistoricalEvent.run(shapeBatch.id,"bad-shape-paid","bad-shape",JSON.stringify({...common,eventId:"bad-shape-paid",invoiceId:"bad-shape",version:2,
+      kind:"paid",paymentId:"bad-shape-pay",amountMinor:"500",lines:["not-an-object"]}));
+    const malformed=await read("2024-04");
+    assert.equal(malformed.status,409,"malformed stored lines fail closed instead of breaking the query");
+    assert.equal(malformed.code,"FISCAL_SETTLEMENT_CHANGED");
   }finally{sql.close();}
 });
 

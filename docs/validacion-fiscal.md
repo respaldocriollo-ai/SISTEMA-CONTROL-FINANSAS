@@ -19,6 +19,8 @@ Se asignan tres proyectos a un titular sintético: dos en USD y uno en MXN. Las 
 
 Los eventos documentales del proyecto USD incluyen una factura emitida en enero, un cobro y reembolso en febrero, una factura de febrero con crédito y cobro, y otra factura de febrero anulada. El cálculo independiente por fecha espera USD 25.000 emitidos, USD 13.000 en notas de crédito, USD 5.000 anulados según saldo residual, USD 7.000 de neto documental, USD 11.000 cobrados y USD 1.000 reembolsados. El neto del diario USD 23.000 permanece separado del neto documental USD 7.000. No se convierten los MXN.
 
+Los cobros y devoluciones documentales se concilian además por método y moneda. El caso sintético espera USD 2.000 en efectivo y USD 9.000 por transferencia cobrados; el reembolso USD 1.000 queda registrado como efectivo. Estos importes provienen de las líneas de cada evento. Un evento antiguo sin líneas conserva el total como `unclassified`; si hay líneas pero no suman el importe del evento, el endpoint rechaza el papel con 409.
+
 ## Comprobaciones y anomalías
 
 - Compara cada proyecto y total por moneda con un reductor en JavaScript independiente de la consulta SQL y de `checkFiscal`.
@@ -27,5 +29,6 @@ Los eventos documentales del proyecto USD incluyen una factura emitida en enero,
 - Rechaza un identificador registrado que no tenga 13 dígitos y no produce cifras para ese titular.
 - Bloquea el informe cuando se cambia la asignación de un proyecto después de importar documentos bajo el titular anterior.
 - Verifica las advertencias internas y la ausencia de conversión entre monedas.
+- Comprueba que el desglose de cobros y devoluciones por método suma exactamente a los agregados documentales por moneda.
 
 Los estados 422 y 409 demuestran las barreras internas del sistema para estos casos sintéticos. No prueban la interpretación de una normativa tributaria, la validez documental, la exactitud de una presentación ni la aceptación del SRI.

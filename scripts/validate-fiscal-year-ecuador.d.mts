@@ -15,6 +15,8 @@ export interface FiscalYearTotal {
   documentNetMinor: string;
   collectedMinor: string;
   refundedMinor: string;
+  collectionsByMethod: Array<{method: string; amountMinor: string}>;
+  refundsByMethod: Array<{method: string; amountMinor: string}>;
 }
 
 export interface FiscalYearReconciliation {
