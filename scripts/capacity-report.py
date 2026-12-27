@@ -9,7 +9,10 @@ import runpy
 minimum = runpy.run_path(str(Path(__file__).with_name("verify-pilot-probes.py")))["minimum"]
 
 
-def report(version, samples):
+def report(version, samples, *, single_report=False):
+    thresholds = minimum.copy()
+    if single_report:
+        thresholds.update({'report': 1, 'loan-report': 1})
     if not re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", version):
         raise ValueError("Versión no válida")
     rows = []
@@ -36,7 +39,7 @@ def report(version, samples):
                 sample["cpuUnit"] != "microseconds" or
                 any(type(v) is not int or v < 0 for v in (n, p95, peak, queries, reads)) or
                 not 1 <= n <= 10 or total["sum"]["requests"] != n or total["sum"]["errors"] != 0 or
-                queries < minimum[name]*n or counters["writeQueries"] or counters["rowsWritten"] or
+                queries < thresholds[name]*n or counters["writeQueries"] or counters["rowsWritten"] or
                 p95 >= 7000 or peak > 10000 or peak < p95):
             raise ValueError("Revisar métricas de " + name)
         rows.append(f"| {start:%Y-%m-%d %H:%M:%S} | {name} | {n} | {p95/1000:.3f} | {peak/1000:.3f} | {queries} | {reads} |")
@@ -51,9 +54,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("version")
     parser.add_argument("files", nargs="+", type=Path)
+    parser.add_argument("--single-report", action="store_true", help="Desde 86d6f84 con autorización integrada en la consulta")
     args = parser.parse_args()
     try:
         print(report(args.version, [json.loads(line) for path in args.files
-                                     for line in path.read_text().splitlines()]))
+                                     for line in path.read_text().splitlines()], single_report=args.single_report))
     except (KeyError, TypeError, ValueError, OSError):
         parser.error("No se generó la tabla. Verificar versión, intervalos y resultados completos.")

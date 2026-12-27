@@ -16,6 +16,19 @@ class ReportTest(unittest.TestCase):
                         d1=[dict(sum=dict(readQueries=18, rowsRead=300, rowsWritten=0, writeQueries=0))],
                         private="secret-marker")
 
+    def test_combined_query_only_applies_to_new_reports(self):
+        for name in ("report", "loan-report", "summary"):
+            item = dict(self.row, route=name)
+            counts = item["d1"][0]["sum"]
+            counts["readQueries"] = 9
+            with self.assertRaises(ValueError):
+                report(version, [item])
+            if name != "summary":
+                self.assertIn(name, report(version, [item], single_report=True))
+                counts["readQueries"] = 8
+            with self.assertRaises(ValueError):
+                report(version, [item], single_report=True)
+
     def test_redacted(self):
         result = report(version, [self.row])
         self.assertIn("1.234 | 2.400 | 18 | 300", result)

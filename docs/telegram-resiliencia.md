@@ -28,6 +28,7 @@ Durante una actualización, los pendientes generados por una versión anterior s
 ## Comprobación local
 
 - `node --test tests/telegram*.test.ts` valida reintentos, carreras, controles de acceso y límites del chat en memoria.
-- `npm run smoke:telegram` prepara D1 y un Worker locales desechables. Simula el webhook y comprueba vinculación, permisos por proyecto, confirmación única, consultas, desglose por método de pago y revocación.
+- `npm run smoke:telegram` prepara D1 y un Worker locales desechables. Simula el webhook con dos sesiones y dos chats privados independientes. El propietario registra 5,25 USD por transferencia en la primera caja. La asistente recibe únicamente dos de las tres cajas y selecciona la segunda por su alias para un gasto de 9,50 USD en efectivo. La prueba comprueba la vista previa y rechaza una confirmación sin alias o con el de la primera caja. Repite la entrega y la confirmación y verifica que el total queda en 14,75 USD, con cada método en su caja. Solo el propietario accede al desglose.
+- El propietario retira el acceso de la asistente mientras hay un borrador abierto. El reintento de confirmación ya no altera el saldo. También se comprueba la desvinculación del propietario durante otro borrador. El ensayo bloquea solicitudes salientes y borra su base local al terminar.
 
 La habilitación de servicios reales continúa separada de estas pruebas. Véase [Telegram](telegram.md).

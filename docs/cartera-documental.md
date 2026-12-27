@@ -37,3 +37,25 @@ D1 devuelve una fila con los metadatos una sola vez y una lista de documentos en
 En la prueba sintética de 500 comprobantes, las filas SQLite serializadas en JSON pasaron de 247 794 a 57 080 bytes. Con 25 comprobantes pasaron de 12 269 a 3 077 bytes. Estas cifras miden los datos del resultado intermedio local y dependen de la longitud de los documentos. El consumo de CPU y su percentil 95 requieren una medición separada en el piloto.
 
 Verificación local con `node --test tests/invoice-portfolio.test.ts tests/report-isolation.test.ts tests/portfolio-*.test.ts`. Se compara el saldo diario contra la proyección canónica, incluidas emisiones, pagos parciales, notas de crédito, anulaciones y devoluciones.
+
+## Ensayo de volumen reproducible
+
+Desde la raíz, con Node 24, ejecutar `node scripts/bench-portfolio-local.mjs`. Usa SQLite en memoria, aplica las migraciones del repositorio y recorre las rutas internas con solicitudes sintéticas. No abre ningún servidor ni utiliza cuentas o datos reales. El valor predeterminado es de cinco repeticiones tras una consulta de referencia por escenario. Se puede ajustar de 1 a 100 con `FINANSAS_BENCH_ROUNDS`.
+
+Se importan por vista previa y confirmación 100 lotes con 20 eventos en orden inverso por lote. Son 500 facturas de 100,00 USD con cobros mixtos de 75,00, créditos de 35,00 y devoluciones de 5,00 o 10,00. Cada corte conserva exactamente las unidades menores. Al final quedan 250 facturas saldadas y otras 250 con 1 250,00 USD en total por devolver. La prueba compara las 20 páginas con la exportación completa. Otra familia reutiliza el mismo identificador de proyecto, emisor y factura con importes diferentes. También se verifican otro proyecto vacío, acceso denegado a un lector y a un propietario ajeno y ausencia de escrituras al consultar.
+
+Resultados de referencia con Node 24.22.3 y SQLite 3.54.1, sobre 2 000 eventos de la familia principal y 4 de control en la otra familia.
+
+| Corte o filtro | Documentos | Filas de resultado SQL | Bytes SQL | Bytes de respuesta |
+| --- | ---: | ---: | ---: | ---: |
+| Emisión | 500 | 1 | 59 185 | 115 667 |
+| Cobros | 500 | 1 | 60 190 | 116 672 |
+| Solo vencidos tras cobrar | 250 | 1 | 30 244 | 58 480 |
+| Créditos | 500 | 1 | 61 184 | 117 666 |
+| Devoluciones | 500 | 1 | 59 434 | 115 916 |
+| Solo pendientes de devolver | 250 | 1 | 30 489 | 58 728 |
+| Primera página final | 25 | 1 | 3 164 | 5 969 |
+| Otra familia | 1 | 1 | 412 | 507 |
+| Otro proyecto | 0 | 1 | 288 | 270 |
+
+`rows` cuenta filas devueltas por la sentencia, no las filas que D1 factura por examinar. `sqlBytes` corresponde al arreglo de resultados serializado en JSON UTF-8. `responseBytes` mide el cuerpo JSON sin comprimir de la API. Los percentiles de tiempo local abarcan desde la llamada a la ruta hasta obtener la respuesta, sin la preparación de los lotes ni las aserciones. Dependen de la carga de la máquina y no representan el uso de CPU del Worker.

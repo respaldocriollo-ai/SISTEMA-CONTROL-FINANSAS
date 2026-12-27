@@ -13,6 +13,7 @@ import {setTimeout as wait} from "node:timers/promises";
 const root=fileURLToPath(new URL("../",import.meta.url));
 const dir=mkdtempSync(join(tmpdir(),"finansas-telegram-"));
 const session=randomBytes(32).toString("hex");
+const cashierSession=randomBytes(32).toString("hex");
 const secret=randomBytes(32).toString("hex");
 const wrangler=join(root,"node_modules/wrangler/bin/wrangler.js");
 const env={PATH:process.env.PATH,HOME:dir,XDG_CONFIG_HOME:dir,WRANGLER_SEND_METRICS:"false",CI:"true",
@@ -35,16 +36,23 @@ try {
   write("migrations/9999_synthetic.sql",`
     INSERT INTO families VALUES ('home','Synthetic');
     INSERT INTO users VALUES ('a','TestOwner','unused',NULL);
+    INSERT INTO users VALUES ('c','TestCashier','unused',NULL);
     INSERT INTO family_memberships VALUES ('home','a','owner',NULL);
     INSERT INTO books(family_id,id,kind,name,currency,time_zone) VALUES
       ('home','one','project','Local shop','USD','UTC'),('home','two','project','Hidden shop','USD','UTC');
     INSERT INTO ledger_accounts(family_id,book_id,id,name,kind) VALUES
       ('home','one','cash','Money','cash'),('home','one','expense','Goods','expense');
+    INSERT INTO ledger_accounts(family_id,book_id,id,name,kind) VALUES
+      ('home','one','cash2','Second desk','cash'),('home','one','private','Hidden desk','cash');
+    INSERT INTO cashier_grants VALUES('desk','home','one','c','a',1,NULL);
+    INSERT INTO cashier_accounts VALUES('desk','home','one','cash'),('desk','home','one','cash2'),('desk','home','one','expense');
+    INSERT INTO sessions(token_hash,user_id,created_at,expires_at)
+      VALUES ('${createHash("sha256").update(cashierSession).digest("hex")}','c',${now},${now+300000});
     INSERT INTO sessions(token_hash,user_id,created_at,expires_at)
       VALUES ('${createHash("sha256").update(session).digest("hex")}','a',${now},${now+300000});
   `);
   const migration=spawnSync(process.execPath,[wrangler,"d1","migrations","apply","DB","--local"],{
-    cwd:dir,env,timeout:90000,encoding:"utf8"});
+    cwd:dir,env,timeout:180000,encoding:"utf8"});
   assert.equal(migration.status,0,"Error al migrar D1 temporal");
   const probe=createServer();
   probe.listen(0,"127.0.0.1");
@@ -117,12 +125,59 @@ try {
   assert.match(payments.text,/Transferencia.*5,25 USD/);
   assert.doesNotMatch(payments.text,/papel|Money|Goods/);
   assert.equal(payments.protect_content,true);
-  assert.match((await hook(15,draft)).text,/confirmar 15/);
-  assert.equal((await web(link,"DELETE",{id:pending.id})).status,"unlinked");
-  assert.deepEqual(await hook(16,"/confirmar 15"),{ok:true});
-  assert.deepEqual(await hook(17,"/resumen tienda hoy"),{ok:true});
+  // A delegated cashier has two authorized desks in the same project. The owner's
+  // third desk and report rights must not carry over to that independent chat.
+  const cashier=(path,method="GET",body,status)=>request(path,method,body,
+    {origin,cookie:"__Host-finansas_session="+cashierSession},status);
+  const chat=(id,text)=>hook(id,text,secret,200,987654);
+  const invitation=await cashier(link,"POST",{language:"es"},201);
+  const start=new URL(invitation.url).searchParams.get("start");
+  const proof=await chat(101,"/start "+start);
+  const pin=proof.text.match(/\b\d{8}\b/)?.[0];
+  assert.ok(pin);
+  assert.equal((await cashier(link+"/confirm","POST",{id:invitation.id,code:pin})).status,"linked");
+  const {linkId,revision}=await cashier(permissions);
+  await cashier(permissions,"PUT",{linkId,revision,alias:"puesto",expense:true,report:false});
+  await wait(1010-Date.now()%1000);
+  const list=(await chat(102,"/cuentas puesto")).text;
+  assert.doesNotMatch(list,/Hidden desk/);
+  const first=list.match(/([a-z0-9_-]+) · Money/)?.[1];
+  const second=list.match(/([a-z0-9_-]+) · Second desk/)?.[1];
+  const goods=(await chat(103,"/rubros puesto")).text.match(/([a-z0-9_-]+) · Goods/)?.[1];
+  assert.ok(first && second && goods && first!==second);
+  const spend="/gasto puesto "+second+" "+goods+" 9,50 efectivo";
+  const preview=await chat(104,spend);
+  assert.equal(preview.protect_content,true);
+  for(const expected of ["puesto · Local shop",second+" · Second desk",goods+" · Goods","9,50 USD","Efectivo","/confirmar 104 "+second]){
+    assert.ok(preview.text.includes(expected),"Falta en la vista previa: "+expected);
+  }
+  assert.deepEqual(await chat(104,spend),{ok:true});
+  assert.match((await chat(105,"/confirmar 104")).text,/No se registró/);
+  assert.match((await chat(106,"/confirmar 104 "+first)).text,/No se registró/);
   assert.equal(await total(),"525");
-  console.log("Telegram local OK · vínculo, permisos, gasto confirmado una sola vez, resumen, métodos por caja y revocación");
+  const confirmation="/confirmar 104 "+second;
+  assert.equal((await chat(107,confirmation)).text,"Gasto registrado.");
+  assert.deepEqual(await chat(107,confirmation),{ok:true});
+  await chat(108,confirmation);
+  assert.equal(await total(),"1475");
+  assert.match((await chat(109,"/pagos puesto "+second+" hoy")).text,/no disponible/);
+  const breakdown=await hook(20,"/pagos tienda "+second+" hoy");
+  assert.match(breakdown.text,/Efectivo.*9,50 USD/);
+  assert.doesNotMatch(breakdown.text,/5,25/);
+  assert.doesNotMatch((await hook(21,"/pagos tienda "+cash+" hoy")).text,/9,50/);
+  assert.match((await chat(110,spend)).text,/confirmar 110/);
+  assert.equal((await web("books/one/cashiers/desk?familyId=home","DELETE")).status,"revoked");
+  await chat(111,"/confirmar 110 "+second);
+  assert.deepEqual(await chat(111,"/confirmar 110 "+second),{ok:true});
+  assert.doesNotMatch((await chat(112,"/cuentas puesto")).text??"",/Second desk|Money/);
+  assert.equal(await total(),"1475");
+
+  assert.match((await hook(22,draft)).text,/confirmar 22/);
+  assert.equal((await web(link,"DELETE",{id:pending.id})).status,"unlinked");
+  assert.deepEqual(await hook(23,"/confirmar 22"),{ok:true});
+  assert.deepEqual(await hook(24,"/resumen tienda hoy"),{ok:true});
+  assert.equal(await total(),"1475");
+  console.log("Telegram local OK · vínculo, permisos, gasto confirmado una sola vez, resumen, dos cajas por alias, reintentos, retirada de asistente y desvinculación");
 } finally {
   if(server && server.exitCode===null && !server.signalCode){
     const closed=once(server,"exit");

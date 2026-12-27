@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import {createServer} from "node:http";
 import {execFileSync} from "node:child_process";
-import {existsSync,readFileSync} from "node:fs";
-import {readFile} from "node:fs/promises";
+import {existsSync} from "node:fs";
+import {mkdtemp,readFile,rm} from "node:fs/promises";
+import {tmpdir} from "node:os";
 import path from "node:path";
 import {test} from "node:test";
 import {fileURLToPath} from "node:url";
@@ -12,9 +13,13 @@ const {chromium}=createRequire(import.meta.url)("playwright-core");
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
 const browserPath=process.env.CHROMIUM_PATH??"/usr/bin/chromium";
 const hasPdfText=existsSync("/usr/bin/pdftotext");
+let hasOpenpyxl=false;
+try{execFileSync("python3",["-c","import openpyxl"],{stdio:"ignore"});hasOpenpyxl=true;}catch{}
 const holder={country:"EC",name:"Example",id:"holder",taxIdentifier:"0000000000001",archived:false};
 const row={currency:"USD",invoiceCount:1,incomeMinor:"550",expenseMinor:"50",netMinor:"500",
-  issuedMinor:"700",creditedMinor:"120",voidedMinor:"0",documentNetMinor:"580",collectedMinor:"400",refundedMinor:"10"};
+  issuedMinor:"700",creditedMinor:"120",voidedMinor:"0",documentNetMinor:"580",collectedMinor:"400",refundedMinor:"10",
+  collectionsByMethod:[{method:"cash",amountMinor:"100"},{method:"transfer",amountMinor:"300"}],
+  refundsByMethod:[{method:"cash",amountMinor:"10"}]};
 const report={month:"2024-02",holder,reviewRequired:true,projects:[
   {...row,bookId:"one",bookName:"Clinic",archived:false}],
   totals:[{...row,bookCount:1}]};
@@ -35,11 +40,12 @@ const pageHtml=`<!doctype html><html><body><details id="legal-entity-panel"><sum
     return structuredClone(window.__nextReport??window.__initialReport);
   });
   update(book,[${JSON.stringify(holder)}],"es");
+  window.__updateFiscal=(language)=>update(book,[${JSON.stringify(holder)}],language);
   window.__fiscalReady=true;
 </script></body></html>`;
 
 test("fiscal PDF downloads after fresh revalidation and stale or revoked exports are cleared",{
-  skip:!existsSync(browserPath)||!hasPdfText
+  skip:!existsSync(browserPath)||!hasPdfText||!hasOpenpyxl
 },async()=>{
   const server=createServer(async(request,response)=>{
     try{
@@ -64,6 +70,7 @@ test("fiscal PDF downloads after fresh revalidation and stale or revoked exports
   assert.ok(address && typeof address!=="string");
   const browser=await chromium.launch({executablePath:browserPath,headless:true,
     args:["--no-sandbox","--disable-dev-shm-usage"]});
+  const artifacts=await mkdtemp(path.join(tmpdir(),"finansas-fiscal-download-"));
   try{
     const context=await browser.newContext({acceptDownloads:true,viewport:{width:390,height:844}});
     const page=await context.newPage();
@@ -80,10 +87,77 @@ test("fiscal PDF downloads after fresh revalidation and stale or revoked exports
     await panel.getByRole("button",{name:"Descargar PDF"}).click();
     const pdf=await pdfPromise;
     assert.equal(pdf.suggestedFilename(),"EC-2024-02.pdf");
-    const extracted=execFileSync("pdftotext",["-layout",await pdf.path(),"-"],{encoding:"utf8"});
+    const offPdf=path.join(artifacts,"known-off.pdf");
+    await pdf.saveAs(offPdf);
+    const extracted=execFileSync("pdftotext",["-layout",offPdf,"-"],{encoding:"utf8"});
     for(const marker of ["No es un documento oficial", "0000000000001", "5.50", "0.50", "5.00", "5.80", "Diario", "Documentos"])
       assert.ok(extracted.includes(marker),marker);
+    assert.equal(extracted.includes("Cobros y devoluciones documentales por método"),false,"PDF default omits optional method detail");
     assert.equal(await page.evaluate(()=>window.__apiCalls),2,"PDF export re-reads the report");
+
+    const offXlsxPromise=page.waitForEvent("download");
+    await panel.getByRole("button",{name:"Descargar Excel"}).click();
+    const offXlsx=await offXlsxPromise;
+    const offXlsxPath=path.join(artifacts,"known-off.xlsx");
+    await offXlsx.saveAs(offXlsxPath);
+
+    const methods=panel.locator('input[type="checkbox"]');
+    await methods.check();
+    await panel.locator(":scope > form button[type=submit]").click();
+    await panel.locator("[role=status]").filter({hasText:"Revisión lista"}).waitFor();
+    const onPdfPromise=page.waitForEvent("download");
+    await panel.getByRole("button",{name:"Descargar PDF"}).click();
+    const onPdf=await onPdfPromise;
+    const onPdfPath=path.join(artifacts,"known-on.pdf");
+    await onPdf.saveAs(onPdfPath);
+    const onXlsxPromise=page.waitForEvent("download");
+    await panel.getByRole("button",{name:"Descargar Excel"}).click();
+    const onXlsx=await onXlsxPromise;
+    const onXlsxPath=path.join(artifacts,"known-on.xlsx");
+    await onXlsx.saveAs(onXlsxPath);
+
+    await page.evaluate(()=>window.__updateFiscal("en"));
+    await panel.evaluate(element=>element.open=true);
+    await panel.locator(":scope > form button[type=submit]").click();
+    await panel.locator("[role=status]").filter({hasText:"Review ready"}).waitFor();
+    await panel.locator('input[type="checkbox"]').check();
+    await panel.locator(":scope > form button[type=submit]").click();
+    await panel.locator("[role=status]").filter({hasText:"Review ready"}).waitFor();
+    const enPdfPromise=page.waitForEvent("download");
+    await panel.getByRole("button",{name:"Download PDF"}).click();
+    const enPdf=await enPdfPromise;
+    const enPdfPath=path.join(artifacts,"english-on.pdf");
+    await enPdf.saveAs(enPdfPath);
+    const enXlsxPromise=page.waitForEvent("download");
+    await panel.getByRole("button",{name:"Download Excel"}).click();
+    const enXlsx=await enXlsxPromise;
+    const enXlsxPath=path.join(artifacts,"english-on.xlsx");
+    await enXlsx.saveAs(enXlsxPath);
+
+    const legacy=structuredClone(report);
+    for(const value of [...legacy.projects,...legacy.totals]){
+      delete value.collectionsByMethod;
+      delete value.refundsByMethod;
+    }
+    await page.evaluate(data=>{window.__nextReport=data;window.__updateFiscal("es");},legacy);
+    await panel.evaluate(element=>element.open=true);
+    await panel.locator(":scope > form button[type=submit]").click();
+    await panel.locator("[role=status]").filter({hasText:"Revisión lista"}).waitFor();
+    await panel.locator('input[type="checkbox"]').check();
+    await panel.locator(":scope > form button[type=submit]").click();
+    await panel.locator("[role=status]").filter({hasText:"Revisión lista"}).waitFor();
+    const legacyPdfPromise=page.waitForEvent("download");
+    await panel.getByRole("button",{name:"Descargar PDF"}).click();
+    const legacyPdf=await legacyPdfPromise;
+    const legacyPdfPath=path.join(artifacts,"legacy-on.pdf");
+    await legacyPdf.saveAs(legacyPdfPath);
+    const legacyXlsxPromise=page.waitForEvent("download");
+    await panel.getByRole("button",{name:"Descargar Excel"}).click();
+    const legacyXlsx=await legacyXlsxPromise;
+    const legacyXlsxPath=path.join(artifacts,"legacy-on.xlsx");
+    await legacyXlsx.saveAs(legacyXlsxPath);
+    execFileSync("python3",[path.join(root,"scripts/read-fiscal-downloads.py"),offPdf,offXlsxPath,
+      onPdfPath,onXlsxPath,legacyPdfPath,legacyXlsxPath,enPdfPath,enXlsxPath],{stdio:"inherit"});
 
     await page.evaluate(()=>{window.__apiDelay=250;});
     const noContextRaceDownload=page.waitForEvent("download",{timeout:600}).then(()=>false,()=>true);
@@ -109,7 +183,8 @@ test("fiscal PDF downloads after fresh revalidation and stale or revoked exports
     assert.equal(await noStaleDownload,true,"changed figures must prevent an Excel download");
     assert.equal(await panel.locator("table").count(),0,"stale figures are removed from the interface");
 
-    await page.evaluate(()=>{window.__nextReport=null;});
+    await page.evaluate(()=>{window.__nextReport=null;window.__updateFiscal("es");});
+    await panel.evaluate(element=>element.open=true);
     await panel.locator(":scope > form button[type=submit]").click();
     await panel.locator("[role=status]").filter({hasText:"Revisión lista"}).waitFor();
     await page.evaluate(()=>{window.__denyNext=true;});
@@ -120,6 +195,7 @@ test("fiscal PDF downloads after fresh revalidation and stale or revoked exports
     assert.equal(await panel.locator("table").count(),0,"revoked report data is cleared");
     await context.close();
   }finally{
+    await rm(artifacts,{recursive:true,force:true});
     await browser.close();
     await new Promise<void>((resolve,reject)=>server.close(error=>error?reject(error):resolve()));
   }
