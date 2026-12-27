@@ -182,12 +182,29 @@ export async function historicalImportsRoute(request: Request, db: Database, hea
     const payloadJson = JSON.stringify(validation.rows);
     const [payloadHash, previousHash] = await Promise.all([rowsHash(validation.rows),legacyHash(validation.rows)]);
     await db.prepare(`DELETE FROM journal_import_batches WHERE family_id = ? AND book_id = ?
-      AND status = 'preview' AND expires_at <= ?`).bind(familyId, bookId, now.getTime()).run();
-    const prior = await db.prepare(`SELECT id, row_count AS rowCount, status, payload_json AS payloadJson, expires_at AS expiresAt
+      AND status = 'preview' AND expires_at <= unixepoch() * 1000`).bind(familyId, bookId).run();
+    // Read pending candidates and exact matches in the same snapshot. A pending
+    // legacy batch may be confirmed while this request is comparing its rows.
+    const {results: candidates} = await db.prepare(`SELECT id, row_count AS rowCount, status,
+      payload_hash AS hash, payload_json AS payloadJson, expires_at AS expiresAt
       FROM journal_import_batches WHERE family_id = ? AND book_id = ? AND payload_hash IN (?, ?)
-      ORDER BY (status = 'applied') DESC, created_at, id LIMIT 1`)
-      .bind(familyId, bookId, payloadHash, previousHash).first<{ id: string; rowCount: number; status: string; expiresAt: number; payloadJson: string }>();
+      UNION ALL
+      SELECT id, row_count, status, payload_hash, payload_json, expires_at
+      FROM journal_import_batches WHERE family_id = ? AND book_id = ? AND status = 'preview'
+        AND row_count = ? AND expires_at > unixepoch('subsec')*1000 AND payload_hash NOT IN (?, ?)
+      LIMIT 12`)
+      .bind(familyId,bookId,payloadHash,previousHash,familyId,bookId,validation.rows.length,payloadHash,previousHash)
+      .all<{ id:string; rowCount:number; status:string; hash:string; expiresAt:number; payloadJson:string }>();
+    const prior = candidates.find(row=>row.status==="applied") ??
+      candidates.find(row=>row.hash===payloadHash || row.hash===previousHash);
     if (prior?.status === "applied") return json({ alreadyApplied: true, batchId: prior.id, rowCount: prior.rowCount });
+    if (prior && prior.expiresAt<=Date.now()) return error("IMPORT_PREVIEW_EXPIRED",409);
+    if (!prior) {
+      for (const candidate of candidates) {
+        if (await rowsHash(JSON.parse(candidate.payloadJson))===payloadHash)
+          return error("IMPORT_LEGACY_ORDER",409);
+      }
+    }
     if (prior) return json({ alreadyApplied: false, batchId: prior.id, rowCount: prior.rowCount,
       expiresAt: new Date(prior.expiresAt).toISOString(), rows: JSON.parse(prior.payloadJson) });
     const id = crypto.randomUUID();

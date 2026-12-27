@@ -63,6 +63,7 @@ const copy = {
     importCsvColumns: "Una fila tiene un número de columnas distinto al encabezado.", importCsvQuote: "Hay comillas sin cerrar o mal ubicadas.",
     importRowLimit: "El archivo puede contener hasta 100 movimientos.", importEmpty: "La plantilla no tiene movimientos.",
     importExpired: "La vista previa venció. Vuelve a seleccionar el archivo y validar.",
+    importLegacyOrder: "Hay una vista previa anterior con las mismas filas. Vuelve a usar el archivo en su orden original y comprueba el historial.",
     importMismatch: "El archivo cambió después de la vista previa. Valida el archivo de nuevo.",
     importFieldError: "Fila {row}: revisa el campo {field} ({code}).",
     importFieldDate: "fecha", importFieldKind: "tipo", importFieldCurrency: "moneda", importFieldAmount: "importe",
@@ -172,6 +173,7 @@ const copy = {
     importCsvColumns: "A row has a different number of columns than the header.", importCsvQuote: "Quotes are unclosed or misplaced.",
     importRowLimit: "The file can contain up to 100 transactions.", importEmpty: "The template has no transactions.",
     importExpired: "The preview expired. Select the file and validate it again.",
+    importLegacyOrder: "An earlier preview has the same rows. Use the original file order and check the import history.",
     importMismatch: "The file changed after preview. Validate it again.",
     importFieldError: "Row {row}: review {field} ({code}).",
     importFieldDate: "date", importFieldKind: "type", importFieldCurrency: "currency", importFieldAmount: "amount",
@@ -1373,6 +1375,10 @@ export function createJournal(locale) {
       if (opened !== book || generation !== importGeneration) return;
       if (response.status === 429 && result.code === "IMPORT_PREVIEW_LIMIT") {
         importMessage = "importPreviewLimit";
+      } else if (result.code === "IMPORT_LEGACY_ORDER") {
+        importMessage = "importLegacyOrder";
+      } else if (result.code === "IMPORT_PREVIEW_EXPIRED") {
+        importMessage = "importExpired";
       } else if (!response.ok) {
         importErrors = Array.isArray(result.errors) ? result.errors : [];
         importMessage = importErrors.length ? "importInvalid" : "importError";

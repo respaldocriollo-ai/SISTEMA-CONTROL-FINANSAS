@@ -135,7 +135,7 @@ test("two orders racing share the saved preview, without collapsing legitimate i
 
 test("an unchanged pre-upgrade preview remains confirmable and recognizable",async()=>{
   const {tokenHash}=await import("../src/identity/crypto.ts");
-  const {sql,rows,preview,commit,count}=await setup();
+  const {sql,rows,preview,commit,count,call}=await setup();
   try{
     const source=await setup();
     const {batchId,rows:saved}=(await source.preview()).body;
@@ -146,6 +146,9 @@ test("an unchanged pre-upgrade preview remains confirmable and recognizable",asy
     record.payload_hash=legacy;
     const keys=Object.keys(record);
     sql.prepare("INSERT INTO journal_import_batches ("+keys.join(",")+") VALUES ("+keys.map(()=>"?").join(",")+")").run(...Object.values(record));
+    const reordered=await call("imports/preview",{rows:[...rows].reverse()});
+    assert.equal(reordered.status,409);
+    assert.equal(reordered.body.code,"IMPORT_LEGACY_ORDER");
     assert.equal((await preview()).body.batchId,batchId);
     assert.equal((await commit(batchId)).status,201);
     assert.equal((await preview()).body.alreadyApplied,true);
