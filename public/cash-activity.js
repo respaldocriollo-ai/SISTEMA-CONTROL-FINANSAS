@@ -88,7 +88,7 @@ export function createCashActivity(locale) {
   }
   fields.account.addEventListener("change", () => void load());
   fields.day.addEventListener("change", () => void load());
-  panel.addEventListener("toggle", () => { if (panel.open && revision === undefined) void load(); });
+  panel.addEventListener("toggle", () => { if (panel.open && revision === undefined && message !== "loading") void load(); });
   form.addEventListener("submit", async event => {
     event.preventDefault();
     if (!book || saving || revision === undefined) return;

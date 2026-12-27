@@ -118,6 +118,7 @@ try{
       if(id==="cash-activity")assert.ok(await page.locator("#cash-activity-form button").isDisabled());
       await account.focus();
       await page.keyboard.press("End");
+      if(id==="cash-activity")await page.locator("#cash-activity").evaluate(panel=>panel.dispatchEvent(new Event("toggle")));
       const preview=page.locator("#"+id+"-chosen-account");
       await preview.waitFor();
       assert.ok((await preview.innerText()).endsWith("X".repeat(58)));
