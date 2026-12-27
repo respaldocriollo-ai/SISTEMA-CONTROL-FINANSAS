@@ -1,6 +1,6 @@
 // Allow only fixed operation labels. Never read a body, query, session cookie or error message.
 const resources = new Set(["health","auth","invitations","device-management","books","families","reports"]);
-const operations = new Set(["inventory","outlook","obligations","plans","budgets","calendar","notes","suppliers",
+const operations = new Set(["inventory","finance","outlook","obligations","plans","budgets","calendar","notes","suppliers",
   "cash-closure","cash-cut-report","entries","imports","report","summary","transfers","cashiers","accounts",
   "notifications","category-templates","cash-activity","legal-entity-history"]);
 const labels={

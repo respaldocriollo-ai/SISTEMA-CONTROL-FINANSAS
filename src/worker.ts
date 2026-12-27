@@ -1,3 +1,4 @@
+import { financeContractsRoute } from "./finance-contracts.ts";
 import { familyRoute } from "./families.ts";
 import { inventoryRoute } from "./inventory.ts";
 import { outlookRoute } from "./outlook.ts";
@@ -74,6 +75,10 @@ export default {
         if (path.endsWith("/outlook")) {
           const outlook = await outlookRoute(request, env.DB, new Headers(headers));
           if (outlook) return outlook;
+        }
+        if (path.includes("/finance/contracts")) {
+          const contracts = await financeContractsRoute(request, env.DB, new Headers(headers));
+          if (contracts) return contracts;
         }
         if (path.includes("/obligations")) {
           const obligations = await obligationsRoute(request, env.DB, new Headers(headers));

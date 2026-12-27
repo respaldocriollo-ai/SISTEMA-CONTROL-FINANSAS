@@ -39,3 +39,9 @@ test("bounded transient log observes service errors without changing responses",
   await assert.rejects(pending);
   assert.equal(diagnosticSnapshot().events.length,0);
 });
+
+test("browser diagnostics for contracts use a fixed finance label",()=>{
+  const data=safeEvent("/api/v1/books/private/finance/contracts/private?familyId=private",503,crypto.randomUUID(),"local","PATCH",1);
+  assert.equal(data.operation,"finance");
+  assert.ok(!JSON.stringify(data).includes("private"));
+});

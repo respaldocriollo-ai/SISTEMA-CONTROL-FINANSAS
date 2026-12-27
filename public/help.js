@@ -1,6 +1,10 @@
 import {companion} from "./companion.js";
 const topics = {
   es: {
+    contracts:["Identificar préstamos y tarjetas",[
+      "Registra el contrato con un alias. Evita anotar números completos de tarjeta o códigos de seguridad.",
+      "El capital o cupo pactado no es el saldo actual. Crear o archivar el contrato no mueve dinero ni registra vencimientos.",
+    ]],
     trusted: ["Revisar mis dispositivos", ["Identifica cada dispositivo por su nombre. Si ya no lo controlas, retira su acceso.", "Comprueba el listado después del cambio. Si perdiste el autenticador, pide ayuda al titular familiar."]],
     install: ["Instalar el acceso directo", ["Instala Finansas desde el navegador compatible o añade la página de inicio a la pantalla principal.", "Guarda el acceso estable para volver a entrar. El enlace de invitación se usa una sola vez."]],
     transfers: ["Mover dinero entre cuentas", ["Elige cuentas distintas de origen y destino dentro del mismo espacio.", "Verifica fecha e importe. Una transferencia interna no es una venta ni un gasto."]],
@@ -39,6 +43,7 @@ const topics = {
     obligations:["Revisar qué falta cobrar o pagar",[
       "Consulta los saldos pendientes del espacio. Filtra por dirección o estado para revisar cada vencimiento.",
       "Para facturas u otros conceptos, quien administra puede vincular un cobro o gasto ya registrado. Busca la fecha real del pago. No vuelvas a registrar el movimiento.",
+      "Para una cuota puedes desglosar capital, intereses y comisiones. Para una tarjeta indica saldo al corte y mínimo. Solo el pago previsto afecta la previsión.",
       "Cada vínculo aplica el movimiento completo. Un reverso restituye el importe pendiente. Los préstamos y tarjetas solo permiten prever vencimientos.",
     ]],
     savings:["Seguir una meta o inversión",[
@@ -94,6 +99,10 @@ const topics = {
     ]],
   },
   en: {
+    contracts:["Identify loans and cards",[
+      "Use an alias. Avoid full card numbers and security codes.",
+      "The agreed principal or credit limit is not the current balance. Creating or archiving a contract does not move money or schedule payments.",
+    ]],
     trusted: ["Review my devices", ["Identify each device by name. Revoke access for devices you no longer control.", "Check the list afterwards. If you lost your authenticator, ask the family owner for help."]],
     install: ["Install the shortcut", ["Install Finansas in a supported browser or add the home page to your home screen.", "Use the permanent shortcut for future visits. Invitation links are single use."]],
     transfers: ["Move funds between accounts", ["Choose distinct source and destination accounts in the same workspace.", "Check date and amount. Internal transfers are neither sales nor expenses."]],
@@ -132,6 +141,7 @@ const topics = {
     obligations:["Review receivables and payables",[
       "Review the outstanding amounts for this space. Filter by direction or status to inspect due dates.",
       "For invoices and other items managers can link a recorded income or expense. Search by the actual payment date. Do not record it twice.",
+      "Split a loan installment into principal, interest and fees. For cards enter the statement balance and minimum. Only the planned payment affects the forecast.",
       "Each link applies the entire entry. A reversal restores the outstanding amount. Loans and cards are forecasts only.",
     ]],
     savings:["Track a goal or investment",[
@@ -190,7 +200,7 @@ const topics = {
 
 const destinations = {
   trusted:"#devices-panel", install:"#install-panel", transfers:"#transfer-panel", reconcile:"#reconciliation-panel", csv:"#history-import-panel", catalog:"#catalog-panel", recover:"#family-devices",
-  project:"#manage-panel",family:"#new-family",team:"#cashier-access",finance:"#finance-preview", savings:"#savings", obligations:"#obligations", outlook:"#outlook", inventory:"#inventory",
+  contracts:"#finance-contracts", project:"#manage-panel",family:"#new-family",team:"#cashier-access",finance:"#finance-preview", savings:"#savings", obligations:"#obligations", outlook:"#outlook", inventory:"#inventory",
   entry: "#entry", activity: "#cash-activity", close: "#closure-panel",
   budgets: "#budgets", suppliers: "#suppliers-panel", calendar: "#money-calendar", small: "#report-panel", cut: "#cash-cut", invite: "#invite-panel", consolidated: "#consolidation",
 };
@@ -266,8 +276,8 @@ export function createHelp(locale) {
     status.textContent = "";
     const keys = role === "cashier" ? ["entry", "activity", "close", "cut"] :
       ["owner", "administrator"].includes(role) ?
-        [...(role==="owner"?["family"]:[]), "project", "entry", "activity", "close", "cut", ...(kind === "project" ? ["invite","team"] : []), "budgets", "savings", "obligations", "outlook", "finance", "inventory", "calendar", "suppliers", "small", "consolidated"] :
-        ["budgets", "savings", "obligations", "outlook", "finance", "inventory", "calendar", "small", "consolidated"];
+        [...(role==="owner"?["family"]:[]), "project", "entry", "activity", "close", "cut", ...(kind === "project" ? ["invite","team"] : []), "budgets", "savings", "obligations", "outlook", "contracts", "finance", "inventory", "calendar", "suppliers", "small", "consolidated"] :
+        ["budgets", "savings", "obligations", "outlook", "contracts", "finance", "inventory", "calendar", "small", "consolidated"];
     if (role) keys.push("trusted","install");
     if (["owner","administrator"].includes(role)) keys.unshift("catalog","transfers","reconcile","csv");
     if (role==="owner") keys.push("recover");

@@ -1,3 +1,4 @@
+import {checkFinanceContracts} from "./check-finance-contracts.mjs";
 import {checkCompanion} from "./check-companion.mjs";
 import {checkImportRefresh} from "./check-import-refresh.mjs";
 import {checkFinancePreview} from "./check-finance-preview.mjs";
@@ -110,6 +111,7 @@ try {
   await checkOutlook(page,today);
   await checkInventory(page,today);
   await checkFinancePreview(page,today);
+  await checkFinanceContracts(page,today);
   await page.locator("#calendar-report").waitFor();
   await page.click("#supplier-list button:first-child");
   await page.fill("#supplier-list input","Nuevo proveedor");

@@ -1,0 +1,18 @@
+#finance-contracts { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+#finance-contracts > p:first-of-type { border-inline-start: .25rem solid var(--accent); padding-inline-start: .75rem; }
+#finance-contracts .contract-tools { display: flex; align-items: end; flex-wrap: wrap; gap: .7rem; margin-block: .7rem; }
+#finance-contracts label { display: grid; min-width: 0; gap: .3rem; }
+#finance-contracts form { margin: .6rem 0; gap: .7rem; }
+#finance-contracts .contract-create, #finance-contracts fieldset, #finance-contracts .contract-list {
+  display: grid; gap: .8rem; max-width: none; align-items: end;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,17rem),1fr));
+}
+#finance-contracts fieldset { grid-column: 1/-1; border: 1px solid var(--line); border-radius: .6rem; margin: 0; padding: .7rem; }
+#finance-contracts fieldset p { grid-column: 1/-1; color: var(--muted); margin: 0; }
+#finance-contracts .contract-list { align-items: start; margin-top: .8rem; }
+#finance-contracts article { border: 1px solid var(--line); background: var(--panel); border-radius: .65rem; padding: .85rem; }
+#finance-contracts article h4 { margin: .2rem 0; font-size: 1.15rem; }
+#finance-contracts article p { margin: .25rem 0; }
+#finance-contracts article strong { display: block; margin-block: .75rem; font-size: 1.18rem; }
+#finance-contracts details > summary, #finance-contracts article > span { color: var(--accent); font-weight: 650; }
+#finance-contracts .contract-tools button, #finance-contracts article button { background: var(--well); color: var(--accent); }

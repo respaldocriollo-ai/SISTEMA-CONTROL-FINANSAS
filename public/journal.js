@@ -1,4 +1,5 @@
 import { apiFetch as fetch } from "./diagnostic-log.js";
+import { createFinanceContracts } from "./finance-contracts.js";
 import { createFinancePreview } from "./finance-preview.js";
 import {loadAccountPages} from "./book-pages.js";
 import { createInventory } from "./inventory.js";
@@ -300,6 +301,7 @@ export function createJournal(locale) {
   const importConfirmButton = document.querySelector("#import-confirm-button");
   const fields = form.elements;
   const budgets = createBudgets(locale, parseAmount, formatAmount, route);
+  const financeContracts = createFinanceContracts(locale,parseAmount,formatAmount,route);
   const financePreview = createFinancePreview(locale,parseAmount,formatAmount);
   const inventory = createInventory(locale, route);
   const outlook = createOutlook(locale, formatAmount, route);
@@ -456,6 +458,7 @@ export function createJournal(locale) {
     savings.render();
     outlook.render();
     inventory.render();
+    financeContracts.render();
     financePreview.render();
     obligations.render();
     agenda.render();
@@ -738,6 +741,7 @@ export function createJournal(locale) {
     savings.open(book, localDate);
     outlook.open(book);
     inventory.open(book, localDate);
+    financeContracts.open(book,localDate);
     financePreview.open(book,localDate);
     obligations.open(book, localDate);
     cashActivity.open();
