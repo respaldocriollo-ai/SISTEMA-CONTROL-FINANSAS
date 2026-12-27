@@ -1,6 +1,10 @@
+import {summarizeBudget,validateBudget,budgetFile} from "./budget-export.js";
+import {save as download} from "./report-export.js";
+export {summarizeBudget};
 import { apiFetch as fetch } from "./diagnostic-log.js";
 const copy = {
   es: {
+    pdf:"Descargar PDF",xlsx:"Descargar Excel",exportError:"No se pudo generar el archivo. Actualiza el presupuesto.",
     title:"Presupuesto mensual", month:"Mes del presupuesto", actual:"Gasto neto", limit:"Límite", unassigned:"Sin límite",
     available:"Disponible", over:"Exceso", equal:"Límite alcanzado", adjust:"Saldo por reversos", save:"Guardar",
     remove:"Quitar límite", confirm:"¿Quitar el límite de este rubro para el mes seleccionado?",
@@ -12,6 +16,7 @@ const copy = {
     reload:"Actualizar", alert:"Rubros por encima del límite", capacity:"El informe admite hasta 500 rubros.",
   },
   en: {
+    pdf:"Download PDF",xlsx:"Download Excel",exportError:"Could not create the file. Refresh the budget.",
     title:"Monthly budget", month:"Budget month", actual:"Net spending", limit:"Limit", unassigned:"No limit",
     available:"Remaining", over:"Over by", equal:"Limit reached", adjust:"Net reversal credit", save:"Save",
     remove:"Remove limit", confirm:"Remove this category limit for the selected month?",
@@ -23,24 +28,6 @@ const copy = {
     reload:"Refresh", alert:"Categories over budget", capacity:"Reports support up to 500 categories.",
   },
 };
-
-export function summarizeBudget(categories) {
-  let allocated = 0n, tracking = 0n, uncovered = 0n, exceeded = 0;
-  const rows = categories.map(row=>{
-    const spent = BigInt(row.spentMinor);
-    const limit = row.limitMinor===null ? null : BigInt(row.limitMinor);
-    if (limit===null) uncovered += spent;
-    else {
-      allocated += limit;
-      tracking += spent;
-      if (spent>limit) exceeded++;
-    }
-    const status = spent<0n ? "adjust" : limit===null ? "unassigned" :
-      spent>limit ? "over" : spent===limit ? "equal" : "available";
-    return {...row,status,difference:limit===null ? null : limit-spent};
-  });
-  return {allocated,tracking,uncovered,exceeded,rows};
-}
 
 function node(tag,value) {
   const el = document.createElement(tag);
@@ -55,8 +42,14 @@ export function createBudgets(locale,parseAmount,formatAmount,route) {
   const status = panel.querySelector('[role="status"]');
   const summary = panel.querySelector(".totals");
   const list = panel.querySelector(".budget-items");
+  const exports=document.createElement("div");
+  exports.className="report-actions";
+  exports.setAttribute("role","group");
+  list.before(exports);
   let book, data, message, language, writing = false, revision = 0;
-  const enabled = () => book && book.role!=="cashier";
+  const enabled = () => ["owner","administrator","reader"].includes(book?.role);
+  const scope = () => JSON.stringify([book?.familyId,book?.id,book?.role,book?.currency,book?.name]);
+  let loadedScope;
   const words = () => copy[locale()];
 
   function render() {
@@ -70,7 +63,9 @@ export function createBudgets(locale,parseAmount,formatAmount,route) {
     status.textContent = w[message] ?? "";
     list.replaceChildren();
     summary.replaceChildren();
-    if (!data) return;
+    exports.replaceChildren();
+    exports.hidden=true;
+    if (writing || !data || !enabled() || loadedScope!==scope() || data.month!==month.value) return;
     const money = value => formatAmount(String(value),language,book.currency);
     const totals = summarizeBudget(data.categories);
     for (const key of ["allocated","tracking","uncovered","alert"]) {
@@ -79,6 +74,25 @@ export function createBudgets(locale,parseAmount,formatAmount,route) {
       summary.append(item);
     }
     if (!totals.rows.length) list.append(node("p",w.empty));
+    else {
+      exports.hidden=false;
+      exports.setAttribute("aria-label",w.title+" · "+data.month+" · "+book.currency);
+      const version=revision;
+      for(const format of ["pdf","xlsx"]){
+        const control=node("button",w[format]);
+        control.type="button";
+        control.dataset.budgetExport=format;
+        control.addEventListener("click",()=>{
+          if(!panel.open || panel.closest("[hidden]") || !exports.contains(control) || version!==revision ||
+            !enabled() || writing || !data || data.month!==month.value || loadedScope!==scope()) return;
+          try{
+            const file=budgetFile(data,book,month.value,locale(),format);
+            download(file,"finansas-budget-"+data.month+"-"+book.currency+"."+format);
+          }catch{status.textContent=words().exportError;}
+        });
+        exports.append(control);
+      }
+    }
     for (const row of totals.rows) {
       const card = document.createElement("article");
       card.dataset.status = row.status;
@@ -127,16 +141,20 @@ export function createBudgets(locale,parseAmount,formatAmount,route) {
     if (!enabled()) return;
     const request = ++revision;
     const period = month.value;
+    const requestScope=scope();
     data = undefined;
+    if(!/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(period)){ message="error";render();return; }
     message = "loading";
     render();
     try {
       const response = await fetch(route("budgets",{month:period}));
       const result = await response.json();
-      if (request!==revision) return;
+      if (request!==revision || requestScope!==scope() || month.value!==period) return;
       if (!response.ok || result.currency!==book.currency || result.month!==period || !Array.isArray(result.categories)) {
         message = result.code==="BUDGET_CATEGORY_LIMIT" ? "capacity" : "error";
       } else {
+        validateBudget(result,book,period);
+        loadedScope=requestScope;
         data = result;
         message = after;
       }
@@ -148,7 +166,7 @@ export function createBudgets(locale,parseAmount,formatAmount,route) {
   }
 
   async function save(row,limitMinor) {
-    if (!enabled() || !data || writing || month.value!==data.month) return;
+    if (!["owner","administrator"].includes(book?.role) || loadedScope!==scope() || !data || writing || month.value!==data.month) return;
     const current = ++revision;
     writing = true;
     for (const el of panel.querySelectorAll("input,button")) el.disabled = true;
@@ -163,11 +181,18 @@ export function createBudgets(locale,parseAmount,formatAmount,route) {
     } catch {
       if (current!==revision) return;
       writing = false;
+      data = undefined;
       message = "error";
       render();
     }
   }
   panel.addEventListener("toggle",()=>{ if (panel.open && !data && enabled()) void load(); });
+  month.addEventListener("input",()=>{
+    if(writing || month.value===data?.month) return;
+    ++revision;
+    data=message=undefined;
+    render();
+  });
   month.addEventListener("change",()=>{ if (!writing) void load(); });
   button.addEventListener("click",()=>load());
   return {

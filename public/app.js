@@ -1,3 +1,4 @@
+import {protectInvitation} from "./invitation-session.js";
 import {createFamilyMembers} from "./family-members.js";
 import {pendingInvitations} from "./pending-invitations.js";
 import {createPlatform} from "./platform.js";
@@ -45,7 +46,7 @@ const messages = {
     stableLogin: "Página de ingreso de Finansas",
     installHelp: "Instala este acceso en tu dispositivo. Los datos financieros requieren conexión y no se guardan sin conexión.",
     installButton: "Instalar aplicación",
-    installAccepted: "Aplicación instalada.", installDismissed: "Instalación cancelada.", installDone: "Esta aplicación ya está instalada.",
+    installAccepted: "Solicitud aceptada. Busca el icono de Finansas en tu dispositivo.", installDismissed: "Instalación cancelada.", installDone: "Esta aplicación ya está instalada.",
     totpRequired: "Ingresa el código del autenticador.",
     invalidCredentials: "No se pudo verificar el acceso.",
     rateLimit: "Demasiados intentos. Espera antes de volver a probar.",
@@ -85,7 +86,7 @@ const messages = {
     stableLogin: "Finansas sign-in page",
     installHelp: "Install this shortcut on your device. Financial data requires a connection and is not stored offline.",
     installButton: "Install app",
-    installAccepted: "App installed.", installDismissed: "Installation cancelled.", installDone: "This app is already installed.",
+    installAccepted: "Request accepted. Look for the Finansas icon on your device.", installDismissed: "Installation cancelled.", installDone: "This app is already installed.",
     totpRequired: "Enter the code from your authenticator.",
     invalidCredentials: "Could not verify access.",
     rateLimit: "Too many attempts. Wait before trying again.",
@@ -100,7 +101,7 @@ const messages = {
 const locale = document.querySelector("#locale");
 const platformPanel=createPlatform(()=>locale.value);
 const renderNavigation = createNavigation();
-const telegramProfile = createTelegramProfile(()=>locale.value);
+const telegramProfile = createTelegramProfile(()=>locale.value,()=>recheckSession());
 const retry = document.querySelector("#retry");
 const status = document.querySelector("#status");
 let state = "pending";
@@ -109,10 +110,13 @@ const access = document.querySelector("#access");
 const activation = createActivation({
   locale: () => locale.value,
   enter: completedMode => {
-    telegramProfile.sessionChanged();
     return refreshSession(completedMode === "invitation" || completedMode === "household");
   },
-  back: () => showSignedOut(),
+  back: async mode => {
+    if(mode==="invitation" || mode==="household") await refreshSession();
+    else showSignedOut();
+    if(!access.hidden) login.elements.username.focus();
+  },
   hide: () => {
     telegramProfile.reset();
     access.hidden = true;
@@ -249,6 +253,10 @@ function render() {
 }
 
 function installHelp(language) {
+  if(window.matchMedia("(display-mode: standalone)").matches || navigator.standalone===true || installMessage==="installDone") {
+    return language==="es" ? "Abre Finansas desde su icono. Necesitas conexión para consultar los datos." :
+      "Open Finansas from its icon. You need a connection to view your data.";
+  }
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   if (ios) return language === "es"
@@ -257,6 +265,12 @@ function installHelp(language) {
   if (/android/i.test(navigator.userAgent)) return language === "es"
     ? "Abre el menú del navegador y elige Instalar aplicación o Añadir a pantalla de inicio."
     : "Open the browser menu and choose Install app or Add to Home screen.";
+  if(/safari/i.test(navigator.userAgent) && !/chrome|chromium|edg/i.test(navigator.userAgent)) return language==="es"
+    ? "En Safari para Mac, abre Archivo y elige Añadir al Dock si está disponible. También puedes guardar la página de ingreso en Favoritos."
+    : "In Safari for Mac, choose File, then Add to Dock if available. You can also bookmark the sign-in page.";
+  if(!/chrome|chromium|edg/i.test(navigator.userAgent)) return language==="es"
+    ? "Si no aparece Instalar, guarda la página de ingreso en Marcadores para volver sin usar la invitación."
+    : "If Install is unavailable, bookmark the sign-in page to return without using the invitation.";
   return language === "es"
     ? "En Chrome o Edge, usa el icono Instalar de la barra de direcciones o el menú del navegador."
     : "In Chrome or Edge, use the Install icon in the address bar or the browser menu.";
@@ -313,7 +327,7 @@ checkConnection();
 
 let workspaceVersion = 0;
 let accessView;
-observeAccess({
+const recheckSession=observeAccess({
   locale:()=>locale.value,
   signedIn:()=>!workspace.hidden,
   current:()=>accessView,
@@ -566,20 +580,43 @@ inviteForm.addEventListener("submit", async event => {
 });
 
 document.querySelector("#show-recovery").addEventListener("click", () => activation.open("recovery"));
-const fragment = new URLSearchParams(location.hash.slice(1));
-const invitation = fragment.get("invitation");
-const familyInvitation=fragment.get("family-invitation");
-const replacement = fragment.get("device-recovery");
-if (familyInvitation && /^[a-f0-9]{64}$/.test(familyInvitation)) {
-  history.replaceState(null, "", location.pathname + location.search);
-  activation.open("household",familyInvitation);
-} else
-if (invitation && /^[a-f0-9]{64}$/.test(invitation)) {
-  history.replaceState(null, "", location.pathname + location.search);
-  activation.open("invitation", invitation);
-} else if (replacement && /^[a-f0-9]{64}$/.test(replacement)) {
-  history.replaceState(null, "", location.pathname + location.search);
-  activation.open("replacement", replacement);
-} else {
-  refreshSession();
+// Limit the lifetime of link tokens to activation and leave a clean install URL.
+// Query parameters are never credentials. Never forward a malformed or ambiguous link.
+function openAccessLink(){
+  const fragment=new URLSearchParams(location.hash.slice(1));
+  const kinds={"family-invitation":"household",invitation:"invitation","device-recovery":"replacement"};
+  const candidates=[...fragment].filter(([key])=>Object.hasOwn(kinds,key));
+  const query=new URLSearchParams(location.search);
+  const inQuery=Object.keys(kinds).some(key=>query.has(key));
+  if(!candidates.length && !inQuery) return refreshSession();
+  history.replaceState(null,"","/");
+  const [key,token]=candidates[0]??[];
+  if(candidates.length===1 && !inQuery && /^[a-f0-9]{64}$/.test(token)){
+    if(key!=="device-recovery")protectInvitation(()=>locale.value);
+    return activation.open(kinds[key],token);
+  }
+  if(candidates.some(([key])=>key!=="device-recovery") || query.has("invitation") || query.has("family-invitation"))
+    return activation.open("invitation");
+  return refreshSession();
 }
+// Confirmation already replaced the shared cookie, even while the user
+// is still writing down the backup codes. Wake the other tabs immediately.
+const completed=document.querySelector("#activation-complete");
+new MutationObserver(()=>{
+  if(!completed.hidden)telegramProfile.sessionChanged();
+}).observe(completed,{attributes:true,attributeFilter:["hidden"]});
+
+// Navigating to another fragment of the same URL need not reload the app.
+// Start a clean document so callbacks and credentials from the former
+// workspace cannot survive the switch. The bootstrap strips the fragment.
+window.addEventListener("hashchange",()=>{
+  const keys=new URLSearchParams(location.hash.slice(1));
+  if(["invitation","family-invitation","device-recovery"].some(key=>keys.has(key)))location.reload();
+});
+window.addEventListener("popstate",()=>{
+  if(!location.hash && !document.querySelector("#activation").hidden)location.reload();
+});
+window.addEventListener("pageshow",event=>{
+  if(event.persisted && !document.querySelector("#activation").hidden)location.reload();
+});
+openAccessLink();

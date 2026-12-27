@@ -9,20 +9,24 @@
 // Keep finance-v1.json next to the fixture. This ID prevents adopting a namesake.
 // If interrupted during creation, check the dedicated project manually before
 // restoring the marker. Do not blindly remove a lock while a run may be active.
+import {setTimeout as delay} from "node:timers/promises";
 import {createHash,randomBytes,randomUUID} from "node:crypto";
 import {existsSync,lstatSync,readFileSync,writeFileSync,unlinkSync} from "node:fs";
 import {totpAt} from "../src/identity/crypto.ts";
 
 const pilot="https://sistema-control-finansas-piloto.mundo-aventuras-saber.workers.dev";
 const directory="/workspace/scratch/finansas-pilot-fixture/";
-const source=directory+"accounts.json",marker=directory+"finance-v1.json",lock=directory+"finance-v1.lock";
+// Opt in with --local-journal or --pilot-journal SHA. Use a dedicated
+// synthetic project and fixed keys, never issue entries in a regular book.
+const journal=process.argv[2]==="--local-journal" || process.argv[2]==="--pilot-journal";
+const source=directory+"accounts.json",marker=directory+(journal?"journal-race-v1.json":"finance-v1.json"),lock=directory+"finance-v1.lock";
 const ownerFingerprint="578f8f994f7c1bcf0102e928f5af6e53a6a16929a46b35ad782db6a18e1517a5";
 const family="synthetic-pilot-finansas";
-const project="QA financiación aislada v1";
+const project=journal?"QA reintentos v1":"QA financiación aislada v1";
 const currency="USD",timeZone="America/Guayaquil",day="2025-02-15";
 const range="&from="+day+"&to="+day;
 const [mode,sha]=process.argv.slice(2);
-const local=mode==="--local";
+const local=mode==="--local" || mode==="--local-journal";
 const version=local?"0".repeat(40):sha;
 const uuid=value=>typeof value==="string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(value);
 let stage="opciones",status,locked=false,sql,session,recordedId,fixture,dispatch;
@@ -31,7 +35,7 @@ const digest=text=>createHash("sha256").update(text).digest("hex");
 const match=(object,fields)=>Object.entries(fields).every(([key,value])=>object?.[key]===value);
 
 async function configure(){
-  check((local && process.argv.length===3) || (mode==="--pilot" && process.argv.length===4 &&
+  check((local && process.argv.length===3) || ((mode==="--pilot" || mode==="--pilot-journal") && process.argv.length===4 &&
     /^[a-f0-9]{40}$/.test(version)),"uso: --local o --pilot <SHA completo>");
   if(!local){
     stage="fixture protegido";
@@ -120,12 +124,16 @@ async function run(){
     if(!local) writeFileSync(marker,JSON.stringify({bookId:recordedId})+"\n",{mode:0o600,flag:"wx"});
   }
   const path=(resource,params="")=>route(book.id,resource,params);
-  const plans=[["Banco QA","cash"],["Interés QA","expense"],["Comisión QA","expense"]];
+  const plans=journal?[["Caja QA","cash"],["Actividad QA","income"]]:[["Banco QA","cash"],["Interés QA","expense"],["Comisión QA","expense"]];
   const contract={name:"Préstamo QA",kind:"borrowed",currency,counterparty:"Entidad QA",startDate:day,limitMinor:"100000"};
   const accounts=await api("catálogo",path("accounts","&includeArchived=true"));
   check(!accounts.nextCursor && accounts.accounts.length<=plans.length && accounts.accounts.every(a=>!a.archivedAt &&
     uuid(a.id) && plans.some(([name,kind])=>match(a,{name,kind}))) &&
     new Set(accounts.accounts.map(a=>a.name)).size===accounts.accounts.length,"cuentas ajenas");
+  if(journal){
+    const {runJournalRace}=await import("./pilot-journal-race.mjs");
+    return runJournalRace({api,path,plans,accounts,check,uuid,local,delay});
+  }
   const contracts=await api("contratos",path("finance/contracts","&status=all"));
   check(contracts.financeEventsWritable && !contracts.nextOffset && contracts.contracts.length<=1 &&
     contracts.contracts.every(c=>!c.archivedAt && match(c,{...contract,currency:undefined})),"contratos ajenos");
@@ -215,7 +223,7 @@ try{
       ({stage,status}=prior);
     }
   }
-  console.log((local?"Local (dos pasadas)":"Piloto")+": financiación, cuota, reverso, corte, resultados, aislamiento y cierre de sesión OK.");
+  console.log(journal?"Journal retries, reversal and logout verified.":(local?"Local (dos pasadas)":"Piloto")+": financiación, cuota, reverso, corte, resultados, aislamiento y cierre de sesión OK.");
 }catch{
   console.error("Ensayo detenido · "+stage+(status?" · HTTP "+status:"")+(session?" · verificar cierre de sesión":""));
   process.exitCode=1;

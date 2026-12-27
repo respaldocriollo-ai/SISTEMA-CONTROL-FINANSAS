@@ -1,0 +1,6 @@
+#calendar-export { margin-block:.75rem; }
+#calendar-export > button { background:var(--well); border-color:var(--outline); color:var(--accent); }
+#calendar-export fieldset { min-width:0; margin:.6rem 0; border:1px solid var(--line); border-radius:.55rem; }
+#calendar-export legend { font-weight:650; max-width:100%; overflow-wrap:anywhere; }
+#calendar-export .checkbox { display:flex; gap:.6rem; align-items:center; min-height:44px; padding-block:.2rem; cursor:pointer; }
+#calendar-export input { flex:none; width:24px; height:24px; }

@@ -25,15 +25,16 @@ let server;
 try {
   const members=process.argv.includes("--members");
   const scopes=process.argv.includes("--scope");
+  const devices=process.argv.includes("--devices");
   const resume=process.argv.includes("--resume");
   if(resume && members)throw Error("Run --resume separately from --members");
-  if(members||scopes||resume) cpSync(join(root,"public"),join(dir,"public"),{recursive:true});
+  if(members||scopes||resume||devices) cpSync(join(root,"public"),join(dir,"public"),{recursive:true});
   for(const name of ["src","shared","migrations","node_modules/@noble/hashes"]) cpSync(join(root,name),join(dir,name),{recursive:true});
   const write=(name,data)=>writeFileSync(join(dir,name),data,{mode:0o600});
   write("entry.ts",`globalThis.fetch=async()=>{throw new Error("Outbound fetch disabled in local test")};
     export {default,PasswordExecutor} from "./src/worker.ts";`);
   write("wrangler.json",JSON.stringify({name:"finansas-team-race-local",main:"entry.ts",
-    assets:members||scopes||resume?{directory:"./public"}:undefined,
+    assets:members||scopes||resume||devices?{directory:"./public"}:undefined,
     compatibility_date:"2025-04-01",compatibility_flags:["nodejs_compat"],
     durable_objects:{bindings:[{name:"PASSWORD_EXECUTOR",class_name:"PasswordExecutor"}]},
     migrations:[{tag:"v1",new_sqlite_classes:["PasswordExecutor"]}],
@@ -59,6 +60,15 @@ try {
     INSERT INTO sessions(token_hash,user_id,created_at,expires_at) VALUES
       ${Object.values(sessions).map((token,i)=>"('"+createHash('sha256').update(token).digest('hex')+"','"+'abcd'[i]+"',"+now+","+(now+300000)+")").join(",")};
   `);
+  if(devices){
+    const id=i=>i.toString(16).padStart(32,"0");
+    write("migrations/9999_trusted.sql",`
+      INSERT INTO trusted_devices(token_hash,user_id,created_at,expires_at,public_id,label) VALUES
+        ${Array.from({length:52},(_,i)=>"('test-device-"+i+"','"+(i===51?"b":"a")+"',"+now+","+(now+15552000000)+",'"+id(i)+"','Phone "+i+"')").join(",")};
+      UPDATE sessions SET device_hash='test-device-50' WHERE user_id='a';
+      UPDATE sessions SET device_hash='test-device-51' WHERE user_id='b';
+    `);
+  }
   write("schema.sql",readdirSync(join(dir,"migrations")).filter(f=>f.endsWith(".sql")).sort()
     .map(f=>readFileSync(join(dir,"migrations",f),"utf8")).join("\n"));
   const migration=spawnSync(process.execPath,[wrangler,"d1","execute","DB","--local","--file=schema.sql"],{
@@ -92,6 +102,13 @@ try {
   async function run(){
   const {owner,manager,reader,outside}=sessions;
   const scope={familyId:"home",role:"cashier",bookId:"one",accountIds:["cash","income"]};
+  if(devices){
+    const {checkDeviceLabels}=await import("./smoke-devices-local.mjs");
+    await checkDeviceLabels(origin,owner);
+    await request("auth/me",manager,null,401);
+    await request("auth/me",owner,null,401);
+    return;
+  }
   if(process.argv.includes("--recovery")){
     const {checkRecovery}=await import("./smoke-team-recovery-local.mjs");
     return checkRecovery(request,owner,manager,scope);

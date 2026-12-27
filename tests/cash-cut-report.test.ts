@@ -235,6 +235,40 @@ test("shared activity PDFs in Spanish and English omit internal identities and f
   assert.ok(phrase(internal, "Apertura: 100.00 USD"));
 });
 
+test("discrepancy filters distinguish shortage from surplus without changing exported dates", async () => {
+  const { classifyCashCutDifference, filterCashCutDays, buildCashCutShareFile } = await import("../public/cash-cut.js" as string) as {
+    classifyCashCutDifference(value: string | null): string;
+    filterCashCutDays(days: unknown[], filter: string): {date: string}[];
+    buildCashCutShareFile(report: unknown, locale: string, selectedDates?: Set<string>): Blob;
+  };
+  const days = [
+    {date:"2024-03-01",closureId:"short",difference:"-75"},
+    {date:"2024-03-02",closureId:"balanced",difference:"0"},
+    {date:"2024-03-03",closureId:"surplus",difference:"125"},
+    {date:"2024-03-04",closureId:null,difference:null},
+  ];
+  assert.equal(classifyCashCutDifference("-1"), "shortage");
+  assert.equal(classifyCashCutDifference("0"), "balanced");
+  assert.equal(classifyCashCutDifference("1"), "surplus");
+  assert.equal(classifyCashCutDifference(null), "none");
+  assert.deepEqual(filterCashCutDays(days, "mismatch").map(day => day.date), ["2024-03-01", "2024-03-03"]);
+  assert.deepEqual(filterCashCutDays(days, "shortage").map(day => day.date), ["2024-03-01"]);
+  assert.deepEqual(filterCashCutDays(days, "surplus").map(day => day.date), ["2024-03-03"]);
+
+  const selectedDates = new Set(["2024-03-01", "2024-03-03"]);
+  const before = [...selectedDates];
+  filterCashCutDays(days, "shortage");
+  assert.deepEqual([...selectedDates], before);
+  const shared = await buildCashCutShareFile({project:"Hidden",account:"Cash 1",from:"2024-03-01",to:"2024-03-04",
+    days,attendances:[],financeMovements:[]}, "es", selectedDates).text();
+  assert.ok(shared.includes(Buffer.from("2024-03-01").toString("hex")));
+  assert.ok(shared.includes(Buffer.from("2024-03-03").toString("hex")));
+  assert.ok(!shared.includes(Buffer.from("2024-03-02").toString("hex")));
+  const source = readFileSync(new URL("../public/cash-cut.js", import.meta.url), "utf8");
+  for (const label of ["Solo faltantes", "Solo sobrantes", "Shortages only", "Surpluses only", "Faltante", "Shortage"])
+    assert.ok(source.includes(label), label);
+});
+
 test("a cash-cut part must match the requested range before merging", async () => {
   const { validateCashCutPart } = await import("../public/cash-cut.js" as string) as {
     validateCashCutPart(part: unknown, range: { from: string; to: string }): unknown;

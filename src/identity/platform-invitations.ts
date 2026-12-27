@@ -145,6 +145,7 @@ export async function platformInvitationsRoute(request:Request,env:PlatformInvit
   const nonce=crypto.randomUUID(),family=crypto.randomUUID(),home=crypto.randomUUID();
   const used=`EXISTS(SELECT 1 FROM platform_invitations WHERE id=? AND receipt_nonce=?)`;
   const guard=[data.invitation_id,nonce];
+  const previousSession=await authenticatedSessionHash(request);
   // One winner per invitation. The terminal update also erases all competing
   // enrollments. Every subsequent statement checks this transaction's nonce.
   const result=await db.batch([
@@ -169,6 +170,8 @@ export async function platformInvitationsRoute(request:Request,env:PlatformInvit
       .bind(backup.hash,data.user_id,...guard)),
     db.prepare(`INSERT INTO sessions(token_hash,user_id,created_at,expires_at) SELECT ?,?,?,? WHERE ${used}`)
       .bind(await tokenHash(session),data.user_id,now,now+lifetime*1000,...guard),
+    ...(previousSession ? [db.prepare(`UPDATE sessions SET revoked_at=?
+      WHERE token_hash=? AND revoked_at IS NULL AND ${used}`).bind(now,previousSession,...guard)] : []),
   ]);
   if (!(result[0].meta.changes>0 && result[1].meta.changes>0)) {
     if (await db.prepare("SELECT 1 FROM users WHERE username=? COLLATE NOCASE").bind(data.username).first()) return error("USERNAME_UNAVAILABLE",409);

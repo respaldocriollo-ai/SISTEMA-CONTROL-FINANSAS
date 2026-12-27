@@ -85,4 +85,13 @@ export function observeAccess({locale,signedIn,current}){
     void verify();
   });
   document.addEventListener("visibilitychange",()=>document.hidden?cover():verify());
+  // A different tab can replace the session without a visibility transition.
+  // Multiple simultaneous signals need only the newest authorization check.
+  let timer;
+  return ()=>{
+    if(!signedIn())return;
+    cover();
+    clearTimeout(timer);
+    timer=setTimeout(verify,80);
+  };
 }

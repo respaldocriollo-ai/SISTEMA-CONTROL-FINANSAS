@@ -27,6 +27,11 @@ const strings = {
     reference: "Referencia de cierre", closedAt: "Cierre guardado (UTC)",
     methodBreakdown: "Desglose neto por método",
     shareTitle: "Detalle de actividades", shareVisit: "Atención", shareNoDetails: "No hay atenciones con detalle de pago.",
+    discrepancyFilter: "Filtrar descuadres", allCloseDates: "Todas las fechas", mismatchDates: "Fechas con descuadre",
+    shortageDates: "Solo faltantes", surplusDates: "Solo sobrantes", shortage: "Faltante", surplus: "Sobrante",
+    balanced: "Sin descuadre", reviewDay: "Revisar jornada", clearReview: "Finalizar revisión",
+    filterStatus: "El filtro solo cambia lo visible; la selección para exportar no cambia.", visibleDates: "Fechas visibles",
+    reviewing: "Revisando jornada",
     itemizedCount: "Atenciones con pago detallado", attendanceDetails: "Detalle de atenciones pagadas",
     visitRef: "Referencia de operación", visitAmount: "Importe neto", visitState: "Estado", reversed: "Reversado",
     visitActive: "Vigente", visitReversal: "Reverso de atención", originalRef: "Atención original",
@@ -64,6 +69,11 @@ const strings = {
     reference: "Close reference", closedAt: "Close saved (UTC)",
     methodBreakdown: "Net breakdown by method",
     shareTitle: "Activity details", shareVisit: "Visit", shareNoDetails: "There are no visits with itemized payments.",
+    discrepancyFilter: "Filter discrepancies", allCloseDates: "All dates", mismatchDates: "Dates with a discrepancy",
+    shortageDates: "Shortages only", surplusDates: "Surpluses only", shortage: "Shortage", surplus: "Surplus",
+    balanced: "Balanced", reviewDay: "Review day", clearReview: "Finish review",
+    filterStatus: "This filter only changes what's visible; the export selection stays unchanged.", visibleDates: "Visible dates",
+    reviewing: "Reviewing day",
     itemizedCount: "Visits with itemized payments", attendanceDetails: "Paid visit details",
     visitRef: "Transaction reference", visitAmount: "Net amount", visitState: "State", reversed: "Reversed",
     visitActive: "Active", visitReversal: "Visit reversal", originalRef: "Original visit",
@@ -213,7 +223,9 @@ export function buildCashCutFile(report, language, format, selectedDates) {
       if (!row.closureId) return [line];
       const methodRows = [];
       for (let offset = 0; offset < flows.length; offset += 2) methodRows.push(flows.slice(offset, offset + 2).map(display));
-      return [line, ["expected", "counted", "difference"].map(display), [words.methodBreakdown], ...methodRows];
+      return [line, [words.reference + ": " + row.closureId,
+        words.closedAt + ": " + new Date(row.closedAt).toISOString()],
+      ["expected", "counted", "difference"].map(display), [words.methodBreakdown], ...methodRows];
     }
     const group = [[], line];
     if (row.attentionRevision) group.push([words.revision, String(row.attentionRevision)]);
@@ -387,6 +399,23 @@ export async function loadCashCutRange(from, to, readRange, signal) {
   return { ...base, from, to, days, attendances, financeMovements };
 }
 
+export function classifyCashCutDifference(value) {
+  if (value === null || value === undefined) return "none";
+  if (typeof value !== "string" || !/^-?(?:0|[1-9][0-9]*)$/.test(value)) return "invalid";
+  const amountMinor = BigInt(value);
+  return amountMinor < 0n ? "shortage" : amountMinor > 0n ? "surplus" : "balanced";
+}
+
+export function filterCashCutDays(days, filter) {
+  if (filter === "all") return days;
+  if (!["mismatch", "shortage", "surplus"].includes(filter)) return [];
+  return days.filter(day => {
+    if (!day.closureId) return false;
+    const kind = classifyCashCutDifference(day.difference);
+    return filter === "mismatch" ? kind === "shortage" || kind === "surplus" : kind === filter;
+  });
+}
+
 export function createCashCut(locale) {
   const panel = document.querySelector("#cash-cut");
   const form = document.querySelector("#cash-cut-form");
@@ -401,6 +430,11 @@ export function createCashCut(locale) {
   const checkHeading = document.querySelector("#cash-cut-check-heading");
   const table = document.querySelector("#cash-cut-table");
   const body = document.querySelector("#cash-cut-days");
+  const dayControls = document.querySelector("#cash-cut-day-controls");
+  const dayFilter = document.querySelector("#cash-cut-day-filter");
+  const filterStatus = document.querySelector("#cash-cut-filter-status");
+  const reviewStatus = document.querySelector("#cash-cut-review-status");
+  const reviewClear = document.querySelector("#cash-cut-review-clear");
   const attendancePanel = document.querySelector("#cash-cut-attendance-panel");
   const attendanceList = document.querySelector("#cash-cut-attendances");
   const financePanel = document.createElement("details");
@@ -413,6 +447,7 @@ export function createCashCut(locale) {
   let today;
   let report;
   let message;
+  let reviewDate;
   let epoch = 0;
   let pendingRequest;
   const selected = new Set();
@@ -440,9 +475,17 @@ export function createCashCut(locale) {
     checkHeading.hidden = !manual;
     table.hidden = !manual && !report?.days.length;
     const days = report ? withCalendar(report) : [];
+    const visibleDays = filterCashCutDays(days, dayFilter.value);
+    dayControls.hidden = !report?.days.length;
+    filterStatus.textContent = report ? words.visibleDates + ": " + visibleDays.length + "/" + days.length + ". " + words.filterStatus : "";
+    reviewStatus.hidden = !reviewDate;
+    reviewStatus.textContent = reviewDate ? words.reviewing + ": " + reviewDate : "";
+    reviewClear.hidden = !reviewDate;
     const dates = exportDates();
-    const visibleAttendances = (report?.attendances ?? []).filter(item => !dates || dates.has(item.date));
+    const detailDates = reviewDate ? new Set([reviewDate]) : dates;
+    const visibleAttendances = (report?.attendances ?? []).filter(item => !detailDates || detailDates.has(item.date));
     attendancePanel.hidden = !visibleAttendances.length;
+    attendancePanel.querySelector("summary").textContent = words.attendanceDetails + (reviewDate ? " · " + reviewDate : "");
     attendanceList.replaceChildren(...visibleAttendances.map(item => {
       const row = document.createElement("li");
       const payments = item.payments.map(payment => paymentName(payment.method, words) + ": " + amount(payment.signedMinor, item.currency) + " " + item.currency);
@@ -451,9 +494,9 @@ export function createCashCut(locale) {
         payments.join(" · "), item.isReversal || item.isReversed ? words.reversed : words.visitActive].join(" · ");
       return row;
     }));
-    const visibleFinance = (report?.financeMovements ?? []).filter(item => !dates || dates.has(item.date));
+    const visibleFinance = (report?.financeMovements ?? []).filter(item => !detailDates || detailDates.has(item.date));
     financePanel.hidden = !visibleFinance.length;
-    financeSummary.textContent = words.financeDetails;
+    financeSummary.textContent = words.financeDetails + (reviewDate ? " · " + reviewDate : "");
     financeList.replaceChildren(...visibleFinance.map(item => {
       const row = document.createElement("li");
       row.textContent = [item.date, financeOperation(item.operation, words), item.id,
@@ -462,8 +505,9 @@ export function createCashCut(locale) {
       return row;
     }));
     totals.textContent = report ? [report.account, ...coverage(days, words).map(([label, value]) => label + ": " + value)].join(" · ") : "";
-    body.replaceChildren(...(manual ? days : report?.days ?? []).map(row => {
+    body.replaceChildren(...visibleDays.map(row => {
       const tr = document.createElement("tr");
+      if (reviewDate === row.date) tr.dataset.reviewing = "true";
       if (manual) {
         const select = document.createElement("td");
         const checkbox = document.createElement("input");
@@ -481,13 +525,31 @@ export function createCashCut(locale) {
         select.append(label);
         tr.append(select);
       }
+      const differenceKind = classifyCashCutDifference(row.difference);
+      const differenceText = row.closureId && differenceKind !== "invalid" && differenceKind !== "none"
+        ? words[differenceKind] + ": " + amount(row.difference, row.currency) : "";
       for (const value of [row.date, row.attentions ?? words.missingAttention, row.itemizedAttentions,
-        auditStatus(row, words),
-        amount(row.counted, row.currency), amount(row.difference, row.currency)]) {
+        auditStatus(row, words), amount(row.expected, row.currency), amount(row.counted, row.currency), differenceText]) {
         const cell = document.createElement("td");
         cell.textContent = value;
         tr.append(cell);
       }
+      const action = document.createElement("td");
+      const review = document.createElement("button");
+      review.type = "button";
+      review.textContent = words.reviewDay;
+      review.setAttribute("aria-label", words.reviewDay + " " + row.date);
+      review.setAttribute("aria-pressed", String(reviewDate === row.date));
+      review.dataset.reviewDate = row.date;
+      review.addEventListener("click", () => {
+        reviewDate = row.date;
+        render();
+        attendancePanel.open = !attendancePanel.hidden;
+        financePanel.open = !financePanel.hidden;
+        body.querySelector("button[data-review-date=\"" + row.date + "\"]")?.focus();
+      });
+      action.append(review);
+      tr.append(action);
       return tr;
     }));
     renderExportState();
@@ -499,6 +561,8 @@ export function createCashCut(locale) {
     pendingRequest = undefined;
     exportScope.value = "all";
     selected.clear();
+    reviewDate = undefined;
+    dayFilter.value = "all";
     report = undefined;
     message = undefined;
   }
@@ -581,6 +645,11 @@ export function createCashCut(locale) {
   }
 
   exportScope.addEventListener("change", render);
+  dayFilter.addEventListener("change", render);
+  reviewClear.addEventListener("click", () => {
+    reviewDate = undefined;
+    render();
+  });
   for (const button of downloads.querySelectorAll("[data-cut-format]")) {
     button.addEventListener("click", () => {
       if (report) save(buildCashCutFile(report, locale(), button.dataset.cutFormat, exportDates()), filename(report, button.dataset.cutFormat));

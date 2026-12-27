@@ -176,6 +176,14 @@ try {
   await page.fill("#small-limit","12.34");
   assert.match(await page.innerText("#small-expenses output"),/1 gasto/);
   assert.match(await page.innerText("#small-expenses ul"),/Gastos/);
+  await page.selectOption("#expense-category","1");
+  await page.focus("#expense-reduction");
+  await page.keyboard.press("End");
+  assert.match(await page.innerText("#expense-scenario [role=status]"),/Ahorro simulado.*12,34/);
+  await page.keyboard.press("Home");
+  assert.match(await page.innerText("#expense-scenario [role=status]"),/Ahorro simulado.*0,00/);
+  await page.fill("#small-limit","0");
+  assert.ok(await page.isHidden("#expense-scenario"));
   await page.locator("#report-transaction-panel > summary").click();
   const detail = await page.locator("#report-transaction-rows").innerText();
   assert.match(detail, /Detalle exportado de prueba/);

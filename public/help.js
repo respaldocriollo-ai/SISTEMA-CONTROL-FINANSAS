@@ -155,6 +155,7 @@ const topics = {
     small: ["Identificar gastos hormiga", [
       "En Informe por rubro, selecciona las fechas y genera el informe.",
       "Abre Gastos hormiga e indica el máximo por compra en la moneda del proyecto. Revisa el neto y la lista por rubro.",
+      "Elige un rubro y mueve el porcentaje para simular cuánto ahorrarías en esas fechas. La simulación no modifica los gastos guardados.",
       "El análisis usa las fechas de los reversos. El límite es temporal y se borra al cambiar de informe.",
     ]],
     consolidated: ["Consultar el resumen familiar", [
@@ -318,6 +319,7 @@ const topics = {
     small: ["Identify small expenses", [
       "Choose dates in the category report and run it.",
       "Open Small expenses and enter a maximum per purchase in the project currency. Review the net total and breakdown by category.",
+      "Choose a category and adjust the percentage to simulate savings for those dates. Your recorded spending stays unchanged.",
       "Reversals use their recorded effective dates. The temporary limit resets when you change reports.",
     ]],
     consolidated: ["View the family summary", [

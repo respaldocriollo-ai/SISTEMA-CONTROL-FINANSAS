@@ -1,6 +1,6 @@
 import { invitationExpiry } from "./business-days.ts";
 import { readJsonObject } from "../http.ts";
-import { authenticatedUser, setCookie, type IdentityEnvironment } from "./routes.ts";
+import { authenticatedSessionHash, authenticatedUser, setCookie, type IdentityEnvironment } from "./routes.ts";
 import { createBackupCodes, decryptTotp, encryptTotp, matchingStep, passwordVerifier, randomToken, tokenHash, totpSetup } from "./crypto.ts";
 
 const tokenPattern = /^[a-f0-9]{64}$/;
@@ -183,6 +183,7 @@ export async function invitationsRoute(
     env.DB.prepare(`INSERT INTO family_memberships (family_id, user_id, role)
       SELECT ?, ?, ? WHERE ${used}`).bind(data.family_id, data.user_id, data.role, data.invite_hash, nonce),
   ];
+  const previousSession=await authenticatedSessionHash(request);
   const result = await env.DB.batch([
     env.DB.prepare(`UPDATE invitations SET consumed_at = ?, consumed_by = ?
       WHERE token_hash = ? AND token_hash IN (SELECT token_hash FROM available_invitations)
@@ -198,6 +199,9 @@ export async function invitationsRoute(
     env.DB.prepare(`INSERT INTO sessions (token_hash, user_id, created_at, expires_at)
       SELECT ?, ?, ?, ? WHERE ${used}`).bind(await tokenHash(session), data.user_id, now, now + 12 * 60 * 60_000,
         data.invite_hash, nonce),
+    ...(previousSession ? [env.DB.prepare(`UPDATE sessions SET revoked_at=?
+      WHERE token_hash=? AND revoked_at IS NULL AND ${used}`)
+      .bind(now,previousSession,data.invite_hash,nonce)] : []),
     env.DB.prepare(`DELETE FROM enrollments WHERE invite_hash = ? AND ${used}`)
       .bind(data.invite_hash, data.invite_hash, nonce),
   ]);

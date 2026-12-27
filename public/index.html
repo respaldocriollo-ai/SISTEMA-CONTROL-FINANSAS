@@ -10,6 +10,7 @@
   <link rel="apple-touch-icon" href="/icon.png">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/calendar-export.css">
   <link rel="stylesheet" href="/dashboard-shortcuts.css">
   <link rel="stylesheet" href="/access-legibility.css">
   <link rel="stylesheet" href="/companion.css">
@@ -628,6 +629,19 @@
           <p id="cash-cut-status" role="status"></p>
           <p id="cash-cut-totals"></p>
           <p id="cash-cut-explanation" data-cut="explanation" hidden></p>
+          <div id="cash-cut-day-controls" class="report-actions" hidden>
+            <label><span data-cut="discrepancyFilter">Filtrar descuadres</span>
+              <select id="cash-cut-day-filter">
+                <option value="all" data-cut="allCloseDates">Todas las fechas</option>
+                <option value="mismatch" data-cut="mismatchDates">Fechas con descuadre</option>
+                <option value="shortage" data-cut="shortageDates">Solo faltantes</option>
+                <option value="surplus" data-cut="surplusDates">Solo sobrantes</option>
+              </select>
+            </label>
+            <span id="cash-cut-filter-status" role="status"></span>
+            <p id="cash-cut-review-status" role="status" hidden></p>
+            <button type="button" id="cash-cut-review-clear" data-cut="clearReview" hidden>Finalizar revisión</button>
+          </div>
           <div id="cash-cut-downloads" class="report-actions" hidden>
             <label><span data-cut="exportScope">Días a exportar</span>
               <select id="cash-cut-export-scope">
@@ -645,8 +659,9 @@
             <table>
               <thead><tr><th scope="col" id="cash-cut-check-heading" data-cut="selectDay" hidden>Incluir</th><th scope="col" data-cut="date">Fecha</th><th scope="col" data-cut="attentions">Atenciones</th>
                 <th scope="col" data-cut="itemizedCount">Atenciones con pago detallado</th>
-                <th scope="col" data-cut="closure">Cierre</th><th scope="col" data-cut="counted">Contado</th>
-                <th scope="col" data-cut="difference">Diferencia</th></tr></thead>
+                <th scope="col" data-cut="closure">Cierre</th><th scope="col" data-cut="expected">Esperado</th>
+                <th scope="col" data-cut="counted">Contado</th><th scope="col" data-cut="difference">Diferencia</th>
+                <th scope="col" data-cut="reviewDay">Revisar</th></tr></thead>
               <tbody id="cash-cut-days"></tbody>
             </table>
           </div>

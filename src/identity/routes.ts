@@ -1,3 +1,4 @@
+import {deviceLabel,listDevices} from "./device-list.ts";
 import type { PasswordExecutorBinding } from "./password-executor.ts";
 import { readJsonObject } from "../http.ts";
 import type { Database } from "../database.ts";
@@ -77,19 +78,36 @@ export async function identityRoute(request: Request, env: IdentityEnvironment, 
     const user = await authenticatedUser(request, env.DB);
     if (!user) return error("AUTH_REQUIRED", 401);
     const deviceId = devices[1];
-    const now = Date.now();
+    const session=await authenticatedSessionHash(request);
     if (!deviceId && request.method === "GET") {
-      const { results } = await env.DB.prepare(`SELECT public_id AS id, label, created_at AS createdAt, expires_at AS expiresAt
-        FROM trusted_devices WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?
-        ORDER BY created_at DESC LIMIT 50`).bind(user.id, now).all();
-      return json({ devices: results });
+      const page=await listDevices(env.DB,session,user.id,url.searchParams.get("after")??"");
+      return page?json(page):error("INVALID_INPUT",400);
     }
-    if (!deviceId || request.method !== "DELETE") return error("METHOD_NOT_ALLOWED", 405);
-    if (request.headers.get("origin") !== url.origin) return error("ORIGIN_REQUIRED", 403);
-    const revoked = await env.DB.prepare(`UPDATE trusted_devices SET revoked_at = ?
-      WHERE user_id = ? AND public_id = ? AND revoked_at IS NULL AND expires_at > ? RETURNING public_id`)
-      .bind(now, user.id, deviceId, now).first();
-    return revoked ? json({ status: "revoked" }) : error("NOT_FOUND", 404);
+    if (!deviceId || !["DELETE","PATCH"].includes(request.method)) return error("METHOD_NOT_ALLOWED",405);
+    if (request.headers.get("origin") !== url.origin) return error("ORIGIN_REQUIRED",403);
+    const live=`user_id=? AND public_id=? AND revoked_at IS NULL AND expires_at>unixepoch('subsec')*1000
+      AND EXISTS(SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id AND u.disabled_at IS NULL
+        WHERE s.token_hash=? AND s.user_id=trusted_devices.user_id AND s.revoked_at IS NULL
+          AND s.expires_at>unixepoch('subsec')*1000)`;
+    if(request.method==="PATCH"){
+      const body=await readJsonObject(request,2048);
+      const label=deviceLabel(body.label);
+      if(!label || typeof body.previous!=="string" || body.previous.length>80 || Object.keys(body).length!==2)
+        return error("INVALID_INPUT",400);
+      // A legacy invalid label is displayed as empty. Never send those original
+      // characters to the client, but still compare against the exact stored name.
+      const current=await env.DB.prepare(`SELECT label FROM trusted_devices WHERE ${live}`)
+        .bind(user.id,deviceId,session).first<{label:string}>();
+      if(!current)return error("NOT_FOUND",404);
+      if(deviceLabel(current.label)!==body.previous)return error("DEVICE_CHANGED",409);
+      const row=await env.DB.prepare(`UPDATE trusted_devices SET label=? WHERE ${live} AND label=?
+        RETURNING public_id AS id,label,expires_at AS expiresAt`)
+        .bind(label,user.id,deviceId,session,current.label).first();
+      return row?json(row):error("DEVICE_CHANGED",409);
+    }
+    const revoked=await env.DB.prepare(`UPDATE trusted_devices SET revoked_at=? WHERE ${live}
+      RETURNING public_id`).bind(Date.now(),user.id,deviceId,session).first();
+    return revoked?json({status:"revoked"}):error("NOT_FOUND",404);
   }
 
   if (request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);
@@ -156,8 +174,8 @@ export async function identityRoute(request: Request, env: IdentityEnvironment, 
     const step = await matchingStep(secret, body.code, now);
     if (step === null) return error("INVALID_CREDENTIALS", 401);
 
-    const label = typeof body.deviceName === "string" ? body.deviceName.trim() : "";
-    if (label.length > 80 || (data.issued_by && !label)) return error("DEVICE_NAME_REQUIRED", 400);
+    const label = deviceLabel(body.deviceName);
+    if ((data.issued_by || body.deviceName) && !label) return error("DEVICE_NAME_REQUIRED", 400);
     const operation = crypto.randomUUID();
     const session = randomToken();
     const sessionHash = await tokenHash(session);
@@ -234,7 +252,7 @@ export async function identityRoute(request: Request, env: IdentityEnvironment, 
     .bind(await tokenHash(device), account.id).first<{ expires_at: number; revoked_at: number | null }>();
   if (trusted && trusted.revoked_at !== null) return error("DEVICE_REVOKED", 403);
   const activeTrust = trusted && trusted.expires_at > now;
-  const deviceName = typeof body.deviceName === "string" ? body.deviceName.trim() : "";
+  const deviceName = deviceLabel(body.deviceName);
   if (deviceName.length > 80 || (!activeTrust && body.trust === true && !deviceName)) return error("DEVICE_NAME_REQUIRED", 400);
 
   if (!activeTrust) {

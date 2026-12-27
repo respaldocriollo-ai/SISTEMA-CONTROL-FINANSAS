@@ -22,10 +22,14 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 | 16 | Icono original, manifest, instalación y ayuda por plataforma | Aceptado (Chromium en Linux) |
 | 17 | Temas, navegación plegable y verificación en móvil, tablet horizontal y PC | Aceptado (Chromium local) |
 | 18 | Ayuda contextual y recorridos guiados probados | Aceptado (Chromium local) |
-| 19 | Piloto sintético, validación fiscal Ecuador, cuota Free, migración y rollback | Pendiente |
+| 19 | Piloto sintético, validación fiscal Ecuador, cuota Free, migración y rollback | En curso |
 | 20 | Publicación autorizada en Worker/dominio propios y verificación | Pendiente |
 
-**Corte registrado:** 16 de 20 hitos aceptados (80 %), 2 en curso y 2 pendientes. Hitos aceptados: 01 (documentación), 03 (base local), 04 (diagnóstico y CPU), 05 (cuenta sintética y restauración), 06 (identidad), 07 (familias y accesos), 08 (diario y conciliación), 09 (diario y calendario), 10 (dashboard y consolidación), 11 (deuda e inventario), 12 (presupuestos, metas e inversiones), 13 (informes e importación), 14 (monitor), 16 (instalación), 17 (navegación y temas) y 18 (ayuda guiada). Las condiciones de publicación final siguen en 19–20.
+**Corte registrado:** 16 de 20 hitos aceptados (80 %), 3 en curso y 1 pendiente. Hitos aceptados: 01 (documentación), 03 (base local), 04 (diagnóstico y CPU), 05 (cuenta sintética y restauración), 06 (identidad), 07 (familias y accesos), 08 (diario y conciliación), 09 (diario y calendario), 10 (dashboard y consolidación), 11 (deuda e inventario), 12 (presupuestos, metas e inversiones), 13 (informes e importación), 14 (monitor), 16 (instalación), 17 (navegación y temas) y 18 (ayuda guiada). Las condiciones de publicación final siguen en 19–20.
+
+## Estado operativo · 27 de diciembre de 2026
+
+[Controles de cierre de los hitos 02, 15, 19 y 20](cierre-piloto.md). El hito 19 está en curso. El porcentaje solo aumenta al aceptar un hito completo. La información más reciente de pruebas y publicaciones se añade al final de este registro.
 
 ## Trabajo en GitHub · 27 de diciembre de 2026
 
@@ -529,3 +533,11 @@ Relectura de los intervalos originales de 0050. Cloudflare completó los contado
 - 0053 incorpora edición atómica de cajas y rubros, historial de permisos anteriores y nuevos, y un turno separado. La edición deja intactos los cortes previos. Se revalida el acceso al volver a la pestaña y se protege la pantalla durante la comprobación. Si cambia el acceso se descartan los borradores anteriores. Al perder el último permiso de caja se invalidan los enlaces de recuperación asociados. La recuperación de cuenta desvincula Telegram, el bloqueo de un dispositivo por sí solo mantiene la vinculación.
 - Corregidos antes de publicar la proyección SQL al crear proyectos, la preparación del generador QR en pruebas aisladas y la comprobación de errores por fila de CSV. Nueva ayuda según rol, tres accesos configurables, correcciones de legibilidad y PDF de actividades para compartir sin conciliaciones ni financiación interna.
 - Chromium en español a 320 px con zona Pacific/Kiritimati y proyecto de Ecuador conservó la fecha del proyecto para 179 monedas. Verificados los importes de 1253 archivos sintéticos, incluidos PDF y Excel de estados y tablas de amortización.
+
+### 27 de diciembre de 2026 · Verificación de 0053 y siguiente entrega
+
+- Piloto 8dcbf60, Worker 1ef7f464-4ac6-431e-871f-d101c1377937. Sobre el proyecto sintético se enviaron tres solicitudes concurrentes de un ingreso mixto y tres para anularlo. Resultado verificado en el diario, un asiento, un reverso y saldo neto cero. Entre 13:36:59 y 13:37:17 UTC, seis solicitudes sin errores, CPU p95 y máxima de 5,270 ms, D1 con 101 filas leídas y 32 escritas. Esta muestra no acredita la capacidad diaria de la cuenta compartida.
+- Balance de comprobación con nueve lecturas en grupos de tres. Las filas bajaron de 25 254 en 0051 a 15 228 en 0052 y 0053. En 0053 la CPU p95 fue 3,537 ms.
+- Preparado para la siguiente entrega el filtro de faltantes y sobrantes con revisión de un día independiente de las fechas de exportación. Ejecutar `bash scripts/validate-cash-cut-exports.sh` con openpyxl y pdftotext para verificar los archivos compartibles e internos.
+- Se incorporan el cambio explícito de sesión al aceptar invitaciones, la paginación y el cambio de nombre de equipos propios, el simulador de reducción de pequeños gastos, los [presupuestos descargables](presupuesto-exportacion.md) y el [calendario privado](calendario-ics.md).
+- `npm run avance` muestra controles por hito y `npm run avance -- --json` enumera los pendientes de [salida](cierre-piloto.md). El porcentaje oficial sigue dependiendo únicamente de los hitos aceptados.

@@ -57,7 +57,7 @@ function parseLink(data,action) {
   return {enabled,status,id,expiresAt,url:action==="start"?url:null};
 }
 
-export function createTelegramProfile(locale) {
+export function createTelegramProfile(locale,onSessionChange) {
   const panel = document.getElementById("telegram-profile");
   const part = name => panel.querySelector('[data-tg="'+name+'"]');
   const status = panel.querySelector(":scope > [role=status]");
@@ -201,7 +201,7 @@ export function createTelegramProfile(locale) {
   let channel;
   try {
     channel = new BroadcastChannel("finansas.session");
-    channel.onmessage = reset;
+    channel.onmessage = event=>{reset();if(event.data==="changed")onSessionChange?.();};
   } catch { /* Optional in privacy-restricted browsers. */ }
   return {
     render,reset,

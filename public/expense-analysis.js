@@ -69,13 +69,63 @@ export function smallExpenses(transactions, threshold) {
     a[1] > b[1] ? -1 : a[1] < b[1] ? 1 : a[0].localeCompare(b[0]))};
 }
 
+// This is a what-if calculation on the selected dates, not a journal mutation.
+// Round down to a single minor unit so projected savings never exceed the target.
+export function expenseScenario(base,periodNet,percent) {
+  if(!Number.isInteger(percent) || percent<0 || percent>100 || BigInt(base)<0n) throw Error("INVALID_SCENARIO");
+  const saving=BigInt(base)*BigInt(percent)/100n;
+  const projected=BigInt(periodNet)+saving;
+  return {saving,projected,remaining:BigInt(base)-saving};
+}
+
 export function createExpenseAnalysis(parseAmount, formatAmount) {
   const panel = document.querySelector("#small-expenses");
   const input = panel.querySelector("input");
   const status = panel.querySelector("output");
   const list = panel.querySelector("ul");
-  let active, language;
+  const box=document.createElement("fieldset");
+  box.id="expense-scenario";
+  const legend=document.createElement("legend");
+  const label=document.createElement("label");
+  const control=document.createElement("select");
+  const sliderLabel=document.createElement("label");
+  const slider=document.createElement("input");
+  const hint=document.createElement("p");
+  const result=document.createElement("div");
+  result.setAttribute("role","status");
+  Object.assign(slider,{type:"range",min:"0",max:"100",step:"5",value:"20",id:"expense-reduction"});
+  control.id="expense-category";
+  box.append(legend,label,sliderLabel,hint,result);
+  panel.append(box);
+  let active, language, options=[];
+  function project(){
+    result.replaceChildren();
+    if(box.hidden || !active) return;
+    const es=language==="es";
+    const percent=Number(slider.value);
+    const display=value=>formatAmount(String(value),language,active.currency);
+    const base=options[control.selectedIndex]?.[1];
+    if(base===undefined) return;
+    if(!sliderLabel.contains(slider)) sliderLabel.append(document.createTextNode(""),slider);
+    sliderLabel.firstChild.textContent=(es?"Reducción":"Reduction")+" · "+percent+" %";
+    slider.setAttribute("aria-valuetext",percent+" %");
+    const {saving,projected,remaining}=expenseScenario(base,active.netMinor,percent);
+    const lines=es?["Ahorro simulado","Gasto seleccionado tras el ajuste","Resultado actual del período","Resultado simulado"]:
+      ["Simulated savings","Selected spending after reduction","Current period result","Simulated result"];
+    [saving,remaining,active.netMinor,projected].forEach((value,i)=>{
+      const line=document.createElement(i===0 || i===3?"strong":"div");
+      line.textContent=lines[i]+" · "+display(value);
+      result.append(line);
+    });
+  }
+  slider.addEventListener("input",project);
+  control.addEventListener("change",project);
   function refresh() {
+    box.hidden=true;
+    const selected=options[control.selectedIndex]?.[0];
+    options=[];
+    control.replaceChildren();
+    result.replaceChildren();
     list.replaceChildren();
     status.textContent = "";
     if (!active || !input.value.trim()) return;
@@ -95,10 +145,25 @@ export function createExpenseAnalysis(parseAmount, formatAmount) {
       item.textContent = name + " · " + display(total);
       list.append(item);
     }
+    options=categories.filter(([,total])=>total>0n);
+    if(!options.length) return;
+    if(net>0n) options.unshift([null,net]);
+    legend.textContent=es?"¿Cuánto podrías ahorrar?":"How much could you save?";
+    hint.textContent=es?"Simulación para estas fechas. Solo se pueden reducir gastos netos positivos. Los registros permanecen intactos.":
+      "Simulation for these dates. Only positive net spending can be reduced. Your records stay unchanged.";
+    label.replaceChildren(es?"Gastos que quieres reducir":"Spending to reduce",control);
+    options.forEach(([name,value],i)=>{
+      const text=name??(es?"Todos los rubros (neto)":"All categories (net)");
+      control.add(new Option(text+" · "+display(value),String(i)));
+    });
+    control.selectedIndex=Math.max(0,options.findIndex(([name])=>name===selected));
+    box.hidden=false;
+    project();
+
   }
   input.addEventListener("input",refresh);
   return (report,locale) => {
-    if (active !== report) input.value = "";
+    if (active !== report) {input.value = "";slider.value="20";options=[];}
     active = report;
     language = locale;
     panel.hidden = !report;

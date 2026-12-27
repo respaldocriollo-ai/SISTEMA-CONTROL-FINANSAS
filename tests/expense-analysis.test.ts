@@ -26,3 +26,13 @@ test("project exports require matching totals, detail, period and split payments
     assert.throws(()=>validateProjectReport({...report,...bad},range),/INVALID_PROJECT_REPORT/);
   }
 });
+
+test("a spending scenario rounds down to the currency unit and leaves records untouched",async()=>{
+  const {expenseScenario}=await import("../public/expense-analysis.js" as string);
+  assert.deepEqual(expenseScenario("1234","-234",20),{saving:246n,remaining:988n,projected:12n});
+  assert.deepEqual(expenseScenario(1n,0n,50),{saving:0n,remaining:1n,projected:0n});
+  assert.equal(expenseScenario("123456789123456789","0",100).projected,123456789123456789n);
+  assert.equal(expenseScenario("10","-15",0).projected,-15n);
+  for(const rate of [-1,101,NaN,0.1]) assert.throws(()=>expenseScenario(10,0,rate));
+  assert.throws(()=>expenseScenario(-1,0,10));
+});

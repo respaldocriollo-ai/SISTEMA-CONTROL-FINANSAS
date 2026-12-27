@@ -18,3 +18,11 @@ test("open issue blocks the empty-queue declaration",()=>{
   assert.throws(()=>progress(board+open),/abiertas/);
   assert.deepEqual(progress(board.replace("Sin incidencias abiertas.",open)).open,["TEAM-01"]);
 });
+
+test("closure checklist is separate from the percentage and rejects malformed items",async()=>{
+  const {controls}=await import("../scripts/progress.mjs" as string);
+  const list=["02","15","19","20"].map(id=>"## "+id+" · Entrega\n- [x] Hecho\n- [ ] Pendiente\n").join("");
+  assert.deepEqual(controls(list)[0],{id:"02",total:2,done:1,remaining:["Pendiente"]});
+  assert.throws(()=>controls(list.replace("[x]","[?]")),/controles/);
+  assert.throws(()=>controls(list.replace("15","02")),/duplicados/);
+});

@@ -85,6 +85,11 @@ input, select, button, fieldset { box-sizing: border-box; min-inline-size: 0; ma
 #cash-cut-table th { white-space: nowrap; }
 #cash-cut-table .cut-date-choice { display: grid; place-items: center; inline-size: 44px; min-block-size: 44px; }
 #cash-cut-table .cut-date-choice input { inline-size: 1.25rem; block-size: 1.25rem; }
+#cash-cut-day-controls label { display: grid; flex: 1 1 15rem; gap: .25rem; min-inline-size: 0; }
+#cash-cut-filter-status { flex: 1 1 100%; overflow-wrap: anywhere; }
+#cash-cut-review-status { flex: 1 1 auto; margin: 0; align-self: center; }
+#cash-cut-table button { min-inline-size: 8rem; min-block-size: 44px; white-space: nowrap; }
+#cash-cut-table tr[data-reviewing="true"] { background: var(--raised); }
 
 #financial-monitor article { margin-block: .8rem; padding: .8rem; background: var(--panel); border-inline-start: .3rem solid var(--outline); border-radius: .4rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 #financial-monitor article p { margin-block: .35rem; }
@@ -381,3 +386,13 @@ header label { flex-shrink: 1; }
 body.access-covered > :not(#resume-access) { visibility:hidden !important; }
 #resume-access { max-width:min(26rem,80vw); border:1px solid var(--line); background:var(--panel); color:var(--text); }
 #resume-access::backdrop { background:var(--bg); }
+
+#expense-scenario { min-inline-size:0; margin:1rem 0; padding:.8rem; border:1px solid var(--line); border-radius:.8rem; }
+#expense-scenario select, #expense-scenario input { min-width:0; width:100%; max-width:100%; }
+#expense-scenario label { grid-template-columns:minmax(0,1fr); }
+#expense-scenario [role=status] { display:grid; gap:.5rem; overflow-wrap:anywhere; }
+
+#devices, #family-device-list { padding-inline-start:0; list-style:none; overflow-wrap:anywhere; }
+:is(#devices, #family-device-list) li { padding-block:.75rem; border-block-start:1px solid var(--line); }
+:is(#devices, #family-device-list) button { margin-block-start:.45rem; margin-inline-end:.45rem; }
+#devices form, #devices input { max-width:100%; min-width:0; box-sizing:border-box; }

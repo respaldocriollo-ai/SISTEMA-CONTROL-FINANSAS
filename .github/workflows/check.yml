@@ -70,6 +70,7 @@ jobs:
           npm run smoke:team-race
           npm run smoke:scope
           npm run smoke:resume
+          npm run smoke:devices
           npm run smoke:recovery
           npm run smoke:platform
       - name: Responsive dashboard, help and accessibility
@@ -79,3 +80,6 @@ jobs:
           npm run smoke:shortcuts
           npm run smoke:welcome
           npm run smoke:legibility
+          npm run smoke:invite-return
+          npm run smoke:budget-files
+          npm run smoke:calendar

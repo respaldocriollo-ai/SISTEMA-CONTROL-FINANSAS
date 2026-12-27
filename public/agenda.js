@@ -1,3 +1,4 @@
+import {createCalendarExport} from "./calendar-export.js";
 import { apiFetch as fetch } from "./diagnostic-log.js";
 const labels = {
   es: {
@@ -76,6 +77,7 @@ export function createAgenda(locale, formatAmount, route, openReport) {
   let dateVersion = 0, supplierVersion = 0, language;
   let noteStatus, supplierStatus;
   let noteBusy = false, supplierBusy = false;
+  const exportMonth=createCalendarExport(calendar,month,locale,()=>({book,data,busy:noteBusy}));
   const words = () => labels[locale()];
   const allowed = () => book && book.role !== "cashier";
   const canEdit = () => ["administrator","owner"].includes(book?.role);
@@ -131,6 +133,7 @@ export function createAgenda(locale, formatAmount, route, openReport) {
     if (noteStatus === "error") status.append(button(w.retry,()=>loadMonth()));
     get("calendar-content").hidden = !data;
     if (!data) {
+      exportMonth();
       showFinance([]);
       for (const control of [month,get("previous-month"),get("next-month"),get("calendar-today")]) control.disabled = false;
       return;
@@ -224,6 +227,7 @@ export function createAgenda(locale, formatAmount, route, openReport) {
     if (!list.children.length) list.append(element("li",w.empty));
     form.hidden = !canEdit();
     for (const control of calendar.querySelectorAll("button,input,select,textarea")) control.disabled = noteBusy;
+    exportMonth();
     get("previous-month").disabled = noteBusy || month.value==="1000-01";
     get("next-month").disabled = noteBusy || month.value==="9999-12";
   }
@@ -377,6 +381,7 @@ export function createAgenda(locale, formatAmount, route, openReport) {
   get("next-month").addEventListener("click",()=>shift(1));
   get("calendar-today").addEventListener("click",()=>choose(today));
   get("calendar-report").addEventListener("click",()=>openReport(selected));
+  month.addEventListener("input",exportMonth);
   month.addEventListener("change",()=>choose(month.value ? month.value+"-01" : today));
   form.addEventListener("submit",event=>{event.preventDefault();void saveNote();});
   filter.addEventListener("input",renderSuppliers);

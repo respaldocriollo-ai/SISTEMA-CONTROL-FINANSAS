@@ -8,6 +8,9 @@ const copy = {
     "activation-home-name":"Nombre del hogar","activation-currency":"Moneda","activation-zone":"Zona horaria",
     "activation-fixed":"Confirmo la moneda del hogar. Será la misma para todos sus miembros y no se convertirá.",
     recoveryEffect:"Al confirmar se cerrarán las sesiones anteriores y se desvinculará Telegram. Si perdiste tu teléfono, protege tu cuenta de Telegram antes de volver a vincularla.",
+    existing:"¿Ya tienes usuario? Inicia sesión desde la página principal. La invitación solo se usa para crear tu cuenta.",
+    unavailable:"No se puede usar esta invitación. Si ya creaste tu cuenta, inicia sesión. Si no terminaste el registro, pide a quien te invitó que revise el enlace y te envíe otro si hace falta.",
+    login:"Ir a iniciar sesión",
     invitation: "Aceptar invitación", recovery: "Recuperar acceso", replacement: "Configurar el nuevo dispositivo", current: "Contraseña actual", deviceName: "Nombre del dispositivo de confianza",
     "activation-user": "Usuario", "activation-password": "Contraseña nueva",
     "activation-backup": "Código de respaldo", "activation-next": "Continuar",
@@ -23,6 +26,9 @@ const copy = {
     "activation-home-name":"Household name","activation-currency":"Currency","activation-zone":"Time zone",
     "activation-fixed":"I confirm the household currency. All members will use it without conversion.",
     recoveryEffect:"Confirming ends previous sessions and unlinks Telegram. If you lost your phone, secure your Telegram account before linking it again.",
+    existing:"Already have an account? Sign in from the home page. The invitation is only for creating your account.",
+    unavailable:"This invitation is unavailable. If you already created your account, sign in. If you did not finish signing up, ask the sender to check the link and send a new one if needed.",
+    login:"Go to sign in",
     invitation: "Accept invitation", recovery: "Recover access", replacement: "Set up your new device", current: "Current password", deviceName: "Trusted device name",
     "activation-user": "Username", "activation-password": "New password",
     "activation-backup": "Backup code", "activation-next": "Continue",
@@ -45,6 +51,9 @@ export function createActivation({ locale, enter, back, hide }) {
   const codes = document.querySelector("#activation-codes");
   const status = document.querySelector("#activation-status");
   const backButton = document.querySelector("#activation-back");
+  const existing=document.createElement("p");
+  existing.id="activation-existing";
+  start.before(existing);
   const family=document.getElementById("activation-family");
   const {currency,timeZone,acceptCurrency}=start.elements;
   currency.onchange=()=>{acceptCurrency.checked=false;};
@@ -53,6 +62,7 @@ export function createActivation({ locale, enter, back, hide }) {
   let inputToken;
   let challenge;
   let failed = false;
+  let unavailable=false;
   let generation = 0;
 
   function render() {
@@ -71,7 +81,11 @@ export function createActivation({ locale, enter, back, hide }) {
     }
     if (mode === "replacement") document.querySelector("#activation-password").textContent = words.current;
     document.querySelector("#replacement-device-name").textContent = words.deviceName;
-    status.textContent = failed ? words.error : "";
+    const invite=mode==="invitation" || mode==="household";
+    existing.hidden=!invite || start.hidden;
+    existing.textContent=existing.hidden?"":words.existing;
+    if(invite && confirm.hidden) backButton.textContent=words.login;
+    status.textContent = unavailable ? words.unavailable : failed ? words.error : "";
   }
 
   function close() {
@@ -82,6 +96,7 @@ export function createActivation({ locale, enter, back, hide }) {
     codes.replaceChildren();
     start.reset();
     confirm.reset();
+    unavailable=failed=false;
     inputToken = undefined;
     challenge = undefined;
   }
@@ -110,15 +125,40 @@ export function createActivation({ locale, enter, back, hide }) {
     start.elements.password.autocomplete = kind === "replacement" ? "current-password" : "new-password";
     hide();
     pane.hidden = false;
-    start.elements.username.focus();
+    const invite=kind==="invitation" || kind==="household";
+    if(invite){
+      existing.after(backButton);
+      if(!token) return rejectInvitation();
+    }else status.after(backButton);
     render();
+    if(invite) backButton.focus();
+    else start.elements.username.focus();
+  }
+
+  function rejectInvitation(){
+    close();
+    unavailable=true;
+    pane.hidden=false;
+    start.hidden=confirm.hidden=complete.hidden=true;
+    status.after(backButton);
+    backButton.hidden=false;
+    render();
+    backButton.focus();
+  }
+
+  function handleFailure(error){
+    if((mode==="invitation" || mode==="household") && error.message==="INVITATION_UNAVAILABLE") rejectInvitation();
+    else failed=true;
   }
 
   async function post(route, body) {
     const response = await fetch("/api/v1/" + route, {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
     });
-    if (!response.ok) throw new Error();
+    if (!response.ok) {
+      const data=await response.json().catch(()=>null);
+      throw new Error(data?.code==="INVITATION_UNAVAILABLE"?"INVITATION_UNAVAILABLE":"REQUEST_FAILED");
+    }
     return response.json();
   }
 
@@ -148,12 +188,14 @@ export function createActivation({ locale, enter, back, hide }) {
       qr.src = image.createDataURL(4, 12);
       key.textContent = result.setupKey;
       challenge = result.enrollment ?? result.recovery;
+      inputToken=undefined;
+      status.after(backButton);
       start.reset();
       start.hidden = true;
       confirm.hidden = false;
       confirm.elements.code.focus();
-    } catch {
-      if (requestGeneration === generation) failed = true;
+    } catch (error) {
+      if (requestGeneration === generation) handleFailure(error);
     } finally {
       submit.disabled = false;
       render();
@@ -187,15 +229,15 @@ export function createActivation({ locale, enter, back, hide }) {
       backButton.hidden = true;
       complete.hidden = false;
       document.querySelector("#activation-done").focus();
-    } catch {
-      if (requestGeneration === generation) failed = true;
+    } catch (error) {
+      if (requestGeneration === generation) handleFailure(error);
     } finally {
       submit.disabled = false;
       render();
     }
   });
 
-  backButton.addEventListener("click", () => { close(); back(); });
+  backButton.addEventListener("click", () => { close(); back(mode); });
   document.querySelector("#activation-done").addEventListener("click", () => {
     const completedMode = mode;
     close();

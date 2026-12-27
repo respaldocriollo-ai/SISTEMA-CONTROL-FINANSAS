@@ -4,11 +4,13 @@ const words={
     code:"Código nuevo del autenticador",create:"Generar enlace",copy:"Copiar enlace",copied:"Enlace copiado.",manual:"Selecciona el enlace y cópialo.",revoke:"Revocar",refresh:"Actualizar lista",
     current:"Invitaciones activas",created:"Creada",expires:"Vence",none:"No hay enlaces activos.",busy:"Verificando…",revoked:"Invitación revocada.",
     error:"No se pudo verificar la acción. Consulta la lista antes de repetirla.",INVALID_TOTP:"Usa un código nuevo del autenticador.",RATE_LIMIT:"Demasiados intentos. Espera antes de repetir.",INVITATION_CAPACITY:"Se alcanzó el límite de invitaciones activas.",
+    stale:"Este enlace ya se utilizó, venció o se canceló. Actualiza la lista para revisar los demás.",
     question:"¿Revocar este enlace de invitación?",share:"Enlace privado para la nueva familia",missing:"Usa el código del autenticador para continuar."},
   en:{title:"Onboard independent households",guide:"This invitation creates an independent household. To add someone to your family or project use Invite. The link lasts five business days and appears only when issued.",
     code:"Fresh authenticator code",create:"Generate link",copy:"Copy link",copied:"Link copied.",manual:"Select and copy the link.",revoke:"Revoke",refresh:"Refresh list",
     current:"Active invitations",created:"Created",expires:"Expires",none:"No active links.",busy:"Verifying…",revoked:"Invitation revoked.",
     error:"Could not verify the action. Check the list before repeating it.",INVALID_TOTP:"Use a new authenticator code.",RATE_LIMIT:"Too many attempts. Try again later.",INVITATION_CAPACITY:"Active invitation limit reached.",
+    stale:"This link has already been used, expired or cancelled. Refresh to check the others.",
     question:"Revoke this invitation link?",share:"Private link for the new family",missing:"Enter your authenticator code to continue."}
 };
 const node=(tag,text="")=>Object.assign(document.createElement(tag),{textContent:text});
@@ -87,6 +89,12 @@ export function createPlatform(locale){
       const data=await response.json();
       if(task!==current) return;
       if(!response.ok){
+        if(id && response.status===404 && data.code==="INVITATION_UNAVAILABLE"){
+          if(id===active)hideLink();
+          entries=entries.filter(row=>row.id!==id);
+          status.textContent=w.stale;
+          return;
+        }
         if([401,404].includes(response.status) && data.code!=="INVALID_TOTP"){reset();return;}
         throw Error(data.code);
       }
@@ -112,6 +120,7 @@ export function createPlatform(locale){
         await call();
       }
     }catch(error){
+      if(task===current && id===active && error.message!=="INVALID_TOTP" && error.message!=="RATE_LIMIT")hideLink();
       if(task===current) status.textContent=["INVALID_TOTP","RATE_LIMIT","INVITATION_CAPACITY"].includes(error.message)?w[error.message]:w.error;
     }finally{if(current===task){current=null;render();}}
   }
