@@ -1,3 +1,5 @@
+import { invoiceInboxRoute } from "./integrations/invoice-inbox.ts";
+import {trialBalanceRoute} from "./trial-balance.ts";
 import { telegramPermissionRoute } from "./integrations/telegram-permissions.ts";
 import { telegramLinkRoute, type TelegramLinkConfiguration } from "./integrations/telegram-link.ts";
 import { financeContractsRoute } from "./finance-contracts.ts";
@@ -77,6 +79,14 @@ export default {
         if (path.startsWith("/api/v1/telegram/")) {
           const telegram = await telegramLinkRoute(request, env.DB, new Headers(headers), env);
           if (telegram) return telegram;
+        }
+        if (path.endsWith("/trial-balance")) {
+          const trial = await trialBalanceRoute(request,env.DB,new Headers(headers));
+          if (trial) return trial;
+        }
+        if (path.includes("/invoice-inbox")) {
+          const inbox=await invoiceInboxRoute(request,env.DB,new Headers(headers));
+          if (inbox) return inbox;
         }
         if (path.endsWith("/cash-cut-report")) {
           const report = await cashCutReportRoute(request, env.DB, new Headers(headers));

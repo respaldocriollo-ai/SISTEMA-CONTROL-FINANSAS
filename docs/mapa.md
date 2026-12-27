@@ -75,3 +75,15 @@ public/help.js filtra temas por rol y espacio. Iniciar recorrido coloca #guided-
 ### Personaje de ayuda
 
 `#companion-toggle` abre `#companion-panel`. Cada cambio de espacio cancela el recorrido, borra el error anterior y recalcula temas. La lista parte de los roles de `public/help.js` y se filtra otra vez por visibilidad al abrir. El evento local `guide-error` de `public/journal.js` comunica un código, sin el importe ni otros datos del formulario. Ver [perfil de caja y guía](guia-familiar.md).
+
+### Comprobación de saldos por período
+
+En Análisis → Balance de comprobación, public/trial-balance.js solicita GET /api/v1/books/:bookId/trial-balance con familyId, from y to. src/trial-balance.ts filtra por membresía familiar activa en el mismo libro. Incluye lectores, excluye personal de caja. Los controles por intervalo y las descargas usan la misma instantánea. Al cambiar fechas o espacio se invalidan los resultados previos. El informe muestra las cuentas con actividad hasta el final seleccionado, incluidas las archivadas. Un importe inicial negativo indica saldo acreedor.
+
+La fuente journal_postings reúne movimientos, líneas de pagos y transferencias. Apertura = débitos anteriores menos créditos anteriores. Cierre = apertura + debe − haber. El saldo deudor es la parte positiva y el acreedor, el valor absoluto de la negativa. Si faltan líneas, si debe y haber difieren o si el total de saldos no cuadra, se rechaza el informe. Los límites iniciales son 366 días, 500 cuentas con actividad y 50.000 apuntes históricos hasta la fecha final. Superarlos bloquea la entrega parcial. La igualdad contable no detecta errores de clasificación ni acredita una declaración tributaria.
+
+### Telegram y facturación
+
+Mi Telegram → public/telegram-profile.js → src/integrations/telegram-link.ts. El permiso por espacio se controla en telegram-permissions.ts. El motor telegram.ts y el adaptador telegram-commands.ts preparan una propuesta y solo confirman un egreso mediante el diario común. Ver [procedimiento de integración](telegram.md).
+
+Registros → Bandeja de comprobantes → public/invoice-inbox.js → src/integrations/invoice-inbox.ts. Recepción manual JSON de eventos por emisor, establecimiento y punto de venta. Separada de saldos, impuestos declarados y movimientos. Ver [normalización](facturacion-entrada.md).

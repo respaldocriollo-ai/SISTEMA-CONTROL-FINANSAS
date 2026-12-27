@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="/savings.css">
   <link rel="stylesheet" href="/obligations.css">
   <link rel="stylesheet" href="/outlook.css">
+  <link rel="stylesheet" href="/invoice-inbox.css">
   <link rel="stylesheet" href="/inventory.css">
   <link rel="stylesheet" href="/finance-contracts.css">
   <link rel="stylesheet" href="/finance-preview.css">
@@ -291,6 +292,7 @@
       </details>
       <section id="journal" hidden>
         <h2 id="journal-title">Diario</h2>
+        <details id="trial-balance" hidden><summary></summary></details>
         <details id="report-panel">
           <summary id="report-title">Informe por rubro</summary>
           <form id="report-form">
@@ -390,6 +392,48 @@
         <details id="finance-contracts" hidden><summary></summary></details>
         <details id="finance-preview" hidden><summary></summary></details>
         <details id="outlook" hidden><summary></summary></details>
+        <details id="invoice-inbox" hidden>
+          <summary data-inbox="title">Bandeja de comprobantes</summary>
+          <p data-inbox="intro"></p>
+          <p class="invoice-scope"></p>
+          <button type="button" data-inbox="manage" hidden></button>
+          <form autocomplete="off" hidden>
+            <p data-inbox="instructions"></p>
+            <button type="button" data-inbox="sample"></button>
+            <p data-inbox="sampleHelp"></p>
+            <div class="invoice-codes">
+              <label><span data-inbox="establishment"></span>
+                <input name="establishment" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,31}" required>
+              </label>
+              <label><span data-inbox="pointOfSale"></span>
+                <input name="pointOfSale" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,31}" required>
+              </label>
+            </div>
+            <label><span data-inbox="file"></span>
+              <input type="file" name="file" required accept=".json,application/json" aria-describedby="invoice-privacy">
+            </label>
+            <p data-inbox="privacy" id="invoice-privacy"></p>
+            <button type="submit" data-inbox="preview"></button>
+          </form>
+          <p role="status" tabindex="-1" aria-atomic="true"></p>
+          <section class="invoice-preview" hidden>
+            <h3 data-inbox="before"></h3>
+            <p class="invoice-count"></p>
+            <div class="invoice-documents"></div>
+            <label class="checkbox"><input type="checkbox" name="reviewed"><span data-inbox="reviewed"></span></label>
+            <div class="invoice-actions">
+              <button type="button" data-inbox="save" disabled></button>
+              <button type="button" data-inbox="cancel"></button>
+            </div>
+          </section>
+          <h3 data-inbox="pending"></h3>
+          <div class="invoice-history invoice-documents"></div>
+          <div class="invoice-actions">
+            <button type="button" data-inbox="previous" hidden></button>
+            <button type="button" data-inbox="reload"></button>
+            <button type="button" data-inbox="next" hidden></button>
+          </div>
+        </details>
         <details id="inventory" hidden><summary></summary></details>
         <details id="money-calendar" hidden>
           <summary data-agenda="calendar">Calendario financiero</summary>

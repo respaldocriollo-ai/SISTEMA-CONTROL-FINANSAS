@@ -1,7 +1,9 @@
+import {createTrialBalance} from "./trial-balance.js";
 import { apiFetch as fetch } from "./diagnostic-log.js";
 import { createFinanceContracts } from "./finance-contracts.js";
 import { createFinancePreview } from "./finance-preview.js";
 import {loadAccountPages} from "./book-pages.js";
+import { createInvoiceInbox } from "./invoice-inbox.js";
 import { createInventory } from "./inventory.js";
 import { createOutlook } from "./outlook.js";
 import { createObligations } from "./obligations.js";
@@ -303,9 +305,11 @@ export function createJournal(locale) {
   const budgets = createBudgets(locale, parseAmount, formatAmount, route);
   const financeContracts = createFinanceContracts(locale,parseAmount,formatAmount,route);
   const financePreview = createFinancePreview(locale,parseAmount,formatAmount);
+  const invoiceInbox = createInvoiceInbox(locale,formatAmount,route);
   const inventory = createInventory(locale, route);
   const outlook = createOutlook(locale, formatAmount, route);
   const savings = createSavings(locale, parseAmount, formatAmount, route, () => outlook.refresh());
+  const trial = createTrialBalance(locale,formatAmount,route);
   const obligations = createObligations(locale, parseAmount, formatAmount, route, () => outlook.refresh());
   const agenda = createAgenda(locale, formatAmount, route, date => {
     reportPanel.open = true;
@@ -457,10 +461,12 @@ export function createJournal(locale) {
     budgets.render();
     savings.render();
     outlook.render();
+    invoiceInbox.render();
     inventory.render();
     financeContracts.render();
     financePreview.render();
     obligations.render();
+    trial.render();
     agenda.render();
     cashActivity.render();
     cashCut.render();
@@ -709,7 +715,7 @@ export function createJournal(locale) {
 
   async function refresh(opened, append = false) {
     if (opened?.role === "cashier") return;
-    if (!append) { agenda.refresh(); budgets.refresh(); savings.refresh(); outlook.refresh(); obligations.refresh(); }
+    if (!append) { agenda.refresh(); budgets.refresh(); savings.refresh(); outlook.refresh(); obligations.refresh(); trial.refresh(); }
     const cursor = append ? next : null;
     if (append && !cursor) return;
     more.disabled = true;
@@ -740,10 +746,12 @@ export function createJournal(locale) {
     budgets.open(book, localDate);
     savings.open(book, localDate);
     outlook.open(book);
+    invoiceInbox.open(book,localDate);
     inventory.open(book, localDate);
     financeContracts.open(book,localDate);
     financePreview.open(book,localDate);
     obligations.open(book, localDate);
+    trial.open(book, localDate);
     cashActivity.open();
     cashCut.open();
     message = undefined;

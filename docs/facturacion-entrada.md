@@ -1,6 +1,13 @@
 # Facturación entrante · validación local del hito 15
 
-El módulo [invoice.ts](../src/integrations/invoice.ts) sirve para ensayar eventos sintéticos o ya adaptados al formato interno. Está aislado del Worker y de D1. No recibe solicitudes, autentica proveedores, crea usuarios, consulta terceros, registra ingresos ni modifica saldos contables. Un lote aceptado conserva `reviewRequired: true`. El hito 15 sigue pendiente de integración y pruebas con permisos y reintentos reales.
+La bandeja local usa [invoice.ts](../src/integrations/invoice.ts) para validar eventos adaptados al formato interno. El Worker recibe archivos JSON revisados por quien administra y conserva la proyección de cada documento en D1. No se conecta todavía a un proveedor externo.
+
+## Uso en la rama de trabajo
+
+1. En un proyecto asociado a un titular activo, abrir Registros → Bandeja de comprobantes. Verificar moneda, identificación, establecimiento y punto de venta. Solo la administración familiar y el titular pueden importar.
+2. Comprobar el archivo canónico. La vista previa confronta eventos nuevos con el historial existente. No registra movimientos. Cada intento admite de 1 a 20 eventos y hasta 48 KiB. El historial combinado de los documentos del lote está limitado a 200 eventos.
+3. Confirmar solo la revisión mostrada. La huella de la vista previa protege frente a cambios simultáneos. El identificador de solicitud evita repetir la operación al reintentar. Si el emisor o el historial cambia, generar una vista previa nueva.
+4. Revisar las proyecciones por página. El primer lote vincula el punto al titular, al libro y a la revisión de asignación. Cobros, créditos y devoluciones quedan en la bandeja. No se contabilizan automáticamente y no se envían al SRI.
 
 Ver también el [diseño de conectores](integracion-facturacion.md) y la [separación fiscal por titular](fiscal-ecuador.md). Este contrato es independiente del país. No comprueba RUC, autorización, firma, XML, impuestos aplicables ni validez de claves fiscales ante el SRI. Tampoco acredita compatibilidad con Contífico, Alegra u otro proveedor.
 

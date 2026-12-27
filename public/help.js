@@ -1,6 +1,14 @@
 import {companion} from "./companion.js";
 const topics = {
   es: {
+    balance:["Comprobar el diario",[
+      "Selecciona de 1 a 366 días. El saldo inicial incorpora la actividad previa. Las transferencias mueven dinero entre cuentas sin crear ingresos.",
+      "Revisa debe, haber y los saldos de cierre. Si coinciden puedes descargar Excel o PDF. La igualdad no descarta gastos omitidos.",
+    ]],
+    inbox:["Revisar comprobantes",[
+      "Selecciona el proyecto de su titular. Comprueba el establecimiento y punto de venta del archivo antes de importarlo.",
+      "Revisa documentos y duplicados. La bandeja no crea un cobro ni presenta declaraciones.",
+    ]],
     telegram:["Vincular mi Telegram",[
       "Si la integración está disponible, genera el enlace desde tu perfil. Ábrelo en tu chat privado con el bot y confirma aquí el código en cinco minutos.",
       "Elige un alias para cada espacio y habilita solo las operaciones necesarias. Puedes retirar los permisos o desvincular Telegram en cualquier momento.",
@@ -104,6 +112,14 @@ const topics = {
     ]],
   },
   en: {
+    balance:["Check the journal",[
+      "Select 1 to 366 days. Opening includes prior activity. Transfers move money between accounts without creating income.",
+      "Review debits, credits and closing balances. Download Excel or PDF when balanced. Equal totals do not rule out missing expenses.",
+    ]],
+    inbox:["Review invoices",[
+      "Select the issuer’s project. Verify the establishment and point of sale before importing.",
+      "Review documents and duplicates. Importing does not post a payment or file a tax return.",
+    ]],
     telegram:["Link my Telegram",[
       "When available, create a link from your profile. Open it in your private bot chat and confirm the code here within five minutes.",
       "Choose a workspace alias and enable only the actions you need. You can remove permissions or unlink Telegram at any time.",
@@ -209,7 +225,7 @@ const topics = {
 };
 
 const destinations = {
-  telegram:"#telegram-profile", trusted:"#devices-panel", install:"#install-panel", transfers:"#transfer-panel", reconcile:"#reconciliation-panel", csv:"#history-import-panel", catalog:"#catalog-panel", recover:"#family-devices",
+  balance:"#trial-balance", inbox:"#invoice-inbox", telegram:"#telegram-profile", trusted:"#devices-panel", install:"#install-panel", transfers:"#transfer-panel", reconcile:"#reconciliation-panel", csv:"#history-import-panel", catalog:"#catalog-panel", recover:"#family-devices",
   contracts:"#finance-contracts", project:"#manage-panel",family:"#new-family",team:"#cashier-access",finance:"#finance-preview", savings:"#savings", obligations:"#obligations", outlook:"#outlook", inventory:"#inventory",
   entry: "#entry", activity: "#cash-activity", close: "#closure-panel",
   budgets: "#budgets", suppliers: "#suppliers-panel", calendar: "#money-calendar", small: "#report-panel", cut: "#cash-cut", invite: "#invite-panel", consolidated: "#consolidation",
@@ -288,8 +304,9 @@ export function createHelp(locale) {
       ["owner", "administrator"].includes(role) ?
         [...(role==="owner"?["family"]:[]), "project", "entry", "activity", "close", "cut", ...(kind === "project" ? ["invite","team"] : []), "budgets", "savings", "obligations", "outlook", "contracts", "finance", "inventory", "calendar", "suppliers", "small", "consolidated"] :
         ["budgets", "savings", "obligations", "outlook", "contracts", "finance", "inventory", "calendar", "small", "consolidated"];
+    if (role && role!=="cashier") keys.push("balance");
     if (role) keys.push("trusted","install","telegram");
-    if (["owner","administrator"].includes(role)) keys.unshift("catalog","transfers","reconcile","csv");
+    if (["owner","administrator"].includes(role)) keys.unshift("inbox","catalog","transfers","reconcile","csv");
     if (role==="owner") keys.push("recover");
     updateCompanion(words,keys,role);
     list.replaceChildren(...keys.map(key => {

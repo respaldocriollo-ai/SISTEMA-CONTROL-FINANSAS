@@ -261,3 +261,10 @@ body:not(.signed-in) #description { color:var(--muted); margin-top:0; }
 #history-import-panel .import-file-label { box-sizing: border-box; flex: 1 0 100%; }
 #history-import-panel input[type=file] { min-width: 0; width: 100%; font-size: 1rem; }
 #history-import-panel button { white-space: normal; overflow-wrap: anywhere; }
+
+#trial-balance .trial-actions {display:flex;gap:.6rem;flex-wrap:wrap;margin-block:.75rem}
+#trial-balance table {border-collapse:collapse;font-variant-numeric:tabular-nums;width:100%;min-width:53rem}
+#trial-balance :is(th,td) {text-align:right;padding:.6rem;border-bottom:1px solid var(--line);white-space:nowrap}
+#trial-balance :is(th,td):nth-child(-n+2) {text-align:left;white-space:normal;overflow-wrap:anywhere}
+#trial-balance tr:is(:first-child,:last-child) {background:var(--raised);font-weight:700}
+#trial-balance caption {padding:.6rem;text-align:left;font-weight:600}
