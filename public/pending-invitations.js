@@ -1,3 +1,4 @@
+import {invitationExpiryNotice,invitationFormat} from "./invitation-expiry.js";
 import {apiFetch} from "./diagnostic-log.js";
 
 const copy={
@@ -20,8 +21,10 @@ export function pendingInvitations(locale,clear){
   status.setAttribute("role","status");
   for(const button of [refresh,prev,next]) button.type="button";
   panel.append(summary,hint,refresh,status,list,prev,next);
+  const deadline=invitationExpiryNotice(document.querySelector("#invite-link-row"),clear,render);
   let family,request,shown,rows=[],cursors=[],after,message;
   function render(){
+    rows=deadline.update(locale(),rows);
     const w=copy[locale()];
     summary.textContent=w.title;
     hint.textContent=w.hint;
@@ -34,7 +37,7 @@ export function pendingInvitations(locale,clear){
     status.textContent=w[request?"busy":message]||"";
     list.replaceChildren();
     if(!rows.length && !request && !message) status.textContent=w.empty;
-    const format=new Intl.DateTimeFormat(locale(),{dateStyle:"medium",timeStyle:"medium"});
+    const format=invitationFormat(locale());
     for(const row of rows){
       const item=node("li"),label=[w[row.role],row.bookName,"#"+row.id.slice(-8)].filter(Boolean).join(" · ");
       item.append(node("strong",label));
@@ -54,6 +57,7 @@ export function pendingInvitations(locale,clear){
   function reset(id){
     request?.abort();
     request=message=after=shown=null;
+    clear();
     family=id;
     rows=[];
     cursors=[];
@@ -88,6 +92,7 @@ export function pendingInvitations(locale,clear){
       rows=data.invitations;
       cursors=stack;
       after=data.nextCursor;
+      if(shown && !stack.length && !after && !rows.some(row=>row.id===shown)) deadline.unavailable();
     }catch{
       if(task===request){
         rows=[];cursors=[];after=null;
@@ -99,5 +104,5 @@ export function pendingInvitations(locale,clear){
   refresh.onclick=()=>load();
   next.onclick=()=>load([...cursors,after]);
   prev.onclick=()=>load(cursors.slice(0,-1));
-  return {reset,render,forget(){shown=null;},created(id){shown=id;void load();}};
+  return {reset,render,forget(){shown=null;deadline.clear();},created(id,expiresAt){shown=id;deadline.start(expiresAt);render();void load();}};
 }

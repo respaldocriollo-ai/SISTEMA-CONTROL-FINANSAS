@@ -4,7 +4,7 @@ import { paymentLines } from "./domain/payment-splits.ts";
 import type { Database } from "./database.ts";
 import { readJsonObject } from "./http.ts";
 import { tokenHash } from "./identity/crypto.ts";
-import { authenticatedUser } from "./identity/routes.ts";
+import { authenticatedUser, authenticatedSessionHash, authenticatedUserSql } from "./identity/routes.ts";
 
 interface Book {
   timeZone: string;
@@ -60,14 +60,35 @@ function validDate(value: string): boolean {
   return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value;
 }
 
+export const journalPath = /^\/api\/v1\/books\/([a-zA-Z0-9_-]{1,128})\/(entries|accounts|summary|report|notifications)(?:\/([a-zA-Z0-9_-]{1,128})\/(reverse))?$/;
+
 export async function journalRoute(request: Request, db: Database, headers: Headers): Promise<Response | undefined> {
   const url = new URL(request.url);
-  const path = /^\/api\/v1\/books\/([a-zA-Z0-9_-]{1,128})\/(entries|accounts|summary|report|notifications)(?:\/([a-zA-Z0-9_-]{1,128})\/(reverse))?$/.exec(url.pathname);
+  const path = journalPath.exec(url.pathname);
   if (!path) return;
   const [, bookId, resource, targetEntryId, action] = path;
   const json = (value: unknown, status = 200) => Response.json(value, { status, headers });
   const error = (code: string, status: number) => json({ code, requestId: headers.get("x-request-id") }, status);
 
+  // Read-only summaries require a family membership. Resolve it in the
+  // session lookup, preserving the distinction between 401 and hidden books.
+  if (resource==="summary" && request.method==="GET" && !action) {
+    const session=await authenticatedSessionHash(request);
+    if(!session) return error("AUTH_REQUIRED",401);
+    const family=url.searchParams.get("familyId") ?? "";
+    const access=await db.prepare(`WITH actor AS (${authenticatedUserSql})
+      SELECT books.currency FROM actor
+      LEFT JOIN family_memberships m ON m.user_id=actor.id AND m.family_id=? AND m.revoked_at IS NULL
+      LEFT JOIN books ON books.family_id=m.family_id AND books.id=?`)
+      .bind(session,Date.now(),family,bookId).first<{currency:string|null}>();
+    if(!access) return error("AUTH_REQUIRED",401);
+    if(!idPattern.test(family)) return error("INVALID_INPUT",400);
+    if(!access.currency) return error("NOT_FOUND",404);
+    const from=url.searchParams.get("from") ?? "", to=url.searchParams.get("to") ?? "";
+    if(!validDate(from) || !validDate(to) || from>to || Date.parse(to)-Date.parse(from)>366*86_400_000)
+      return error("INVALID_DATE_RANGE",400);
+    return json(await journalSummary(db,family,bookId,access.currency,from,to));
+  }
   const user = await authenticatedUser(request, db);
   if (!user) return error("AUTH_REQUIRED", 401);
   const familyId = url.searchParams.get("familyId") ?? "";
@@ -177,10 +198,6 @@ export async function journalRoute(request: Request, db: Database, headers: Head
     const to = url.searchParams.get("to") ?? "";
     if (!validDate(from) || !validDate(to) || from > to ||
         Date.parse(to) - Date.parse(from) > 366 * 86_400_000) return error("INVALID_DATE_RANGE", 400);
-
-    if (resource === "summary") {
-      return json(await journalSummary(db,familyId,bookId,book.currency,from,to));
-    }
 
     if (resource === "report") {
       const {results}=await db.prepare(reportSql)

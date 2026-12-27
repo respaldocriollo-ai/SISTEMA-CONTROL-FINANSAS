@@ -562,11 +562,12 @@ inviteForm.addEventListener("submit", async event => {
       body: JSON.stringify({ familyId: book.familyId, role, bookId: book.id, accountIds }),
     });
     if (!response.ok) throw new Error();
-    const { path, id } = await response.json();
+    const { path, id, expiresAt } = await response.json();
     if (version !== inviteVersion) return;
+    if (!/^\/#invitation=[a-f0-9]{64}$/.test(path) || !id || !Number.isSafeInteger(expiresAt)) throw new Error();
     inviteLink.value = new URL(path, location.origin).href;
-    pendingLinks.created(id);
     inviteLinkRow.hidden = false;
+    pendingLinks.created(id,expiresAt);
     inviteLink.focus();
     inviteLink.select();
   } catch {

@@ -51,12 +51,14 @@ export async function authenticatedSessionHash(request: Request): Promise<string
   return session ? tokenHash(session) : null;
 }
 
+export const authenticatedUserSql = `SELECT users.id, users.username FROM sessions JOIN users ON users.id = sessions.user_id
+    WHERE sessions.token_hash = ? AND sessions.revoked_at IS NULL AND sessions.expires_at > ?
+    AND users.disabled_at IS NULL`;
+
 export async function authenticatedUser(request: Request, db: Database): Promise<{ id: string; username: string } | null> {
   const session = await authenticatedSessionHash(request);
   if (!session) return null;
-  return db.prepare(`SELECT users.id, users.username FROM sessions JOIN users ON users.id = sessions.user_id
-    WHERE sessions.token_hash = ? AND sessions.revoked_at IS NULL AND sessions.expires_at > ?
-    AND users.disabled_at IS NULL`).bind(session, Date.now()).first();
+  return db.prepare(authenticatedUserSql).bind(session, Date.now()).first();
 }
 
 export async function identityRoute(request: Request, env: IdentityEnvironment, headers: Headers): Promise<Response | undefined> {

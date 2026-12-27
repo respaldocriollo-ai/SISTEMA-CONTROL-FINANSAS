@@ -33,7 +33,7 @@ import { categoryTemplatesRoute } from "./category-templates.ts";
 import { bookLegalEntityHistoryRoute, legalEntitiesRoute } from "./legal-entities.ts";
 import { platformInvitationsRoute } from "./identity/platform-invitations.ts";
 import { invitationsRoute } from "./identity/invitations.ts";
-import { journalRoute } from "./journal-routes.ts";
+import { journalRoute, journalPath } from "./journal-routes.ts";
 import { historicalImportsRoute } from "./historical-imports.ts";
 import { ledgerOperationsRoute } from "./ledger-operations.ts";
 import { booksRoute } from "./books.ts";
@@ -88,6 +88,10 @@ export default {
 
     if (env.DB) {
       try {
+        if (journalPath.test(path)) {
+          const journal = await journalRoute(request, env.DB, new Headers(headers));
+          if (journal) return journal;
+        }
         if (path.endsWith("/invoice-deliveries") || path==="/api/v1/integrations/invoices/v1") {
           const result=await invoiceConnectorRoute(request,env.DB,new Headers(headers),env);
           if (result) return result;
@@ -201,8 +205,6 @@ export default {
         if (historicalImports) return historicalImports;
         const consolidated = await consolidationRoute(request, env.DB, new Headers(headers));
         if (consolidated) return consolidated;
-        const journal = await journalRoute(request, env.DB, new Headers(headers));
-        if (journal) return journal;
         const ledgerOperations = await ledgerOperationsRoute(request, env.DB, new Headers(headers));
         if (ledgerOperations) return ledgerOperations;
         const activity = await cashActivityRoute(request, env.DB, new Headers(headers));

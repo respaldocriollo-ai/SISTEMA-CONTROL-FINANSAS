@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/public/styles.css"><title>Cash cut UI fixture</title></head>
+<body>
+<main>
+  <details id="cash-cut" hidden>
+    <summary data-cut="title">Reportes de cortes por caja</summary>
+    <form id="cash-cut-form">
+      <label><span data-cut="account">Caja o profesional</span><select name="account" required></select></label>
+      <label><span data-cut="period">Período</span><select name="period"><option value="custom">Fechas personalizadas</option><option value="daily">Un día</option></select></label>
+      <label id="cash-cut-month"><span data-cut="monthLabel">Mes</span><input name="month" type="month"></label>
+      <label><span data-cut="from">Desde</span><input name="from" type="date" required></label>
+      <label id="cash-cut-to"><span data-cut="to">Hasta</span><input name="to" type="date" required></label>
+      <button type="submit" data-cut="view">Consultar cortes</button>
+    </form>
+    <p id="cash-cut-status" role="status"></p><p id="cash-cut-totals"></p>
+    <p id="cash-cut-explanation" data-cut="explanation" hidden></p>
+    <div id="cash-cut-day-controls" class="report-actions" hidden>
+      <label><span data-cut="discrepancyFilter">Filtrar descuadres</span><select id="cash-cut-day-filter">
+        <option value="all" data-cut="allCloseDates">Todas las fechas</option>
+        <option value="mismatch" data-cut="mismatchDates">Fechas con descuadre</option>
+        <option value="shortage" data-cut="shortageDates">Solo faltantes</option>
+        <option value="surplus" data-cut="surplusDates">Solo sobrantes</option>
+      </select></label>
+      <span id="cash-cut-filter-status" role="status"></span>
+      <p id="cash-cut-review-status" role="status" hidden></p>
+      <button type="button" id="cash-cut-review-clear" data-cut="clearReview" hidden>Finalizar revisión</button>
+    </div>
+    <div id="cash-cut-downloads" class="report-actions" hidden>
+      <label><span data-cut="exportScope">Días a exportar</span><select id="cash-cut-export-scope">
+        <option value="all" data-cut="allDays">Todo el período</option>
+        <option value="closed" data-cut="onlyClosed">Solo cierres</option>
+        <option value="selected" data-cut="selectedDays">Días que marque</option>
+      </select></label>
+      <button type="button" data-cut-format="pdf" data-cut="pdf">Descargar PDF</button>
+      <button type="button" data-cut-format="xlsx" data-cut="xlsx">Descargar Excel</button>
+      <button type="button" id="cash-cut-share" data-cut="share" hidden>Compartir reporte de actividades</button>
+    </div>
+    <p id="cash-cut-selection" role="status" hidden></p>
+    <div id="cash-cut-table" class="table-scroll" hidden>
+      <table><thead><tr>
+        <th id="cash-cut-check-heading" data-cut="selectDay" hidden>Incluir</th>
+        <th data-cut="date">Fecha</th><th data-cut="attentions">Atenciones</th>
+        <th data-cut="itemizedCount">Atenciones con pago detallado</th><th data-cut="closure">Cierre</th>
+        <th data-cut="expected">Esperado</th><th data-cut="counted">Contado</th>
+        <th data-cut="difference">Diferencia</th><th data-cut="reviewDay">Revisar</th>
+      </tr></thead><tbody id="cash-cut-days"></tbody></table>
+    </div>
+    <details id="cash-cut-attendance-panel" hidden><summary data-cut="attendanceDetails">Detalle de atenciones pagadas</summary><ol id="cash-cut-attendances"></ol></details>
+  </details>
+</main>
+<script>
+const cashCutFixture = {
+  project: "Pilot", account: "Caja 1", timeZone: "UTC", today: "2024-03-03",
+  from: "2024-03-01", to: "2024-03-03", generatedAt: "2024-03-04T00:00:00Z",
+  days: [
+    {date:"2024-03-01",attentions:1,attentionRevision:1,attentionAfterClose:0,closureId:"c1",closedAt:1709316000000,
+      incomplete:0,changed:0,currency:"USD",opening:"10000",cash:"300",internal:"0",expected:"10300",counted:"10295",
+      difference:"-5",transfer:"200",deposit:"0",creditCard:"0",debitCard:"0",legacyCard:"0",other:"0"},
+    {date:"2024-03-02",attentions:1,attentionRevision:1,attentionAfterClose:0,closureId:"c2",closedAt:1709402400000,
+      incomplete:0,changed:0,currency:"USD",opening:"10295",cash:"200",internal:"0",expected:"10495",counted:"10495",
+      difference:"0",transfer:"0",deposit:"0",creditCard:"0",debitCard:"0",legacyCard:"0",other:"0"},
+    {date:"2024-03-03",attentions:1,attentionRevision:1,attentionAfterClose:0,closureId:"c3",closedAt:1709488800000,
+      incomplete:0,changed:0,currency:"USD",opening:"10495",cash:"700",internal:"0",expected:"11195",counted:"11202",
+      difference:"7",transfer:"50",deposit:"0",creditCard:"0",debitCard:"0",legacyCard:"0",other:"0"},
+  ],
+  attendances: [
+    {id:"visit-1",date:"2024-03-01",amountMinor:"500",signedMinor:"500",currency:"USD",recordedAt:1709310000000,
+      originalId:"visit-1",isReversal:false,isReversed:false,payments:[{method:"cash",amountMinor:"300",signedMinor:"300"},{method:"transfer",amountMinor:"200",signedMinor:"200"}]},
+    {id:"visit-2",date:"2024-03-02",amountMinor:"200",signedMinor:"200",currency:"USD",recordedAt:1709396400000,
+      originalId:"visit-2",isReversal:false,isReversed:false,payments:[{method:"cash",amountMinor:"200",signedMinor:"200"}]},
+    {id:"visit-3",date:"2024-03-03",amountMinor:"750",signedMinor:"750",currency:"USD",recordedAt:1709482800000,
+      originalId:"visit-3",isReversal:false,isReversed:false,payments:[{method:"cash",amountMinor:"700",signedMinor:"700"},{method:"transfer",amountMinor:"50",signedMinor:"50"}]},
+  ],
+  financeMovements: [],
+};
+window.__cashCutFetchCalls = 0;
+window.fetch = async input => {
+  window.__cashCutFetchCalls++;
+  const url = new URL(typeof input === "string" ? input : input.url, location.href);
+  return new Response(JSON.stringify({...cashCutFixture, from:url.searchParams.get("from"), to:url.searchParams.get("to")}),
+    {status:200, headers:{"content-type":"application/json"}});
+};
+</script>
+<script type="module">
+  import { createCashCut } from "/public/cash-cut.js";
+  const cashCut = createCashCut(() => "es");
+  cashCut.open({id:"book",familyId:"family",role:"owner"},[{id:"cash",name:"Caja 1"}],"2024-03-03");
+  document.querySelector("#cash-cut").open = true;
+  const form = document.querySelector("#cash-cut-form");
+  form.elements.period.value = "custom";
+  form.elements.from.value = "2024-03-01";
+  form.elements.to.value = "2024-03-03";
+  form.dispatchEvent(new Event("input", {bubbles:true}));
+  form.requestSubmit();
+</script>
+</body>
+</html>

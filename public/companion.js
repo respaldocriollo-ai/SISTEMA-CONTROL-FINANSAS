@@ -8,6 +8,26 @@ const strings = {
 // Gate the question, its answer and its tour together. No project data is copied into help.
 const cashierQuestions = [
   {
+    key:"cut",when:"#cash-cut-day-controls",context:"discrepancy",
+    es:["¿Cómo encuentro un faltante o un sobrante?","En Filtrar descuadres elige Solo faltantes si hay menos efectivo del esperado o Solo sobrantes si hay más. El filtro compara cierres guardados. Un día sin cierre queda fuera de ambos."],
+    en:["How do I find a shortage or surplus?","In Filter discrepancies, choose Shortages only for less cash than expected or Surpluses only for more. The filter compares saved closes. Days without a close are excluded from both."],
+  },
+  {
+    key:"cut",when:"#cash-cut-day-controls",context:"review",
+    es:["¿Qué cambia al revisar una jornada?","Revisar jornada enfoca los detalles disponibles de esa fecha. Comprueba el efectivo y los medios de pago. Finalizar revisión vuelve al detalle de la selección. No se modifica el cierre ni se eligen días para exportar."],
+    en:["What changes when I review a day?","Review day focuses on available details for that date. Compare cash and payment methods. Finish review restores the selected details. It does not edit the close or choose export dates."],
+  },
+  {
+    key:"cut",when:"#cash-cut-downloads",context:"selection",
+    es:["¿El filtro limita las fechas que envío?","No. Pueden quedar marcadas fechas ocultas. Vuelve a Todas las fechas. En Días a exportar elige Días que marque, comprueba las casillas y revisa el número de días incluidos antes de enviar."],
+    en:["Does filtering limit the dates I send?","No. Hidden dates can remain selected. Return to All dates. Under Days to export choose Days I select, check the boxes and verify the number of included days before sending."],
+  },
+  {
+    key:"cut",when:"#cash-cut-downloads",context:"privacy",
+    es:["¿Qué PDF puedo compartir con el profesional?","Si aparece Compartir reporte de actividades, genera una copia con caja, fechas, conteos, importes y métodos de pago de atenciones, sin cuadre ni referencias internas. Confirma el destinatario. Descargar PDF y Descargar Excel son informes internos más amplios."],
+    en:["Which PDF can I share with the professional?","If available, Share activity report creates a copy with the account, dates, visit counts, amounts and payment methods, without cash reconciliation or internal references. Verify the recipient. Download PDF and Download Excel are more detailed internal reports."],
+  },
+  {
     key:"activity",
     es:["¿Cómo separo las atenciones de cada profesional?","Elige la caja de la primera persona y la fecha. Guarda su total del día. Cambia de caja para la segunda persona y registra su propio total. Evita nombres y datos clínicos de pacientes."],
     en:["How do I separate visits by professional?","Choose the first professional’s account and date. Save their daily count. Switch accounts to record the other professional’s count separately. Leave out patient names and clinical information."],
@@ -207,9 +227,15 @@ export function companion(locale, destinations, start) {
     refresh();
     if (focus) avatar.focus({preventScroll:true});
   }
+  // Track only the control type, never a selected date, name, amount or report.
+  let cutContext;
   function locate(node) {
     if (!workspace.contains(node) || root.contains(node)) return;
     // A nested payment panel should take priority over its enclosing inbox.
+    cutContext=node.closest("#cash-cut-day-filter")?"discrepancy":
+      node.closest("[data-review-date],#cash-cut-review-clear,#cash-cut-attendance-panel,#cash-cut-finance-panel")?"review":
+      node.closest("#cash-cut-export-scope,.cut-date-choice")?"selection":
+      node.closest("#cash-cut-share,[data-cut-format]")?"privacy":undefined;
     context = undefined;
     for(let current=node;current && current!==workspace;current=current.parentElement){
       if(!current.id) continue;
@@ -295,7 +321,13 @@ export function companion(locale, destinations, start) {
         start(section,avatar,...words[key],words);
       });
     }
-    if(current) panel.append(element("strong",words[current][0]),element("p",words[current][1][0]),tour(current,words.guide));
+    const applicable=question=>{
+      if(!question.when) return true;
+      const control=target(question.key)?.querySelector(question.when);
+      return control && !control.closest("[hidden]");
+    };
+    const tip=current==="cut" && cutContext && cashierQuestions.find(question=>question.context===cutContext && applicable(question));
+    if(current) panel.append(element("strong",words[current][0]),element("p",tip?tip[locale()][1]:words[current][1][0]),tour(current,words.guide));
     else panel.append(element("strong",t[23]),element("p",t[24]));
     const faq = element("details");
     faq.append(element("summary",t[6]));
@@ -310,7 +342,7 @@ export function companion(locale, destinations, start) {
     questions.sort((a,b)=>Number(b.key===current)-Number(a.key===current));
     for(const question of questions) {
       if(question.write && !words.canPostFinance) continue;
-      if (!allowed.includes(question.key) || (question.income && !income)) continue;
+      if (!allowed.includes(question.key) || !applicable(question) || (question.income && !income)) continue;
       const [q,a] = question[locale()];
       const item=element("details");
       item.dataset.companionTopic=question.key;
@@ -392,7 +424,7 @@ export function companion(locale, destinations, start) {
     header.querySelector("button").focus({preventScroll:true});
   }
   return (copy,topics,access)=>{
-    words=copy;keys=topics;role=access;issue=invalid=context=null;
+    words=copy;keys=topics;role=access;issue=invalid=context=cutContext=null;
     // A panel may finish loading after focus has reached its heading.
     if(role) locate(document.activeElement);
     root.hidden=!role || hidden;

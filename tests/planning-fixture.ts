@@ -74,7 +74,7 @@ export async function fixture() {
       resource==="outlook" ? outlookRoute :
       resource==="plans" ? plansRoute :
       resource==="transfers" ? ledgerOperationsRoute :
-      resource.startsWith("entries") || resource==="report" || resource==="notifications" ? journalRoute :
+      resource.startsWith("entries") || resource==="report" || resource==="summary" || resource==="notifications" ? journalRoute :
       resource==="budgets" ? budgetRoute : agendaRoute;
     const response = await route(req,db,new Headers());
     assert.ok(response);

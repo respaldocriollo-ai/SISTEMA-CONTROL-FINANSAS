@@ -1,3 +1,4 @@
+import {invitationExpiryNotice,invitationFormat} from "./invitation-expiry.js";
 import {apiFetch} from "./diagnostic-log.js";
 const words={
   es:{title:"Alta de familias independientes",guide:"Esta invitación crea un hogar independiente. Para añadir una persona a tu familia o proyecto usa Invitar. El enlace dura cinco días hábiles y solo se muestra al generarlo.",
@@ -28,7 +29,9 @@ export function createPlatform(locale){
   status.setAttribute("role","status");
   form.append(label,create);
   panel.append(guide,form,status,share,copy,heading,list,refresh);
+  const deadline=invitationExpiryNotice(copy,hideLink,render);
   function hideLink(){
+    deadline.clear();
     active=null;
     share.hidden=copy.hidden=true;
     link.value="";
@@ -39,7 +42,7 @@ export function createPlatform(locale){
     code.value="";
     hideLink();
     status.textContent="";
-    entries=[];
+    entries=deadline.update(locale(),[]);
     list.replaceChildren();
     panel.hidden=true;
     panel.open=false;
@@ -58,7 +61,8 @@ export function createPlatform(locale){
       heading.textContent=w.current;
       status.textContent="";
     }
-    const format=t=>new Date(t).toLocaleString(language);
+    entries=deadline.update(language,entries);
+    const format=invitationFormat(language).format;
     list.replaceChildren();
     if(!entries.length) list.append(node("li",w.none));
     for(const row of entries){
@@ -102,7 +106,7 @@ export function createPlatform(locale){
       if(!action){
         if(!data.enabled || !Array.isArray(data.invitations)){reset();return;}
         entries=data.invitations;
-        if(!entries.some(row=>row.id===active)) hideLink();
+        if(active && !entries.some(row=>row.id===active)) deadline.unavailable();
         panel.hidden=false;
       }else if(id){
         if(!data.revoked || data.id!==id) throw Error();
@@ -112,6 +116,7 @@ export function createPlatform(locale){
       }else{
         if(!/^\/#family-invitation=[a-f0-9]{64}$/.test(data.path) || !data.id || !Number.isSafeInteger(data.expiresAt)) throw Error();
         active=data.id;
+        deadline.start(data.expiresAt);
         link.value=location.origin+data.path;
         share.hidden=copy.hidden=false;
         link.focus();
@@ -127,6 +132,7 @@ export function createPlatform(locale){
   form.onsubmit=e=>{e.preventDefault();void call("create");};
   refresh.onclick=()=>call();
   copy.onclick=async()=>{
+    if(!deadline.fresh()){render();return;}
     const value=link.value;
     if(!value) return;
     try{await navigator.clipboard.writeText(value);if(value===link.value) status.textContent=w.copied;}

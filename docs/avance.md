@@ -541,3 +541,9 @@ Relectura de los intervalos originales de 0050. Cloudflare completó los contado
 - Preparado para la siguiente entrega el filtro de faltantes y sobrantes con revisión de un día independiente de las fechas de exportación. Ejecutar `bash scripts/validate-cash-cut-exports.sh` con openpyxl y pdftotext para verificar los archivos compartibles e internos.
 - Se incorporan el cambio explícito de sesión al aceptar invitaciones, la paginación y el cambio de nombre de equipos propios, el simulador de reducción de pequeños gastos, los [presupuestos descargables](presupuesto-exportacion.md) y el [calendario privado](calendario-ics.md).
 - `npm run avance` muestra controles por hito y `npm run avance -- --json` enumera los pendientes de [salida](cierre-piloto.md). El porcentaje oficial sigue dependiendo únicamente de los hitos aceptados.
+
+### Piloto acb0b24 · Seguimiento de CPU y mejoras de acceso
+
+Se verificaron 80 archivos, manifiesto, identidad del despliegue y rechazo de acceso anónimo. Se corrigió la edición de presupuestos en pantalla pequeña y el cambio de idioma sin perder borradores. En el resumen del proyecto se observaron picos de 10,158 y 10,519 ms en dos series de nueve lecturas concurrentes en grupos de tres. Otra serie dio 7,467 ms de p95. Se prioriza medir de nuevo tras combinar sesión y pertenencia familiar y dirigir el diario directamente al controlador. Sin cambios de esquema.
+
+Se añadió ayuda contextual para la revisión de jornadas, filtros y privacidad, con cuatro preguntas frecuentes y seis pasos según los permisos. Prueba móvil reproducible con `node scripts/smoke-cash-cut-ui-chromium.mjs` (Chromium, openpyxl y pdftotext). Los filtros no cambian la selección de exportación. Los enlaces de familia y plataforma muestran el vencimiento en la zona del dispositivo. Se cuentan cinco días desde el siguiente, de lunes a viernes UTC, sin descontar festivos. Al vencer se retira la opción de copiar.

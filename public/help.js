@@ -128,8 +128,12 @@ const topics = {
       "Si cierras tarde, indica el motivo. Guarda el cierre y revisa la diferencia. Vuelve a consultarlo antes de compartir el recibo en PDF o Excel. Las notas quedan en la aplicación.",
     ]],
     cut: ["Descargar el corte del profesional", [
-      "Desde el comprobante, abre el reporte de ese corte. Para una semana o mes, elige la caja y el período en Reportes de cortes por caja.",
-      "Descarga el PDF para enviar o el Excel para revisar los días. Puedes exportar todo el rango, los días cerrados o solo los que marques.",
+      "En Reportes de cortes por caja, elige una caja o profesional y un período de hasta 366 días. Pulsa Consultar cortes. También puedes abrir el reporte desde un cierre guardado.",
+      "En Filtrar descuadres elige Solo faltantes o Solo sobrantes. Si esperabas 100 en efectivo y contaste 95, faltan 5. Si contaste 105, sobran 5. Un día sin cierre no se considera cuadrado.",
+      "Pulsa Revisar jornada en la fecha que quieres comprobar. Compara el efectivo esperado con el contado. Si hay detalle, revisa pagos mixtos, reversos y financiación. Pulsa Finalizar revisión para volver.",
+      "El filtro y la revisión solo cambian la vista. Para exportar una jornada, vuelve a Todas las fechas, elige Días que marque y marca solo esa fecha. Comprueba que el número de días incluidos sea 1.",
+      "Reserva Descargar PDF y Descargar Excel para el control interno. Contienen información de caja y pueden incluir referencias de operaciones y financiación.",
+      "Si aparece Compartir reporte de actividades, comprueba destinatario y fechas. Ese PDF incluye caja, conteos, importes y métodos de pago de las atenciones detalladas. Omite el cuadre, las notas y las referencias internas.",
     ]],
     invite: ["Dar acceso a una asistente", [
       "Si la persona ya tiene usuario, usa Accesos de caja para autorizarla sin crear otra identidad. Ese permiso no retira otros accesos familiares que ya tenga.",
@@ -292,8 +296,12 @@ const topics = {
       "If closing late, give a reason. Save the close and check the difference. Review it before sharing the PDF or Excel receipt. Notes stay in the app.",
     ]],
     cut: ["Download a professional's report", [
-      "Open the report from a saved close. For a week or month, choose the account and period in Cash close reports.",
-      "Download a PDF to send or an Excel file to review daily rows. Export the full period, saved closes or just marked days.",
+      "In Cash close reports, choose one account or professional and up to 366 days. Select View closes. You can also open a report from a saved close.",
+      "In Filter discrepancies choose Shortages only or Surpluses only. If you expected 100 in cash and counted 95, the shortage is 5. If you counted 105, the surplus is 5. A day without a close is not marked balanced.",
+      "Select Review day for the date to check. Compare expected and counted cash. Where available, review split payments, reversals and financing. Select Finish review to return.",
+      "Filtering and reviewing only change the view. To export one day, return to All dates, choose Days I select and check just that date. Verify that the number of days included is 1.",
+      "Keep Download PDF and Download Excel for internal use. They contain cash figures and may include transaction references and financing details.",
+      "If Share activity report is available, check the recipient and dates. That PDF includes the account, visit counts, amounts and payment methods for itemized visits. It excludes cash reconciliation, notes and internal references.",
     ]],
     invite: ["Grant access to a cash desk", [
       "If the person already has an account, use Cashier access instead of creating another identity. Cashier permissions do not revoke existing household access.",
