@@ -29,9 +29,13 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 
 ## Trabajo en GitHub · 27 de diciembre de 2026
 
-### Sesión desde las 05:26 UTC
+### Piloto autorizado a las 06:08 UTC
 
-Solo GitHub. El piloto remoto conserva 0030. En local, aplicar hasta 0043. La opción de captura de financiación sigue apagada por defecto.
+[Registro de respaldo, versiones y capacidad](piloto-0043.md). Se aplicó hasta 0043 en Finansas y se publicaron fe6533b y 604cb44. Se restauraron ambas copias de D1. La segunda versión reduce el trabajo en el Worker al generar el estado de cuenta. La muestra de diez consultas de extracto cumple el objetivo de CPU. La guía de operación incluye las pruebas de financiación y los instrumentos de medición.
+
+### Primera etapa desde las 05:26 UTC
+
+Hasta las 06:08 UTC solo se trabajó en GitHub. El piloto conservaba 0030. En local se probó hasta 0043. La opción de captura de financiación sigue apagada por defecto.
 
 - 3506d4d, 9b1189e y 8912595. Informes con devoluciones, [abonos y reversos por cuota](financiacion-vencimientos.md), previsión histórica y calendario de pendientes por fecha.
 - 1329e8d. Identidad tributaria protegida al registrar documentos, movimientos de inventario o financiación.
@@ -168,6 +172,7 @@ Sin incidencias abiertas. La revisión integral de cuotas queda en el hito 02.
 
 | ID | Estado | Detección UTC, impacto y resolución |
 |---|---|---|
+| CPU-27 | Cerrada | 27 dic 06:13 UTC. El estado de cuenta llegó a 9,581 ms de CPU. 604cb44 reduce el procesamiento por línea. Segunda medición con diez solicitudes, p95 de 6,324 ms y cero errores o escrituras. |
 | REC-27 | Cerrada | 27 dic 06:07 UTC. Dos confirmaciones simultáneas idénticas de un lote de comprobantes podían devolver un conflicto en lugar de recuperar el recibo confirmado. Reproducido con dos peticiones HTTP locales. Se recupera el recibo tras revalidar la sesión, el permiso y la huella. Nueve pruebas HTTP correctas. |
 | FIN-27 | Cerrada | 27 dic. D1 contabilizaba escrituras de disparadores y el registro mostraba conflicto tras confirmarse. a9db6e0 comprueba la fila devuelta y fdbe71c reproduce la pérdida de respuesta. |
 | D1-27 | Cerrada | 27 dic. El cambio de titular excedía el límite de términos de una consulta compuesta. c0056ea usa EXISTS y pasó la integración HTTP local. |
