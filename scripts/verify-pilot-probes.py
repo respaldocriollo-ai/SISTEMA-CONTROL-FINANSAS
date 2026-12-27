@@ -15,7 +15,7 @@ def windows(records):
     seen=set()
     for sample in records[:-1]:
         name=sample["name"]
-        if name not in ("statement","trial","alerts","contracts","calendar","summary","consolidated","report") or name in seen:
+        if name not in ("statement","trial","alerts","contracts","calendar","summary","consolidated","report","events","loan-statement","installments","loan-report","loan-calendar") or name in seen:
             raise ValueError("Unexpected route label")
         seen.add(name)
         count=sample["count"]
@@ -29,6 +29,18 @@ def windows(records):
         previous=end
         # The probe reserves at least 5.1 seconds around each group of requests.
         yield name,count,start.replace(microsecond=0)-dt.timedelta(seconds=2),end.replace(microsecond=0)+dt.timedelta(seconds=3)
+
+
+def require_complete_reads(name,count,result):
+    # A route may change between Worker versions. Use only a lower bound here.
+    minimum={"calendar":1,"statement":2,"trial":2,"alerts":3,"contracts":3,
+             "consolidated":2,"summary":3,"report":3,"loan-calendar":1,
+             "events":3,"loan-statement":3,"loan-report":3,"installments":2}
+    queries=(result.get("d1") or [{}])[0].get("sum",{}).get("readQueries")
+    if result.get("readStatus")=="verified_read_sample" and (
+            type(queries) is not int or queries<count*minimum[name]):
+        result["readStatus"]="pending"
+    return result
 
 
 def main():
@@ -48,7 +60,7 @@ def main():
         call=subprocess.run(command,capture_output=True,text=True)
         if call.returncode not in (0,2):
             raise SystemExit("Telemetry unavailable for "+name)
-        result=json.loads(call.stdout)
+        result=require_complete_reads(name,count,json.loads(call.stdout))
         print(json.dumps({"route":name,**result}),flush=True)
         passed=passed and result["readStatus"]=="verified_read_sample"
     return 0 if passed else 2

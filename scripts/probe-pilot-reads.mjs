@@ -25,8 +25,9 @@ const paths={
   summary:root+"summary"+period,
   report:root+"report"+period,
 };
+const financeRoutes=["events","loan-statement","installments","loan-report","loan-calendar"];
 const list=selection.split(",");
-assert.ok(list.length<=8 && new Set(list).size===list.length && list.every(key=>Object.hasOwn(paths,key)));
+assert.ok(list.length<=8 && new Set(list).size===list.length && list.every(key=>Object.hasOwn(paths,key)||financeRoutes.includes(key)));
 let cookie;
 async function call(path,body){
   const res=await fetch(origin+"/api/v1/"+path,{
@@ -47,6 +48,19 @@ const at=()=>new Date().toISOString();
 try{
   await call("auth/login",{username:owner.username,password:owner.password,trust:false,
     code:await totpAt(Uint8Array.from(Buffer.from(owner.totpHex,"hex")),Math.floor(Date.now()/30000))});
+  if(list.some(key=>financeRoutes.includes(key))){
+    const {bookId}=JSON.parse(readFileSync("/workspace/scratch/finansas-pilot-fixture/finance-v1.json","utf8"));
+    assert.ok(/^[a-f0-9-]{36}$/.test(bookId) && bookId!==book);
+    const project="books/"+bookId+"/";
+    const catalog=await call(project+"finance/contracts"+scope);
+    const [loan]=catalog.contracts;
+    assert.ok(catalog.contracts.length===1 && !catalog.nextOffset && loan.name==="Préstamo QA" &&
+      loan.kind==="borrowed" && loan.limitMinor==="100000" && /^[a-f0-9-]{36}$/.test(loan.id));
+    const events=project+"finance/contracts/"+loan.id+"/events"+scope;
+    const range="&from=2025-02-15&to=2025-02-15";
+    Object.assign(paths,{events,"loan-statement":events+range,installments:project+"obligations"+scope,
+      "loan-report":project+"report"+scope+range,"loan-calendar":project+"calendar"+scope+"&month=2025-02"});
+  }
   for(const name of list){
     // Isolate D1 writes during login/logout from whole-second read windows.
     await delay(5100);
@@ -61,6 +75,11 @@ try{
       if(name==="statement") assert.ok(value.lines.length>0 && BigInt(value.openingMinor)+BigInt(value.netMinor)===BigInt(value.closingMinor));
       if(name==="calendar") assert.ok(value.days.length && Array.isArray(value.financeCash));
       if(name==="alerts") assert.ok(Array.isArray(value.notifications));
+      if(name==="events") assert.ok(value.events.length===4 && value.balanceMinor==="90000");
+      if(name==="loan-statement") assert.ok(value.lines.length===4 && value.closingMinor==="90000" && value.cashMinor==="88800");
+      if(name==="installments") assert.ok(value.obligations.length===1 && value.obligations[0].remainingMinor==="0");
+      if(name==="loan-report") assert.ok(value.netMinor==="-1200" && value.expenseMinor==="1200");
+      if(name==="loan-calendar") assert.ok(value.financeCash.length>0 && value.days.length===1);
       if(name==="contracts") assert.equal(value.financeEventsEnabled,true);
     }
     console.log(JSON.stringify({name,start,end:at(),count:latency.length,latency}));

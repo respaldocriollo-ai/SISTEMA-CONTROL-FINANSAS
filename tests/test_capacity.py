@@ -9,6 +9,15 @@ window = module["smoke_window"]
 
 
 class CapacityTest(unittest.TestCase):
+    def test_probe_rejects_partial_counters(self):
+        check=runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/verify-pilot-probes.py"))["require_complete_reads"]
+        def sample(n,status="verified_read_sample"):
+            return {"readStatus":status,"d1":[{"sum":{"readQueries":n}}]}
+        self.assertEqual(check("statement",10,sample(12))["readStatus"],"pending")
+        self.assertEqual(check("statement",10,sample(20))["readStatus"],"verified_read_sample")
+        self.assertEqual(check("report",10,sample(20,"over_budget"))["readStatus"],"over_budget")
+        self.assertEqual(check("calendar",10,sample(10))["readStatus"],"verified_read_sample")
+
     def test_probe_isolation(self):
         windows = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/verify-pilot-probes.py"))["windows"]
         sample = dict(name="trial", start="2026-12-27T06:13:31.694Z", end="2026-12-27T06:13:32.884Z", count=2, latency=[242,411])
