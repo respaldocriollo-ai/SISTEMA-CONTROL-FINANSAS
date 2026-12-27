@@ -38,7 +38,7 @@ function appendEvent(event){
 }
 
 // Never persist stacks, error messages, arbitrary paths, form values or promise payloads.
-const modules=new Set(["activation","agenda","app","book-pages","budgets","cash-activity","cash-cut","cashier-access",
+const modules=new Set(["account-statement","activation","agenda","app","book-pages","budgets","cash-activity","cash-cut","cashier-access",
   "companion","consolidation-export","consolidation","currency-catalog","diagnostic-log","expense-analysis","family",
   "finance-contracts","finance-events","finance-model","finance-preview","fiscal-workpaper","help","imports","inventory",
   "invoice-inbox","invoice-portfolio","journal","management","monitor","navigation","obligations","outlook","portraits",

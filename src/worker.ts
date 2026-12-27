@@ -1,3 +1,4 @@
+import {accountStatementRoute} from "./account-statement.ts";
 import {invoicePortfolioRoute} from "./integrations/invoice-portfolio.ts";
 import {fiscalWorkpaperRoute} from "./fiscal-workpaper.ts";
 import {financeEventRoute} from "./finance-events.ts";
@@ -87,6 +88,10 @@ export default {
         if (path.endsWith("/fiscal-workpaper")) {
           const paper=await fiscalWorkpaperRoute(request,env.DB,new Headers(headers));
           if (paper) return paper;
+        }
+        if (path.endsWith("/statement")) {
+          const statement=await accountStatementRoute(request,env.DB,new Headers(headers));
+          if (statement) return statement;
         }
         if (path.endsWith("/trial-balance")) {
           const trial = await trialBalanceRoute(request,env.DB,new Headers(headers));

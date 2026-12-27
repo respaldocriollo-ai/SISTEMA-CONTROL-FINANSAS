@@ -1,5 +1,5 @@
 import {checkInvoiceInbox} from "./check-invoice-inbox.mjs";
-import {checkTrialBalance} from "./check-trial.mjs";
+import {checkTrialBalance,checkAccountStatement} from "./check-trial.mjs";
 import {checkTelegramProfile} from "./check-telegram-profile.mjs";
 import {checkFinanceContracts} from "./check-finance-contracts.mjs";
 import {checkCompanion} from "./check-companion.mjs";
@@ -127,6 +127,7 @@ try {
   await checkFinancePreview(page,today);
   await checkFinanceContracts(page,today);
   await checkTrialBalance(page,today);
+  await checkAccountStatement(page,today);
   await checkInvoiceInbox(page,today);
   await page.locator("#calendar-report").waitFor();
   await page.click("#supplier-list button:first-child");

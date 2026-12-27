@@ -1,3 +1,4 @@
+import {createStatement} from "./account-statement.js";
 import {createTrialBalance} from "./trial-balance.js";
 import { apiFetch as fetch } from "./diagnostic-log.js";
 import { createFinanceContracts } from "./finance-contracts.js";
@@ -313,6 +314,7 @@ export function createJournal(locale) {
   const inventory = createInventory(locale, route);
   const outlook = createOutlook(locale, formatAmount, route);
   const savings = createSavings(locale, parseAmount, formatAmount, route, () => outlook.refresh());
+  const statement=createStatement(locale,route,formatAmount);
   const trial = createTrialBalance(locale,formatAmount,route);
   const obligations = createObligations(locale, parseAmount, formatAmount, route, () => { outlook.refresh(); agenda.refresh(); });
   const agenda = createAgenda(locale, formatAmount, route, date => {
@@ -471,6 +473,7 @@ export function createJournal(locale) {
     financePreview.render();
     obligations.render();
     trial.render();
+    statement.render();
     agenda.render();
     cashActivity.render();
     cashCut.render();
@@ -719,7 +722,7 @@ export function createJournal(locale) {
 
   async function refresh(opened, append = false) {
     if (opened?.role === "cashier") return;
-    if (!append) { agenda.refresh(); budgets.refresh(); savings.refresh(); outlook.refresh(); obligations.refresh(); trial.refresh(); }
+    if (!append) { agenda.refresh(); budgets.refresh(); savings.refresh(); outlook.refresh(); obligations.refresh(); trial.refresh(); statement.refresh(); }
     const cursor = append ? next : null;
     if (append && !cursor) return;
     more.disabled = true;
@@ -756,6 +759,7 @@ export function createJournal(locale) {
     financePreview.open(book,localDate);
     obligations.open(book, localDate);
     trial.open(book, localDate);
+    statement.open(book,localDate);
     cashActivity.open();
     cashCut.open();
     message = undefined;
@@ -882,7 +886,7 @@ export function createJournal(locale) {
       if (response.ok) {
         transferPending = undefined;
         transferMessage = "transferSaved";
-        savings.refresh(); outlook.refresh();
+        savings.refresh(); outlook.refresh(); statement.refresh();
         transferForm.reset();
         transferForm.elements.date.value = dayInZone(book.timeZone);
         if (accounts.filter(account => account.kind === "cash").length > 1) transferForm.elements.toAccount.selectedIndex = 1;
@@ -936,7 +940,7 @@ export function createJournal(locale) {
         reconciliationPending = undefined;
         reconciliationSnapshot = result.reconciliation;
         reconciliationMessage = "reconciliationSaved";
-        savings.refresh(); outlook.refresh();
+        savings.refresh(); outlook.refresh(); statement.refresh();
         await refreshReconciliations(accountId, opened);
       } else reconciliationMessage = "reconciliationError";
     } catch {

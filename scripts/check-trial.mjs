@@ -29,3 +29,34 @@ export async function checkTrialBalance(page,today) {
   await panel.locator("summary").click();
   console.log("Trial balance totals, exports, languages, small screens and stale results verified.");
 }
+
+export async function checkAccountStatement(page,today){
+  const panel=page.locator("#account-statement");
+  await panel.locator("summary").click();
+  await panel.locator("[name=account]").selectOption({label:"Efectivo"});
+  await panel.locator("[name=from]").fill(today);
+  await panel.locator("[name=to]").fill(today);
+  await panel.locator("form button").click();
+  await panel.locator("table").waitFor();
+  for(const [lang,width] of [["es",320],["en",768],["es",1440]]){
+    await page.selectOption("#locale",lang);
+    await page.setViewportSize({width,height:768});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    assert.ok(await panel.locator("tbody tr").count()>=1);
+  }
+  for(const format of ["Excel","PDF"]){
+    const pending=page.waitForEvent("download");
+    await panel.getByRole("button",{name:format,exact:true}).click();
+    const file=await pending;
+    const content=readFileSync(await file.path());
+    if(format==="Excel") assert.ok(content.includes("Saldo final") && content.includes("Efectivo"));
+    else assert.equal(content.subarray(0,8).toString(),"%PDF-1.4");
+    await file.delete();
+  }
+  await panel.locator("[name=from]").fill("2020-01-01");
+  assert.equal(await panel.locator("table").count(),0);
+  assert.ok(await panel.locator(".trial-actions").isHidden());
+  await panel.locator("summary").click();
+  await page.setViewportSize({width:390,height:844});
+  console.log("Account statement, multilingual layouts, scope invalidation and both downloads verified.");
+}

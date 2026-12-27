@@ -268,3 +268,15 @@ body:not(.signed-in) #description { color:var(--muted); margin-top:0; }
 #trial-balance :is(th,td):nth-child(-n+2) {text-align:left;white-space:normal;overflow-wrap:anywhere}
 #trial-balance tr:is(:first-child,:last-child) {background:var(--raised);font-weight:700}
 #trial-balance caption {padding:.6rem;text-align:left;font-weight:600}
+
+#account-statement { overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+#account-statement .trial-actions { display:flex; gap:.6rem; margin-block:.8rem; flex-wrap:wrap; }
+#account-statement .totals { margin-block:.8rem; }
+#account-statement table { width:100%; min-width:63rem; border-collapse:collapse; }
+#account-statement :is(th,td) { text-align:left; vertical-align:top; padding:.7rem; border-block-end:1px solid var(--line); }
+#account-statement :is(th,td):nth-child(n+5):nth-child(-n+7) { text-align:right; white-space:nowrap; }
+#account-statement :is(th,td):last-child { width:14rem; }
+#account-statement caption { text-align:left; font-weight:700; padding-block:.6rem; }
+#account-statement th { background:var(--raised); }
+#account-statement .table-scroll { max-height:60vh; }
+#account-statement th { position:sticky; top:0; }
