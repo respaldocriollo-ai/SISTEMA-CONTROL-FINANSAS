@@ -12,8 +12,8 @@
 }
 #outlook [data-capacity] { border-left: .3rem solid var(--outline); }
 #outlook [data-capacity=covered] { border-left-color: var(--accent); }
-#outlook :is([data-capacity=short],[data-capacity=negative],[data-capacity=exact]) { border-left-color: #ffd0aa; }
-#outlook [data-capacity] strong { color: #ffd0aa; }
+#outlook :is([data-capacity=short],[data-capacity=negative],[data-capacity=exact]) { border-left-color: var(--warning); }
+#outlook [data-capacity] strong { color: var(--warning); }
 #outlook h4 { margin: 0 0 .4rem; font-size: 1.08rem; }
 #outlook p { margin-block: .6rem; }
 #outlook dl { display: grid; grid-template-columns: minmax(0,1fr) fit-content(58%); margin-block: .4rem; }

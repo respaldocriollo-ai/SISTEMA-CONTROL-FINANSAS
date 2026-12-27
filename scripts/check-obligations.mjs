@@ -17,8 +17,11 @@ export async function checkObligations(page,today) {
   assert.equal(await form.locator("p").isVisible(),true);
   await field("direction").selectOption("receivable");
   assert.equal(await field("kind").inputValue(),"invoice");
-  assert.equal(await field("kind").locator("option[value=card]").isDisabled(),true);
+  // Playwright can retarget an option inside a label to its enabled select.
+  const cardOption=field("kind").locator("option[value=card]");
+  assert.equal(await cardOption.evaluate(option=>option.disabled && option.matches(":disabled")),true);
   await field("direction").selectOption("payable");
+  assert.equal(await cardOption.evaluate(option=>option.disabled),false);
   await field("counterparty").fill("Papelería de prueba");
   await field("amount").fill("20,00");
   await field("dueDate").fill("2000-01-01");

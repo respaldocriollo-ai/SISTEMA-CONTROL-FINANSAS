@@ -6,10 +6,29 @@ const groups = [
   ["support", ["workspace-help","install-panel","diagnostic-log","logout-button"]],
 ];
 
+const navIcons = {
+  home:"M3 10 12 3l9 7v11h-6v-7H9v7H3Z",
+  records:"M5 3h14v18H5zM9 8h6M9 12h6M9 16h3",
+  analysis:"M3 3v18h18M7 16v-4m6 4V5m6 11V9",
+  manage:"M3 7h4m4 0h10M3 17h10m4 0h4M7 4h4v6H7zM13 14h4v6h-4z",
+  support:"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 5 2.2c-1 .8-2 1.1-2 2.8M12 17v.1",
+};
+
+function groupIcon(key) {
+  const ns="http://www.w3.org/2000/svg";
+  const icon=document.createElementNS(ns,"svg");
+  icon.setAttribute("viewBox","0 0 24 24");
+  icon.setAttribute("aria-hidden","true");
+  const path=document.createElementNS(ns,"path");
+  path.setAttribute("d",navIcons[key]);
+  icon.append(path);
+  return icon;
+}
+
 const text = {
   es: {
     menu:"Menú", close:"Cerrar menú", nav:"Navegación", "diagnostic-log":"Diagnóstico", home:"Inicio", records:"Registros",
-    analysis:"Análisis", manage:"Gestión", support:"Ayuda y acceso", theme:"Tema", forest:"Bosque",
+    analysis:"Análisis", manage:"Gestión", support:"Ayuda y acceso", theme:"Tema", porcelain:"Porcelana", forest:"Bosque",
     ocean:"Azul noche", ink:"Negro intenso", shortcut:"+ Registrar", "workspace-title":"Mis espacios",
     entry:"Registrar movimiento", entries:"Últimos movimientos", "money-calendar":"Calendario",
     "cash-activity":"Atenciones", "transfer-panel":"Transferencias", "closure-panel":"Cierre de caja",
@@ -22,7 +41,7 @@ const text = {
   },
   en: {
     menu:"Menu", close:"Close menu", nav:"Navigation", "diagnostic-log":"Diagnostics", home:"Home", records:"Records", analysis:"Analysis",
-    manage:"Management", support:"Help and access", theme:"Theme", forest:"Forest", ocean:"Midnight blue",
+    manage:"Management", support:"Help and access", theme:"Theme", porcelain:"Porcelain", forest:"Forest", ocean:"Midnight blue",
     ink:"Deep black", shortcut:"+ Record", "workspace-title":"My spaces", entry:"Record transaction",
     entries:"Recent transactions", "money-calendar":"Calendar", "cash-activity":"Visits", "transfer-panel":"Transfers",
     "closure-panel":"Cash close", "reconciliation-panel":"Reconciliation", "suppliers-panel":"Suppliers",
@@ -56,10 +75,10 @@ export function createNavigation() {
   let language;
 
   function applyTheme(value) {
-    theme.value = ["forest","ocean","ink"].includes(value) ? value : "forest";
+    theme.value = ["porcelain","forest","ocean","ink"].includes(value) ? value : "porcelain";
     document.documentElement.dataset.theme = theme.value;
     document.querySelector('meta[name="theme-color"]').content =
-      {forest:"#102523",ocean:"#101e36",ink:"#050505"}[theme.value];
+      {porcelain:"#f2f5f8",forest:"#102523",ocean:"#101e36",ink:"#050505"}[theme.value];
   }
   applyTheme(preference("theme"));
   theme.addEventListener("change",()=>{
@@ -118,7 +137,9 @@ export function createNavigation() {
   for (const [key,ids] of groups) {
     const section = document.createElement("details");
     const title = document.createElement("summary");
-    title.dataset.navLabel=key;
+    const label = document.createElement("span");
+    label.dataset.navLabel=key;
+    title.append(groupIcon(key),label);
     section.append(title);
     const saved = preference(key);
     section.open = saved===null ? ["home","records","analysis"].includes(key) : saved==="true";

@@ -1,3 +1,4 @@
+import {checkCompanion} from "./check-companion.mjs";
 import {checkImportRefresh} from "./check-import-refresh.mjs";
 import {checkFinancePreview} from "./check-finance-preview.mjs";
 import {checkTeam,checkFamily} from "./check-team.mjs";
@@ -38,6 +39,7 @@ try {
   await page.locator("#entry [name=category]").selectOption({ label: "Gastos" });
   await checkNavigation(page);
   await checkInstall(page);
+  await checkCompanion(page);
   await page.click("#workspace-help > summary");
   const topic = page.locator("#workspace-help-topics details").filter({hasText:"Registrar un cobro o egreso"});
   await topic.locator("summary").click();

@@ -1,3 +1,4 @@
+import {enrollmentCode} from "./check-enrollment.ts";
 import {checkTelegramJournal} from "./check-telegram-journal.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -342,20 +343,6 @@ const readerPassword = randomToken();
 const began = await apiPost("invitations/enroll", { token, username, password: readerPassword });
 assert.equal(began.status, 201);
 const { enrollment, setupKey } = await began.json();
-async function enrollmentCode(base32: string) {
-  let pending = 0;
-  let bits = 0;
-  const bytes: number[] = [];
-  for (const character of base32) {
-    pending = ((pending << 5) | "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(character)) & 4095;
-    bits += 5;
-    if (bits >= 8) {
-      bits -= 8;
-      bytes.push((pending >> bits) & 255);
-    }
-  }
-  return totpAt(Uint8Array.from(bytes), Math.floor(Date.now() / 30_000));
-}
 const inviteCode = await enrollmentCode(setupKey);
 const confirmed = await apiPost("invitations/confirm", { enrollment, code: inviteCode });
 assert.equal(confirmed.status, 201, JSON.stringify(await confirmed.clone().json()));
@@ -406,7 +393,29 @@ const unscopedInvite = await apiPost("invitations", { ...cashierInvite, accountI
 assert.equal(unscopedInvite.status, 422);
 const directInvite = await apiPost("invitations", cashierInvite, session);
 assert.equal(directInvite.status, 201);
-const directToken = (await directInvite.json()).path.split("=")[1];
+// A family administrator can onboard project staff without granting household membership.
+const adminLink = await apiPost("invitations", {familyId: cashierInvite.familyId, role: "administrator"}, session);
+assert.equal(adminLink.status, 201);
+const adminStarted = await apiPost("invitations/enroll", {
+  token: (await adminLink.json()).path.split("=")[1], username: "admin-" + crypto.randomUUID(), password: randomToken(),
+});
+assert.equal(adminStarted.status, 201);
+const adminSetup = await adminStarted.json();
+const adminConfirmed = await apiPost("invitations/confirm", {
+  enrollment: adminSetup.enrollment, code: await enrollmentCode(adminSetup.setupKey),
+});
+assert.equal(adminConfirmed.status, 201);
+const adminCookie = adminConfirmed.headers.getSetCookie()[0].split(";")[0];
+for (const role of ["reader","administrator"]) {
+  assert.equal((await apiPost("invitations", {...cashierInvite,role}, adminCookie)).status, 404);
+}
+assert.equal((await apiPost("invitations", cashierInvite, recoveredCookie)).status, 422);
+for (const invalid of [{familyId:"synthetic-other"},{bookId:"synthetic-home"},{accountIds:["shop-cash","test-expense"]}]) {
+  assert.equal((await apiPost("invitations", {...cashierInvite,...invalid}, adminCookie)).status, 422);
+}
+const adminCashierLink = await apiPost("invitations", cashierInvite, adminCookie);
+assert.equal(adminCashierLink.status, 201);
+const directToken = (await adminCashierLink.json()).path.split("=")[1];
 const directStarted = await apiPost("invitations/enroll", { token: directToken,
   username: "cashier-" + crypto.randomUUID(), password: randomToken() });
 assert.equal(directStarted.status, 201);
@@ -416,6 +425,9 @@ const directConfirm = await apiPost("invitations/confirm", {
 });
 assert.equal(directConfirm.status, 201, JSON.stringify(await directConfirm.clone().json()));
 const directCookie = directConfirm.headers.getSetCookie()[0].split(";")[0];
+assert.equal((await apiPost("invitations", cashierInvite, directCookie)).status, 422);
+assert.equal((await apiPost("invitations/enroll", {token: directToken,
+  username: "other-" + crypto.randomUUID(), password: randomToken()})).status, 404);
 const directRead = (path: string) => fetch(origin + "/api/v1/" + path, { headers: { cookie: directCookie } });
 assert.deepEqual((await (await directRead("books")).json()).books.map((book: { id: string }) => book.id),
   ["synthetic-shop"]);
@@ -450,7 +462,9 @@ const ownAccounts=await fetch(origin+"/api/v1/"+freshAccounts,{headers:{cookie:s
 assert.equal(ownAccounts.status,200);
 assert.deepEqual((await ownAccounts.json()).accounts,[]);
 const grantRoute = "books/synthetic-shop/cashiers?familyId=synthetic-family";
-const granted = await apiPost(grantRoute, { username: "caja-piloto", accountIds: ["shop-cash", "shop-expense"] }, session);
+const granted = await apiPost(grantRoute, { username: "caja-piloto", accountIds: ["shop-cash", "shop-expense"] }, adminCookie);
+assert.equal((await fetch(origin+"/api/v1/"+grantRoute,{headers:{cookie:adminCookie}})).status,200);
+assert.equal((await fetch(origin+"/api/v1/"+grantRoute,{headers:{cookie:recoveredCookie}})).status,404);
 assert.equal(granted.status, 201, JSON.stringify(await granted.clone().json()));
 const { grant } = await granted.json();
 const listGrants = async () => {
@@ -735,7 +749,7 @@ const peerCookie = peerResult.headers.getSetCookie()[0].split(";")[0];
 assert.equal((await fetch(origin + "/api/v1/auth/me", { headers: { cookie: peerCookie } })).status, 200);
 assert.equal((await apiPost(management, { username: "piloto" }, peerCookie)).status, 201);
 const revoked = await fetch(origin + "/api/v1/books/synthetic-shop/cashiers/" + grant.id + scope, {
-  method: "DELETE", headers: { origin, cookie: session },
+  method: "DELETE", headers: { origin, cookie: adminCookie },
 });
 assert.equal(revoked.status, 200);
 assert.ok(!(await listGrants()).some(item=>item.id===grant.id));

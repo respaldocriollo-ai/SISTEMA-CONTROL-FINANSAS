@@ -20,10 +20,10 @@ export async function cashiersRoute(request: Request, db: Database, headers: Hea
   if (!list && request.method !== (grantId ? "DELETE" : "POST")) return error("METHOD_NOT_ALLOWED", 405);
   if (!list && request.headers.get("origin") !== url.origin) return error("ORIGIN_REQUIRED", 403);
 
-  const owner = await db.prepare(`SELECT 1 FROM books JOIN family_memberships ON books.family_id = family_memberships.family_id
+  const manager = await db.prepare(`SELECT 1 FROM books JOIN family_memberships ON books.family_id = family_memberships.family_id
     WHERE books.family_id = ? AND books.id = ? AND books.archived_at IS NULL AND books.kind = 'project'
-    AND user_id = ? AND role = 'owner' AND revoked_at IS NULL`).bind(familyId, bookId, user.id).first();
-  if (!owner) return error("NOT_FOUND", 404);
+    AND user_id = ? AND role IN ('owner','administrator') AND revoked_at IS NULL`).bind(familyId, bookId, user.id).first();
+  if (!manager) return error("NOT_FOUND", 404);
 
   if (list) {
     const after = url.searchParams.get("after") ?? "";
@@ -46,7 +46,7 @@ export async function cashiersRoute(request: Request, db: Database, headers: Hea
     const revoked = await db.prepare(`UPDATE cashier_grants SET revoked_at = ? WHERE id = ?
       AND family_id = ? AND book_id = ? AND revoked_at IS NULL
       AND EXISTS (SELECT 1 FROM family_memberships WHERE family_id = cashier_grants.family_id
-        AND user_id = ? AND role = 'owner' AND revoked_at IS NULL)`)
+        AND user_id = ? AND role IN ('owner','administrator') AND revoked_at IS NULL)`)
       .bind(now, grantId, familyId, bookId, user.id).run();
     return revoked.meta.changes === 1 ? json({ status: "revoked" }) : error("NOT_FOUND", 404);
   }
@@ -62,11 +62,11 @@ export async function cashiersRoute(request: Request, db: Database, headers: Hea
   const bindings = [familyId, bookId, ...accounts];
   const writes = [
     db.prepare(`INSERT INTO cashier_grants (id, family_id, book_id, user_id, granted_by, created_at)
-      SELECT ?, books.family_id, books.id, candidate.id, owners.user_id, ?
-      FROM books JOIN family_memberships owners ON owners.family_id = books.family_id
+      SELECT ?, books.family_id, books.id, candidate.id, managers.user_id, ?
+      FROM books JOIN family_memberships managers ON managers.family_id = books.family_id
       JOIN users candidate ON candidate.username = ? AND candidate.disabled_at IS NULL
       WHERE books.family_id = ? AND books.id = ? AND books.archived_at IS NULL AND books.kind = 'project'
-        AND owners.user_id = ? AND owners.role = 'owner' AND owners.revoked_at IS NULL
+        AND managers.user_id = ? AND managers.role IN ('owner','administrator') AND managers.revoked_at IS NULL
         AND NOT EXISTS (SELECT 1 FROM family_memberships members WHERE members.family_id = books.family_id
           AND members.user_id = candidate.id AND members.revoked_at IS NULL)
         AND (SELECT COUNT(*) FROM ledger_accounts WHERE family_id = ? AND book_id = ?

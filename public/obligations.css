@@ -21,8 +21,8 @@
   min-width: 0; padding: .85rem; border-radius: .6rem; background: var(--panel);
   border: 1px solid var(--line); border-top: .25rem solid var(--line);
 }
-#obligations article[data-state=overdue] { border-top-color: #ffd0aa; }
-#obligations article[data-state=overdue] strong { color: #ffd0aa; }
+#obligations article[data-state=overdue] { border-top-color: var(--warning); }
+#obligations article[data-state=overdue] strong { color: var(--warning); }
 #obligations h4 { margin: .5rem 0; font-size: 1.08rem; }
 #obligations p { margin: .5rem 0; }
 #obligations ul { padding-inline-start: 1rem; }

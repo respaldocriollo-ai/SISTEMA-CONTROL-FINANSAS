@@ -50,10 +50,10 @@ export async function invitationsRoute(
       const results = await env.DB.batch([
         env.DB.prepare(`INSERT INTO invitations
           (token_hash, family_id, created_by, role, created_at, expires_at, cashier_book_id)
-          SELECT ?, books.family_id, owner.user_id, 'reader', ?, ?, books.id FROM books
-          JOIN family_memberships owner ON owner.family_id = books.family_id
+          SELECT ?, books.family_id, issuer.user_id, 'reader', ?, ?, books.id FROM books
+          JOIN family_memberships issuer ON issuer.family_id = books.family_id
           WHERE books.family_id = ? AND books.id = ? AND books.kind = 'project' AND books.archived_at IS NULL
-          AND owner.user_id = ? AND owner.role = 'owner' AND owner.revoked_at IS NULL
+          AND issuer.user_id = ? AND issuer.role IN ('owner','administrator') AND issuer.revoked_at IS NULL
           AND (SELECT COUNT(*) FROM ledger_accounts WHERE family_id = ? AND book_id = ?
             AND id IN (SELECT value FROM json_each(?)) AND archived_at IS NULL AND kind IN ('cash','income','expense')) = ?
           AND EXISTS (SELECT 1 FROM ledger_accounts WHERE family_id = ? AND book_id = ?

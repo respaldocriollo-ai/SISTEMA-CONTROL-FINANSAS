@@ -1116,8 +1116,10 @@ export function createJournal(locale) {
     event.preventDefault();
     if (!book || submitting) return;
     const opened = book;
+    const explain = (field,code) => field.dispatchEvent(new CustomEvent("guide-error",{bubbles:true,detail:code}));
     const amountMinor = parseAmount(fields.amount.value, book.currency);
     if (!amountMinor || !fields.cash.value || !fields.category.value) {
+      if (!amountMinor) explain(fields.amount,"amount");
       message = "invalid";
       render();
       return;
@@ -1126,6 +1128,9 @@ export function createJournal(locale) {
     if (fields.mixed.checked && (!second || BigInt(second) >= BigInt(amountMinor) ||
         (fields.cash.value === fields.secondAccount.value && fields.method.value === fields.secondMethod.value)) ||
         (fields.attendanceRecord.checked && fields.mixed.checked && fields.secondAccount.value !== fields.cash.value)) {
+      if (!second || BigInt(second)>=BigInt(amountMinor)) explain(fields.secondAmount,"split");
+      else if (fields.secondAccount.value!==fields.cash.value) explain(fields.secondAccount,"attendance");
+      else explain(fields.secondMethod,"method");
       message = "invalid";
       render();
       return;
@@ -1163,6 +1168,7 @@ export function createJournal(locale) {
         await refresh(opened);
       } else {
         const { code } = await response.json();
+        if(code==="LATE_REASON_REQUIRED") explain(fields.reason,"late");
         message = code === "LATE_REASON_REQUIRED" ? "late" : code === "INVALID_ATTENDANCE_PAYMENT_SPLIT" ? "attendanceInvalid" : "error";
       }
     } catch {

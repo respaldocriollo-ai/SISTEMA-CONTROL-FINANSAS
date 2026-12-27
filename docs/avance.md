@@ -27,6 +27,14 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 
 **Corte registrado:** 14 de 20 hitos aceptados (70 %), 4 en curso y 2 pendientes. Hitos aceptados: 01 (documentación), 03 (base local), 05 (cuenta sintética y restauración), 06 (identidad), 07 (familias y accesos), 08 (diario y conciliación), 09 (diario y calendario), 10 (dashboard y consolidación), 12 (presupuestos, metas e inversiones), 13 (informes e importación), 14 (monitor), 16 (instalación), 17 (navegación y temas) y 18 (ayuda guiada). Las condiciones de publicación final siguen en 19–20.
 
+## Trabajo en GitHub · 27 de diciembre de 2026
+
+**Pendiente de publicación por decisión del propietario.** El piloto conserva 0030. En la rama de trabajo, 0031 permite al titular y a la administración familiar invitar y gestionar personal de caja del proyecto. Solo el titular concede membresías familiares. Ver [guía de invitaciones, mascotas y pruebas](guia-familiar.md). No publicar el nuevo código sin aplicar antes la migración autorizada en su entorno.
+
+- Hito 07 ampliado. Registro con enlace de cinco días hábiles, activación mediante autenticador, alcance de caja y comprobación del emisor al activar.
+- Hitos 17 y 18 ampliados. Tema claro Porcelana, navegación, ocho personajes, preguntas y recorridos por perfil. Ayuda para importes, pagos mixtos y motivo de registro tardío. Revisión visual final del propietario pendiente.
+- Pruebas locales. Se reprodujo una discrepancia de Playwright al comprobar una opción deshabilitada dentro de una etiqueta. El navegador sí deshabilitaba Tarjeta al cambiar a Por cobrar. Ahora se comprueban la propiedad nativa y el selector :disabled, además de volver a habilitar la opción al cambiar a Por pagar.
+
 ## Prioridad de diseño · Revisión visual pendiente
 
 **El propietario considera que el dashboard del piloto es demasiado oscuro y que los colores chillones cansan la vista.** El hito 10 acredita la conciliación de cifras. La presentación visual sigue pendiente de aprobación antes de la publicación final (hito 20). Revisar el conjunto desde el acceso hasta los informes, incluidos formularios, gráficos y tablas.

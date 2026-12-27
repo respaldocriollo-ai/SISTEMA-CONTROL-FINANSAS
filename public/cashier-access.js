@@ -38,7 +38,7 @@ export function createCashierAccess(locale) {
   panel.append(status,content);
   let book, version=0, language, busy=false, loaded=false, next, message, confirmId;
   let rows=[], accounts=[], selected=new Set(), name="";
-  const visible=()=>book?.role==="owner" && book.kind==="project";
+  const visible=()=>["owner","administrator"].includes(book?.role) && book.kind==="project";
   function path(suffix,after) {
     const query=new URLSearchParams({familyId:book.familyId});
     if (after) query.set("after",after);

@@ -19,4 +19,4 @@
 #savings article progress + strong { display: block; color: var(--accent); }
 #savings article aside { margin-block: .8rem; padding: .65rem; border-left: .2rem solid var(--outline); background: var(--well); }
 #savings article > button { margin-top: .5rem; color: inherit; background: transparent; }
-#savings .past-due { color: #ffd0aa; font-weight: 650; }
+#savings .past-due { color: var(--warning); font-weight: 650; }

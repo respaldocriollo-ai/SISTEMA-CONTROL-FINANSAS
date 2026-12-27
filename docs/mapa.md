@@ -5,7 +5,7 @@ Permisos se comprueban en el servidor. El mapa distingue rutas ya implementadas 
 | Pantalla / control | Acción y contrato | Datos y comprobación |
 |---|---|---|
 | Entrar / Verificar / Confiar | POST /auth/login, /auth/totp, /auth/devices | usuario, sesión, dispositivo; revocación y expiración |
-| Invitar / Aceptar | POST /invitations, /invitations/accept | rol, familia, caducidad cinco días hábiles; enlace de entrada estable tras alta |
+| Invitar / Aceptar | POST /invitations, /invitations/accept | titular para permisos familiares, titular o administrador familiar para caja de proyecto, caducidad cinco días hábiles; enlace de entrada estable tras alta |
 | Seguridad / Restablecer / Revocar | POST /auth/recovery, DELETE /auth/devices/:id | TOTP como única prueba, uso único, revocación y auditoría |
 | Selector / Crear / Renombrar / Archivar proyecto | GET /books, POST /books, PATCH /books/:id | nombre editable, ID estable, familia, moneda, estado y miembros |
 | Titulares / Crear / Editar / Archivar / Reactivar | GET/POST/PATCH /families/:familyId/legal-entities; selector al crear o editar proyecto | código de país de dos letras e identificación por familia; todavía no contrasta códigos con ISO ni identifica RUC con SRI; historial inmutable, solo responsables; no asignar titulares archivados |
@@ -58,7 +58,7 @@ public/help.js filtra temas por rol y espacio. Iniciar recorrido coloca #guided-
 #outlook → public/outlook.js → src/outlook.ts → pagos, transferencias, planes y obligaciones. Cambio de plan o de obligación, movimiento, transferencia e importación invalidan la vista. tests/outlook.test.ts y scripts/check-outlook.mjs cubren fechas, saldos y estados del panel.
 
 ### Accesos de caja
-#cashier-access → public/cashier-access.js → src/cashiers.ts. GET y POST /api/v1/books/{book}/cashiers con familyId y DELETE sobre /{grantId}. Solo propietario del proyecto. GET lista 25 concesiones por página con usuario, fecha, cuentas y rubros, sin saldos. Un nuevo alcance requiere revocar y volver a conceder. El selector, invitaciones y diario usan public/book-pages.js. scripts/check-team.mjs y scripts/smoke-auth.ts verifican permisos y revocación.
+#cashier-access → public/cashier-access.js → src/cashiers.ts. GET y POST /api/v1/books/{book}/cashiers con familyId y DELETE sobre /{grantId}. Titular o administrador de la familia del proyecto. GET lista 25 concesiones por página con usuario, fecha, cuentas y rubros, sin saldos. Un nuevo alcance requiere revocar y volver a conceder. El selector, invitaciones y diario usan public/book-pages.js. scripts/check-team.mjs y scripts/smoke-auth.ts verifican permisos y revocación.
 
 ### Hogares independientes
 #new-family → public/family.js → POST /api/v1/families en src/families.ts. Requiere titular activo, origen válido, Idempotency-Key UUID y sourceFamilyId, name, currency, timeZone. Una operación por lote crea familia, membresía del titular y libro de hogar sin heredar usuarios ni cuentas. Los proyectos se agrupan por familia en el selector. Al asistente solo se le muestra el proyecto.
@@ -71,3 +71,7 @@ public/help.js filtra temas por rol y espacio. Iniciar recorrido coloca #guided-
 
 ### Diagnóstico temporal
 #diagnostic-log y public/diagnostic-log.js observan las consultas de los módulos de la aplicación. Registran hasta 12 fallos de red, HTTP 429 o 5xx en memoria, fecha, operación permitida, método, estado, duración del navegador, UUID de solicitud y SHA válidos. No almacenan cuerpos, rutas completas, mensajes de excepción, cookies ni parámetros. Descargar diagnóstico genera JSON solo en el dispositivo. Borrar, salir o recargar descarta el historial. El tiempo del navegador incluye red y espera, para CPU usar scripts/pilot-capacity.py. El registro de excepciones del Worker usa src/diagnostics.ts.
+
+### Personaje de ayuda
+
+`#companion-toggle` abre `#companion-panel`. Cada cambio de espacio cancela el recorrido, borra el error anterior y recalcula temas. La lista parte de los roles de `public/help.js` y se filtra otra vez por visibilidad al abrir. El evento local `guide-error` de `public/journal.js` comunica un código, sin el importe ni otros datos del formulario. Ver [perfil de caja y guía](guia-familiar.md).

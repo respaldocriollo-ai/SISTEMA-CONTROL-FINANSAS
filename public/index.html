@@ -3,13 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#102523">
+  <meta name="theme-color" content="#f2f5f8">
   <title>Sistema Control Finansas</title>
   <link rel="icon" href="/icon.png">
   <meta name="apple-mobile-web-app-title" content="Sistema Control Finansas">
   <link rel="apple-touch-icon" href="/icon.png">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/companion.css">
   <link rel="stylesheet" href="/savings.css">
   <link rel="stylesheet" href="/obligations.css">
   <link rel="stylesheet" href="/outlook.css">
@@ -23,7 +24,7 @@
     <img src="/icon.png" width="48" height="48" alt="">
     <strong>Sistema Control Finansas</strong>
     <label id="theme-setting"><span data-nav-label="theme">Tema</span>
-      <select id="appearance"><option value="forest" data-nav-label="forest">Bosque</option><option value="ocean" data-nav-label="ocean">Azul noche</option><option value="ink" data-nav-label="ink">Negro intenso</option></select>
+      <select id="appearance"><option value="porcelain" data-nav-label="porcelain">Porcelana</option><option value="forest" data-nav-label="forest">Bosque</option><option value="ocean" data-nav-label="ocean">Azul noche</option><option value="ink" data-nav-label="ink">Negro intenso</option></select>
     </label>
     <label><span id="locale-label">Idioma</span>
       <select id="locale"><option value="es">Español</option><option value="en">English</option></select>
@@ -90,6 +91,18 @@
     <section id="workspace" hidden>
       <h2 id="workspace-title">Tus espacios</h2>
       <button type="button" id="retry-books" hidden>Volver a cargar espacios</button>
+      <div class="book-actions">
+        <label><span id="book-label">Espacio</span> <select id="books"></select></label>
+        <button id="quick-entry" data-nav-label="shortcut" type="button" hidden>+ Registrar</button>
+      </div>
+      <section id="overview" hidden>
+        <p id="overview-period"></p>
+        <div class="totals">
+          <p><span id="income-label">Ingresos del período</span> <strong id="income-total"></strong></p>
+          <p><span id="expense-label">Egresos del período</span> <strong id="expense-total"></strong></p>
+          <p><span id="net-label"></span> <strong id="net-total"></strong></p>
+        </div>
+      </section>
       <details id="install-panel">
         <summary id="install-title">Instalar acceso rápido</summary>
         <p id="install-welcome" hidden>Tu cuenta ya está lista. Guarda el acceso de Finansas para volver a entrar.</p>
@@ -98,16 +111,6 @@
         <button id="install-button" type="button" hidden>Instalar aplicación</button>
         <p id="install-status" role="status" aria-live="polite"></p>
       </details>
-      <label><span id="book-label">Espacio</span> <select id="books"></select></label>
-      <button id="quick-entry" data-nav-label="shortcut" type="button" hidden>+ Registrar</button>
-        <section id="overview" hidden>
-        <p id="overview-period"></p>
-        <div class="totals">
-          <p><span id="income-label">Ingresos del período</span> <strong id="income-total"></strong></p>
-          <p><span id="expense-label">Egresos del período</span> <strong id="expense-total"></strong></p>
-          <p><span id="net-label"></span> <strong id="net-total"></strong></p>
-        </div>
-      </section>
       <details id="workspace-help" hidden>
         <summary id="workspace-help-title">Ayuda</summary>
         <div id="workspace-help-topics"></div>

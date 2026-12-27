@@ -1,6 +1,76 @@
 import assert from "node:assert/strict";
+import { enrollmentCode } from "./check-enrollment.ts";
+import { randomToken } from "../src/identity/crypto.ts";
+
+// Synthetic browser contexts never share session cookies or retain enrollment data.
+async function activateNewUser(issuer, prefix) {
+  const origin = new URL(issuer.url()).origin;
+  assert.equal(new URL(origin).hostname, "127.0.0.1");
+  await issuer.click("#invite-button");
+  await issuer.locator("#invite-link").waitFor();
+  const link = await issuer.inputValue("#invite-link");
+  assert.equal(new URL(link).origin, origin);
+  const page = await issuer.context().browser().newPage({ viewport: {width: 390, height: 844} });
+  page.setDefaultTimeout(15000);
+  await page.route("**/*", route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  try {
+    await page.goto(link);
+    await page.fill("#activation-start [name=username]", prefix + crypto.randomUUID());
+    await page.fill("#activation-start [name=password]", randomToken());
+    await page.click("#activation-next");
+    await page.locator("#activation-key").waitFor();
+    const code = await enrollmentCode(await page.innerText("#activation-key"));
+    await page.fill("#activation-verify [name=code]", code);
+    await page.click("#activation-confirm");
+    await page.click("#activation-done");
+    await page.locator("#books option").first().waitFor({ state:"attached" });
+    return page;
+  } catch (error) {
+    await page.close();
+    throw error;
+  }
+}
+
+export async function checkProjectInvitation(page) {
+  await page.selectOption("#books","synthetic-family:synthetic-home");
+  await page.click("#invite-title");
+  await page.selectOption("#invite-form select", "administrator");
+  const manager = await activateNewUser(page, "manager-");
+  try {
+    await manager.selectOption("#books","synthetic-family:synthetic-home");
+    assert.ok(await manager.isHidden("#invite-panel"));
+    await manager.selectOption("#books","synthetic-family:synthetic-shop");
+    assert.ok(await manager.isVisible("#cashier-access"));
+    await manager.click("#invite-title");
+    assert.equal(await manager.inputValue("#invite-form select"), "cashier");
+    assert.equal(await manager.locator("#invite-form option:enabled").count(), 1);
+    await manager.check('#invite-accounts [value="shop-cash"]');
+    assert.ok(await manager.isDisabled("#invite-button"));
+    await manager.check('#invite-accounts [value="shop-income"]');
+    const employee = await activateNewUser(manager, "staff-");
+    try {
+      assert.equal(await employee.locator("#books option").count(), 1);
+      assert.equal(await employee.inputValue("#books"), "synthetic-family:synthetic-shop");
+      assert.ok(await employee.isHidden("#invite-panel"));
+      assert.ok(await employee.isHidden("#cashier-access"));
+      await employee.click("#companion-toggle");
+      const panel = employee.locator("#companion-panel");
+      await panel.waitFor();
+      const topics = await panel.textContent();
+      assert.match(topics, /Registrar atenciones/);
+      assert.doesNotMatch(topics, /Dar acceso a una asistente|Crear un proyecto/);
+    } finally { await employee.close(); }
+    await manager.uncheck('#invite-accounts [value="shop-income"]');
+    assert.ok(await manager.isHidden("#invite-link"));
+    assert.equal(await manager.inputValue("#invite-link"), "");
+  } finally { await manager.close(); }
+  await page.click("#invite-title");
+  console.log("Family administrator activation, project invitation and isolated employee workspace verified.");
+}
+
 export async function checkTeam(page) {
   assert.equal(new URL(page.url()).hostname,"127.0.0.1");
+  await checkProjectInvitation(page);
   const team=page.locator("#cashier-access");
   assert.ok(await team.isHidden());
   await page.selectOption("#books","synthetic-family:synthetic-shop");

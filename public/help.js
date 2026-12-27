@@ -1,5 +1,13 @@
+import {companion} from "./companion.js";
 const topics = {
   es: {
+    trusted: ["Revisar mis dispositivos", ["Identifica cada dispositivo por su nombre. Si ya no lo controlas, retira su acceso.", "Comprueba el listado después del cambio. Si perdiste el autenticador, pide ayuda al titular familiar."]],
+    install: ["Instalar el acceso directo", ["Instala Finansas desde el navegador compatible o añade la página de inicio a la pantalla principal.", "Guarda el acceso estable para volver a entrar. El enlace de invitación se usa una sola vez."]],
+    transfers: ["Mover dinero entre cuentas", ["Elige cuentas distintas de origen y destino dentro del mismo espacio.", "Verifica fecha e importe. Una transferencia interna no es una venta ni un gasto."]],
+    reconcile: ["Conciliar con el estado de cuenta", ["Elige la cuenta e indica las fechas del estado bancario. Copia los saldos inicial y final.", "Compara la diferencia con el diario antes de registrar correcciones. Evita duplicar movimientos."]],
+    csv: ["Importar movimientos", ["Descarga la plantilla. Usa hasta 100 ingresos o egresos del mismo proyecto en su moneda.", "Revisa fechas, importes y posibles duplicados en la vista previa antes de confirmar."]],
+    catalog: ["Preparar las cajas y los rubros", ["Crea una cuenta para cada caja que deba tener un corte propio. Usa nombres fáciles de reconocer.", "Crea rubros de ingreso y gasto. Al invitar a personal, autoriza únicamente los necesarios."]],
+    recover: ["Ayudar a recuperar el acceso", ["Confirma la identidad de la persona y revisa los dispositivos. Bloquea el equipo perdido.", "Genera un enlace de reemplazo para su usuario y entrégalo en privado. Nunca pidas su contraseña ni sus códigos."]],
     guide:"Iniciar recorrido", next:"Siguiente", back:"Anterior", finish:"Finalizar", exit:"Salir de la guía",
     family:["Abrir otra familia",[
       "Crea otra familia para un hogar independiente. Para otro negocio de la misma familia usa Crear proyecto.",
@@ -86,6 +94,13 @@ const topics = {
     ]],
   },
   en: {
+    trusted: ["Review my devices", ["Identify each device by name. Revoke access for devices you no longer control.", "Check the list afterwards. If you lost your authenticator, ask the family owner for help."]],
+    install: ["Install the shortcut", ["Install Finansas in a supported browser or add the home page to your home screen.", "Use the permanent shortcut for future visits. Invitation links are single use."]],
+    transfers: ["Move funds between accounts", ["Choose distinct source and destination accounts in the same workspace.", "Check date and amount. Internal transfers are neither sales nor expenses."]],
+    reconcile: ["Reconcile a bank statement", ["Select the account and statement dates. Enter the opening and closing balances.", "Compare differences against the journal before correcting entries. Avoid duplicates."]],
+    csv: ["Import transactions", ["Download the template. Use up to 100 income or expense records in the same project currency.", "Review dates, amounts and potential duplicates in the preview before confirming."]],
+    catalog: ["Set up cash accounts and categories", ["Create one account for each cash desk that needs its own report. Choose recognizable names.", "Set up income and expense categories. Grant staff only the ones required."]],
+    recover: ["Help someone recover access", ["Verify their identity and review the devices. Block the lost device.", "Generate a replacement link and share it privately. Never request passwords or codes."]],
     guide:"Start tour", next:"Next", back:"Previous", finish:"Finish", exit:"Exit tour",
     family:["Start a separate family",[
       "Create another family for an independent household. Use Create project for another business within this family.",
@@ -174,6 +189,7 @@ const topics = {
 };
 
 const destinations = {
+  trusted:"#devices-panel", install:"#install-panel", transfers:"#transfer-panel", reconcile:"#reconciliation-panel", csv:"#history-import-panel", catalog:"#catalog-panel", recover:"#family-devices",
   project:"#manage-panel",family:"#new-family",team:"#cashier-access",finance:"#finance-preview", savings:"#savings", obligations:"#obligations", outlook:"#outlook", inventory:"#inventory",
   entry: "#entry", activity: "#cash-activity", close: "#closure-panel",
   budgets: "#budgets", suppliers: "#suppliers-panel", calendar: "#money-calendar", small: "#report-panel", cut: "#cash-cut", invite: "#invite-panel", consolidated: "#consolidation",
@@ -201,6 +217,9 @@ export function createHelp(locale) {
       return;
     }
     status.textContent = "";
+    for (let parent=target.parentElement;parent;parent=parent.parentElement) {
+      if (parent.tagName==="DETAILS") parent.open=true;
+    }
     if (target.tagName==="DETAILS") {
       target.open = true;
       target.querySelector("summary").after(guide);
@@ -235,6 +254,7 @@ export function createHelp(locale) {
     step(0);
   }
 
+  const updateCompanion = companion(locale,destinations,start);
   function render() {
     const words = topics[locale()];
     const nextKey = [locale(), role, kind].join(":");
@@ -246,8 +266,12 @@ export function createHelp(locale) {
     status.textContent = "";
     const keys = role === "cashier" ? ["entry", "activity", "close", "cut"] :
       ["owner", "administrator"].includes(role) ?
-        [...(role==="owner"?["family"]:[]), "project", "entry", "activity", "close", "cut", ...(role === "owner" && kind === "project" ? ["invite","team"] : []), "budgets", "savings", "obligations", "outlook", "finance", "inventory", "calendar", "suppliers", "small", "consolidated"] :
+        [...(role==="owner"?["family"]:[]), "project", "entry", "activity", "close", "cut", ...(kind === "project" ? ["invite","team"] : []), "budgets", "savings", "obligations", "outlook", "finance", "inventory", "calendar", "suppliers", "small", "consolidated"] :
         ["budgets", "savings", "obligations", "outlook", "finance", "inventory", "calendar", "small", "consolidated"];
+    if (role) keys.push("trusted","install");
+    if (["owner","administrator"].includes(role)) keys.unshift("catalog","transfers","reconcile","csv");
+    if (role==="owner") keys.push("recover");
+    updateCompanion(words,keys,role);
     list.replaceChildren(...keys.map(key => {
       const [title, steps] = words[key];
       const section = document.createElement("details");
@@ -267,6 +291,9 @@ export function createHelp(locale) {
           return;
         }
         status.textContent = "";
+        for (let parent=target.parentElement;parent;parent=parent.parentElement) {
+          if (parent.tagName==="DETAILS") parent.open=true;
+        }
         if (target.tagName === "DETAILS") {
           target.open = true;
           target.querySelector("summary").focus();
@@ -284,6 +311,7 @@ export function createHelp(locale) {
   return {
     render,
     open(book) {
+      renderedKey = undefined;
       stop();
       role = book?.role;
       kind = book?.kind;

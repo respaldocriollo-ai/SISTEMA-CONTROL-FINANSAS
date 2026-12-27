@@ -17,8 +17,12 @@ const messages = {
     check: "Comprobar conexión",
     accessTitle: "Iniciar sesión",
     recover: "Recuperar acceso",
-    inviteTitle: "Invitar a la familia", inviteRole: "Permiso", inviteReader: "Lectura",
-    inviteAdmin: "Administración", inviteCashier: "Caja de este proyecto",
+    inviteTitle: "Invitar a una persona", inviteRole: "Permiso", inviteReader: "Lectura de toda la familia",
+    inviteKinds: {cash:"Caja",income:"Ingreso",expense:"Egreso"},
+    inviteInstructions: "Acceso solo a las cajas y rubros marcados de este proyecto. Elige al menos una caja y un rubro, hasta 20 opciones.",
+    inviteFamilyWarning: "Este permiso incluye el hogar y los proyectos familiares. Para personal de caja, abre el proyecto y elige Caja de este proyecto.",
+    inviteLoading: "Cargando cajas y rubros…", inviteMissing: "Crea al menos una caja y un rubro activo en Cuentas y rubros.",
+    inviteAdmin: "Administración de toda la familia", inviteCashier: "Caja de este proyecto",
     inviteAccounts: "Selecciona las cajas y los rubros permitidos", inviteButton: "Generar enlace de cinco días hábiles",
     inviteLink: "Copia el enlace de invitación", inviteError: "No se pudo generar la invitación.",
     username: "Usuario",
@@ -53,8 +57,12 @@ const messages = {
     check: "Check connection",
     accessTitle: "Sign in",
     recover: "Recover access",
-    inviteTitle: "Invite to family", inviteRole: "Permission", inviteReader: "Read access",
-    inviteAdmin: "Administration", inviteCashier: "Cash desk for this project",
+    inviteTitle: "Invite a person", inviteRole: "Permission", inviteReader: "Family-wide read access",
+    inviteKinds: {cash:"Cash account",income:"Income",expense:"Expense"},
+    inviteInstructions: "Access only to the selected accounts and categories in this project. Select at least one cash account and one category, up to 20 choices.",
+    inviteFamilyWarning: "This includes the household and family projects. For cashiers, open the project and choose Cash desk for this project.",
+    inviteLoading: "Loading accounts and categories…", inviteMissing: "Create at least one active cash account and category in Accounts and categories.",
+    inviteAdmin: "Family-wide administration", inviteCashier: "Cash desk for this project",
     inviteAccounts: "Select the permitted cash accounts and categories", inviteButton: "Generate five-business-day link",
     inviteLink: "Copy the invitation link", inviteError: "Could not generate the invitation.",
     username: "Username",
@@ -112,13 +120,17 @@ const logout = document.querySelector("#logout-button");
 const books = document.querySelector("#books");
 let availableBooks = [];
 let selectedBook;
-let inviteError = false;
+let inviteError, inviteVersion = 0, inviteBusy = false;
 const invitePanel = document.querySelector("#invite-panel");
 const inviteForm = document.querySelector("#invite-form");
 const inviteLink = document.querySelector("#invite-link");
 const inviteLinkRow = document.querySelector("#invite-link-row");
 const inviteScope = document.querySelector("#invite-account-scope");
 const inviteAccounts = document.querySelector("#invite-accounts");
+const inviteInstructions = document.createElement("p");
+inviteInstructions.id = "invite-instructions";
+inviteForm.elements.role.setAttribute("aria-describedby", inviteInstructions.id);
+inviteScope.before(inviteInstructions);
 const consolidation = createConsolidation(() => locale.value);
 const familyPanel=createFamilyPanel(()=>locale.value,book=>showWorkspace(bookKey(book)));
 const cashierAccess = createCashierAccess(() => locale.value);
@@ -134,15 +146,14 @@ function selectBook(book) {
   cashierAccess.open(book);
   familyPanel.open(book);
   consolidation.open(book);
-  inviteError = false;
-  invitePanel.hidden = book?.role !== "owner";
-  inviteLinkRow.hidden = true;
-  inviteLink.value = "";
+  const canInviteStaff = book?.kind === "project" && ["owner", "administrator"].includes(book.role);
+  invitePanel.hidden = book?.role !== "owner" && !canInviteStaff;
   inviteForm.reset();
-  inviteForm.elements.role.options[2].hidden = book?.kind !== "project";
-  inviteForm.elements.role.options[2].disabled = book?.kind !== "project";
-  inviteScope.hidden = true;
-  inviteAccounts.replaceChildren();
+  for (const option of inviteForm.elements.role.options) {
+    option.disabled = option.hidden = option.value === "cashier" ? !canInviteStaff : book?.role !== "owner";
+  }
+  inviteForm.elements.role.value = canInviteStaff ? "cashier" : "reader";
+  resetInvitation();
   render();
   management.open(book);
   return journal.open(book);
@@ -196,7 +207,12 @@ function render() {
   inviteForm.elements.role.options[0].textContent = copy.inviteReader;
   inviteForm.elements.role.options[1].textContent = copy.inviteAdmin;
   inviteForm.elements.role.options[2].textContent = copy.inviteCashier;
-  document.querySelector("#invite-status").textContent = inviteError ? copy.inviteError : "";
+  inviteInstructions.textContent = inviteScope.hidden ? copy.inviteFamilyWarning : copy.inviteInstructions;
+  document.querySelector("#invite-status").textContent = inviteError ? copy[inviteError] : "";
+  for (const kind of inviteAccounts.querySelectorAll("[data-invite-kind]")) {
+    kind.textContent = copy.inviteKinds[kind.dataset.inviteKind] + " · ";
+  }
+  updateInviteButton();
 }
 
 function installHelp(language) {
@@ -396,63 +412,104 @@ logout.addEventListener("click", async () => {
   }
 });
 
-inviteForm.elements.role.addEventListener("change", async () => {
-  const book = selectedBook;
-  const role = inviteForm.elements.role.value;
-  inviteScope.hidden = role !== "cashier";
+function clearInviteLink() {
+  inviteLinkRow.hidden = true;
+  inviteLink.value = "";
+}
+
+function updateInviteButton() {
+  const checked = [...inviteAccounts.querySelectorAll("input:checked")];
+  const cash = checked.filter(input => input.dataset.kind === "cash").length;
+  const invalid = !inviteScope.hidden && (!cash || cash === checked.length || checked.length > 20);
+  inviteForm.querySelector("button").disabled = inviteBusy || invalid;
+  inviteForm.elements.role.disabled = inviteScope.disabled = inviteBusy;
+}
+
+function resetInvitation() {
+  ++inviteVersion;
+  inviteBusy = false;
+  inviteError = null;
+  clearInviteLink();
   inviteAccounts.replaceChildren();
-  inviteError = false;
-  if (!book || role !== "cashier") return;
+  inviteScope.hidden = inviteForm.elements.role.value !== "cashier";
+  if (invitePanel.open) loadInviteAccounts();
+}
+
+async function loadInviteAccounts() {
+  const book = selectedBook;
+  if (!book || invitePanel.hidden || inviteScope.hidden || inviteAccounts.childElementCount || inviteError === "inviteLoading") return;
+  const version = inviteVersion;
+  inviteError = "inviteLoading";
+  render();
   try {
     const path = "/api/v1/books/" + encodeURIComponent(book.id) + "/accounts?familyId=" + encodeURIComponent(book.familyId);
     const { accounts } = await loadAccountPages(path);
-    if (book !== selectedBook || inviteForm.elements.role.value !== role) return;
-    for (const account of accounts.filter(account => ["cash", "income", "expense"].includes(account.kind))) {
+    if (version !== inviteVersion) return;
+    const choices = accounts.filter(a => !a.archivedAt && ["cash", "income", "expense"].includes(a.kind));
+    for (const account of choices) {
       const label = document.createElement("label");
       label.className = "checkbox";
       const checkbox = document.createElement("input");
       checkbox.type = "checkbox";
       checkbox.name = "accountIds";
       checkbox.value = account.id;
-      label.append(checkbox, account.name);
+      checkbox.dataset.kind = account.kind;
+      const kind = document.createElement("span");
+      kind.dataset.inviteKind = account.kind;
+      label.append(checkbox, kind, account.name);
       inviteAccounts.append(label);
     }
-    inviteError = !inviteAccounts.children.length;
+    inviteError = choices.some(a => a.kind === "cash") && choices.some(a => a.kind !== "cash") ? null : "inviteMissing";
   } catch {
-    if (book === selectedBook) inviteError = true;
+    if (version !== inviteVersion) return;
+    inviteError = "inviteError";
   }
   render();
+}
+
+invitePanel.addEventListener("toggle", () => {
+  if (invitePanel.open) loadInviteAccounts();
+});
+inviteForm.elements.role.addEventListener("change", () => {
+  resetInvitation();
+  render();
+});
+inviteAccounts.addEventListener("change", () => {
+  clearInviteLink();
+  updateInviteButton();
 });
 
 inviteForm.addEventListener("submit", async event => {
   event.preventDefault();
-  if (selectedBook?.role !== "owner") return;
   const book = selectedBook;
-  const submit = inviteForm.querySelector("button");
-  submit.disabled = true;
-  inviteError = false;
-  inviteLinkRow.hidden = true;
+  const role = inviteForm.elements.role.value;
+  if (!book || invitePanel.hidden || inviteForm.querySelector("button").disabled ||
+      (book.role !== "owner" && !(book.role === "administrator" && book.kind === "project" && role === "cashier"))) return;
+  const version = inviteVersion;
+  const accountIds = new FormData(inviteForm).getAll("accountIds");
+  inviteBusy = true;
+  inviteError = null;
+  clearInviteLink();
   render();
   try {
     const response = await fetch("/api/v1/invitations", { method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        familyId: book.familyId, role: inviteForm.elements.role.value, bookId: book.id,
-        accountIds: new FormData(inviteForm).getAll("accountIds"),
-      }),
+      body: JSON.stringify({ familyId: book.familyId, role, bookId: book.id, accountIds }),
     });
     if (!response.ok) throw new Error();
     const { path } = await response.json();
-    if (selectedBook !== book) return;
+    if (version !== inviteVersion) return;
     inviteLink.value = new URL(path, location.origin).href;
     inviteLinkRow.hidden = false;
     inviteLink.focus();
     inviteLink.select();
   } catch {
-    if (selectedBook === book) inviteError = true;
+    if (version === inviteVersion) inviteError = "inviteError";
   } finally {
-    submit.disabled = false;
-    render();
+    if (version === inviteVersion) {
+      inviteBusy = false;
+      render();
+    }
   }
 });
 

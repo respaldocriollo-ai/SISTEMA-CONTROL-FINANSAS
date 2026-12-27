@@ -19,8 +19,8 @@
   min-width: 0; padding: .85rem; border-radius: .55rem; background: var(--panel);
   border: 1px solid var(--line); border-top: .25rem solid var(--line);
 }
-#inventory article[data-stock=low] { border-top-color: #ffd0aa; }
-#inventory article[data-stock=low] > strong { color: #ffd0aa; }
+#inventory article[data-stock=low] { border-top-color: var(--warning); }
+#inventory article[data-stock=low] > strong { color: var(--warning); }
 #inventory h4 { margin: 0; font-size: 1.08rem; }
 #inventory p { margin: .45rem 0; }
 #inventory ol { padding-inline-start: 1.3rem; }
