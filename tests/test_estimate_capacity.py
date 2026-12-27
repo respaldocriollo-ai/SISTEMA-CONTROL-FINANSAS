@@ -33,6 +33,12 @@ class ScenarioTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             json.loads('{"boxes":1,"boxes":2}',object_pairs_hook=mod["unique"])
 
+    def test_current_release(self):
+        costs=mod["rates"](mod["LATEST"].read_text())
+        self.assertEqual(len(costs),21)
+        self.assertEqual(costs["workpaper"],31)
+        self.assertEqual(costs["portfolio"],36)
+
     def test_evidence(self):
         costs=mod["rates"](mod["TABLE"].read_text())
         self.assertEqual(len(costs),19)

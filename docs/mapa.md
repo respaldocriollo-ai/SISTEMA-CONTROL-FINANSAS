@@ -130,3 +130,19 @@ Los prefijos B y T representan `/api/v1/books/:book` con `familyId` y `/api/v1/f
 | Letra e idioma | #text-size y #locale, navigation.js | Preferencias del dispositivo, sin datos de la familia | check-navigation.mjs |
 
 Los documentos fiscales son internos. Consultar [declaraciones](declaraciones-internas.md), [conector](conector-facturacion-v1.md) y [cierres](cierres-y-avisos.md) antes de cambiar estos contratos.
+
+## Rutas de verificación del piloto 1a737a5
+
+| Acción | Pantalla y lógica | Servicio o dependencia | Prueba |
+|---|---|---|---|
+| Elegir profesional y confirmar destino de pago mixto | public/journal.js | src/journal-routes.ts | scripts/check-multiple-cash.mjs |
+| Filtrar faltantes y compartir actividades seleccionadas | public/cash-cut.js | src/cash-cut-report.ts, File y Web Share | scripts/smoke-cash-cut-ui-chromium.mjs |
+| Consultar equipo bloqueado y sesión pendiente | public/device-list.js | src/identity/device-list.ts y device-management.ts | tests/device-status.test.ts |
+| Verificar vencimiento del enlace | public/invitation-expiry.js | src/identity/invitations.ts y platform-invitations.ts | scripts/check-invitation-expiry.mjs |
+| Simular margen y reserva en moneda del proyecto | public/outlook.js | GET outlook, cálculo local sin guardar | scripts/check-outlook.mjs |
+| Recorrer calendario y exportar selección | public/agenda.js y calendar-export.js | GET calendar | scripts/check-calendar-keys.mjs y check-calendar-export.mjs |
+| Descargar presupuesto por rubro | public/budgets.js y budget-export.js | datos del presupuesto mensual | scripts/check-budget-export.mjs y check-budget-mobile.mjs |
+| Revisar y descargar estados fiscales | public/fiscal-filings.js | src/fiscal-filings.ts | scripts/check-fiscal.mjs |
+| Revalidar papel de trabajo mensual o período | public/fiscal-workpaper.js y fiscal-period.js | src/fiscal-workpaper.ts | scripts/check-fiscal-download.ts y check-report-isolation.mjs |
+| Revalidar cartera PDF o Excel | public/invoice-portfolio.js | src/integrations/invoice-portfolio.ts | scripts/check-portfolio-pdf.mjs y tests/report-isolation.test.ts |
+| Estimar cuota restante en un escenario | scripts/estimate-capacity.py | docs/capacidad-1a737a5.md con --latest | tests/test_estimate_capacity.py |

@@ -14,7 +14,7 @@ minimum={"calendar":1,"statement":2,"trial":2,"alerts":3,"contracts":3,
          "consolidated":2,"summary":2,"report":3,"loan-calendar":1,
          "events":3,"loan-statement":3,"loan-report":3,"installments":2,
          "shifts":1,"deliveries":2,"fiscal-profile":2,"filings":1,
-         "filing-history":1,"match-daily":3}
+         "filing-history":1,"match-daily":3,"workpaper":1,"portfolio":1}
 
 def windows(records, isolated=False):
     if not 2<=len(records)<=9 or records[-1]!={"closed":True}:

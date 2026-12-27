@@ -21,3 +21,7 @@ Las 19 etiquetas de lectura y sus mediciones figuran en [la tabla del piloto](ca
 Los valores de ejemplo son hipotéticos. Cuatro cajas generan 120 lecturas HTTP entre todas y 81 674 filas leídas. Con el uso adicional propuesto, el escenario suma 10 120 solicitudes, 581 674 filas leídas y 15 000 escritas. El margen del 25 % en el ejemplo es configurable. Cada saldo remaining es la diferencia frente al límite reducido por el margen. Una cifra negativa significa que habría que revisar el escenario. Se devuelve estado 2 si no cabe o la entrada es inválida.
 
 La estimación utiliza los [límites de referencia](cloudflare.md) del plan gratuito. No determina el plan contratado, la capacidad restante real, el costo de Durable Objects, el almacenamiento ni la CPU por operación. La densidad de movimientos, el período y los índices cambian el consumo. Repetir las sondas antes de extrapolar a otras cargas. No se aprueba la salida por el resultado de una simulación.
+
+## Comparar la siguiente versión
+
+Con `python3 scripts/estimate-capacity.py scripts/fixtures/volume-example.json --latest` se utiliza la [medición de 21 rutas](capacidad-1a737a5.md). La salida identifica la tabla usada en evidence. El escenario admite además las claves workpaper y portfolio. Una consulta anual de doce meses del papel de trabajo y su posterior descarga implican 24 solicitudes al revalidar los doce meses. Medir otra vez con el volumen previsto antes de planificar el lanzamiento.

@@ -5,6 +5,7 @@ import json
 import re
 
 TABLE = Path(__file__).resolve().parents[1] / "docs/capacidad-e669ec1.md"
+LATEST = TABLE.with_name("capacidad-1a737a5.md")
 LIMITS = {"requests": 100_000, "rowsRead": 5_000_000, "rowsWritten": 100_000}
 
 
@@ -70,10 +71,14 @@ def unique(pairs):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("scenario", type=Path)
+    parser.add_argument("--latest", action="store_true",
+                        help="Usar la muestra de 21 rutas del Worker 1a737a5")
     args = parser.parse_args()
     try:
         data = json.loads(args.scenario.read_text(), object_pairs_hook=unique)
-        result = estimate(data, rates(TABLE.read_text()))
+        table = LATEST if args.latest else TABLE
+        result = estimate(data, rates(table.read_text()))
+        result["evidence"] = table.name
     except (OSError, TypeError, ValueError):
         parser.error("Revisar escenario y tabla de capacidad. Ver docs/escenarios-capacidad.md")
     print(json.dumps(result, indent=2))

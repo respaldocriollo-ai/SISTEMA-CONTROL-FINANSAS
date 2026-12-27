@@ -23,7 +23,7 @@ class CapacityTest(unittest.TestCase):
 
     def test_shift_and_fiscal_probe_minimums(self):
         probe=runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/verify-pilot-probes.py"))
-        for key in ("alerts","shifts","deliveries","fiscal-profile","filings","filing-history","match-daily"):
+        for key in ("alerts","shifts","deliveries","fiscal-profile","filings","filing-history","match-daily","portfolio","workpaper"):
             count=probe["minimum"][key]*10
             for n,expected in ((count-1,"pending"),(count,"verified_read_sample")):
                 result={"readStatus":"verified_read_sample","d1":[{"sum":{"readQueries":n}}]}

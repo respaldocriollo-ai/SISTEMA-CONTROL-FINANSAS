@@ -11,8 +11,8 @@ const [mode,...args]=process.argv.slice(2);
 const local=mode==="--local";
 const version=local?"0".repeat(40):args.shift();
 const selected=args.length?args[0].split(","):labels;
-const fiscal=selected.some(k=>["fiscal-profile","filings","filing-history"].includes(k));
-const daily=selected.includes("match-daily");
+const fiscal=selected.some(k=>["fiscal-profile","filings","filing-history","workpaper"].includes(k));
+const daily=selected.includes("match-daily") || selected.includes("portfolio");
 const origin=local?"https://local.invalid":"https://sistema-control-finansas-piloto.mundo-aventuras-saber.workers.dev";
 const directory="/workspace/scratch/finansas-pilot-fixture/";
 const pin="578f8f994f7c1bcf0102e928f5af6e53a6a16929a46b35ad782db6a18e1517a5";
@@ -54,8 +54,19 @@ async function api(path,body){
     session=res.headers.getSetCookie().map(v=>v.split(";")[0]).find(v=>/^__Host-finansas_session=[a-f0-9]{64}$/.test(v));
     check(session);
   }
-  check(!res.redirected && res.status===200 && res.headers.get("cache-control")==="no-store" &&
-    res.headers.get("x-finansas-version")===version);
+  // Only fixed labels and numeric status can enter diagnostics.
+  if(res.redirected || res.status!==200){
+    stage+=" · HTTP "+res.status;
+    check(false);
+  }
+  if(res.headers.get("cache-control")!=="no-store"){
+    stage+=" · caché inesperada";
+    check(false);
+  }
+  if(res.headers.get("x-finansas-version")!==version){
+    stage+=" · versión distinta";
+    check(false);
+  }
   const value=await res.json();
   check(value && !value.code);
   return value;
@@ -72,9 +83,12 @@ async function verifyScope(book,holderId,matchId){
     if(!rows.nextCursor) break;
     cursor=rows.nextCursor;
   }
+  stage="proyecto de caja";
   check(books.some(b=>b.id===book));
+  stage="proyecto de facturación";
   if(daily) check(books.some(b=>b.id===matchId && b.kind==="project" && b.currency==="USD" && b.name===project));
   if(fiscal){
+    stage="titular fiscal de prueba";
     const result=await api("families/"+family+"/legal-entities");
     check(!result.nextCursor && result.legalEntities.some(l=>l.id===holderId && !l.archivedAt &&
       l.name===holder && l.country==="EC" && l.taxIdentifier==="0000000000002"));
@@ -84,7 +98,7 @@ async function verifyScope(book,holderId,matchId){
 
 async function run(){
   check((mode==="--pilot" || local) && /^[a-f0-9]{40}$/.test(version??"") && args.length<=1 &&
-    selected.length>0 && new Set(selected).size===selected.length && selected.every(k=>labels.includes(k)));
+    selected.length>0 && selected.length<=8 && new Set(selected).size===selected.length && selected.every(k=>[...labels,"workpaper","portfolio"].includes(k)));
   const {owner,book,holderId,matchId}=local?await localFixture():pilotFixture();
   check(uuid(book) && (!daily || (uuid(matchId) && matchId!==book)) && (!fiscal || uuid(holderId)) &&
     typeof owner.password==="string" && owner.password.length>0 && /^[a-f0-9]{40}$/i.test(owner.totpHex));
@@ -101,6 +115,8 @@ async function run(){
   const entity="families/"+family+"/legal-entities/"+holderId+"/";
   const annual=entity+"fiscal-filings?year=2025";
   const paths={
+    workpaper:entity+"fiscal-workpaper?month=2025-02",
+    portfolio:"books/"+matchId+"/invoice-portfolio"+scope+"&asOf="+invoiceDay+"&state=all&offset=0&export=1",
     alerts:root+"notifications"+scope,
     shifts:root+"cash-closure"+scope+"&date="+shiftDay+"&shifts=1&offset=0",
     deliveries:root+"invoice-deliveries"+scope+"&offset=0",
@@ -110,6 +126,11 @@ async function run(){
     "match-daily":"books/"+matchId+"/invoice-matches"+scope+"&date="+invoiceDay+"&export=daily"
   };
   const verify={
+    workpaper:v=>v.month==="2025-02" && v.holder?.id===holderId && v.reviewRequired===true &&
+      v.projects?.length===0 && v.totals?.length===0 && v.warnings.includes("NO_PROJECTS"),
+    portfolio:v=>v.bookId===matchId && v.issuerTaxId==="SYNTH-QA-MATCH-001" && v.asOf===invoiceDay &&
+      v.currency==="USD" && v.reviewRequired===true && v.nextOffset===null && v.invoices?.length===1 &&
+      v.invoices[0].invoiceId==="qa-match-v1" && v.invoices[0].netCollectedMinor==="1500" && v.totals?.dueMinor==="0",
     alerts:v=>Array.isArray(v.notifications) && v.notifications.length<=10 && v.notifications.every(n=>n.kind && n.effectiveDate),
     shifts:v=>v.date===shiftDay && Array.isArray(v.shifts) && v.shifts.length<=20 &&
       v.shifts.every(s=>s.date===shiftDay && typeof s.late==="boolean" && Number.isSafeInteger(s.closedAt)),
