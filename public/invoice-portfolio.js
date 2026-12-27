@@ -1,0 +1,193 @@
+import {apiFetch} from "./diagnostic-log.js";
+import {buildTableXlsx,decimalAmount,save} from "./report-export.js";
+
+const labels={
+  es:{title:"Cartera de comprobantes",guide:"Saldos de documentos importados a la fecha de corte. Se revisan por separado del diario y de las cuentas por cobrar. Un saldo cero no confirma la conciliación bancaria.",
+    date:"Fecha de corte",state:"Estado",all:"Todos",pending:"Por vencer o para hoy",overdue:"Vencidos",settled:"Saldo cero",refund_due:"Por devolver",
+    run:"Consultar cartera",previous:"Anterior",next:"Siguiente",download:"Descargar Excel",busy:"Consultando…",empty:"Sin documentos para este filtro.",
+    error:"No se pudo comprobar la cartera. Actualiza la bandeja e inténtalo de nuevo.",capacity:"Hay demasiados documentos. Ajusta la fecha de corte o el estado.",
+    invoiceCount:"Comprobantes",dueMinor:"Por cobrar",overdueMinor:"De los cuales vencidos",refundDueMinor:"Por devolver",
+    netMinor:"Neto documental",netCollectedMinor:"Cobro neto",number:"Número",dueDate:"Vencimiento",issued:"Emisión",point:"Punto",site:"Establecimiento",
+    summary:"Resumen",currency:"Moneda",issuer:"Emisor",page:"Página",project:"Proyecto",unknown:"Sin fecha"},
+  en:{title:"Invoice balances",guide:"Imported document balances at the cutoff date. These are separate from the journal and receivables. A zero balance does not confirm bank reconciliation.",
+    date:"As of",state:"Status",all:"All",pending:"Due today or later",overdue:"Overdue",settled:"Zero balance",refund_due:"Refund due",
+    run:"Review balances",previous:"Previous",next:"Next",download:"Download Excel",busy:"Loading…",empty:"No documents for this filter.",
+    error:"Could not verify balances. Refresh the inbox and retry.",capacity:"Too many documents. Change the cutoff date or status.",
+    invoiceCount:"Documents",dueMinor:"Outstanding",overdueMinor:"Of which overdue",refundDueMinor:"Refund due",
+    netMinor:"Net invoice",netCollectedMinor:"Net received",number:"Number",dueDate:"Due date",issued:"Issued",point:"Point",site:"Establishment",
+    summary:"Summary",currency:"Currency",issuer:"Issuer",page:"Page",project:"Project",unknown:"Undated"}
+};
+const states=["all","pending","overdue","settled","refund_due"];
+const amounts=["netMinor","netCollectedMinor","dueMinor","refundDueMinor"];
+const totals=["dueMinor","overdueMinor","refundDueMinor"];
+const node=(tag,value="")=>Object.assign(document.createElement(tag),{textContent:value});
+
+export function verifyPortfolio(data,scope,complete=false){
+  const check=ok=>{if(!ok) throw Error("INVALID_PORTFOLIO");};
+  const amount=value=>{
+    check(typeof value==="string" && /^\d+$/.test(value));
+    return BigInt(value);
+  };
+  check(data?.reviewRequired===true && states.includes(data.state));
+  for(const key of ["bookId","issuerTaxId","currency","asOf","state"]) check(data[key]===scope[key]);
+  const count=data.totals.invoiceCount;
+  check(Number.isSafeInteger(count) && count>=0 && Array.isArray(data.invoices));
+  const limit=complete?500:25;
+  const offset=complete?0:scope.offset;
+  check(offset<=count && data.invoices.length===Math.min(limit,count-offset));
+  check(data.nextOffset===(offset+limit<count?offset+limit:null));
+  if(complete) check(count<=limit);
+  const seen=new Set(),sums={dueMinor:0n,overdueMinor:0n,refundDueMinor:0n};
+  for(const row of data.invoices){
+    const key=row.invoiceId;
+    check(row.invoiceId && !seen.has(key) && row.date<=data.asOf);
+    seen.add(key);
+    const [net,received,due,refund]=amounts.map(field=>amount(row[field]));
+    check(net-received===due-refund && !(due && refund));
+    const overdue=due>0n && row.dueDate && row.dueDate<data.asOf;
+    check(row.state===(refund?"refund_due":overdue?"overdue":due?"pending":"settled"));
+    check(data.state==="all" || row.state===data.state);
+    sums.dueMinor+=due;
+    sums.refundDueMinor+=refund;
+    if(overdue) sums.overdueMinor+=due;
+  }
+  for(const field of totals){
+    const expected=amount(data.totals[field]);
+    check(count===data.invoices.length ? expected===sums[field] : expected>=sums[field]);
+  }
+  check(amount(data.totals.overdueMinor)<=amount(data.totals.dueMinor));
+  return data;
+}
+
+export function portfolioFile(data,scope,locale){
+  verifyPortfolio(data,scope,true);
+  const w=labels[locale];
+  const money=value=>({decimal:decimalAmount(value,scope.currency)});
+  const rows=[[w.site,w.point,w.number,w.issued,w.dueDate,w.state,...amounts.map(key=>w[key])],
+    ...data.invoices.map(row=>[row.establishment,row.pointOfSale,row.number,row.date,row.dueDate??w.unknown,
+      w[row.state],...amounts.map(key=>money(row[key]))])];
+  return buildTableXlsx(rows,{name:w.title,columns:10,freeze:true,widths:[20,16,30,16,16,26,22,22,22,22],
+    summary:{name:w.summary,rows:[[w.project,scope.bookName],[w.issuer,data.holderName,data.issuerTaxId],
+      [w.date,data.asOf],[w.currency,data.currency],[w.state,w[data.state]],[w.invoiceCount,String(data.totals.invoiceCount)],
+      ...totals.map(key=>[w[key],money(data.totals[key])]),[w.guide]]}});
+}
+
+export function createPortfolio(parent,locale,route,formatAmount){
+  const panel=node("details"),heading=node("summary"),hint=node("p"),form=node("form");
+  panel.id="invoice-portfolio";
+  const date=node("input"),state=node("select"),run=node("button");
+  const status=node("output"),body=node("div");
+  const previous=node("button"),next=node("button"),excel=node("button");
+  const dateText=node("span"),stateText=node("span");
+  const dateLabel=node("label"),stateLabel=node("label");
+  date.type="date";
+  date.required=true;
+  run.type="submit";
+  dateLabel.append(dateText,date);
+  stateLabel.append(stateText,state);
+  form.append(dateLabel,stateLabel,run);
+  panel.append(heading,hint,form,status,body,previous,next,excel);
+  parent.append(panel);
+  let book,source,w,language,controller,page,offset=0;
+  function clear(){
+    controller?.abort();
+    controller=undefined;
+    page=undefined;
+    body.replaceChildren();
+    status.textContent="";
+    previous.hidden=next.hidden=excel.hidden=true;
+    run.disabled=false;
+  }
+  function show(data){
+    const money=value=>formatAmount(value,language,book.currency);
+    status.textContent=data.invoices.length?
+      [w.invoiceCount+" "+data.totals.invoiceCount,w.page+" "+(1+offset/25)].join(" · "):w.empty;
+    const summary=node("div");
+    summary.className="totals";
+    for(const key of totals){
+      const block=node("p",w[key]);
+      block.append(node("strong",money(data.totals[key])));
+      summary.append(block);
+    }
+    const cards=node("div");
+    cards.className="invoice-documents";
+    for(const item of data.invoices){
+      const card=node("article");
+      card.append(node("h4",[item.number,w[item.state]].join(" · ")),
+        node("p",[item.establishment,item.pointOfSale,item.date].join(" · ")),node("p",w.dueDate+" "+item.dueDate));
+      for(const key of amounts){
+        if(item[key]==="0" && key==="refundDueMinor") continue;
+        card.append(node("p",w[key]+" "+money(item[key])));
+      }
+      cards.append(card);
+    }
+    body.replaceChildren(summary,cards);
+    previous.hidden=offset===0;
+    next.hidden=data.nextOffset===null;
+    excel.hidden=!data.invoices.length;
+    page=data;
+  }
+  async function request(start,download=false){
+    if(!book || !source?.ready || !panel.open || !form.reportValidity()) return;
+    const scope={bookId:book.id,bookName:book.name,currency:book.currency,issuerTaxId:source.issuerTaxId,
+      asOf:date.value,state:state.value,offset:start};
+    const snapshot=page;
+    clear();
+    const task=controller=new AbortController();
+    run.disabled=true;
+    status.textContent=w.busy;
+    try{
+      const response=await apiFetch(route("invoice-portfolio",{asOf:scope.asOf,state:scope.state,offset:start,
+        ...(download?{export:1}:{})}),{signal:task.signal,cache:"no-store"});
+      const data=await response.json();
+      if(controller!==task) return;
+      if(!response.ok) throw Error(data.code);
+      verifyPortfolio(data,scope,download);
+      if(download){
+        if(!snapshot || snapshot.holderId!==data.holderId ||
+            [...totals,"invoiceCount"].some(field=>snapshot.totals[field]!==data.totals[field]) ||
+            JSON.stringify(snapshot.invoices)!==JSON.stringify(data.invoices.slice(offset,offset+25))) throw Error();
+        save(portfolioFile(data,scope,language),"cartera-"+scope.asOf+".xlsx");
+        show(snapshot);
+      }else{
+        offset=start;
+        show(data);
+      }
+    }catch(error){
+      if(controller===task) {
+        if(download && snapshot && error.message==="PORTFOLIO_EXPORT_CAPACITY") show(snapshot);
+        status.textContent=["PORTFOLIO_CAPACITY","PORTFOLIO_EXPORT_CAPACITY"].includes(error.message)?w.capacity:w.error;
+      }
+    }finally{
+      if(controller===task){run.disabled=false;controller=undefined;}
+    }
+  }
+  form.addEventListener("submit",event=>{event.preventDefault();void request(0);});
+  form.addEventListener("input",clear);
+  state.addEventListener("change",clear);
+  previous.onclick=()=>request(Math.max(0,offset-25));
+  next.onclick=()=>request(page.nextOffset);
+  excel.onclick=()=>request(0,true);
+  panel.addEventListener("toggle",()=>{if(!panel.open) clear();});
+  return (active,inbox,today)=>{
+    if(active===book && inbox===source && language===locale()) return;
+    clear();
+    if(book!==active || !inbox?.ready) panel.open=false;
+    book=active;
+    source=inbox;
+    language=locale();
+    w=labels[language];
+    panel.hidden=!book || !source?.ready;
+    if(panel.hidden) return;
+    date.value=date.max=today;
+    state.replaceChildren(...states.map(key=>new Option(w[key],key)));
+    heading.textContent=w.title;
+    hint.textContent=w.guide;
+    dateText.textContent=w.date;
+    stateText.textContent=w.state;
+    run.textContent=w.run;
+    previous.textContent=w.previous;
+    next.textContent=w.next;
+    excel.textContent=w.download;
+  };
+}

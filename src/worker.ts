@@ -1,3 +1,4 @@
+import {invoicePortfolioRoute} from "./integrations/invoice-portfolio.ts";
 import {fiscalWorkpaperRoute} from "./fiscal-workpaper.ts";
 import {financeEventRoute} from "./finance-events.ts";
 import { invoiceInboxRoute } from "./integrations/invoice-inbox.ts";
@@ -90,6 +91,10 @@ export default {
         if (path.endsWith("/trial-balance")) {
           const trial = await trialBalanceRoute(request,env.DB,new Headers(headers));
           if (trial) return trial;
+        }
+        if (path.endsWith("/invoice-portfolio")) {
+          const portfolio=await invoicePortfolioRoute(request,env.DB,new Headers(headers));
+          if (portfolio) return portfolio;
         }
         if (path.includes("/invoice-inbox")) {
           const inbox=await invoiceInboxRoute(request,env.DB,new Headers(headers));

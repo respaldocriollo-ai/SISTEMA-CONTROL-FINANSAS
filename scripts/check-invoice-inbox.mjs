@@ -66,7 +66,7 @@ export async function checkInvoiceInbox(page,today,{isolatedProject=false}={}) {
     await toggle.click();
     if (!isolatedProject) {
       await action("manage").waitFor();
-      assert.ok(await panel.locator("form").isHidden());
+      assert.ok(await panel.locator(":scope > form").isHidden());
       ready = true;
       await action("reload").click();
     }

@@ -48,3 +48,46 @@ export async function checkFiscal(page){
   }
   console.log("Local D1 Ecuador workpaper verified at 320 and 1024 px, both languages, 3 Excel sheets and period change.");
 }
+
+export async function checkPortfolio(page){
+  assert.equal(new URL(page.url()).hostname,"127.0.0.1");
+  await page.selectOption("#locale","es");
+  const inbox=page.locator("#invoice-inbox");
+  await inbox.locator(":scope > summary").click();
+  const field=name=>inbox.locator('[name="'+name+'"]');
+  const action=key=>inbox.locator('[data-inbox="'+key+'"]');
+  await field("establishment").fill("001");
+  await field("pointOfSale").fill("002");
+  const base={invoiceId:"PORT",currency:"USD",issuerTaxId:"0000000000001",establishment:"001",pointOfSale:"002"};
+  const events=[
+    {...base,date:"2024-02-01",eventId:"i1",version:1,kind:"issued",number:"001-002-0007",dueDate:"2024-02-15",baseMinor:"10000",taxMinor:"1500",amountMinor:"11500"},
+    {...base,date:"2024-02-20",eventId:"i2",version:2,kind:"paid",paymentId:"p",amountMinor:"5000",lines:[{method:"transfer",amountMinor:"5000"}]}
+  ];
+  await field("file").setInputFiles({name:"comprobantes.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(events))});
+  await action("preview").click();
+  await field("reviewed").check();
+  await action("save").click();
+  await inbox.locator("[role=status]").filter({hasText:"Guardado para revisión"}).waitFor();
+  const panel=inbox.locator("#invoice-portfolio");
+  await panel.locator("summary").click();
+  await page.setViewportSize({width:320,height:740});
+  for(const [date,state,expected] of [["2024-02-15","pending","11500"],["2024-02-16","overdue","11500"],["2024-02-20","overdue","6500"]]){
+    await panel.locator("input").fill(date);
+    await panel.locator("select").selectOption(state);
+    const response=page.waitForResponse(r=>r.url().includes("/invoice-portfolio?"));
+    await panel.locator("form button").click();
+    const data=await (await response).json();
+    assert.equal(data.totals?.dueMinor,expected);
+    await panel.locator("article").waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+  }
+  const wait=page.waitForEvent("download");
+  await panel.getByRole("button",{name:"Descargar Excel"}).click();
+  const file=await wait;
+  const bytes=readFileSync(await file.path());
+  for(const marker of ["001-002-0007","<v>65.00</v>","<v>50.00</v>"]) assert.ok(bytes.includes(marker));
+  await file.delete();
+  await panel.locator("select").selectOption("settled");
+  assert.equal(await panel.locator("article").count(),0);
+  console.log("Historical invoice balances, cutoff, partial transfer and spreadsheet verified.");
+}
