@@ -36,15 +36,11 @@ export const fiscalWorkpaperSql=`WITH actor AS MATERIALIZED (${authenticatedUser
   SELECT book_id,SUM(CASE WHEN kind='income' THEN signed_minor ELSE 0 END) AS income,
     SUM(CASE WHEN kind='expense' THEN signed_minor ELSE 0 END) AS expense
   FROM lines GROUP BY book_id
-), history AS MATERIALIZED (
+), history_scope AS MATERIALIZED (
+  -- Keep holder-wide integrity and capacity checks, but defer amount/tax
+  -- projections until we know which invoices have activity in this month.
   SELECT e.book_id,e.event_id,e.invoice_id,e.version,e.event,json_extract(e.event,'$.date') AS event_date,
-    json_extract(e.event,'$.kind') AS action,CAST(json_extract(e.event,'$.amountMinor') AS INTEGER) AS amount,
-    CASE WHEN json_type(e.event,'$.baseMinor')='text' AND json_extract(e.event,'$.baseMinor') GLOB '[0-9]*'
-      AND json_extract(e.event,'$.baseMinor') NOT GLOB '*[^0-9]*' AND length(json_extract(e.event,'$.baseMinor'))<=13
-      THEN CAST(json_extract(e.event,'$.baseMinor') AS INTEGER) END AS base_amount,
-    CASE WHEN json_type(e.event,'$.taxMinor')='text' AND json_extract(e.event,'$.taxMinor') GLOB '[0-9]*'
-      AND json_extract(e.event,'$.taxMinor') NOT GLOB '*[^0-9]*' AND length(json_extract(e.event,'$.taxMinor'))<=13
-      THEN CAST(json_extract(e.event,'$.taxMinor') AS INTEGER) END AS tax_amount,
+    json_extract(e.event,'$.kind') AS action,
     CASE WHEN json_extract(e.event,'$.kind') NOT IN ('issued','credit') THEN 1
       WHEN json_type(e.event,'$.baseMinor')='text' AND json_type(e.event,'$.taxMinor')='text'
         AND json_extract(e.event,'$.baseMinor') GLOB '[0-9]*' AND json_extract(e.event,'$.baseMinor') NOT GLOB '*[^0-9]*'
@@ -62,6 +58,22 @@ export const fiscalWorkpaperSql=`WITH actor AS MATERIALIZED (${authenticatedUser
     AND b.legal_entity_id=e.legal_entity_id AND b.id=e.batch_id
   LEFT JOIN projects p ON p.family_id=e.family_id AND p.id=e.book_id
   WHERE h.country='EC' LIMIT 5001
+), report_invoices AS MATERIALIZED (
+  SELECT DISTINCT book_id,invoice_id FROM history_scope WHERE event_date BETWEEN ? AND ?
+), history AS MATERIALIZED (
+  -- Load every version of each invoice touched in the selected month. Older
+  -- credits are needed for void residuals; future versions remain ordered and
+  -- cannot affect a prior row in the cumulative window below.
+  SELECT s.book_id,s.event_id,s.invoice_id,s.version,s.event,s.event_date,s.action,
+    CAST(json_extract(s.event,'$.amountMinor') AS INTEGER) AS amount,
+    CASE WHEN json_type(s.event,'$.baseMinor')='text' AND json_extract(s.event,'$.baseMinor') GLOB '[0-9]*'
+      AND json_extract(s.event,'$.baseMinor') NOT GLOB '*[^0-9]*' AND length(json_extract(s.event,'$.baseMinor'))<=13
+      THEN CAST(json_extract(s.event,'$.baseMinor') AS INTEGER) END AS base_amount,
+    CASE WHEN json_type(s.event,'$.taxMinor')='text' AND json_extract(s.event,'$.taxMinor') GLOB '[0-9]*'
+      AND json_extract(s.event,'$.taxMinor') NOT GLOB '*[^0-9]*' AND length(json_extract(s.event,'$.taxMinor'))<=13
+      THEN CAST(json_extract(s.event,'$.taxMinor') AS INTEGER) END AS tax_amount,
+    s.tax_available
+  FROM report_invoices i JOIN history_scope s ON s.book_id=i.book_id AND s.invoice_id=i.invoice_id
 ), commercial AS (
   -- A void cancels only the residual document after prior credits. Future
   -- payments and later corrections must never rewrite a previous month's flows.
@@ -142,9 +154,9 @@ export const fiscalWorkpaperSql=`WITH actor AS MATERIALIZED (${authenticatedUser
   FROM projects p
 )
 SELECT h.id IS NOT NULL AS authorized,h.name AS holderName,h.tax_identifier AS taxIdentifier,h.country,h.archived_at IS NOT NULL AS holderArchived,
-  (SELECT COUNT(*) FROM projects)>100 OR (SELECT COUNT(*) FROM lines)>20000 OR (SELECT COUNT(*) FROM history)>5000 AS overflow,
-  EXISTS (SELECT 1 FROM history WHERE mismatch) OR EXISTS (SELECT 1 FROM lines WHERE mismatch) AS mismatch,
-  EXISTS (SELECT 1 FROM history WHERE action IN ('issued','credit') AND tax_available=0 AND tax_legacy_missing=0) AS taxMismatch,
+  (SELECT COUNT(*) FROM projects)>100 OR (SELECT COUNT(*) FROM lines)>20000 OR (SELECT COUNT(*) FROM history_scope)>5000 AS overflow,
+  EXISTS (SELECT 1 FROM history_scope WHERE mismatch) OR EXISTS (SELECT 1 FROM lines WHERE mismatch) AS mismatch,
+  EXISTS (SELECT 1 FROM history_scope WHERE action IN ('issued','credit') AND tax_available=0 AND tax_legacy_missing=0) AS taxMismatch,
   EXISTS (SELECT 1 FROM settlement_validation WHERE lines_type IS NOT NULL AND
     (lines_type<>'array' OR line_count NOT BETWEEN 1 AND 10 OR bad_line<>0 OR line_total<>amount OR distinct_methods<>line_count)) AS settlementMismatch,
   p.id AS bookId,p.name AS bookName,p.currency,p.archived_at IS NOT NULL AS archived,
@@ -242,7 +254,7 @@ export async function fiscalWorkpaperRoute(request:Request,db:Database,headers:H
   const [,family,entity]=match;
   const [year,number]=month.split("-").map(Number);
   const period=[month+"-01",new Date(Date.UTC(year,number,0)).toISOString().slice(0,10)];
-  const {results}=await db.prepare(fiscalWorkpaperSql).bind(session,Date.now(),family,entity,...period,...period,...period,...period,...period).all<Row>();
+  const {results}=await db.prepare(fiscalWorkpaperSql).bind(session,Date.now(),family,entity,...period,...period,...period,...period,...period,...period).all<Row>();
   // Empty actor means the account or session is no longer live. The outer
   // join retains a single null scope for a live actor without report access.
   if(!results.length) return error("AUTH_REQUIRED",401);
