@@ -1,3 +1,4 @@
+import {checkLoanSchedule} from "./check-loan-schedule.mjs";
 import {checkInvoiceInbox} from "./check-invoice-inbox.mjs";
 import {checkTrialBalance,checkAccountStatement} from "./check-trial.mjs";
 import {checkTelegramProfile} from "./check-telegram-profile.mjs";
@@ -125,6 +126,7 @@ try {
   await checkOutlook(page,today);
   await checkInventory(page,today);
   await checkFinancePreview(page,today);
+  await checkLoanSchedule(page,today);
   await checkFinanceContracts(page,today);
   await checkTrialBalance(page,today);
   await checkAccountStatement(page,today);

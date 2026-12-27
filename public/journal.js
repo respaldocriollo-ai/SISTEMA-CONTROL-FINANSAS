@@ -1,3 +1,4 @@
+import {createLoanSchedule} from "./loan-schedule.js";
 import {createStatement} from "./account-statement.js";
 import {createTrialBalance} from "./trial-balance.js";
 import { apiFetch as fetch } from "./diagnostic-log.js";
@@ -309,6 +310,7 @@ export function createJournal(locale) {
     const opened = book;
     if (opened) void refresh(opened).catch(() => { if (book === opened) { message = "error"; render(); } });
   });
+  const loanSchedule=createLoanSchedule(locale,parseAmount,formatAmount);
   const financePreview = createFinancePreview(locale,parseAmount,formatAmount);
   const invoiceInbox = createInvoiceInbox(locale,formatAmount,route);
   const inventory = createInventory(locale, route);
@@ -471,6 +473,7 @@ export function createJournal(locale) {
     inventory.render();
     financeContracts.render();
     financePreview.render();
+    loanSchedule.render();
     obligations.render();
     trial.render();
     statement.render();
@@ -757,6 +760,7 @@ export function createJournal(locale) {
     inventory.open(book, localDate);
     financeContracts.open(book,localDate);
     financePreview.open(book,localDate);
+    loanSchedule.open(book,localDate);
     obligations.open(book, localDate);
     trial.open(book, localDate);
     statement.open(book,localDate);

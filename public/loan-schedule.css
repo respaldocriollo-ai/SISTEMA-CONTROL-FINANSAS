@@ -1,0 +1,18 @@
+#loan-schedule { overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+#loan-schedule > p:first-of-type { border-inline-start:.25rem solid var(--accent); padding-inline-start:.75rem; }
+#loan-schedule form, #loan-schedule .loan-totals {
+  display:grid; gap:.8rem; max-width:none; grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));
+}
+#loan-schedule form { align-items:end; }
+#loan-schedule label { display:grid; min-width:0; gap:.4rem; }
+#loan-schedule :is(input,select,button) { min-height:44px; min-width:0; max-width:100%; }
+#loan-schedule .loan-tools { display:flex; gap:.6rem; flex-wrap:wrap; margin-block:.7rem; }
+#loan-schedule button[type=button] { background:var(--well); color:var(--accent); }
+#loan-schedule h4 { font-size:1.2rem; margin-block:.8rem; }
+#loan-schedule .loan-totals p { margin:0; background:var(--raised); padding:.85rem; border-radius:.6rem; }
+#loan-schedule .loan-totals strong { display:block; font-size:1.15rem; margin-top:.3rem; color:var(--accent); }
+#loan-schedule table { width:100%; border-collapse:collapse; }
+#loan-schedule caption { font-weight:700; text-align:start; padding:.65rem 0; }
+#loan-schedule :is(td,th) { text-align:end; padding:.7rem; white-space:nowrap; border-bottom:1px solid var(--line); }
+#loan-schedule tr :nth-child(3) { font-weight:700; color:var(--accent); }
+#loan-schedule [aria-invalid=true] { border-color:var(--warning); }

@@ -41,7 +41,7 @@ function appendEvent(event){
 const modules=new Set(["account-statement","activation","agenda","app","book-pages","budgets","cash-activity","cash-cut","cashier-access",
   "companion","consolidation-export","consolidation","currency-catalog","diagnostic-log","expense-analysis","family",
   "finance-contracts","finance-events","finance-model","finance-preview","fiscal-workpaper","help","imports","inventory",
-  "invoice-inbox","invoice-portfolio","journal","management","monitor","navigation","obligations","outlook","portraits",
+  "invoice-inbox","invoice-portfolio","journal","loan-schedule","loan-schedule-model","management","monitor","navigation","obligations","outlook","portraits",
   "report-export","savings","telegram-profile","trial-balance"]);
 
 export function runtimeEvent(kind,filename,line,origin) {
