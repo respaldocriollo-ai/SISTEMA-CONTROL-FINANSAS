@@ -25,6 +25,7 @@ interface CutRow {
   project: string;
   timeZone: string;
   account: string;
+  isManager: number;
   currency: string;
   date: string | null;
   attentions: number | null;
@@ -58,6 +59,23 @@ interface AttendanceRow {
   paymentsJson: string;
 }
 
+interface FinanceMovementRow {
+  id: string;
+  date: string;
+  recordedAt: number;
+  currency: string;
+  operation: "disbursement" | "payment";
+  method: "cash" | "transfer" | "deposit";
+  signedMinor: string;
+  principalMinor: string;
+  interestMinor: string;
+  feeMinor: string;
+  originalId: string;
+  reversalOf: string | null;
+  isReversed: number;
+  isReversal: number;
+}
+
 export const attendanceReportSql = `SELECT entry.id, entry.effective_date AS date,
     CAST(entry.amount_minor AS TEXT) AS amountMinor, entry.currency, entry.created_at AS recordedAt,
     entry.id AS originalId, 0 AS isReversal,
@@ -80,6 +98,25 @@ export const attendanceReportSql = `SELECT entry.id, entry.effective_date AS dat
     AND reversal.effective_date BETWEEN ? AND ?
   ORDER BY date, recordedAt, id LIMIT 5001`;
 
+// Only finance entries posted to this permitted cash account are returned. Contract
+// names, counterparties, reasons and external references stay out of cash reports.
+export const financeReportSql = `SELECT event.id, event.effective_date AS date, event.recorded_at AS recordedAt,
+    event.currency, event.operation, event.method, event.reversal_of_event_id AS reversalOf,
+    COALESCE(event.reversal_of_event_id, event.id) AS originalId,
+    CAST(CASE posting.side WHEN 'debit' THEN posting.amount_minor ELSE -posting.amount_minor END AS TEXT) AS signedMinor,
+    CAST(CASE posting.side WHEN 'debit' THEN event.principal_minor ELSE -event.principal_minor END AS TEXT) AS principalMinor,
+    CAST(CASE posting.side WHEN 'debit' THEN event.interest_minor ELSE -event.interest_minor END AS TEXT) AS interestMinor,
+    CAST(CASE posting.side WHEN 'debit' THEN event.fee_minor ELSE -event.fee_minor END AS TEXT) AS feeMinor,
+    EXISTS (SELECT 1 FROM finance_events reversal WHERE reversal.family_id = event.family_id
+      AND reversal.book_id = event.book_id AND reversal.reversal_of_event_id = event.id) AS isReversed,
+    event.reversal_of_event_id IS NOT NULL AS isReversal
+  FROM finance_events event JOIN finance_postings posting ON posting.family_id = event.family_id
+    AND posting.book_id = event.book_id AND posting.event_id = event.id
+    AND posting.account_id = event.cash_account_id AND posting.contract_id IS NULL
+  WHERE event.family_id = ? AND event.book_id = ? AND event.cash_account_id = ?
+    AND event.effective_date BETWEEN ? AND ?
+  ORDER BY event.effective_date, event.recorded_at, event.id LIMIT 5001`;
+
 export async function cashCutReportRoute(request: Request, db: Database, headers: Headers) {
   const url = new URL(request.url);
   const match = /^\/api\/v1\/books\/([a-zA-Z0-9_-]{1,128})\/cash-cut-report$/.exec(url.pathname);
@@ -93,7 +130,9 @@ export async function cashCutReportRoute(request: Request, db: Database, headers
   if (!id.test(familyId) || !id.test(accountId) || !day(from) || !day(to) || from > to ||
       Date.parse(to) - Date.parse(from) >= 366 * 86_400_000) return error("INVALID_INPUT", 400);
   const { results } = await db.prepare(`WITH permitted AS (
-    SELECT b.family_id, b.id AS book_id, b.name AS project, b.currency, b.time_zone AS timeZone, a.id AS account_id, a.name AS account
+    SELECT b.family_id, b.id AS book_id, b.name AS project, b.currency, b.time_zone AS timeZone, a.id AS account_id, a.name AS account,
+      EXISTS (SELECT 1 FROM family_memberships manager WHERE manager.family_id = b.family_id
+        AND manager.user_id = ? AND manager.revoked_at IS NULL AND manager.role IN ('owner','administrator')) AS isManager
     FROM books b JOIN ledger_accounts a ON a.family_id = b.family_id AND a.book_id = b.id
     WHERE b.family_id = ? AND b.id = ? AND a.id = ? AND a.kind = 'cash'
       AND b.archived_at IS NULL AND a.archived_at IS NULL
@@ -118,9 +157,14 @@ export async function cashCutReportRoute(request: Request, db: Database, headers
       ON original.family_id = reversal.family_id AND original.book_id = reversal.book_id
         AND original.id = reversal.reversal_of_entry_id JOIN permitted p
       ON p.family_id = original.family_id AND p.book_id = original.book_id AND p.account_id = original.cash_account_id
-      WHERE original.attendance_record = 1 AND reversal.effective_date BETWEEN ? AND ?
+      WHERE original.attendance_record = 1 AND reversal.reversal_of_entry_id IS NOT NULL
+        AND reversal.effective_date BETWEEN ? AND ?
+    UNION
+    SELECT event.effective_date FROM finance_events event JOIN permitted p
+      ON p.family_id = event.family_id AND p.book_id = event.book_id AND p.account_id = event.cash_account_id
+      WHERE event.effective_date BETWEEN ? AND ?
   )
-  SELECT p.project, p.account, p.timeZone, COALESCE(c.currency,p.currency) AS currency, d.effective_date AS date,
+  SELECT p.project, p.account, p.timeZone, p.isManager, COALESCE(c.currency,p.currency) AS currency, d.effective_date AS date,
     a.attention_count AS attentions, a.revision AS attentionRevision,
     CASE WHEN c.id IS NOT NULL AND a.recorded_at > c.closed_at THEN 1 ELSE 0 END AS attentionAfterClose,
     c.id AS closureId, c.closed_at AS closedAt, c.unspecified_count AS incomplete,
@@ -141,6 +185,10 @@ export async function cashCutReportRoute(request: Request, db: Database, headers
     ) OR EXISTS (
       SELECT 1 FROM journal_transfers t WHERE t.family_id = p.family_id AND t.book_id = p.book_id
         AND t.effective_date = d.effective_date AND t.created_at >= c.closed_at AND t.to_account_id = p.account_id
+    ) OR EXISTS (
+      SELECT 1 FROM finance_events event WHERE event.family_id = p.family_id AND event.book_id = p.book_id
+        AND event.cash_account_id = p.account_id AND event.effective_date = d.effective_date
+        AND event.recorded_at >= c.closed_at
     )) THEN 1 ELSE 0 END AS changed
   FROM permitted p LEFT JOIN days d ON 1 = 1 LEFT JOIN cash_account_closures c
     ON c.family_id = p.family_id AND c.book_id = p.book_id AND c.account_id = p.account_id
@@ -150,11 +198,12 @@ export async function cashCutReportRoute(request: Request, db: Database, headers
       SELECT MAX(history.revision) FROM cash_activity history WHERE history.family_id = p.family_id
         AND history.book_id = p.book_id AND history.account_id = p.account_id
         AND history.effective_date = d.effective_date)
-    ORDER BY d.effective_date`).bind(familyId, match[1], accountId, actor.id, actor.id,
-    from, to, from, to, from, to, from, to).all<CutRow>();
+    ORDER BY d.effective_date`).bind(actor.id, familyId, match[1], accountId, actor.id, actor.id,
+    from, to, from, to, from, to, from, to, from, to).all<CutRow>();
   const first = results[0];
   if (!first) return error("NOT_FOUND", 404);
-  const days = results.filter(row => row.date !== null).map(({project: _project, account: _account, timeZone: _timeZone, ...row}) => {
+  const days = results.filter(row => row.date !== null).map(({project: _project, account: _account,
+    timeZone: _timeZone, isManager: _isManager, ...row}) => {
     const expected = row.closureId ? BigInt(row.opening!) + BigInt(row.cash!) + BigInt(row.internal!) : null;
     return {
       ...row,
@@ -175,8 +224,21 @@ export async function cashCutReportRoute(request: Request, db: Database, headers
       payments: payments.map(payment => ({ method: payment.method, amountMinor: String(payment.amountMinor),
         signedMinor: sign + String(payment.amountMinor) })) };
   });
+  const { results: financeRows } = await db.prepare(financeReportSql)
+    .bind(familyId, match[1], accountId, from, to).all<FinanceMovementRow>();
+  if (financeRows.length > 5000) return error("FINANCE_REPORT_LIMIT", 422);
+  if (financeRows.some(event => BigInt(event.signedMinor) !== BigInt(event.principalMinor) +
+      BigInt(event.interestMinor) + BigInt(event.feeMinor))) return error("FINANCE_TOTAL_MISMATCH", 500);
+  const isManager = results[0].isManager === 1;
+  const financeMovements = financeRows.map(({ reversalOf: _reversal, isReversed, isReversal, ...event }) => {
+    const common = { id: event.id, date: event.date, recordedAt: event.recordedAt, currency: event.currency,
+      operation: event.operation, method: event.method, signedMinor: event.signedMinor, originalId: event.originalId,
+      isReversed: isReversed === 1, isReversal: isReversal === 1 };
+    return isManager ? { ...common, principalMinor: event.principalMinor,
+      interestMinor: event.interestMinor, feeMinor: event.feeMinor } : common;
+  });
   const now = new Date();
   const today = localDay(now, first.timeZone);
   return json({ project: first.project, account: first.account, timeZone: first.timeZone,
-    from, to, today, days, attendances, generatedAt: now.toISOString() });
+    from, to, today, days, attendances, financeMovements, generatedAt: now.toISOString() });
 }

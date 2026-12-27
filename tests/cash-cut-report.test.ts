@@ -119,6 +119,9 @@ test("cash-cut workbook includes all February days or only the chosen dates", as
     project: "Consultorio", account: "Dra. Lucía", timeZone: "UTC",
     from: "2024-02-01", to: "2024-02-29", today: "2024-02-28", generatedAt: "2024-02-28T17:00:00Z",
     days: [{date: "2024-02-01", attentions: 0, attentionRevision: 1, closureId: null}],
+    financeMovements: [{id:"finance-1",date:"2024-02-01",recordedAt:1709140000001,currency:"USD",
+      operation:"disbursement",method:"transfer",signedMinor:"2500",principalMinor:"2500",interestMinor:"0",feeMinor:"0",
+      originalId:"finance-1",isReversed:false,isReversal:false}],
     attendances: [{id: "attendance-1", date: "2024-02-01", amountMinor: "1000", signedMinor: "1000",
       originalId: "attendance-1", currency: "USD", recordedAt: 1709140000000, isReversed: false,
       isReversal: false, payments: [
@@ -132,19 +135,22 @@ test("cash-cut workbook includes all February days or only the chosen dates", as
   const full = await buildCashCutFile(report, "es", "xlsx").text();
   assert.match(full, /name="Detalle diario"/);
   assert.match(full, /name="Resumen"/);
-  assert.match(full, /name="Atenciones"/);
+  assert.match(full, /name="Atenciones y finanzas"/);
   assert.match(full, /autoFilter ref="A1:T30"/);
   assert.match(full, /attendance-1/);
-  assert.match(full, /autoFilter ref="A1:M3"/);
+  assert.match(full, /autoFilter ref="A1:M4"/);
   assert.match(full, /6\.00/);
   assert.match(full, /4\.00/);
   assert.match(full, /reversal-1/);
+  assert.match(full, /finance-1/);
   assert.match(full, /-6\.00/);
   assert.match(full, /state="frozen"/);
   assert.match(full, /<c r="B2"><v>0<\/v><\/c>/);
   assert.match(full, /Fecha futura/);
   const pdf = await buildCashCutFile(report, "es", "pdf").text();
   assert.ok(pdf.includes(Buffer.from("Detalle de atenciones pagadas").toString("hex")));
+  assert.ok(pdf.includes(Buffer.from("Movimientos de financiamiento").toString("hex")));
+  assert.ok(pdf.includes(Buffer.from("Transferencia").toString("hex")));
   assert.ok(pdf.includes(Buffer.from("Transferencia: 4.00 USD").toString("hex")));
   assert.ok(pdf.includes(Buffer.from("Reverso de atención", "latin1").toString("hex")));
   assert.ok(pdf.includes(Buffer.from("Efectivo: -6.00 USD").toString("hex")));
@@ -163,7 +169,7 @@ test("a cash-cut part must match the requested range before merging", async () =
     validateCashCutPart(part: unknown, range: { from: string; to: string }): unknown;
   };
   const range = { from: "2026-12-01", to: "2026-12-31" };
-  const part = { ...range, days: [{ date: range.from }], attendances: [{ date: range.to, payments: [] }] };
+  const part = { ...range, days: [{ date: range.from }], attendances: [{ date: range.to, payments: [] }], financeMovements: [] };
   assert.equal(validateCashCutPart(part, range), part);
   assert.throws(() => validateCashCutPart({ ...part, from: range.to }, range), /INVALID_REPORT_RESPONSE/);
   assert.throws(() => validateCashCutPart({ ...part, days: [{ date: "2027-01-01" }] }, range), /INVALID_REPORT_RESPONSE/);

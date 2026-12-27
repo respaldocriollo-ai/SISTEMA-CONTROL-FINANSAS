@@ -108,14 +108,26 @@ export async function cashClosuresRoute(request: Request, db: Database, headers:
       ) + (
         SELECT COUNT(*) FROM journal_transfers WHERE family_id = ? AND book_id = ? AND effective_date = ?
           AND created_at >= ? AND (from_account_id = ? OR to_account_id = ?)
+      ) + (
+        SELECT COUNT(*) FROM finance_events WHERE family_id = ? AND book_id = ? AND effective_date = ?
+          AND recorded_at >= ? AND cash_account_id = ?
       ) AS count`).bind(familyId, bookId, closure.date, closure.closedAt, accountId,
-        familyId, bookId, closure.date, closure.closedAt, accountId, accountId).first<{count: number}>();
+        familyId, bookId, closure.date, closure.closedAt, accountId, accountId,
+        familyId, bookId, closure.date, closure.closedAt, accountId).first<{count: number}>();
       return result?.count ?? 0;
     }
-    const result = await db.prepare(`SELECT COUNT(*) AS count FROM journal_entries
+    const financeLate = book.grantId ? `+ (SELECT COUNT(*) FROM finance_events event
+      WHERE event.family_id = ? AND event.book_id = ? AND event.effective_date = ? AND event.recorded_at >= ?
+        AND event.cash_account_id IS NOT NULL AND EXISTS (SELECT 1 FROM cashier_accounts scope WHERE scope.family_id = event.family_id
+          AND scope.book_id = event.book_id AND scope.account_id = event.cash_account_id AND scope.grant_id = ?))` :
+      `+ (SELECT COUNT(*) FROM finance_events WHERE family_id = ? AND book_id = ? AND effective_date = ? AND recorded_at >= ?
+        AND cash_account_id IS NOT NULL)`;
+    const result = await db.prepare(`SELECT (
+      SELECT COUNT(*) FROM journal_entries
       WHERE family_id = ? AND book_id = ? AND effective_date = ? AND created_at > ?
-      AND (? IS NULL OR cashier_grant_id = ?)`)
-      .bind(familyId, bookId, closure.date, closure.closedAt, book.grantId, book.grantId).first<{ count: number }>();
+      AND (? IS NULL OR cashier_grant_id = ?)) ${financeLate} AS count`)
+      .bind(familyId, bookId, closure.date, closure.closedAt, book.grantId, book.grantId,
+        familyId, bookId, closure.date, closure.closedAt, ...(book.grantId ? [book.grantId] : [])).first<{ count: number }>();
     return result?.count ?? 0;
   };
 
@@ -143,12 +155,23 @@ export async function cashClosuresRoute(request: Request, db: Database, headers:
   const cashTransfers = `COALESCE((SELECT SUM(CASE WHEN to_account_id = ? THEN amount_minor ELSE -amount_minor END)
     FROM journal_transfers WHERE family_id = books.family_id AND book_id = books.id AND effective_date = ?
       AND (from_account_id = ? OR to_account_id = ?)), 0)`;
+  const financeScope = accountId ? "AND event.cash_account_id = ?" : book.grantId
+    ? `AND EXISTS (SELECT 1 FROM cashier_accounts scope WHERE scope.family_id = event.family_id
+        AND scope.book_id = event.book_id AND scope.account_id = event.cash_account_id AND scope.grant_id = ?)` : "";
+  const financeArgs = accountId ? [accountId] : book.grantId ? [book.grantId] : [];
   const row = await db.prepare(`WITH payments AS (
     SELECT payment.method, CASE entry.kind WHEN 'income' THEN payment.amount_minor ELSE -payment.amount_minor END AS net
     FROM journal_entries entry JOIN journal_payments payment ON payment.family_id = entry.family_id
       AND payment.book_id = entry.book_id AND payment.entry_id = entry.id
     WHERE entry.family_id = ? AND entry.book_id = ? AND entry.effective_date = ?
       ${accountId ? "AND payment.account_id = ?" : "AND (? IS NULL OR entry.cashier_grant_id = ?)"}
+    UNION ALL
+    SELECT event.method, CASE posting.side WHEN 'debit' THEN posting.amount_minor ELSE -posting.amount_minor END AS net
+    FROM finance_events event JOIN finance_postings posting ON posting.family_id = event.family_id
+      AND posting.book_id = event.book_id AND posting.event_id = event.id
+      AND posting.account_id = event.cash_account_id AND posting.contract_id IS NULL
+    WHERE event.family_id = ? AND event.book_id = ? AND event.effective_date = ? AND event.cash_account_id IS NOT NULL
+      ${financeScope}
   )
   INSERT INTO ${table} (family_id, book_id, effective_date, id, closed_by, closed_at, currency,
     opening_cash_minor, counted_cash_minor, cash_net_minor, transfer_net_minor, card_net_minor, deposit_net_minor, credit_card_net_minor, debit_card_net_minor, other_net_minor,
@@ -167,7 +190,8 @@ export async function cashClosuresRoute(request: Request, db: Database, headers:
     AND access.revoked_at IS NULL ${book.grantId ? "AND access.id = ? AND access.book_id = books.id" : "AND access.role IN ('owner','administrator')"}
     ${accountId ? "AND " + accountScope : ""}
   ON CONFLICT(${keyFields}) DO NOTHING RETURNING ${resultFields}`)
-    .bind(familyId, bookId, date, ...(accountId ? [accountId] : [book.grantId, book.grantId]), date, crypto.randomUUID(), now.getTime(), Number(openingCashMinor),
+    .bind(familyId, bookId, date, ...(accountId ? [accountId] : [book.grantId, book.grantId]),
+      familyId, bookId, date, ...financeArgs, date, crypto.randomUUID(), now.getTime(), Number(openingCashMinor),
       Number(countedCashMinor), lateReason, note, ...(accountId ? [accountId, accountId, date, accountId, accountId] : []),
       familyId, bookId, user.id, ...(book.grantId ? [book.grantId] : []), ...(accountId ? accountArgs : [])).first<CashClosure>();
   if (row) return json({ closure: { ...closureTotals(row), laterEntries: 0 } }, 201);

@@ -5,7 +5,7 @@ type Range = { from: string; to: string };
 type Row = { date: string };
 const { loadCashCutRange } = await import("../public/cash-cut.js" as string) as {
   loadCashCutRange(from: string, to: string, read: (range: Range) => Promise<unknown>,
-    signal: AbortSignal): Promise<{days: Row[]; attendances: Row[]}>;
+    signal: AbortSignal): Promise<{days: Row[]; attendances: Row[]; financeMovements: Row[]}>;
 };
 const day = 86_400_000;
 function sample(range: Range) {
@@ -13,7 +13,7 @@ function sample(range: Range) {
   for (let t = Date.parse(range.from); t <= Date.parse(range.to); t += day) {
     days.push({ currency: "USD", date: new Date(t).toISOString().slice(0, 10) });
   }
-  return { ...range, days, attendances: days.map(row => ({ ...row, id: row.date, isReversal: false,
+  return { ...range, days, financeMovements: [], attendances: days.map(row => ({ ...row, id: row.date, isReversal: false,
     amountMinor: "100", signedMinor: "100", payments: [
       {method: "cash", amountMinor: "60", signedMinor: "60"},
       {method: "transfer", amountMinor: "40", signedMinor: "40"}] })) };
@@ -101,4 +101,18 @@ test("accept a balanced reversal of a mixed payment", async () => {
     return data;
   }, new AbortController().signal);
   assert.equal(report.attendances.length, 1);
+});
+
+test("financial detail checks currency, components and unique event references across segments",async()=>{
+  const from="2024-02-01",to="2024-02-16";
+  const movement={date:from,id:"finance-one",originalId:"finance-one",operation:"payment",method:"deposit",
+    currency:"USD",recordedAt:10,isReversal:false,isReversed:false,principalMinor:"-900",interestMinor:"-80",feeMinor:"-20",signedMinor:"-1000"};
+  const read=(change:Partial<typeof movement>,repeat=false)=>loadCashCutRange(from,to,async(range:Range)=>({
+    ...sample(range),financeMovements:range.from===from || repeat?[{...movement,date:range.from,...change}]:[],
+  }),new AbortController().signal);
+  assert.equal((await read({})).financeMovements.length,1);
+  for(const change of [{method:"debit_card"},{currency:"PEN"},{feeMinor:"-21"},{id:""},{operation:"charge"},{date:"2024-01-01"}]){
+    await assert.rejects(read(change),/INVALID_REPORT_RESPONSE/);
+  }
+  await assert.rejects(read({},true),/INVALID_REPORT_RESPONSE/);
 });

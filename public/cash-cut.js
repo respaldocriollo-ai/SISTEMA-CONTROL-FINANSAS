@@ -29,9 +29,13 @@ const strings = {
     visitRef: "Referencia de operación", visitAmount: "Importe neto", visitState: "Estado", reversed: "Reversado",
     visitActive: "Vigente", visitReversal: "Reverso de atención", originalRef: "Atención original",
     visitKind: "Tipo", visitRecorded: "Registrado (UTC)", methodsLabel: "Pagos", sheetAttendances: "Atenciones",
+    sheetCashDetails: "Atenciones y finanzas",
     paymentCash: "Efectivo", paymentTransfer: "Transferencia", paymentDeposit: "Depósito bancario",
     paymentCreditCard: "Tarjeta de crédito", paymentDebitCard: "Tarjeta de débito", paymentOther: "Otro",
+    financeDetails: "Movimientos de financiamiento", financeMovement: "Movimiento financiero", financeAmount: "Importe neto",
+    financeDisbursement: "Desembolso", financePayment: "Pago", financeActive: "Vigente", financeReversed: "Reversado",
     attendanceLimit: "Un solo día supera 5.000 atenciones. No se generó un corte parcial.",
+    financeLimit: "Un solo día supera 5.000 movimientos financieros. No se generó un corte parcial.",
   },
   en: {
     explanation: "Amounts come from the saved close. Visit counts show their latest revision.",
@@ -60,9 +64,13 @@ const strings = {
     visitRef: "Transaction reference", visitAmount: "Net amount", visitState: "State", reversed: "Reversed",
     visitActive: "Active", visitReversal: "Visit reversal", originalRef: "Original visit",
     visitKind: "Type", visitRecorded: "Recorded (UTC)", methodsLabel: "Payments", sheetAttendances: "Visits",
+    sheetCashDetails: "Visits and finance",
     paymentCash: "Cash", paymentTransfer: "Transfer", paymentDeposit: "Bank deposit",
     paymentCreditCard: "Credit card", paymentDebitCard: "Debit card", paymentOther: "Other",
+    financeDetails: "Financing movements", financeMovement: "Financing movement", financeAmount: "Net amount",
+    financeDisbursement: "Disbursement", financePayment: "Payment", financeActive: "Active", financeReversed: "Reversed",
     attendanceLimit: "One day exceeds 5,000 itemized visits. No partial report was generated.",
+    financeLimit: "One day exceeds 5,000 financing movements. No partial report was generated.",
   },
 };
 
@@ -78,6 +86,7 @@ const amounts = ["opening", "cash", "internal", "expected", "counted", "differen
 const paymentLabels = {cash: "paymentCash", transfer: "paymentTransfer", deposit: "paymentDeposit",
   credit_card: "paymentCreditCard", debit_card: "paymentDebitCard", other: "paymentOther"};
 const paymentName = (method, words) => words[paymentLabels[method]] ?? method;
+const financeOperation = (operation, words) => operation === "disbursement" ? words.financeDisbursement : words.financePayment;
 
 
 function withCalendar(report) {
@@ -144,6 +153,7 @@ export function buildCashCutFile(report, language, format, selectedDates) {
   const calendar = withCalendar(report);
   const days = calendar.filter(row => !selectedDates || selectedDates.has(row.date));
   const attendances = (report.attendances ?? []).filter(item => !selectedDates || selectedDates.has(item.date));
+  const financeMovements = (report.financeMovements ?? []).filter(item => !selectedDates || selectedDates.has(item.date));
   const attendanceDates = new Set(attendances.map(item => item.date));
   const pdfDays = selectedDates ? days : days.filter(row =>
     row.closureId || row.attentions !== null || row.itemizedAttentions || attendanceDates.has(row.date));
@@ -174,10 +184,16 @@ export function buildCashCutFile(report, language, format, selectedDates) {
       paymentTotal(visit, "credit_card"), paymentTotal(visit, "debit_card"), paymentTotal(visit, "other"),
       visit.isReversal ? words.reversed : visit.isReversed ? words.reversed : words.visitActive,
       new Date(visit.recordedAt).toISOString()]);
+    const financeRows = financeMovements.map(movement => [movement.date, financeOperation(movement.operation, words),
+      movement.id, movement.isReversal ? movement.originalId : "", numeric(amount(movement.signedMinor, movement.currency)),
+      ...["cash", "transfer", "deposit", "credit_card", "debit_card", "other"].map(method =>
+        movement.method === method ? numeric(amount(movement.signedMinor, movement.currency)) : ""),
+      movement.isReversal || movement.isReversed ? words.financeReversed : words.financeActive,
+      new Date(movement.recordedAt).toISOString()]);
     return buildTableXlsx([header, ...daily], {
       columns: header.length, widths: [14, 14, 14, 16, 38, 40, 28, 12, ...Array(amounts.length).fill(18)], name: words.sheetDaily, freeze: true,
       summary: { name: words.sheetSummary, rows: [[words.title], ...rows, ...netFlows(days, words, numeric)] },
-      details: { name: words.sheetAttendances, rows: [visitHeader, ...visitRows],
+      details: { name: words.sheetCashDetails, rows: [visitHeader, ...visitRows, ...financeRows],
         widths: [14, 22, 40, 40, 18, 18, 18, 18, 18, 18, 18, 16, 28] },
     });
   }
@@ -214,6 +230,19 @@ export function buildCashCutFile(report, language, format, selectedDates) {
       ]);
     }
   }
+  if (financeMovements.length) {
+    groups.push([[words.financeDetails + " (" + financeMovements.length + ")"]]);
+    for (const movement of financeMovements) {
+      groups.push([
+        [movement.date, financeOperation(movement.operation, words), words.visitRef + ": " + movement.id,
+          movement.isReversal ? words.originalRef + ": " + movement.originalId : ""],
+        [words.financeAmount + ": " + amount(movement.signedMinor, movement.currency) + " " + movement.currency,
+          words.methodsLabel + ": " + paymentName(movement.method, words)],
+        [words.visitState + ": " + (movement.isReversal || movement.isReversed ? words.financeReversed : words.financeActive),
+          words.visitRecorded + ": " + new Date(movement.recordedAt).toISOString()],
+      ]);
+    }
+  }
   return buildTablePdf(words.title, rows, { repeat: metadata(report, days, words).slice(0, 3), groups });
 }
 
@@ -222,7 +251,12 @@ export function validateCashCutPart(part, range) {
     /^\d{4}-\d{2}-\d{2}$/.test(row.date) && row.date >= range.from && row.date <= range.to;
   if (part?.from !== range.from || part.to !== range.to ||
       !Array.isArray(part.days) || !part.days.every(inRange) ||
-      !Array.isArray(part.attendances) || !part.attendances.every(row => inRange(row) && Array.isArray(row.payments))) {
+      !Array.isArray(part.attendances) || !part.attendances.every(row => inRange(row) && Array.isArray(row.payments)) ||
+      !Array.isArray(part.financeMovements) || !part.financeMovements.every(row => inRange(row) &&
+        typeof row.id === "string" && typeof row.signedMinor === "string" &&
+        (row.operation === "disbursement" || row.operation === "payment") &&
+        ["cash", "transfer", "deposit"].includes(row.method) && typeof row.isReversal === "boolean" &&
+        typeof row.isReversed === "boolean")) {
     throw new Error("INVALID_REPORT_RESPONSE");
   }
   return part;
@@ -242,7 +276,7 @@ export async function loadCashCutRange(from, to, readRange, signal) {
     try {
       return [validateCashCutPart(await readRange(range), range)];
     } catch (error) {
-      if (error.code !== "ATTENDANCE_REPORT_LIMIT" || start === end) throw error;
+      if (!new Set(["ATTENDANCE_REPORT_LIMIT", "FINANCE_REPORT_LIMIT"]).has(error.code) || start === end) throw error;
       const middle = start + Math.floor((end - start) / (2 * dayMs)) * dayMs;
       const left = await read(start, middle);
       return left.concat(await read(middle + dayMs, end));
@@ -263,6 +297,7 @@ export async function loadCashCutRange(from, to, readRange, signal) {
   }
   const days = parts.flatMap(part => part.days);
   const attendances = parts.flatMap(part => part.attendances);
+  const financeMovements = parts.flatMap(part => part.financeMovements);
   const byDate = new Map(days.map(day => [day.date, day.currency]));
   const ids = new Set();
   const invalid = () => { throw new Error("INVALID_REPORT_RESPONSE"); };
@@ -284,7 +319,23 @@ export async function loadCashCutRange(from, to, readRange, signal) {
     }
     if (total !== signed(visit)) invalid();
   }
-  return { ...base, from, to, days, attendances };
+  const financeIds = new Set();
+  for (const movement of financeMovements) {
+    if (typeof movement.id !== "string" || !movement.id || financeIds.has(movement.id) ||
+        !movement.currency || byDate.get(movement.date) !== movement.currency ||
+        typeof movement.originalId !== "string" || !Number.isFinite(movement.recordedAt)) invalid();
+    financeIds.add(movement.id);
+    const componentKeys = ["principalMinor", "interestMinor", "feeMinor"];
+    const hasComponents = componentKeys.filter(key => Object.hasOwn(movement, key));
+    if (typeof movement.signedMinor !== "string" || !/^-?[1-9][0-9]*$/.test(movement.signedMinor) ||
+        (hasComponents.length !== 0 && hasComponents.length !== componentKeys.length)) invalid();
+    if (hasComponents.length === componentKeys.length) {
+      const amounts = componentKeys.map(key => movement[key]);
+      if (amounts.some(value => typeof value !== "string" || !/^-?(?:0|[1-9][0-9]*)$/.test(value)) ||
+          BigInt(movement.signedMinor) !== BigInt(movement.principalMinor) + BigInt(movement.interestMinor) + BigInt(movement.feeMinor)) invalid();
+    }
+  }
+  return { ...base, from, to, days, attendances, financeMovements };
 }
 
 export function createCashCut(locale) {
@@ -303,6 +354,12 @@ export function createCashCut(locale) {
   const body = document.querySelector("#cash-cut-days");
   const attendancePanel = document.querySelector("#cash-cut-attendance-panel");
   const attendanceList = document.querySelector("#cash-cut-attendances");
+  const financePanel = document.createElement("details");
+  financePanel.id = "cash-cut-finance-panel";
+  const financeSummary = document.createElement("summary");
+  const financeList = document.createElement("ol");
+  financePanel.append(financeSummary, financeList);
+  attendancePanel.insertAdjacentElement("afterend", financePanel);
   let opened;
   let today;
   let report;
@@ -343,6 +400,16 @@ export function createCashCut(locale) {
       row.textContent = [item.date, item.isReversal ? words.visitReversal + " · " + words.originalRef + ": " + item.originalId : words.attentions,
         item.id, amount(item.signedMinor, item.currency) + " " + item.currency,
         payments.join(" · "), item.isReversal || item.isReversed ? words.reversed : words.visitActive].join(" · ");
+      return row;
+    }));
+    const visibleFinance = (report?.financeMovements ?? []).filter(item => !dates || dates.has(item.date));
+    financePanel.hidden = !visibleFinance.length;
+    financeSummary.textContent = words.financeDetails;
+    financeList.replaceChildren(...visibleFinance.map(item => {
+      const row = document.createElement("li");
+      row.textContent = [item.date, financeOperation(item.operation, words), item.id,
+        amount(item.signedMinor, item.currency) + " " + item.currency, paymentName(item.method, words),
+        item.isReversal || item.isReversed ? words.financeReversed : words.financeActive].join(" · ");
       return row;
     }));
     totals.textContent = report ? [report.account, ...coverage(days, words).map(([label, value]) => label + ": " + value)].join(" · ") : "";
@@ -444,7 +511,8 @@ export function createCashCut(locale) {
       message = report.days.length ? undefined : "empty";
     } catch (error) {
       controller.abort();
-      if (request === epoch) message = error.code === "ATTENDANCE_REPORT_LIMIT" ? "attendanceLimit" : "error";
+      if (request === epoch) message = error.code === "ATTENDANCE_REPORT_LIMIT" ? "attendanceLimit" :
+        error.code === "FINANCE_REPORT_LIMIT" ? "financeLimit" : "error";
     } finally {
       if (request === epoch) {
         pendingRequest = undefined;
