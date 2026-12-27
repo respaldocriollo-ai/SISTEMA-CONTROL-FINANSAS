@@ -25,3 +25,6 @@
 #invoice-matches article { margin-block: .75rem; }
 #invoice-matches button { margin: .35rem .3rem .35rem 0; max-width: 100%; white-space: normal; }
 #invoice-matches label { display: grid; gap: .4rem; max-width: 26rem; }
+#invoice-deliveries { min-width: 0; overflow-wrap: anywhere; margin-block: 1rem; }
+#invoice-deliveries article { margin-block: .65rem; }
+#invoice-deliveries button { margin: .35rem .35rem .35rem 0; max-width: 100%; white-space: normal; }

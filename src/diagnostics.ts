@@ -9,7 +9,7 @@ export interface DiagnosticEvent {
 
 const apiModules = new Set(["telegram", "auth", "books", "device-management", "device-delegations", "families", "health", "invitations", "reports"]);
 const bookOperations = new Set([
-  "notifications", "category-templates", "legal-entity-events", "cash-activity", "invoice-matches","invoice-portfolio","invoice-inbox", "trial-balance", "telegram", "accounts", "cashiers", "inventory", "finance", "outlook", "obligations", "plans", "budgets", "calendar", "notes", "suppliers", "cash-closure", "cash-cut-report", "entries", "imports", "report", "summary", "transfers",
+  "notifications", "category-templates", "legal-entity-events", "cash-activity", "invoice-deliveries","invoice-matches","invoice-portfolio","invoice-inbox", "trial-balance", "telegram", "accounts", "cashiers", "inventory", "finance", "outlook", "obligations", "plans", "budgets", "calendar", "notes", "suppliers", "cash-closure", "cash-cut-report", "entries", "imports", "report", "summary", "transfers",
 ]);
 
 /** Use fixed route templates in technical logs to omit resource IDs and query data. */
@@ -30,7 +30,7 @@ export function diagnosticEvent(input: {
   const fiscal = module === "/api/v1/families" && operation === "legal-entities" && ["fiscal-workpaper","fiscal-profile","fiscal-filings"].includes(segments[6]);
   const statement = module === "/api/v1/books" && operation === "accounts" && segments[6] === "statement";
   const events = module === "/api/v1/books" && operation === "finance" && segments[5] === "contracts" && segments[7] === "events";
-  const route = statement ? "/api/v1/books/:bookId/accounts/:accountId/statement"
+  const route = new URL(input.url).pathname === "/api/v1/integrations/invoices/v1" ? "/api/v1/integrations/invoices/v1" : statement ? "/api/v1/books/:bookId/accounts/:accountId/statement"
     : events ? "/api/v1/books/:bookId/finance/contracts/:contractId/events"
     : fiscal ? "/api/v1/families/:familyId/legal-entities/:entityId/"+segments[6] : module === "/api/v1/books" && bookOperations.has(operation)
     ? `${module}/:bookId/${operation}`

@@ -1,3 +1,4 @@
+import {createDeliveries} from "./invoice-deliveries.js";
 import {invoiceCsvTemplate,parseInvoiceCsv,invoiceCsvError} from "./invoice-csv.js";
 import {save as saveFile} from "./report-export.js";
 import {createMatches} from "./invoice-matches.js";
@@ -129,6 +130,13 @@ export function createInvoiceInbox(locale,formatAmount,route) {
   const portfolio=createPortfolio(panel,locale,route,formatAmount);
   const matches=createMatches(panel,locale,route,formatAmount);
   let book,today,data,offset,pending,message,language,current;
+  const deliveries=createDeliveries(panel,locale,route,formatAmount,async row=>{
+    if(current || !data?.ready || panel.hidden || !panel.open) return;
+    form.reset();
+    fields.establishment.value=row.establishment;
+    fields.pointOfSale.value=row.pointOfSale;
+    await submit(false,row.events);
+  });
 
   function invoiceCard(invoice) {
     const w = copy[locale()];
@@ -166,6 +174,7 @@ export function createInvoiceInbox(locale,formatAmount,route) {
     language = locale();
     portfolio(book,data,today);
     matches(book,data,today);
+    deliveries(book,data);
     const w = copy[language];
     for (const el of panel.querySelectorAll("[data-inbox]")) el.textContent = w[el.dataset.inbox];
     status.textContent = typeof message==="object"?invoiceCsvError(message,language):w[message] ?? "";
@@ -224,7 +233,7 @@ export function createInvoiceInbox(locale,formatAmount,route) {
     }
   }
 
-  async function submit(save) {
+  async function submit(save,delivery) {
     if (current || !data?.ready || !panel.open || panel.hidden) return;
     if (save && (!pending?.result.accepted || !reviewed.checked)) return;
     if (!save) discard();
@@ -236,11 +245,14 @@ export function createInvoiceInbox(locale,formatAmount,route) {
       let payload;
       if (save) payload = {...pending.payload,previewHash:pending.result.previewHash};
       else {
-        const file = fields.file.files[0];
-        if (!file || file.size>bytes) { message="size"; return; }
-        const source = await file.text();
-        if (request!==current) return;
-        const events = /\.csv$/i.test(file.name)?parseInvoiceCsv(source,today):JSON.parse(source);
+        let events=delivery;
+        if(!events){
+          const file = fields.file.files[0];
+          if (!file || file.size>bytes) { message="size"; return; }
+          const source = await file.text();
+          if (request!==current) return;
+          events = /\.csv$/i.test(file.name)?parseInvoiceCsv(source,today):JSON.parse(source);
+        }
         if (!Array.isArray(events) || !events.length || events.length>20) { message="size"; return; }
         const establishment = fields.establishment.value, pointOfSale = fields.pointOfSale.value;
         const scope = {establishment,pointOfSale,issuerTaxId:data.issuerTaxId,currency:book.currency};

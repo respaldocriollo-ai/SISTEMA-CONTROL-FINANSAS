@@ -112,10 +112,21 @@ assert.equal(privateCategoryTemplates.status, 401);
 assert.equal((await privateCategoryTemplates.json()).code, "AUTH_REQUIRED");
 assert.match(html, /id="money-calendar"/);
 assert.match(html, /id="suppliers-panel"/);
-for (const resource of ["cashiers", "inventory", "outlook", "obligations", "plans", "budgets", "calendar", "suppliers", "notes"]) {
+for (const resource of ["invoice-inbox","invoice-portfolio","invoice-matches","invoice-deliveries","cashiers", "inventory", "outlook", "obligations", "plans", "budgets", "calendar", "suppliers", "notes"]) {
   const blocked = await get("/api/v1/books/synthetic-home/"+resource+"?familyId=synthetic-family&month=2026-01");
   assert.equal(blocked.status,401);
 }
+for (const resource of ["fiscal-workpaper","fiscal-profile","fiscal-filings"]) {
+  const blocked=await get("/api/v1/families/synthetic-family/legal-entities/synthetic-entity/"+resource);
+  assert.equal(blocked.status,401);
+  assert.equal((await blocked.json()).code,"AUTH_REQUIRED");
+}
+// Providers must never be able to submit unsigned payloads.
+const connector=await fetch(new URL("/api/v1/integrations/invoices/v1",url),{
+  method:"POST",redirect:"error",signal:AbortSignal.timeout(10000),
+  headers:{"content-type":"application/json"},body:"{}"
+});
+assert.ok([401,403,404].includes(connector.status));
 assert.match(html, /id="financial-monitor"/);
 assert.match(html, /id="small-expenses"/);
 const privateMonitor = await get("/api/v1/reports/summary?monitor=1&familyId=synthetic-family&from=2026-01-01&to=2026-01-31");

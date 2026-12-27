@@ -16,6 +16,7 @@ const topics = {
     inbox:["Revisar comprobantes",[
       "Selecciona el proyecto de su titular. Usa la plantilla CSV o un archivo JSON. Comprueba el establecimiento y punto de venta antes de importarlo.",
       "Revisa documentos y duplicados. La bandeja no crea un cobro ni presenta declaraciones.",
+      "Si el proyecto tiene un facturador conectado, revisa cada entrega. Guárdala en la bandeja y después márcala como importada. Descartar retira la entrega de pendientes.",
       "En Conciliar cobros y devoluciones, busca el día del pago. Revisa rubro, cuenta y nota antes de confirmar el vínculo. Para corregirlo, quita el vínculo e indica el motivo.",
     ]],
     telegram:["Vincular mi Telegram",[
@@ -147,6 +148,7 @@ const topics = {
     inbox:["Review invoices",[
       "Select the issuer’s project. Use the CSV template or a JSON file. Verify the establishment and point of sale before importing.",
       "Review documents and duplicates. Importing does not post a payment or file a tax return.",
+      "If a billing provider is connected, review each batch. Save it to the inbox and then mark it imported. Discard removes the delivery from pending.",
       "In Match payments and refunds, search by payment date. Check the category, account and note before confirming. To correct a link, unlink it and enter a reason.",
     ]],
     telegram:["Link my Telegram",[

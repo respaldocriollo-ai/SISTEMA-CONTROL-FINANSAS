@@ -1,3 +1,4 @@
+import {invoiceConnectorRoute,type InvoiceConnectorEnvironment} from "./integrations/invoice-connector.ts";
 import {fiscalFilingsRoute} from "./fiscal-filings.ts";
 import {fiscalProfileRoute} from "./fiscal-profile.ts";
 import {invoiceMatchesRoute} from "./integrations/invoice-matches.ts";
@@ -39,7 +40,7 @@ import { diagnosticEvent } from "./diagnostics.ts";
 import type { Database } from "./database.ts";
 import { identityRoute } from "./identity/routes.ts";
 
-interface Environment extends TelegramLinkConfiguration {
+interface Environment extends TelegramLinkConfiguration,InvoiceConnectorEnvironment {
   APP_VERSION?: string;
   FINANCE_EVENTS_ENABLED?: string;
   FINANCE_EVENTS_READ_ONLY?: string;
@@ -83,6 +84,10 @@ export default {
 
     if (env.DB) {
       try {
+        if (path.endsWith("/invoice-deliveries") || path==="/api/v1/integrations/invoices/v1") {
+          const result=await invoiceConnectorRoute(request,env.DB,new Headers(headers),env);
+          if (result) return result;
+        }
         if (path.endsWith("/telegram") && env.TELEGRAM_ENABLED==="true") {
           const permission=await telegramPermissionRoute(request,env.DB,new Headers(headers));
           if (permission) return permission;
