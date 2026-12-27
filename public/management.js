@@ -1,3 +1,4 @@
+import {createDelegation} from "./device-delegation.js";
 import {createFiscalPanel} from "./fiscal-workpaper.js";
 import { apiFetch as fetch } from "./diagnostic-log.js";
 import { currencyCatalog, localizedCurrencyName } from "./currency-catalog.js";
@@ -131,6 +132,8 @@ export function createManagement({ locale, refresh }) {
   const recoveryForm = document.querySelector("#device-recovery-form");
   const recoveryRow = document.querySelector("#device-recovery-row");
   const recoveryLink = document.querySelector("#device-recovery-link");
+  const delegation = createDelegation(api, locale, recoveryForm);
+  let deviceEpoch = 0;
   let selected;
   let message;
   let deviceMessage;
@@ -168,6 +171,7 @@ export function createManagement({ locale, refresh }) {
 
   function render() {
     const currentLocale = locale();
+    delegation.render();
     fiscalPanel(selected,legalEntities,currentLocale);
     const words = translations[currentLocale];
     if (currencyLocale !== currentLocale) {
@@ -526,7 +530,9 @@ export function createManagement({ locale, refresh }) {
     activeDevices = undefined;
     deviceMessage = undefined;
     devices.open = false;
-    familyDevices.hidden = book?.role !== "owner";
+    deviceEpoch++;
+    delegation.reset();
+    familyDevices.hidden = !["owner","administrator"].includes(book?.role);
     familyDevices.open = false;
     familyList.replaceChildren();
     familyStatus.textContent = "";
@@ -746,11 +752,22 @@ export function createManagement({ locale, refresh }) {
   });
 
   familyDevices.addEventListener("toggle", async () => {
-    if (!familyDevices.open || !selected) return;
+    const epoch = ++deviceEpoch;
+    delegation.reset();
+    familyList.replaceChildren();
+    familyStatus.textContent = recoveryLink.value = "";
+    recoveryRow.hidden = true;
+    if (!familyDevices.open || familyDevices.hidden || !selected) return;
     const book = selected;
     const route = "device-management";
     try {
+      const path = "device-delegations" + scope(book);
+      const permissions = await api(path,"GET");
+      if (epoch !== deviceEpoch) return;
+      delegation.show(permissions,path);
+      if (permissions.role !== "owner" && !permissions.members.length) return;
       const { devices: items } = await api(route + scope(book), "GET");
+      if (epoch !== deviceEpoch) return;
       if (book !== selected) return;
       familyList.replaceChildren(...items.map(device => {
         const item = document.createElement("li");
@@ -779,20 +796,21 @@ export function createManagement({ locale, refresh }) {
   recoveryForm.addEventListener("submit", async event => {
     event.preventDefault();
     const book = selected;
-    if (!book) return;
+    const epoch = deviceEpoch;
+    if (!book || recoveryForm.hidden) return;
     const button = recoveryForm.querySelector("button");
     button.disabled = true;
     recoveryRow.hidden = true;
     familyStatus.textContent = "";
     try {
       const { path } = await api("device-management" + scope(book), "POST", { username: recoveryForm.elements.username.value });
-      if (book !== selected) return;
+      if (epoch !== deviceEpoch || book !== selected) return;
       recoveryLink.value = new URL(path, location.origin).href;
       recoveryRow.hidden = false;
       recoveryLink.focus();
       recoveryLink.select();
     } catch {
-      if (book === selected) familyStatus.textContent = translations[locale()].failed;
+      if (epoch === deviceEpoch && book === selected) familyStatus.textContent = translations[locale()].failed;
     } finally {
       button.disabled = false;
     }

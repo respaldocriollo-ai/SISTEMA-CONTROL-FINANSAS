@@ -1,6 +1,14 @@
 import {companion} from "./companion.js";
 const topics = {
   es: {
+    schedule:["Calcular una tabla de cuotas",[
+      "Indica capital, tasa nominal anual, plazo y fecha de la primera cuota. La comisión se cobra cada mes.",
+      "Compara cuota fija y capital constante. Revisa la última cuota por posibles ajustes de redondeo. Descargar el cálculo no genera pagos ni deudas.",
+    ]],
+    statement:["Revisar un estado de cuenta",[
+      "Elige una cuenta y el mismo intervalo de tu extracto. Comprueba el saldo inicial y sigue los movimientos hasta el saldo final.",
+      "Compara la diferencia con la conciliación del período. Comprueba abonos, transferencias y registros tardíos antes de corregir. Puedes guardar PDF o Excel.",
+    ]],
     balance:["Comprobar el diario",[
       "Selecciona de 1 a 366 días. El saldo inicial incorpora la actividad previa. Las transferencias mueven dinero entre cuentas sin crear ingresos.",
       "Revisa debe, haber y los saldos de cierre. Si coinciden puedes descargar Excel o PDF. La igualdad no descarta gastos omitidos.",
@@ -121,6 +129,14 @@ const topics = {
     ]],
   },
   en: {
+    schedule:["Calculate a payment schedule",[
+      "Enter principal, nominal annual rate, term and first payment date. The fee applies every month.",
+      "Compare fixed payment and fixed principal. Review rounding adjustments on the last payment. Downloading a projection creates no debt or payments.",
+    ]],
+    statement:["Review an account statement",[
+      "Select one account and the period shown by your bank. Check the opening balance and follow each movement through to the closing balance.",
+      "Check differences against the reconciliation for that period. Review payments, transfers and late entries before correcting anything. Save as PDF or Excel.",
+    ]],
     balance:["Check the journal",[
       "Select 1 to 366 days. Opening includes prior activity. Transfers move money between accounts without creating income.",
       "Review debits, credits and closing balances. Download Excel or PDF when balanced. Equal totals do not rule out missing expenses.",
@@ -243,7 +259,7 @@ const topics = {
 };
 
 const destinations = {
-  fiscal:"#fiscal-workpaper", transactions:"#finance-events", balance:"#trial-balance", inbox:"#invoice-inbox", telegram:"#telegram-profile", trusted:"#devices-panel", install:"#install-panel", transfers:"#transfer-panel", reconcile:"#reconciliation-panel", csv:"#history-import-panel", catalog:"#catalog-panel", recover:"#family-devices",
+  schedule:"#loan-schedule", statement:"#account-statement", fiscal:"#fiscal-workpaper", transactions:"#finance-events", balance:"#trial-balance", inbox:"#invoice-inbox", telegram:"#telegram-profile", trusted:"#devices-panel", install:"#install-panel", transfers:"#transfer-panel", reconcile:"#reconciliation-panel", csv:"#history-import-panel", catalog:"#catalog-panel", recover:"#family-devices",
   contracts:"#finance-contracts", project:"#manage-panel",family:"#new-family",team:"#cashier-access",finance:"#finance-preview", savings:"#savings", obligations:"#obligations", outlook:"#outlook", inventory:"#inventory",
   entry: "#entry", activity: "#cash-activity", close: "#closure-panel",
   budgets: "#budgets", suppliers: "#suppliers-panel", calendar: "#money-calendar", small: "#report-panel", cut: "#cash-cut", invite: "#invite-panel", consolidated: "#consolidation",
@@ -356,10 +372,16 @@ export function createHelp(locale) {
         ["budgets", "savings", "obligations", "outlook", "contracts", "finance", "inventory", "calendar", "small", "consolidated"];
     if(fiscal) keys.unshift("fiscal");
     if(transactions) keys.unshift("transactions");
-    if (role && role!=="cashier") keys.push("balance");
+    if (role && role!=="cashier") keys.push("balance","statement","schedule");
     if (role) keys.push("trusted","install","telegram");
     if (["owner","administrator"].includes(role)) keys.unshift("inbox","catalog","transfers","reconcile","csv");
-    if (role==="owner") keys.push("recover");
+    if (manager) {
+      keys.push("recover");
+      const hint = role==="owner" ?
+        (es?"Antes de perder el acceso, autoriza a un administrador de confianza con un código nuevo de tu autenticador. Retirar el permiso invalida los enlaces pendientes que creó para ti.":"Before losing access, authorize a trusted administrator with a fresh authenticator code. Withdrawing permission cancels pending links they created for you.") :
+        (es?"Solo aparecen los titulares que te autorizaron. Elige su usuario y comparte el enlace en privado. Caduca en 24 horas.":"Only owners who authorized you appear. Choose their username and share the link privately. It expires in 24 hours.");
+      words.recover=[words.recover[0],[hint,...words.recover[1]]];
+    }
     updateCompanion(words,keys,role);
     list.replaceChildren(...keys.map(key => {
       const [title, steps] = words[key];

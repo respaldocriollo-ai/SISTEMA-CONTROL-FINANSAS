@@ -32,7 +32,7 @@ export function setCookie(response: Response, name: string, value: string, maxAg
     "; Max-Age=" + maxAge + "; Path=/; Secure; HttpOnly; SameSite=Strict");
 }
 
-async function allowAttempt(db: Database, scope: string, now: number, maximum: number): Promise<boolean> {
+export async function allowAttempt(db: Database, scope: string, now: number, maximum: number): Promise<boolean> {
   const hash = await tokenHash(scope);
   const bucket = Math.floor(now / limitWindow) * limitWindow;
   const row = await db.prepare(`INSERT INTO login_limits (scope_hash, window_start, attempts)
@@ -45,12 +45,17 @@ async function allowAttempt(db: Database, scope: string, now: number, maximum: n
   return row !== null;
 }
 
-export async function authenticatedUser(request: Request, db: Database): Promise<{ id: string; username: string } | null> {
+export async function authenticatedSessionHash(request: Request): Promise<string | null> {
   const session = cookie(request, "__Host-finansas_session");
+  return session ? tokenHash(session) : null;
+}
+
+export async function authenticatedUser(request: Request, db: Database): Promise<{ id: string; username: string } | null> {
+  const session = await authenticatedSessionHash(request);
   if (!session) return null;
   return db.prepare(`SELECT users.id, users.username FROM sessions JOIN users ON users.id = sessions.user_id
     WHERE sessions.token_hash = ? AND sessions.revoked_at IS NULL AND sessions.expires_at > ?
-    AND users.disabled_at IS NULL`).bind(await tokenHash(session), Date.now()).first();
+    AND users.disabled_at IS NULL`).bind(session, Date.now()).first();
 }
 
 export async function identityRoute(request: Request, env: IdentityEnvironment, headers: Headers): Promise<Response | undefined> {

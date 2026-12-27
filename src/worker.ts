@@ -1,3 +1,4 @@
+import { deviceDelegationRoute } from "./identity/device-delegation.ts";
 import {accountStatementRoute} from "./account-statement.ts";
 import {invoicePortfolioRoute} from "./integrations/invoice-portfolio.ts";
 import {fiscalWorkpaperRoute} from "./fiscal-workpaper.ts";
@@ -135,6 +136,7 @@ export default {
         }
         const response = await identityRoute(request, { DB: env.DB, TOTP_KEY: env.TOTP_KEY, PASSWORD_EXECUTOR: env.PASSWORD_EXECUTOR }, new Headers(headers));
         if (response) return response;
+        if (path === "/api/v1/device-delegations") return (await deviceDelegationRoute(request, { DB: env.DB, TOTP_KEY: env.TOTP_KEY }, new Headers(headers)))!;
         const device = await deviceManagement(request, env.DB, new Headers(headers));
         if (device) return device;
         const invitation = await invitationsRoute(request, { DB: env.DB, TOTP_KEY: env.TOTP_KEY, PASSWORD_EXECUTOR: env.PASSWORD_EXECUTOR }, new Headers(headers));

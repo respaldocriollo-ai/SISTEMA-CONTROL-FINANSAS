@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { enrollmentCode } from "./check-enrollment.ts";
-import { randomToken } from "../src/identity/crypto.ts";
+import { randomToken, totpAt } from "../src/identity/crypto.ts";
 
 // Synthetic browser contexts never share session cookies or retain enrollment data.
-async function activateNewUser(issuer, prefix) {
+async function activateNewUser(issuer, username) {
   const origin = new URL(issuer.url()).origin;
   assert.equal(new URL(origin).hostname, "127.0.0.1");
   await issuer.click("#invite-button");
@@ -15,7 +15,7 @@ async function activateNewUser(issuer, prefix) {
   await page.route("**/*", route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   try {
     await page.goto(link);
-    await page.fill("#activation-start [name=username]", prefix + crypto.randomUUID());
+    await page.fill("#activation-start [name=username]", username);
     await page.fill("#activation-start [name=password]", randomToken());
     await page.click("#activation-next");
     await page.locator("#activation-key").waitFor();
@@ -31,14 +31,70 @@ async function activateNewUser(issuer, prefix) {
   }
 }
 
-export async function checkProjectInvitation(page) {
+// The synthetic owner must not reuse the login code or the grant code. When necessary,
+// wait for the next accepted interval without changing the browser or Worker clock.
+async function checkDelegation(owner,manager,username,fixture,loginStep) {
+  const secret=Uint8Array.from(Buffer.from(fixture.totpHex,"hex"));
+  let lastStep=loginStep;
+  const ownerForm=owner.locator("#delegation-form");
+  const managerForm=manager.locator("#device-recovery-form");
+  const toggle=page=>page.locator("#family-devices > summary");
+  const request=async(page,path,method,action)=>{
+    const [response]=await Promise.all([
+      page.waitForResponse(r=>r.request().method()===method && new URL(r.url()).pathname==="/api/v1/"+path),
+      action(),
+    ]);
+    assert.ok(response.ok(),method+" "+path+" failed with "+response.status());
+  };
+  const change=async()=>{
+    const wait=lastStep*30000-Date.now();
+    if(wait>=0) await new Promise(resolve=>setTimeout(resolve,wait+150));
+    lastStep=Math.max(lastStep+1,Math.floor(Date.now()/30000));
+    const input=ownerForm.locator("input[name=code]");
+    await input.waitFor();
+    const code=await totpAt(secret,lastStep);
+    // Keep credentials out of locator diagnostics, including on test failures.
+    await input.evaluate((el,value)=>{
+      el.value=value;
+      el.dispatchEvent(new Event("input",{bubbles:true}));
+    },code);
+    await request(owner,"device-delegations","PUT",()=>ownerForm.locator("button").click());
+  };
+  await toggle(owner).click();
+  await ownerForm.locator("select[name=username]").selectOption(username);
+  await change();
+  await ownerForm.getByRole("button",{name:"Retirar permiso",exact:true}).waitFor();
+  await toggle(manager).click();
+  const choices=managerForm.locator("select[name=username]");
+  await choices.selectOption("piloto");
+  assert.ok(await manager.locator("#delegation-form").isHidden());
+  await request(manager,"device-management","POST",()=>managerForm.locator("button").click());
+  const link=manager.locator("#device-recovery-link");
+  await link.waitFor();
+  assert.ok(await link.evaluate(el=>el.readOnly && el.value.startsWith(location.origin+"/#device-recovery=") &&
+    new URL(el.value).hash.length>"#device-recovery=".length));
+  await toggle(manager).click();
+  await change();
+  await request(manager,"device-delegations","GET",()=>toggle(manager).click());
+  await manager.locator("#delegation-info").filter({hasText:"Ningún titular ha autorizado tu ayuda."}).waitFor();
+  await managerForm.waitFor({state:"hidden"});
+  assert.ok(await link.isHidden());
+  assert.ok(await link.evaluate(el=>el.value===""));
+  await toggle(manager).click();
+  await toggle(owner).click();
+  console.log("Owner delegation, administrator recovery link and revocation verified.");
+}
+
+export async function checkProjectInvitation(page,fixture,loginStep) {
   await page.selectOption("#books","synthetic-family:synthetic-home");
   await page.click("#invite-title");
   await page.selectOption("#invite-form select", "administrator");
-  const manager = await activateNewUser(page, "manager-");
+  const username="manager-"+crypto.randomUUID();
+  const manager = await activateNewUser(page,username);
   try {
     await manager.selectOption("#books","synthetic-family:synthetic-home");
     assert.ok(await manager.isHidden("#invite-panel"));
+    await checkDelegation(page,manager,username,fixture,loginStep);
     await manager.selectOption("#books","synthetic-family:synthetic-shop");
     assert.ok(await manager.isVisible("#cashier-access"));
     await manager.click("#invite-title");
@@ -47,7 +103,7 @@ export async function checkProjectInvitation(page) {
     await manager.check('#invite-accounts [value="shop-cash"]');
     assert.ok(await manager.isDisabled("#invite-button"));
     await manager.check('#invite-accounts [value="shop-income"]');
-    const employee = await activateNewUser(manager, "staff-");
+    const employee = await activateNewUser(manager,"staff-"+crypto.randomUUID());
     try {
       assert.equal(await employee.locator("#books option").count(), 1);
       assert.equal(await employee.inputValue("#books"), "synthetic-family:synthetic-shop");
@@ -74,9 +130,9 @@ export async function checkProjectInvitation(page) {
   console.log("Family administrator activation, project invitation and isolated employee workspace verified.");
 }
 
-export async function checkTeam(page) {
+export async function checkTeam(page,fixture,loginStep) {
   assert.equal(new URL(page.url()).hostname,"127.0.0.1");
-  await checkProjectInvitation(page);
+  await checkProjectInvitation(page,fixture,loginStep);
   const team=page.locator("#cashier-access");
   assert.ok(await team.isHidden());
   await page.selectOption("#books","synthetic-family:synthetic-shop");

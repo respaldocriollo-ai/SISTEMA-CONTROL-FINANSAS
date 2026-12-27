@@ -235,6 +235,13 @@
       </details>
       <details id="family-devices" hidden>
         <summary id="family-devices-title">Dispositivos de la familia y del equipo</summary>
+        <p id="delegation-info"></p>
+        <form id="delegation-form" hidden>
+          <label><span></span><select name="username" required></select></label>
+          <label><span></span><input name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required></label>
+          <button type="submit"></button>
+        </form>
+        <p id="delegation-status" role="status"></p>
         <form id="device-recovery-form">
           <label><span id="device-recovery-user">Usuario que necesita recuperar el acceso</span><input name="username" required maxlength="48"></label>
           <button id="device-recovery-button" type="submit">Generar enlace de reemplazo</button>

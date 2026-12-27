@@ -36,7 +36,8 @@ try {
   assert.equal(new URL(page.url()).origin,origin);
   await page.locator("#login [name=username]").fill("piloto");
   await page.locator("#login [name=password]").fill(fixture.password);
-  await page.locator("#login [name=code]").fill(await totpAt(Uint8Array.from(Buffer.from(fixture.totpHex, "hex")), Math.floor(Date.now() / 30_000) + 1));
+  const loginStep=Math.floor(Date.now()/30_000)+1;
+  await page.locator("#login [name=code]").fill(await totpAt(Uint8Array.from(Buffer.from(fixture.totpHex, "hex")),loginStep));
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
   await page.getByRole("heading", { name: "Tus espacios" }).waitFor();
   await page.locator("#books").selectOption("synthetic-family:synthetic-home");
@@ -45,6 +46,8 @@ try {
   if(process.env.FINANSAS_FINANCE_TEST==="1"){
     const {checkFinanceEvents}=await import("./check-finance-events.mjs");
     await checkFinanceEvents(page,await page.inputValue("#entry [name=date]"));
+    const {checkFinanceCut}=await import("./check-finance-cut.mjs");
+    await checkFinanceCut(page,await page.inputValue("#entry [name=date]"));
     const {checkFiscal,checkPortfolio}=await import("./check-fiscal.mjs");
     await checkFiscal(page);
     await checkPortfolio(page);
@@ -203,7 +206,7 @@ try {
   assert.doesNotMatch(log,/secret|private|synthetic|Revisar factura|familyId|12[.,]34|Papel y tinta/);
   await diagnostics.locator("[data-clear]").click();
   assert.equal(await diagnostics.locator("li").count(),0);
-  await checkTeam(page);
+  await checkTeam(page,fixture,loginStep);
   await checkImportRefresh(page,today);
   await checkFamily(page);
   assert.deepEqual(errors, []);
