@@ -37,3 +37,11 @@ La lista y el detalle por `shiftId` requieren permisos de gestión vigentes. No 
 La migración 0048 crea índices para avisos y turnos, protege contra el borrado de cierres históricos y registra una referencia por asiento posterior al cierre. Los proyectos con cierre por cuenta o recuento de actividad ya no pueden cambiar de titular aunque no existan asientos. La retirada del permiso comprueba el identificador actualizado directamente, incluso cuando también se desactiva una autorización de Telegram.
 
 Ejecutar `node --test tests/cash*.test.ts tests/finance-events.test.ts tests/journal.test.ts` en Node 24. Se comprueban permisos, cierre fuera de fecha, aviso sin duplicados, consulta de turnos, separación entre proyectos y familias, acceso tras revocación, efectos de los pagos mixtos y conservación de los registros.
+
+## Recibos y cortes
+
+En Cierre de caja elige la caja, el turno propio o el proyecto según los permisos. Añade una nota si lo necesitas. Un cierre tardío requiere además el motivo. El recibo individual en PDF y Excel incluye los importes, diferencia, fecha efectiva, hora con zona, moneda y alertas. Por privacidad omite usuario, caja, nombre del proyecto, nota y motivo. El identificador permite distinguir recibos. El archivo refleja la última consulta. Consulta de nuevo antes de enviarlo si hubo actividad posterior.
+
+Para ver el detalle de las atenciones y sus medios de pago, usa el informe de cortes por caja. Para revisar un turno del personal, el gestor abre Turnos del personal, elige fecha y pulsa Consultar turnos. Los resultados se muestran de veinte en veinte. También puede abrir directamente un cierre tardío desde Avisos del diario.
+
+La consulta de avisos agrupa las fuentes de cierre en una subconsulta para respetar el máximo de cinco términos por SELECT compuesto de D1. En Wrangler local se reprodujo el fallo con siete términos y se verificó la corrección con cuentas de responsable y personal de caja. El listado de avisos muestra los diez más recientes.

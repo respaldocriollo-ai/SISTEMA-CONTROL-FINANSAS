@@ -73,3 +73,19 @@ Worker 27e7e1a, versión b534cb10-c044-4804-827c-b9f2f0c6beae. Se verificaron el
 Las 163 solicitudes medidas cumplieron el objetivo de lectura en las muestras, sin errores ni escrituras. En contratos y cortes densos los primeros contadores de D1 estaban incompletos. Se comprobó de nuevo con un segundo de margen previo y dos posteriores, conservando todas las solicitudes de esos grupos y el mismo máximo. Se emplearon ventanas aisladas de una versión, fuera del inicio y cierre de sesión. No se extrapola a otras versiones, al coste de escrituras ni a una garantía de capacidad. El extracto requiere vigilar especialmente la cuota de filas leídas.
 
 Los ensayos locales incluyen 5.000 movimientos, 10.000 líneas de pago, 1.000 obligaciones, 1.002 eventos, 5.001 atenciones en 21 lotes, comparación de 251 atenciones contra el cálculo anterior y rechazo de una fila con once pagos. La comparación de resultados y los ensayos de volumen son independientes de la medición remota.
+
+## Seguimiento con 0048 · 275c4ca
+
+Muestra de 70 lecturas privadas sobre siete rutas. La primera consulta de analítica devolvió contadores D1 incompletos. Una vez ingeridos se verificó el mismo conjunto con margen previo de un segundo y posterior de dos. Los máximos de CPU se mantuvieron y no se detectaron errores ni escrituras en estas ventanas.
+
+| Ruta | Solicitudes | p95 y máximo ms | Filas leídas |
+|---|---:|---:|---:|
+| Avisos | 10 | 5,318 | 1.040 |
+| Turnos | 10 | 9,937 | 40 |
+| Entregas desactivadas | 10 | 2,648 | 60 |
+| Perfil fiscal | 10 | 2,827 | 100 |
+| Declaraciones | 10 | 4,484 | 400 |
+| Historial fiscal | 10 | 8,269 | 340 |
+| Excel de conciliación | 10 | 3,781 | 250 |
+
+Turnos e historial superaron el margen de 7 ms de p95 sin exceder los 10 ms. Muestra pequeña, sin extrapolar a cuentas reales ni al webhook firmado.

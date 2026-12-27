@@ -1,3 +1,4 @@
+import {closureActions} from "./closure-export.js";
 const labels={
   es:{title:"Turnos del personal",day:"Fecha del turno",search:"Consultar turnos",previous:"Anterior",next:"Siguiente",
     detail:"Ver cierre",empty:"No hay turnos cerrados ese día.",error:"No se pudo comprobar el cierre. Revisa la fecha y tu acceso.",
@@ -73,6 +74,7 @@ export function createShifts(parent,get,formatAmount,copy){
       body.append(node("h4",[accountName??w[kind],day].join(" · ")),dl);
       if(!closure.isComplete) body.append(node("p",copy[language].incomplete));
       if(closure.laterEntries) body.append(node("p",copy[language].laterEntries));
+      body.append(...closureActions(closure,book,language,kind));
       if(kind==="shift") body.append(button(w.back,()=>load(offset)));
     });
   }

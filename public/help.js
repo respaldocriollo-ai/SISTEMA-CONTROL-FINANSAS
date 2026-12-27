@@ -118,7 +118,7 @@ const topics = {
     ]],
     close: ["Cuadrar el efectivo del día", [
       "En Cierre de caja, elige una caja individual, anota el efectivo inicial y el efectivo contado.",
-      "Guarda el cierre y revisa la diferencia. Si hay movimientos posteriores, vuelve a consultar el comprobante antes de compartirlo.",
+      "Si cierras tarde, indica el motivo. Guarda el cierre y revisa la diferencia. Vuelve a consultarlo antes de compartir el recibo en PDF o Excel. Las notas quedan en la aplicación.",
     ]],
     cut: ["Descargar el corte del profesional", [
       "Desde el comprobante, abre el reporte de ese corte. Para una semana o mes, elige la caja y el período en Reportes de cortes por caja.",
@@ -271,7 +271,7 @@ const topics = {
     ]],
     close: ["Count the day's cash", [
       "In Cash close, choose an individual account and enter the opening and counted cash.",
-      "Save the close and review the difference. If later transactions appear, check the saved close before sharing it.",
+      "If closing late, give a reason. Save the close and check the difference. Review it before sharing the PDF or Excel receipt. Notes stay in the app.",
     ]],
     cut: ["Download a professional's report", [
       "Open the report from a saved close. For a week or month, choose the account and period in Cash close reports.",

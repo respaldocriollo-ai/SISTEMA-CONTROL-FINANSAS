@@ -8,6 +8,14 @@ import subprocess
 import sys
 
 
+# Minimum D1 queries per successful route read. Do not accept telemetry while
+# the counters are still incomplete, even if the CPU distribution is available.
+minimum={"calendar":1,"statement":2,"trial":2,"alerts":3,"contracts":3,
+         "consolidated":2,"summary":3,"report":3,"loan-calendar":1,
+         "events":3,"loan-statement":3,"loan-report":3,"installments":2,
+         "shifts":3,"deliveries":2,"fiscal-profile":2,"filings":3,
+         "filing-history":3,"match-daily":3}
+
 def windows(records):
     if not 2<=len(records)<=9 or records[-1]!={"closed":True}:
         raise ValueError("Missing logout or invalid sample size")
@@ -15,7 +23,7 @@ def windows(records):
     seen=set()
     for sample in records[:-1]:
         name=sample["name"]
-        if name not in ("statement","trial","alerts","contracts","calendar","summary","consolidated","report","events","loan-statement","installments","loan-report","loan-calendar") or name in seen:
+        if name not in minimum or name in seen:
             raise ValueError("Unexpected route label")
         seen.add(name)
         count=sample["count"]
@@ -33,9 +41,6 @@ def windows(records):
 
 def require_complete_reads(name,count,result):
     # A route may change between Worker versions. Use only a lower bound here.
-    minimum={"calendar":1,"statement":2,"trial":2,"alerts":3,"contracts":3,
-             "consolidated":2,"summary":3,"report":3,"loan-calendar":1,
-             "events":3,"loan-statement":3,"loan-report":3,"installments":2}
     queries=(result.get("d1") or [{}])[0].get("sum",{}).get("readQueries")
     if result.get("readStatus")=="verified_read_sample" and (
             type(queries) is not int or queries<count*minimum[name]):

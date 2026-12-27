@@ -1,3 +1,4 @@
+import {closureActions} from "./closure-export.js";
 import {createShifts,closeMetadata} from "./shift-history.js";
 import {createLoanSchedule} from "./loan-schedule.js";
 import {createStatement} from "./account-statement.js";
@@ -633,6 +634,7 @@ export function createJournal(locale) {
       return [term, definition];
     }) : []));
     document.querySelector("#closure-receipt").append(...closeMetadata(closure,locale(),book?.timeZone));
+    document.getElementById("closure-files").replaceChildren(...closureActions(closure,book,locale()));
     document.querySelector("#income-total").textContent = display(totals?.incomeMinor);
     document.querySelector("#expense-total").textContent = display(totals?.expenseMinor);
     showExpenses(report, locale());

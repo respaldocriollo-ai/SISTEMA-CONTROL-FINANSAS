@@ -18,6 +18,14 @@ class CapacityTest(unittest.TestCase):
         self.assertEqual(check("report",10,sample(20,"over_budget"))["readStatus"],"over_budget")
         self.assertEqual(check("calendar",10,sample(10))["readStatus"],"verified_read_sample")
 
+    def test_shift_and_fiscal_probe_minimums(self):
+        probe=runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/verify-pilot-probes.py"))
+        for key in ("alerts","shifts","deliveries","fiscal-profile","filings","filing-history","match-daily"):
+            count=probe["minimum"][key]*10
+            for n,expected in ((count-1,"pending"),(count,"verified_read_sample")):
+                result={"readStatus":"verified_read_sample","d1":[{"sum":{"readQueries":n}}]}
+                self.assertEqual(probe["require_complete_reads"](key,10,result)["readStatus"],expected)
+
     def test_probe_isolation(self):
         windows = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/verify-pilot-probes.py"))["windows"]
         sample = dict(name="trial", start="2026-12-27T06:13:31.694Z", end="2026-12-27T06:13:32.884Z", count=2, latency=[242,411])

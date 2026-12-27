@@ -111,3 +111,22 @@ Registros → Bandeja de comprobantes → public/invoice-inbox.js → src/integr
 | Simulador | loan-schedule.js → loan-schedule-model.js | Sin escritura. Exportación y borrado al cambiar de espacio. check-loan-schedule.mjs |
 | Consolidado | consolidation-finance.js → consolidation-finance.ts | Datos a fecha final, familia y moneda. No se suman cuotas al pasivo |
 | Revisión por titular | fiscal-workpaper.js → papel de trabajo mensual | Solo Ecuador. Resultado interno separado de comprobantes. check-fiscal.mjs |
+
+## Mapa operativo de facturación, fiscalidad y cierres
+
+Los prefijos B y T representan `/api/v1/books/:book` con `familyId` y `/api/v1/families/:family/legal-entities/:holder`, respectivamente. Las credenciales de automatización no forman parte del navegador.
+
+| Acción | Entrada y responsable | Contrato y persistencia | Prueba de referencia |
+|---|---|---|---|
+| Revisar un cobro | #invoice-matches, invoice-matches.js, gestor | GET B/invoice-matches, fecha efectiva y candidato, POST con revisión y vínculo o motivo de retiro, 0044 | invoice-matches.test.ts y check-fiscal.mjs |
+| Exportar conciliación | #invoice-matches, match-export.js | GET B/invoice-matches con export=daily, hasta 500 eventos en la misma instantánea | match-export.test.ts |
+| Importar CSV | #invoice-inbox, invoice-csv.js | Adaptación local a eventos v1, vista previa y confirmación explícita de la bandeja | invoice-csv.test.ts |
+| Configurar Ecuador | #fiscal-profile, fiscal-profile.js | GET y POST T/fiscal-profile, titular vigente, fecha, régimen, obligaciones y revisión, 0045 | fiscal-profile.test.ts |
+| Contrastar meses | #fiscal-period, fiscal-period.js | GET T/fiscal-workpaper por mes, sin conversiones, cancelar ante cambio de titular o proyectos | fiscal-period.test.ts |
+| Declaración y pago | #fiscal-filings, fiscal-filings.js | GET por año e historial por obligación, POST T/fiscal-filings, 0046, importe en centavos USD, sin afectar diario | fiscal-filings.test.ts y filing-export.test.ts |
+| Revisar entregas | #invoice-deliveries, invoice-deliveries.js | POST firmado /api/v1/integrations/invoices/v1, GET y POST B/invoice-deliveries, 0047. Inactivo sin configuración expresa | invoice-connector.test.ts y smoke-connector-local.mjs |
+| Consultar turnos | #shift-history, shift-history.js, gestor | GET B/cash-closure con date y shifts=1 o shiftId, avisos por GET B/notifications, 0048 | cash-closure-audit.test.ts y check-team.mjs |
+| Exportar recibo | #closure-files o #shift-history, closure-export.js | PDF y XLSX locales con lista permitida de datos del cierre. Sin notas, motivos ni nombres | closure-export.test.ts |
+| Letra e idioma | #text-size y #locale, navigation.js | Preferencias del dispositivo, sin datos de la familia | check-navigation.mjs |
+
+Los documentos fiscales son internos. Consultar [declaraciones](declaraciones-internas.md), [conector](conector-facturacion-v1.md) y [cierres](cierres-y-avisos.md) antes de cambiar estos contratos.

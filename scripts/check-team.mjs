@@ -1,3 +1,4 @@
+import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
 import { enrollmentCode } from "./check-enrollment.ts";
 import { randomToken, totpAt } from "../src/identity/crypto.ts";
@@ -208,6 +209,7 @@ async function checkLateShift(employee,manager){
   await field("reason").fill("Cierre de ensayo tardío");
   await submit(201);
   await employee.locator("#closure-receipt").getByText("Nota interna de turno").waitFor();
+  await checkReceiptFiles(employee,employee.locator("#closure-files"));
   await manager.uncheck('#invite-accounts [value="shop-income"]');
   const feed=manager.waitForResponse(r=>r.url().includes("/notifications?") && r.url().includes("synthetic-shop"));
   await manager.selectOption("#books","synthetic-family:synthetic-home");
@@ -219,6 +221,8 @@ async function checkLateShift(employee,manager){
   await manager.click("#notice-title");
   await row.getByRole("button").click();
   const shifts=manager.locator("#shift-history");
+  await shifts.locator("[data-receipt=pdf]").waitFor();
+  await checkReceiptFiles(manager,shifts);
   await shifts.getByText("Nota interna de turno").waitFor();
   await shifts.getByRole("button",{name:"Volver al listado"}).click();
   await shifts.locator("article").getByText("Cierre tardío",{exact:false}).first().waitFor();
@@ -227,4 +231,17 @@ async function checkLateShift(employee,manager){
   await shifts.locator("input").fill("2024-03-01");
   assert.equal(await shifts.locator("dl").count(),0);
   console.log("Late employee shift, private note, manager notice and history verified.");
+}
+
+async function checkReceiptFiles(page,root){
+  for(const type of ["pdf","xlsx"]){
+    const pending=page.waitForEvent("download");
+    await root.locator('[data-receipt="'+type+'"]').click();
+    const file=await pending;
+    assert.equal(file.suggestedFilename(),"finansas-shift-2024-02-29."+type);
+    const content=readFileSync(await file.path());
+    assert.ok(content.subarray(0,8).includes(type==="pdf"?"%PDF":"PK"));
+    for(const text of ["Nota interna","Cierre de ensayo","staff-","manager-"]) assert.ok(!content.includes(text));
+    await file.delete();
+  }
 }
