@@ -5,6 +5,45 @@ const strings = {
   en: ["Open my guide","Close","Choose a character","Move","Hide until enabled in Help","Show my guide","Frequently asked questions","Available tours","Why are some options missing?","Your cashier access includes only authorized accounts and categories. Ask the project manager to review missing access.","Each workspace shows actions allowed for your role. Check the active workspace.","Where do I start?","Choose a task for step-by-step instructions. You may exit at any time.","Check the marked field before continuing.","Enter the amount in the project currency. For split payments, enter the total and the second share.","Select a valid date. Include a reason for past entries.","How do I identify a split payment?","Enable the second payment in Record transaction. Its share must be less than the total. The remainder goes to the first method.","Bottom left","Top left","Top right","Bottom right","Return to field","What can I do here?","Open a section to see instructions or choose a tour."],
 };
 
+// Gate the question, its answer and its tour together. No project data is copied into help.
+const cashierQuestions = [
+  {
+    key:"activity",
+    es:["¿Cómo separo las atenciones de cada profesional?","Elige la caja de la primera persona y la fecha. Guarda su total del día. Cambia de caja para la segunda persona y registra su propio total. Evita nombres y datos clínicos de pacientes."],
+    en:["How do I separate visits by professional?","Choose the first professional’s account and date. Save their daily count. Switch accounts to record the other professional’s count separately. Leave out patient names and clinical information."],
+  },
+  {
+    key:"entry", income:true,
+    es:["¿Cómo aparece el pago de cada atención?","Registra un ingreso por atención en la caja del profesional. Marca la opción de atención profesional y elige el método de pago. Para un pago mixto, conserva ambos importes en la misma caja."],
+    en:["How do I show each visit’s payment?","Record one income transaction per visit in the professional’s account. Mark it as a professional visit and choose the payment method. For split payments, keep both amounts in the same account."],
+  },
+  {
+    key:"activity",
+    es:["¿El conteo modifica el dinero de caja?","El conteo solo registra cuántas atenciones hubo. Si necesitas corregirlo, guarda el total correcto de esa fecha y explica el motivo. El historial conserva la revisión anterior."],
+    en:["Does the visit count change the cash balance?","The count records only the number of visits. To correct it, save the right total for that day and explain why. The earlier revision stays in the history."],
+  },
+  {
+    key:"close",
+    es:["¿Qué incluyo al contar el efectivo?","Cuenta los billetes y monedas que quedaron en caja. Introduce por separado el efectivo inicial. No sumes las transferencias, depósitos ni pagos con tarjeta al efectivo contado."],
+    en:["What counts as cash at closing?","Count the notes and coins left in the cash drawer. Enter the opening cash separately. Keep transfers, deposits and card payments out of the counted cash."],
+  },
+  {
+    key:"close",
+    es:["¿Cómo cierro la caja de ayer?","Elige la caja y la fecha real del cierre. Consulta si ya existe un cierre guardado. Si falta, introduce el efectivo inicial, el contado y el motivo del retraso antes de guardar."],
+    en:["How do I close yesterday’s cash account?","Select the account and the actual closing date. Check whether a close is already on file. If missing, enter opening cash, counted cash and the reason for the delay before saving."],
+  },
+  {
+    key:"cut",
+    es:["¿Cómo preparo un PDF diario o un Excel mensual?","Selecciona la caja del profesional. Elige un día, un mes o un intervalo de hasta 366 días. Consulta los cortes y elige qué días exportar. Revisa la caja y las fechas antes de descargar o compartir el archivo."],
+    en:["How do I prepare a daily PDF or monthly Excel file?","Select the professional’s account. Choose one day, a month or a range of up to 366 days. View the closes and select which dates to export. Check the account and dates before downloading or sharing."],
+  },
+  {
+    key:"cut",
+    es:["¿Qué significa «Movimientos posteriores»?","Se registraron operaciones después del cierre. El informe conserva los importes del cierre guardado. Revisa la diferencia antes de compartir el corte."],
+    en:["What does “Later transactions” mean?","Transactions were recorded after the close. The report keeps amounts from the saved close. Review any differences before sharing it."],
+  },
+];
+
 function element(tag, text) {
   return Object.assign(document.createElement(tag), {textContent:text ?? ""});
 }
@@ -40,7 +79,10 @@ export function companion(locale, destinations, start) {
   });
   reset.id = "companion-reset";
   document.querySelector("#workspace-help").append(reset);
-  root.append(avatar,panel);
+  const hint=element("span");
+  hint.className="companion-announcement";
+  hint.setAttribute("role","status");
+  root.append(avatar,panel,hint);
   workspace.append(root);
   const explanations = {
     split:["La parte del segundo pago debe ser mayor que cero y menor que el total.","The second payment must be positive and less than the total."],
@@ -66,8 +108,11 @@ export function companion(locale, destinations, start) {
   function refresh() {
     root.dataset.corner = String(corner);
     avatar.replaceChildren(portrait(selected),Object.assign(element("span",locale()==="es"?"Mi guía":"My guide"),{className:"companion-label"}));
-    avatar.title = text()[0]+" · "+names[selected];
-    avatar.setAttribute("aria-label",avatar.title);
+    const t = text();
+    avatar.title = (panel.hidden?t[0]:t[1])+" · "+names[selected];
+    const reminder = invalid ? t[13] : "";
+    if (hint.textContent!==reminder) hint.textContent=reminder;
+    avatar.setAttribute("aria-label",[avatar.title,reminder].filter(Boolean).join(". "));
     avatar.setAttribute("aria-expanded",String(!panel.hidden));
     avatar.classList.toggle("attention",Boolean(invalid));
   }
@@ -96,22 +141,44 @@ export function companion(locale, destinations, start) {
       if(!panel.hidden) close(false);
     }
   });
+  function leave(event) {
+    if (!panel.hidden && !root.contains(event.target)) close(false);
+  }
+  document.addEventListener("pointerdown",leave,true);
+  document.addEventListener("focusin",leave,true);
   root.addEventListener("keydown",event=>{
-    if(event.key==="Escape" && !panel.hidden) {event.stopPropagation();close();}
+    if (panel.hidden) return;
+    const first = panel.querySelector("button");
+    const leaving = event.key==="Tab" && (event.shiftKey
+      ? event.target===panel || event.target===first : event.target===panel.lastElementChild);
+    if (event.key==="Escape" || leaving) {
+      event.stopPropagation();
+      event.preventDefault();
+      close();
+    }
   });
   function show() {
     const t = text();
     const allowed = keys.filter(available);
     const current = allowed.includes(context) ? context : null;
     panel.hidden = false;
-    panel.setAttribute("aria-label",t[0]);
+    panel.setAttribute("aria-label",locale()==="es"?"Mi guía":"My guide");
     const header = element("div");
+    header.className="companion-heading";
     header.append(portrait(selected),element("strong",names[selected]),button(t[1],()=>close()));
     panel.replaceChildren(header);
-    if (invalid && (!invalid.isConnected || invalid.closest("[hidden]") || (!issue && invalid.validity.valid))) issue=invalid=null;
+    if (invalid && (!invalid.isConnected || invalid.closest("[hidden]") || invalid.disabled ||
+      (!issue && invalid.validity.valid))) issue=invalid=null;
     if (invalid) {
       panel.append(element("p",issue ? explanations[issue][locale()==="es"?0:1] : t[invalid.inputMode==="decimal"?14:invalid.type==="date"?15:13]),
-        button(t[22],()=>{close(false); invalid?.focus();}));
+        button(t[22],()=>{
+          const field = invalid;
+          close(false);
+          if (!field?.isConnected || field.closest("[hidden]")) return;
+          for(let p=field.parentElement;p;p=p.parentElement) if(p.tagName==="DETAILS") p.open=true;
+          field.focus({preventScroll:true});
+          field.scrollIntoView({block:"center",inline:"nearest"});
+        }));
     }
     function tour(key,label) {
       return button(label,()=>{
@@ -131,6 +198,15 @@ export function companion(locale, destinations, start) {
       item.append(element("summary",t[q]),element("p",t[a]));
       faq.append(item);
     }
+    const income = document.querySelector('#entry [name=kind] option[value="income"]:enabled');
+    for(const question of cashierQuestions) {
+      if (!allowed.includes(question.key) || (question.income && !income)) continue;
+      const [q,a] = question[locale()];
+      const item=element("details");
+      item.dataset.companionTopic=question.key;
+      item.append(element("summary",q),element("p",a),tour(question.key,words.guide+" · "+words[question.key][0]));
+      faq.append(item);
+    }
     const tours=element("details");
     tours.append(element("summary",t[7]));
     for (const key of allowed) tours.append(tour(key,words[key][0]));
@@ -138,6 +214,18 @@ export function companion(locale, destinations, start) {
     settings.append(element("summary",t[2]));
     const choices=element("div");
     choices.className="characters";
+    choices.setAttribute("role","group");
+    choices.setAttribute("aria-label",t[2]);
+    choices.addEventListener("keydown",event=>{
+      const i = [...choices.children].indexOf(event.target);
+      if (i<0 || event.altKey || event.ctrlKey || event.metaKey) return;
+      const columns = getComputedStyle(choices).gridTemplateColumns.split(" ").length;
+      const next = {ArrowLeft:i-1,ArrowRight:i+1,ArrowUp:i-columns,ArrowDown:i+columns,
+        Home:0,End:names.length-1};
+      if (!Object.hasOwn(next,event.key)) return;
+      event.preventDefault();
+      choices.children[Math.min(names.length-1,Math.max(0,next[event.key]))].focus();
+    });
     names.forEach((name,i)=>{
       const option=button(name,()=>{
         selected=i;remember("avatar",i);refresh();
@@ -145,7 +233,7 @@ export function companion(locale, destinations, start) {
         header.children[1].textContent=name;
         for(const b of choices.children) b.setAttribute("aria-pressed",String(b===option));
       });
-      option.prepend(portrait(i));
+      option.replaceChildren(portrait(i),element("span",name));
       option.setAttribute("aria-pressed",String(i===selected));
       choices.append(option);
     });
@@ -162,7 +250,7 @@ export function companion(locale, destinations, start) {
     }));
     refresh();
     panel.scrollTop=0;
-    panel.focus({preventScroll:true});
+    header.querySelector("button").focus({preventScroll:true});
   }
   return (copy,topics,access)=>{
     words=copy;keys=topics;role=access;issue=invalid=context=null;
