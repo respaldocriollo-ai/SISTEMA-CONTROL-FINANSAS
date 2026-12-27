@@ -20,6 +20,7 @@ jobs:
       - run: node scripts/validate-fiscal-year-ecuador.mjs
       - run: python3 tests/test_capacity_report.py
       - run: python3 tests/test_estimate_capacity.py
+      - run: node scripts/bench-journal-writes.mjs
       - run: npm run build
       - name: Verify HTTP and MFA with isolated local D1
         run: npm run smoke:auth-local
