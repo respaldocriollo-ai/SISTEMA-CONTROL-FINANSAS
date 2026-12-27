@@ -20,7 +20,7 @@ const copy={
     project:"Proyecto",active:"Activo",archived:"Archivado",count:"Emisiones",
     labels:["Ingresos","Gastos","Resultado del diario","Emitido","Notas de crédito","Anulado","Neto documental","Cobros","Reembolsos"],
     includeSettlement:"Incluir desglose por método de cobros y devoluciones documentales",settlementTitle:"Cobros y devoluciones documentales por método",
-    settlementType:"Movimiento",method:"Método",amount:"Importe",collections:"Cobro",refunds:"Devolución",
+    settlementType:"Movimiento",method:"Método",amount:"Importe",collections:"Cobro",refunds:"Devolución",total:"Total",
     settlementCaution:"El total por moneda ya incluye los proyectos; no sumes ambas filas de detalle.",
     taxTitle:"Bases e impuestos consignados en documentos",taxNote:"Importes copiados de comprobantes importados; no calcula impuestos ni determina tarifas u obligaciones del SRI. El total por moneda incluye los proyectos; no sumes ambas filas de detalle.",
     taxLabels:["Base emitida","Impuesto emitido","Base en créditos","Impuesto en créditos","Base anulada","Impuesto anulado","Base documental neta","Impuesto documental neto"],unavailable:"No disponible en documentos antiguos",
@@ -41,7 +41,7 @@ const copy={
     project:"Project",active:"Active",archived:"Archived",count:"Issued invoices",
     labels:["Income","Expenses","Journal result","Issued","Credit notes","Voided","Net documents","Collections","Refunds"],
     includeSettlement:"Include document collections and refunds by payment method",settlementTitle:"Document collections and refunds by method",
-    settlementType:"Movement",method:"Method",amount:"Amount",collections:"Collection",refunds:"Refund",
+    settlementType:"Movement",method:"Method",amount:"Amount",collections:"Collection",refunds:"Refund",total:"Total",
     settlementCaution:"The currency total already includes the project rows; do not add both levels together.",
     taxTitle:"Document stated bases and taxes",taxNote:"Values copied from imported documents; this does not calculate taxes or determine SRI rates or obligations. Currency totals include the projects; do not add both detail levels.",
     taxLabels:["Issued base","Issued tax","Credit base","Credit tax","Voided base","Voided tax","Net document base","Net document tax"],unavailable:"Unavailable in older documents",
@@ -160,6 +160,16 @@ function taxPdfRows(rows,w){
   return out;
 }
 
+function taxPdfGroups(rows,w){
+  const detail=taxPdfRows(rows,w);
+  if(!detail) return null;
+  const header=detail[0],values=detail.slice(1),groups=[];
+  for(let offset=0;offset<values.length;offset+=30){
+    groups.push([...(offset===0?[[w.taxTitle],[w.taxNote]]:[]),header,...values.slice(offset,offset+30)]);
+  }
+  return groups;
+}
+
 const range=months=>months.length===1?months[0]:months[0]+" – "+months.at(-1);
 export function fiscalPeriodFile(map,entity,month,period,locale,checkFiscal,format="xlsx",includeSettlement=false){
   const data=groupFiscalPeriod(map,entity,month,period,checkFiscal);
@@ -194,8 +204,8 @@ export function fiscalPeriodFile(map,entity,month,period,locale,checkFiscal,form
     if(includeSettlement) groups.push([[w.settlementTitle],[w.settlementCaution],[w.total,w.currency,w.settlementType,w.method,w.amount],
       ...data.totals.flatMap(row=>paymentRows(row,w,w.total)),
       ...data.projects.flatMap(row=>paymentRows(row,w,row.bookName))]);
-    const documentTaxes=taxPdfRows([...data.totals,...data.monthly,...data.projects],w);
-    if(documentTaxes) groups.push([[w.taxTitle],[w.taxNote],...documentTaxes]);
+    const documentTaxes=taxPdfGroups([...data.totals,...data.monthly,...data.projects],w);
+    if(documentTaxes) groups.push(...documentTaxes);
     return buildTablePdf(w.title,header,{repeat:header,groups,lineWidth:76});
   }
   ensure(format==="xlsx");

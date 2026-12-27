@@ -170,6 +170,16 @@ function taxPdfRows(rows,w){
   return out;
 }
 
+function taxPdfGroups(rows,w){
+  const detail=taxPdfRows(rows,w);
+  if(!detail) return null;
+  const header=detail[0],values=detail.slice(1),groups=[];
+  for(let offset=0;offset<values.length;offset+=30){
+    groups.push([...(offset===0?[[w.taxTitle],[w.taxNote]]:[]),header,...values.slice(offset,offset+30)]);
+  }
+  return groups;
+}
+
 function rows(data,w,documents){
   const start=documents?3:0,end=documents?fields.length:3;
   const prefix=[w.project,w.status,w.currency];
@@ -224,8 +234,8 @@ export function fiscalPdf(data,entity,month,locale,includeSettlement=false){
       ...data.totals.flatMap(row=>paymentRows(row,w,w.total)),
       ...data.projects.flatMap(row=>paymentRows(row,w,row.bookName))]);
   }
-  const documentTaxes=taxPdfRows([...data.totals,...data.projects],w);
-  if(documentTaxes) groups.push([[w.taxTitle],[w.taxNote],...documentTaxes]);
+  const documentTaxes=taxPdfGroups([...data.totals,...data.projects],w);
+  if(documentTaxes) groups.push(...documentTaxes);
   const repeated=header.slice(0,5);
   return buildTablePdf(w.title,header,{repeat:repeated,groups,lineWidth:78});
 }

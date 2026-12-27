@@ -47,6 +47,47 @@ def verify_pdf_rows(text: str, method: str, kind: str, amount: str, label: str) 
         fail(f"{label} PDF missing {kind}/{method} amount {amount}")
 
 
+def verify_tax_export(pdf_text: str, rows: list[tuple[object, ...]], locale: str,
+                      expected: tuple[str, ...] | None, label: str) -> None:
+    if locale == "es":
+        title = "Bases e impuestos consignados en documentos"
+        note = "no calcula impuestos"
+        labels = ("Base emitida", "Impuesto emitido", "Base en créditos", "Impuesto en créditos",
+                  "Base anulada", "Impuesto anulado", "Base documental neta", "Impuesto documental neto")
+        unavailable = "No disponible en documentos antiguos"
+    else:
+        title = "Document stated bases and taxes"
+        note = "does not calculate taxes"
+        labels = ("Issued base", "Issued tax", "Credit base", "Credit tax", "Voided base", "Voided tax",
+                  "Net document base", "Net document tax")
+        unavailable = "Unavailable in older documents"
+    flat = " ".join(pdf_text.split())
+    if title not in flat or note not in flat or not any(title in row for row in rows):
+        fail(f"{label} output is missing the tax section or its scope note")
+    if expected is None:
+        if unavailable not in flat or not any(unavailable in row for row in rows):
+            fail(f"{label} output must mark legacy tax fields unavailable")
+        return
+
+    pdf_lines = [" ".join(line.split()) for line in pdf_text.splitlines()]
+    for field, amount in zip(labels, expected):
+        if not any("USD" in line and field in line and amount in line for line in pdf_lines):
+            fail(f"{label} PDF missing stated tax value {field}={amount}")
+    header = next((row for row in rows if all(field in row for field in labels)), None)
+    if header is None:
+        fail(f"{label} XLSX has no tax column header")
+    start = rows.index(header)
+    expected_values = tuple(float(amount) for amount in expected)
+    tax_rows = [row for row in rows[start + 1:] if len(row) >= len(labels) + 2 and row[1] == "USD"
+                and (row[0] == "Total" or row[0] == "Clinic")]
+    if len(tax_rows) < 2:
+        fail(f"{label} XLSX is missing total/project tax rows")
+    for row in tax_rows[:2]:
+        actual = tuple(row[index + 2] for index in range(len(labels)))
+        if actual != expected_values:
+            fail(f"{label} XLSX has inconsistent tax values: {actual!r}")
+
+
 def main() -> None:
     if len(sys.argv) != 9:
         fail("expected PDF/XLSX pairs: known-off, known-on, legacy-on, english-on")
@@ -64,6 +105,8 @@ def main() -> None:
         if "Efectivo" in text or "Transferencia" in text or any(
                 cell in ("Efectivo", "Transferencia") for row in rows for cell in row):
             fail(f"{label} output unexpectedly exposes payment-method detail while unchecked")
+    monthly_tax = ("6.00", "1.00", "1.00", "0.20", "0.00", "0.00", "5.00", "0.80")
+    verify_tax_export(off_text, off_rows, "es", monthly_tax, "Spanish monthly")
 
     on_text = read_pdf(on_pdf)
     on_flat = " ".join(on_text.split())
@@ -78,6 +121,7 @@ def main() -> None:
         verify_method_rows(rows, "Efectivo", "Cobro", 1.0, label)
         verify_method_rows(rows, "Transferencia", "Cobro", 3.0, label)
         verify_method_rows(rows, "Efectivo", "Devolución", 0.1, label)
+        verify_tax_export(text, rows, "es", monthly_tax, label)
 
     legacy_text = read_pdf(legacy_pdf)
     legacy_flat = " ".join(legacy_text.split())
@@ -89,6 +133,7 @@ def main() -> None:
     verify_pdf_rows(legacy_text, legacy_label, "Devolución", "0.10", "legacy Spanish")
     verify_method_rows(legacy_rows, legacy_label, "Cobro", 4.0, "legacy Spanish")
     verify_method_rows(legacy_rows, legacy_label, "Devolución", 0.1, "legacy Spanish")
+    verify_tax_export(legacy_text, legacy_rows, "es", None, "legacy Spanish monthly")
 
     en_text = read_pdf(en_pdf)
     en_flat = " ".join(en_text.split())
@@ -102,8 +147,9 @@ def main() -> None:
     verify_method_rows(en_rows, "Cash", "Collection", 1.0, "English")
     verify_method_rows(en_rows, "Transfer", "Collection", 3.0, "English")
     verify_method_rows(en_rows, "Cash", "Refund", 0.1, "English")
+    verify_tax_export(en_text, en_rows, "en", monthly_tax, "English monthly")
 
-    print("PASS: eight real Chromium PDF/XLSX downloads reconcile optional method details and legacy unknowns")
+    print("PASS: eight real Chromium PDF/XLSX downloads reconcile methods and document tax fields")
 
 
 if __name__ == "__main__":

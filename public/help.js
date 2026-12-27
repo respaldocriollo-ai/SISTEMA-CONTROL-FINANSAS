@@ -134,7 +134,7 @@ const topics = {
       "Pulsa Revisar jornada en la fecha que quieres comprobar. Compara el efectivo esperado con el contado. Si hay detalle, revisa pagos mixtos, reversos y financiación. Pulsa Finalizar revisión para volver.",
       "El filtro y la revisión solo cambian la vista. Para exportar una jornada, vuelve a Todas las fechas, elige Días que marque y marca solo esa fecha. Comprueba que el número de días incluidos sea 1.",
       "Reserva Descargar PDF y Descargar Excel para el control interno. Contienen información de caja y pueden incluir referencias de operaciones y financiación.",
-      "Si aparece Compartir reporte de actividades, comprueba destinatario y fechas. Ese PDF incluye caja, conteos, importes y métodos de pago de las atenciones detalladas. Omite el cuadre, las notas y las referencias internas.",
+      "Usa Compartir reporte de actividades. Si el navegador no permite compartir, se descarga esa copia. Antes de enviarla, comprueba destinatario y fechas. Ese PDF incluye caja, conteos, importes y métodos de pago de las atenciones detalladas. Omite el cuadre, las notas y las referencias internas.",
     ]],
     invite: ["Dar acceso a una asistente", [
       "Si la persona ya tiene usuario, usa Accesos de caja para autorizarla sin crear otra identidad. Ese permiso no retira otros accesos familiares que ya tenga.",
@@ -303,7 +303,7 @@ const topics = {
       "Select Review day for the date to check. Compare expected and counted cash. Where available, review split payments, reversals and financing. Select Finish review to return.",
       "Filtering and reviewing only change the view. To export one day, return to All dates, choose Days I select and check just that date. Verify that the number of days included is 1.",
       "Keep Download PDF and Download Excel for internal use. They contain cash figures and may include transaction references and financing details.",
-      "If Share activity report is available, check the recipient and dates. That PDF includes the account, visit counts, amounts and payment methods for itemized visits. It excludes cash reconciliation, notes and internal references.",
+      "Use Share activity report. If sharing is unavailable, the browser downloads that copy. Before sending, check the recipient and dates. That PDF includes the account, visit counts, amounts and payment methods for itemized visits. It excludes cash reconciliation, notes and internal references.",
     ]],
     invite: ["Grant access to a cash desk", [
       "If the person already has an account, use Cashier access instead of creating another identity. Cashier permissions do not revoke existing household access.",

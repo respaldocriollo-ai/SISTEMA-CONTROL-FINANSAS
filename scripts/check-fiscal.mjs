@@ -58,7 +58,8 @@ export async function checkFiscal(page){
     await panel.locator("form button").click();
     assert.equal((await response).status(),200);
     await panel.locator("table").first().waitFor();
-    assert.equal(await panel.locator("table").count(),2);
+    assert.equal(await panel.locator("table").count(),3,"monthly review includes journal, documents and stated base/tax tables");
+    assert.match(await panel.locator("table").last().innerText(),lang==="es"?/Base documental neta/:/Net document base/);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
     const pending=page.waitForEvent("download");
     await panel.getByRole("button",{name:/Excel/}).click();
@@ -289,7 +290,8 @@ async function checkPeriod(page,lang){
   }
   await panel.locator("[data-period=run]").click();
   await panel.locator("table").first().waitFor({timeout:30000});
-  assert.equal(await panel.locator("table").count(),2);
+  assert.equal(await panel.locator("table").count(),3,"period review includes monthly, project and stated base/tax tables");
+  assert.match(await panel.locator("table").last().innerText(),lang==="es"?/Base documental neta/:/Net document base/);
   const wait=page.waitForEvent("download");
   await panel.locator("[data-period=download]").click();
   const file=await wait;

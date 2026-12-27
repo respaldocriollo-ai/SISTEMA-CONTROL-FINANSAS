@@ -69,3 +69,11 @@ En **Buscar en la ayuda** escribe, por ejemplo, «corte profesional» o «incide
 ## Accesos rápidos de Inicio
 
 El titular y los administradores pueden elegir hasta tres módulos debajo de los totales. Pulsa **Personalizar**, elige el orden y guarda. Para recuperar la selección inicial pulsa **Usar sugeridos** y luego **Guardar**. La preferencia se comparte entre sesiones del navegador y solo abre módulos disponibles en el espacio activo. Si el navegador bloquea el almacenamiento, los cambios duran hasta recargar la página.
+
+### Atenciones y cortes con varias cajas
+
+Si tienes permisos de caja para varios profesionales, elige la caja al abrir el conteo y al consultar cortes. Comprueba el nombre completo bajo el selector antes de continuar. Un corte abierto desde un cierre guardado conserva la caja de ese cierre.
+
+Con el teclado puedes enfocar la tabla y usar las flechas para recorrer las columnas. Al finalizar la revisión, el foco regresa a la jornada o al filtro si la fecha ya no aparece. Revisar una jornada no modifica las fechas que se exportan.
+
+Reserva Descargar PDF y Descargar Excel para uso interno. Compartir reporte de actividades prepara otra copia con caja, fechas, conteos e importes por método de pago, sin cuadre ni referencias internas. Si tu navegador no ofrece el envío, se descarga esa copia. Comprueba el destinatario y las fechas antes de enviarla.

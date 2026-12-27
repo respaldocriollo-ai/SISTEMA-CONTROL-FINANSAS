@@ -18,6 +18,8 @@ try{execFileSync("python3",["-c","import openpyxl"],{stdio:"ignore"});hasOpenpyx
 const holder={country:"EC",name:"Example",id:"holder",taxIdentifier:"0000000000001",archived:false};
 const row={currency:"USD",invoiceCount:1,incomeMinor:"550",expenseMinor:"50",netMinor:"500",
   issuedMinor:"700",creditedMinor:"120",voidedMinor:"0",documentNetMinor:"580",collectedMinor:"400",refundedMinor:"10",
+  taxBreakdown:{issuedBaseMinor:"600",issuedTaxMinor:"100",creditedBaseMinor:"100",creditedTaxMinor:"20",
+    voidedBaseMinor:"0",voidedTaxMinor:"0",documentBaseNetMinor:"500",documentTaxNetMinor:"80"},
   collectionsByMethod:[{method:"cash",amountMinor:"100"},{method:"transfer",amountMinor:"300"}],
   refundsByMethod:[{method:"cash",amountMinor:"10"}]};
 const report={month:"2024-02",holder,reviewRequired:true,projects:[
@@ -138,6 +140,7 @@ test("fiscal PDF downloads after fresh revalidation and stale or revoked exports
     for(const value of [...legacy.projects,...legacy.totals]){
       delete value.collectionsByMethod;
       delete value.refundsByMethod;
+      value.taxBreakdown=null;
     }
     await page.evaluate(data=>{window.__nextReport=data;window.__updateFiscal("es");},legacy);
     await panel.evaluate(element=>element.open=true);

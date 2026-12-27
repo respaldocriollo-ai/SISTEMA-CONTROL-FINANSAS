@@ -91,3 +91,4 @@ jobs:
           node scripts/check-install-platforms.mjs
           node scripts/check-report-isolation.mjs
           node --test scripts/check-fiscal-download.ts
+          node --test scripts/check-fiscal-period-download.ts

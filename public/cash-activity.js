@@ -25,6 +25,12 @@ export function createCashActivity(locale) {
   const button = form.querySelector("button");
   const status = document.querySelector("#cash-activity-status");
   const history = document.querySelector("#cash-activity-history");
+  const chosenAccount = document.createElement("p");
+  chosenAccount.id = "cash-activity-chosen-account";
+  chosenAccount.setAttribute("role", "status");
+  chosenAccount.style.overflowWrap = "anywhere";
+  fields.account.closest("label").after(chosenAccount);
+  fields.account.setAttribute("aria-describedby", chosenAccount.id);
   let book;
   let generation = 0;
   let revision;
@@ -32,6 +38,11 @@ export function createCashActivity(locale) {
   let saving = false;
   function render() {
     const words = labels[locale()];
+    const account = fields.account;
+    if (account.options[0]?.value === "") account.options[0].text = locale() === "es" ? "Elige una caja" : "Choose a cash account";
+    chosenAccount.hidden = panel.hidden || !account.value || account.options.length < 2;
+    chosenAccount.textContent = chosenAccount.hidden ? "" : words.account + " · " + account.selectedOptions[0].text;
+
     panel.querySelector("summary").textContent = words.title;
     for (const label of form.querySelectorAll("[data-label]")) label.textContent = words[label.dataset.label];
     button.textContent = words.save;
@@ -51,7 +62,7 @@ export function createCashActivity(locale) {
     history.replaceChildren();
     message = undefined;
     render();
-    if (!book || !fields.account.value || !fields.day.value) return;
+    if (panel.hidden || !book || !fields.account.value || !fields.day.value) return;
     message = "loading";
     render();
     try {
@@ -100,6 +111,7 @@ export function createCashActivity(locale) {
     } finally {
       saving = false;
       render();
+      if (current === generation && message === "required") fields.reason.focus();
     }
   });
   function open(nextBook, accounts = [], date = "") {
@@ -110,6 +122,9 @@ export function createCashActivity(locale) {
     history.replaceChildren();
     form.reset();
     fields.account.replaceChildren(...accounts.map(account => new Option(account.name, account.id)));
+    if (book?.role === "cashier" && accounts.length > 1) {
+      fields.account.prepend(new Option("", "", true, true));
+    }
     fields.day.value = date;
     panel.open = false;
     panel.hidden = !accounts.length || !["owner", "administrator", "cashier"].includes(book?.role);

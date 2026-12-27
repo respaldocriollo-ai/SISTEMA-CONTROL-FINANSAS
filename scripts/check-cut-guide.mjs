@@ -17,21 +17,29 @@ try{
     if(path==="/")return route.fulfill({contentType:"text/html",body:asset("/index.html")});
     if(path==="/app.js")return route.fulfill({contentType:"text/javascript",body:`
       import {createHelp} from "./help.js";
+      import {createCashActivity} from "./cash-activity.js";
       import {createCashCut} from "./cash-cut.js";
       const get=id=>document.getElementById(id);
       const lang=()=>get("locale").value;
       document.body.classList.add("signed-in");
       get("workspace").hidden=get("journal").hidden=false;
-      const help=createHelp(lang),report=createCashCut(lang);
-      get("locale").onchange=()=>{help.render();report.render();};
-      window.selectRole=(role,allowed=true)=>{
+      const activity=createCashActivity(lang),help=createHelp(lang),report=createCashCut(lang);
+      get("locale").onchange=()=>{help.render();report.render();activity.render();};
+      window.selectRole=(role,allowed=true,multiple=false)=>{
         const book={familyId:"f",id:"b",kind:"project",role};
         help.open(book);
-        report.open(book,allowed?[{id:"cash",name:"PRIVATE DESK"}]:[],"2024-02-29");
+        const desks=allowed?[{id:"cash",name:"PRIVATE DESK"}]:[];
+        if (multiple) desks.push({id:"other",name:"PRIVATE DESK "+"X".repeat(58)});
+        report.open(book,desks,"2024-02-29");
+        activity.open(book,desks,"2024-02-29");
         if(role==="cashier")get("entry").dispatchEvent(new CustomEvent("cashier-capabilities",
-          {detail:{income:true,cash:allowed,expense:false}}));
+          {detail:{income:!multiple,cash:allowed,expense:multiple}}));
       };
       window.selectRole("cashier");`});
+    if(path==="/api/v1/books/b/cash-activity"){
+      calls.push(req.method()+" "+url.searchParams.get("accountId"));
+      return route.fulfill({json:{revisions:[]}});
+    }
     if(path==="/api/v1/books/b/cash-cut-report"){
       calls.push(req.method());
       const date="2024-02-29";
@@ -93,6 +101,30 @@ try{
     assert.equal(await page.locator("#cash-cut-day-filter").inputValue(),"shortage");
     assert.ok(await cash.locator(".cut-date-choice input").isChecked());
     assert.equal(await cash.locator("button[data-review-date]").getAttribute("aria-pressed"),"true");
+    await page.focus("#cash-cut-review-clear");
+    await page.keyboard.press("Enter");
+    assert.ok(await page.locator("button[data-review-date]").evaluate(el=>el===document.activeElement));
+    await page.focus("#cash-cut-table");
+    assert.equal(await page.locator("#cash-cut-table").getAttribute("role"),"region");
+    assert.match(await page.locator("#cash-cut-privacy").innerText(),es?/información interna/:/internal information/);
+    await page.setViewportSize({width:640,height:820});
+    await page.evaluate(()=>{document.documentElement.style.zoom="2";window.selectRole("cashier",true,true);});
+    assert.match(await page.locator('[data-help-topic="entry"] > summary').textContent(),es?/gasto|egreso/i:/expense/i);
+    for(const id of ["cash-activity","cash-cut"]){
+      await page.locator("#"+id+" > summary").click();
+      const account=page.locator("#"+id+"-form select[name=account]");
+      assert.equal(await account.inputValue(),"");
+      assert.match(await account.locator("option").first().innerText(),es?/Elige una caja/:/Choose a cash account/);
+      if(id==="cash-activity")assert.ok(await page.locator("#cash-activity-form button").isDisabled());
+      await account.focus();
+      await page.keyboard.press("End");
+      const preview=page.locator("#"+id+"-chosen-account");
+      await preview.waitFor();
+      assert.ok((await preview.innerText()).endsWith("X".repeat(58)));
+      assert.ok(await preview.evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1 && el.scrollWidth<=el.clientWidth+1));
+      if(id==="cash-activity")await page.locator("#cash-activity-form button:enabled").waitFor();
+    }
+    await page.evaluate(()=>document.documentElement.style.zoom="");
     for(const [role,allowed] of [["reader",true],["cashier",false]]){
       await page.evaluate(([role,allowed])=>window.selectRole(role,allowed),[role,allowed]);
       assert.equal(await cutTopic.count(),0);
@@ -101,7 +133,7 @@ try{
       await page.keyboard.press("Escape");
     }
   }
-  assert.deepEqual(calls,["GET","GET"]);
+  assert.deepEqual(calls,["GET","GET other","GET","GET other"]);
   assert.deepEqual(errors,[]);
   console.log("Cash close guide: ES/EN, contextual FAQ, filters, privacy, roles and unchanged selections verified.");
 }finally{await browser.close();}

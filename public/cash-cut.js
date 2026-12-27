@@ -434,6 +434,9 @@ export function createCashCut(locale) {
   const explanation = document.querySelector("#cash-cut-explanation");
   const status = document.querySelector("#cash-cut-status");
   const downloads = document.querySelector("#cash-cut-downloads");
+  const privacy = document.createElement("p");
+  privacy.id = "cash-cut-privacy";
+  downloads.before(privacy);
   const share = document.querySelector("#cash-cut-share");
   const exportScope = document.querySelector("#cash-cut-export-scope");
   const selection = document.querySelector("#cash-cut-selection");
@@ -453,6 +456,12 @@ export function createCashCut(locale) {
   const financeList = document.createElement("ol");
   financePanel.append(financeSummary, financeList);
   attendancePanel.insertAdjacentElement("afterend", financePanel);
+  const chosenAccount = document.createElement("p");
+  chosenAccount.id = "cash-cut-chosen-account";
+  chosenAccount.setAttribute("role", "status");
+  chosenAccount.style.overflowWrap = "anywhere";
+  input.account.closest("label").after(chosenAccount);
+  input.account.setAttribute("aria-describedby", chosenAccount.id);
   let opened;
   let today;
   let report;
@@ -476,9 +485,24 @@ export function createCashCut(locale) {
 
   function render() {
     const words = strings[locale()];
+    const account = input.account;
+    if (account.options[0]?.value === "") account.options[0].text = locale() === "es" ? "Elige una caja" : "Choose a cash account";
+    chosenAccount.hidden = panel.hidden || !account.value || account.options.length < 2;
+    chosenAccount.textContent = chosenAccount.hidden ? "" : words.account + " · " + account.selectedOptions[0].text;
+
     for (const node of panel.querySelectorAll("[data-cut]")) node.textContent = words[node.dataset.cut];
     status.textContent = words[message] ?? "";
     downloads.hidden = !report;
+    privacy.hidden = !report;
+    privacy.textContent = locale() === "es"
+      ? "PDF y Excel incluyen información interna. Para enviar la caja, las fechas, las actividades y los pagos sin el cuadre, usa Compartir reporte de actividades. Si no puedes compartir, se descarga esa copia en PDF."
+      : "PDF and Excel include internal information. Use Share activity report for the account, dates, visits and payments without reconciliation. If sharing is unavailable, that copy downloads as a PDF.";
+    downloads.setAttribute("role", "group");
+    downloads.setAttribute("aria-label", words.exportScope);
+    table.setAttribute("role", "region");
+    table.setAttribute("aria-label", words.title);
+    table.tabIndex = 0;
+    share.setAttribute("aria-describedby", "cash-cut-privacy");
     explanation.hidden = !report?.days.length;
     const manual = Boolean(report) && exportScope.value === "selected";
     checkHeading.hidden = !manual;
@@ -600,7 +624,7 @@ export function createCashCut(locale) {
 
   async function load() {
     invalidate();
-    if (!opened) return;
+    if (!opened || panel.hidden || !input.account.value) return;
     const request = epoch;
     const from = input.from.value;
     const to = input.period.value === "daily" ? from : input.to.value;
@@ -656,8 +680,11 @@ export function createCashCut(locale) {
   exportScope.addEventListener("change", render);
   dayFilter.addEventListener("change", render);
   reviewClear.addEventListener("click", () => {
+    const previous = reviewDate;
     reviewDate = undefined;
     render();
+    const origin = Array.from(body.querySelectorAll("[data-review-date]")).find(button => button.dataset.reviewDate === previous);
+    (origin ?? dayFilter).focus();
   });
   for (const button of downloads.querySelectorAll("[data-cut-format]")) {
     button.addEventListener("click", () => {
@@ -722,6 +749,9 @@ export function createCashCut(locale) {
       panel.hidden = !date || !cash.length || !["owner", "administrator", "cashier"].includes(book?.role);
       form.reset();
       input.account.replaceChildren(...cash.map(account => new Option(account.name, account.id)));
+      if (opened?.role === "cashier" && cash.length > 1) {
+        input.account.prepend(new Option("", "", true, true));
+      }
       if (date) {
         input.from.value = input.to.value = date;
         input.month.value = date.slice(0, 7);

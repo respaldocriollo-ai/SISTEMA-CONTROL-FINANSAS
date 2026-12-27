@@ -24,8 +24,8 @@ const cashierQuestions = [
   },
   {
     key:"cut",when:"#cash-cut-downloads",context:"privacy",
-    es:["¿Qué PDF puedo compartir con el profesional?","Si aparece Compartir reporte de actividades, genera una copia con caja, fechas, conteos, importes y métodos de pago de atenciones, sin cuadre ni referencias internas. Confirma el destinatario. Descargar PDF y Descargar Excel son informes internos más amplios."],
-    en:["Which PDF can I share with the professional?","If available, Share activity report creates a copy with the account, dates, visit counts, amounts and payment methods, without cash reconciliation or internal references. Verify the recipient. Download PDF and Download Excel are more detailed internal reports."],
+    es:["¿Qué PDF puedo compartir con el profesional?","Compartir reporte de actividades genera una copia con caja, fechas, conteos, importes y métodos de pago de atenciones, sin cuadre ni referencias internas. Si no se puede compartir, se descarga esa copia. Confirma el destinatario. Descargar PDF y Descargar Excel son informes internos más amplios."],
+    en:["Which PDF can I share with the professional?","Share activity report creates a copy with the account, dates, visit counts, amounts and payment methods, without cash reconciliation or internal references. If sharing is unavailable, that copy downloads instead. Verify the recipient. Download PDF and Download Excel are more detailed internal reports."],
   },
   {
     key:"activity",
