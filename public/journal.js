@@ -116,6 +116,8 @@ const copy = {
     reverseButton: "Guardar reverso", reverseSaved: "Reverso guardado.", reversed: "Asiento revertido",
     reversal: "Reverso de", reversalConflict: "Este asiento ya tiene un reverso.",
     "note-label": "Nota", "entry-button": "Registrar", "more-entries": "Ver más movimientos",
+    late_finance: "Financiación registrada con retraso", finance_reversal:"Reverso de financiación",
+    late_finance_reversal:"Reverso de financiación tardío", recordedOn:"Registrado el",
     "notice-title": "Avisos del diario", lateRecord: "Registro tardío del",
     "cashier-title": "Caja", income: "Ingreso", expense: "Egreso", ready: "Movimiento guardado.",
     invalid: "Revisa el importe, la cuenta y el rubro.", late: "Indica por qué el registro es tardío.",
@@ -218,6 +220,8 @@ const copy = {
     reverseButton: "Save reversal", reverseSaved: "Reversal saved.", reversed: "Entry reversed",
     reversal: "Reversal of", reversalConflict: "This entry already has a reversal.",
     "note-label": "Note", "entry-button": "Save transaction", "more-entries": "Show more transactions",
+    late_finance: "Late financing entry", finance_reversal:"Financing reversal",
+    late_finance_reversal:"Late financing reversal", recordedOn:"Recorded on",
     "notice-title": "Journal notices", lateRecord: "Late entry dated",
     "cashier-title": "Cash desk", income: "Income", expense: "Expense", ready: "Transaction saved.",
     invalid: "Review the amount, account and category.", late: "Enter the reason for the late entry.",
@@ -719,7 +723,10 @@ export function createJournal(locale) {
     document.querySelector("#notice-panel").hidden = !notices.length;
     document.querySelector("#notices").replaceChildren(...notices.map(notice => {
       const element = document.createElement("li");
-      element.textContent = words.lateRecord + " " + notice.effectiveDate;
+      const timestamp = new Intl.DateTimeFormat(locale(),{dateStyle:"medium",timeStyle:"short",timeZone:book.timeZone})
+        .format(new Date(notice.createdAt));
+      element.textContent = [(words[notice.kind] || words.lateRecord)+" "+notice.effectiveDate,
+        notice.contractName,words.recordedOn+" "+timestamp,notice.reason].filter(Boolean).join(" · ");
       return element;
     }));
     more.hidden = !next;

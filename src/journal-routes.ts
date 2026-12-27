@@ -154,14 +154,25 @@ export async function journalRoute(request: Request, db: Database, headers: Head
     if (book.role === "cashier" && resource !== "accounts") return error("NOT_FOUND", 404);
     if (resource === "notifications") {
       if (!["owner", "administrator"].includes(book.role)) return error("NOT_FOUND", 404);
-      const { results } = await db.prepare(`SELECT journal_notifications.entry_id AS entryId,
-        journal_notifications.kind, journal_notifications.created_at AS createdAt, journal_entries.effective_date AS effectiveDate
-        FROM journal_notifications JOIN journal_entries
-          ON journal_notifications.family_id = journal_entries.family_id
-          AND journal_notifications.book_id = journal_entries.book_id AND journal_notifications.entry_id = journal_entries.id
-        WHERE journal_notifications.family_id = ? AND journal_notifications.book_id = ?
-        ORDER BY journal_notifications.created_at DESC, journal_notifications.entry_id DESC LIMIT 10`)
-        .bind(familyId, bookId).all();
+      const { results } = await db.prepare(`WITH journal AS (
+        SELECT n.entry_id AS entryId,n.kind,n.created_at AS createdAt,j.effective_date AS effectiveDate,
+          j.late_reason AS reason,NULL AS contractName
+        FROM journal_notifications n JOIN journal_entries j
+          ON n.family_id=j.family_id AND n.book_id=j.book_id AND n.entry_id=j.id
+        WHERE n.family_id=? AND n.book_id=?
+        ORDER BY n.created_at DESC,n.entry_id DESC LIMIT 10
+      ), finance AS (
+        SELECT 'finance:'||f.id AS entryId,
+          CASE WHEN f.reversal_of_event_id IS NULL THEN 'late_finance'
+            WHEN f.effective_date<f.local_today THEN 'late_finance_reversal' ELSE 'finance_reversal' END AS kind,
+          f.recorded_at AS createdAt,f.effective_date AS effectiveDate,f.reason AS reason,c.name AS contractName
+        FROM finance_events f JOIN finance_contracts c
+          ON c.family_id=f.family_id AND c.book_id=f.book_id AND c.id=f.contract_id
+        WHERE f.family_id=? AND f.book_id=? AND (f.effective_date<f.local_today OR f.reversal_of_event_id IS NOT NULL)
+        ORDER BY f.recorded_at DESC,f.id DESC LIMIT 10
+      ) SELECT * FROM journal UNION ALL SELECT * FROM finance
+        ORDER BY createdAt DESC,entryId DESC LIMIT 10`)
+        .bind(familyId,bookId,familyId,bookId).all();
       return json({ notifications: results });
     }
     if (resource === "accounts") {

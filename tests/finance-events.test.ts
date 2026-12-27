@@ -194,3 +194,27 @@ test("pilot scope and read-only switch stop new postings and preserve history",a
     }
   } finally {sql.close();}
 });
+
+test("manager notices keep the original date, reason and reversal without repeating a retry",async()=>{
+  const {sql,send,call}=await setup();
+  try{
+    const opening=await send(principal,"notice");
+    assert.equal(opening.status,201);
+    assert.deepEqual(await send(principal,"notice"),opening);
+    const reversed=await send({...common,sequence:2,reversalOf:opening.body.id,reason:"Wrong account"},"reverse-notice");
+    assert.equal(reversed.status,201);
+    const feed=await call("notifications");
+    assert.equal(feed.status,200);
+    const notices=feed.body.notifications;
+    assert.equal(notices.length,2);
+    const reversal=notices.find((n:{kind:string})=>n.kind==="late_finance_reversal");
+    assert.equal(reversal.contractName,"Equipment");
+    assert.equal(reversal.entryId,"finance:"+reversed.body.id);
+    assert.equal(reversal.reason,"Wrong account");
+    assert.equal(reversal.effectiveDate,"2024-01-12");
+    assert.ok(reversal.createdAt>Date.parse(reversal.effectiveDate));
+    assert.equal(notices.find((n:{kind:string})=>n.kind==="late_finance").reason,principal.reason);
+    assert.equal((await call("notifications","GET",undefined,"b")).status,404);
+    assert.deepEqual((await call("notifications","GET",undefined,"a","read","two")).body.notifications,[]);
+  }finally{sql.close();}
+});
