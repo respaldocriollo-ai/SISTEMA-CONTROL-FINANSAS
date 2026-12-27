@@ -1,3 +1,4 @@
+import {TelegramRetry,type ReceiptTransport} from "./telegram-receipt.ts";
 import {telegramCommand} from "./telegram-commands.ts";
 import type {Database} from "../database.ts";
 import {readJsonObject} from "../http.ts";
@@ -5,6 +6,7 @@ import {randomToken,tokenHash} from "../identity/crypto.ts";
 import {authenticatedSessionHash,authenticatedUserSql} from "../identity/routes.ts";
 
 export interface TelegramLinkConfiguration {
+  telegramReceiptTransport?:ReceiptTransport;
   TELEGRAM_ENABLED?: string;
   TELEGRAM_COMMANDS_ENABLED?: string;
   TELEGRAM_BOT_USERNAME?: string;
@@ -125,7 +127,13 @@ export async function telegramLinkRoute(request:Request,db:Database,headers:Head
     if (!verified(request.headers.get("x-telegram-bot-api-secret-token"),config.secret)) return error("FORBIDDEN",403);
     const update=await readJsonObject(request,8192);
     if (env.TELEGRAM_COMMANDS_ENABLED==="true" && record(update.message) && typeof update.message.text==="string" && !update.message.text.startsWith("/start")) {
-      return json(await telegramCommand(db,update,headers)??{ok:true});
+      try {
+        return json(await telegramCommand(db,update,headers,env.telegramReceiptTransport)??{ok:true});
+      }catch(reason){
+        if(!(reason instanceof TelegramRetry))throw reason;
+        headers.set("retry-after",String(reason.seconds));
+        return error("TELEGRAM_RECEIPT_RETRY",503);
+      }
     }
     return json(await handleStart(db,config.secret,update)??{ok:true});
   }

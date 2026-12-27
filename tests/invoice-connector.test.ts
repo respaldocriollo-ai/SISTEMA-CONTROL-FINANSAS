@@ -272,3 +272,68 @@ test("a predecessor in another family cannot fill a gap or acknowledge that fami
     assert.equal(count("journal_entries"),0);
   } finally {sql.close();}
 });
+
+test("cumulative provider batches reserve only new events but retries bind the whole receipt",async()=>{
+  const {sql,webhook,manage,confirm,count}=await setup();
+  try {
+    await webhook([issued],"source");
+    const source=(await manage()).body.pending[0];
+    // A queued issue is not confirmed history. Reject the entire overlapping delivery.
+    const cumulative=[credit,issued,paid];
+    assert.equal((await webhook(cumulative,"cumulative")).status,409);
+    assert.equal(count("invoice_deliveries"),1);
+    await confirm([issued],"source");
+    const accepted=await webhook(cumulative,"cumulative");
+    assert.equal(accepted.status,202);
+    assert.deepEqual(await webhook([...cumulative].reverse(),"cumulative"),accepted);
+    assert.deepEqual(await webhook(cumulative,"alias"),accepted);
+    assert.equal((await webhook([paid,credit],"cumulative")).body.code,"DELIVERY_CONFLICT");
+    assert.equal((await webhook([paid,credit],"alias")).body.code,"DELIVERY_CONFLICT");
+    const pending=(await manage()).body.pending;
+    assert.equal(pending.length,2);
+    const next=pending.find((row:{id:string})=>row.id!==source.id);
+    assert.deepEqual(next.events.map((event:{version:number})=>event.version),[2,3]);
+    assert.equal(count("invoice_delivery_claims"),3);
+    assert.equal(count("invoice_inbox_events"),1);
+    const receipt={id:next.id,action:"confirmed"};
+    assert.equal((await manage(receipt,"next")).body.code,"DELIVERY_NOT_IMPORTED");
+    await confirm(next.events,"next");
+    assert.equal((await manage(receipt,"next")).status,201);
+    assert.deepEqual((await manage()).body.pending,[source]);
+    assert.equal((await manage({id:source.id,action:"confirmed"},"source")).status,201);
+    assert.deepEqual(await webhook(cumulative,"alias"),accepted);
+    assert.equal(count("invoice_delivery_queue"),0);
+    assert.equal(count("invoice_inbox_events"),3);
+    assert.equal(count("journal_entries"),0);
+  }finally{sql.close();}
+});
+
+test("cumulative history cannot hide changes, gaps or collisions behind another valid invoice",async()=>{
+  const {sql,webhook,manage,confirm,count}=await setup();
+  try{
+    await confirm([issued,paid]);
+    const repeated=extra(4);
+    await confirm([repeated],"second");
+    for(const changed of [{...issued,number:"changed"},{...issued,eventId:"unknown"},
+      {...paid,lines:[{method:"cash",amountMinor:"6000"}]}]){
+      assert.equal((await webhook([repeated,changed,credit,extra(9)],"delta")).body.code,"DELIVERY_CONFLICT");
+    }
+    assert.equal((await webhook([repeated,issued,refund,extra(9)],"delta")).body.code,"DELIVERY_SEQUENCE_PENDING");
+    assert.equal(count("invoice_deliveries"),0);
+    assert.equal(count("invoice_delivery_claims"),0);
+    const batch=[repeated,issued,{...paid,lines:[...paid.lines].reverse()},credit,extra(9)];
+    assert.equal((await webhook(batch,"delta")).status,202);
+    const [row]=(await manage()).body.pending;
+    assert.deepEqual(row.events.map((e:{eventId:string})=>e.eventId).sort(),["adjust","e9"]);
+    assert.equal(count("invoice_inbox_events"),3);
+    await confirm(row.events,"delta");
+    assert.equal((await manage({id:row.id,action:"confirmed"})).status,201);
+    assert.equal(count("invoice_inbox_events"),5);
+    // A first receipt containing only historical events can still be acknowledged manually.
+    assert.equal((await webhook([issued,paid],"historical")).status,202);
+    const [prior]=(await manage()).body.pending;
+    assert.equal(prior.events.length,2);
+    assert.equal((await manage({id:prior.id,action:"confirmed"},"history")).status,201);
+    assert.equal(count("journal_entries"),0);
+  }finally{sql.close();}
+});

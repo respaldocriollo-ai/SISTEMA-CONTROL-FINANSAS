@@ -25,3 +25,19 @@ Dentro de un lote se admite otro orden si todas las versiones son consecutivas a
 ## Verificación local
 
 Ejecutar `node --test tests/invoice-connector.test.ts`. La prueba emplea SQLite en memoria, solicitudes sintéticas y claves efímeras. Verifica reintentos en paralelo, rechazo atómico de lotes mixtos, aislamiento de dos familias con iguales referencias comerciales y ausencia de asientos automáticos.
+
+## Lotes acumulativos
+
+Algunos proveedores reenvían la historia de la factura cada vez que registran una novedad. El conector distingue la recepción del lote completo de los eventos que aún hay que revisar.
+
+Por ejemplo, si una emisión ya está en la bandeja de comprobantes pero su entrega inicial sigue pendiente de confirmación, el siguiente lote con la misma emisión y un cobro nuevo deja **solo el cobro** en la segunda revisión. La entrega inicial sigue en su posición y se confirma por separado. El usuario puede revisar la vista previa resultante antes de guardar. No se contabiliza ni se concilia nada automáticamente.
+
+| Situación | Resultado |
+| --- | --- |
+| Antecedente importado idéntico y hechos nuevos | La cola reserva solo los hechos nuevos tras validar la secuencia completa. |
+| Antecedente en cola sin importar | No cuenta como historia. Si el nuevo envío reclama el mismo evento pendiente puede recibir 409. Importar y revisar la primera entrega antes de reintentar. |
+| Antecedente alterado, incluso en el reparto del pago | Se rechaza el lote completo, incluidos documentos adicionales que por separado serían válidos. |
+| Primer envío con todos los eventos ya importados | Se conserva la posibilidad de marcarlo como importado sin guardar duplicados. |
+| Reintento de una entrega aceptada o de un identificador alternativo ya reservado | Se compara la huella normalizada de todo el envío, aunque en la cola solo figurasen las novedades. |
+
+Conservar el envío completo para los reintentos. No sustituir el lote por el subconjunto visible en pendientes al reenviar con el mismo identificador. La cola no es un archivo del mensaje original. Las versiones previas se verifican al insertar y siguen en el histórico inmutable. El máximo de 10 eventos y 16 KiB se aplica antes de separar novedades. No se omiten las comprobaciones de emisor, asignación ni proyecto.

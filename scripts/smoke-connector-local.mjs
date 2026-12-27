@@ -1,5 +1,6 @@
 // Disposable D1 + workerd. No developer .dev.vars, seed, pilot config, cookies or network calls beyond loopback.
 import assert from "node:assert/strict";
+import {checkProvider} from "./check-connector-provider.mjs";
 import {randomBytes,createHash,createHmac} from "node:crypto";
 import {cpSync,mkdtempSync,rmSync,writeFileSync,readdirSync,readFileSync} from "node:fs";
 import {tmpdir} from "node:os";
@@ -36,15 +37,17 @@ try {
     d1_databases:[{binding:"DB",database_name:"connector-local",database_id:"00000000-0000-0000-0000-000000000000"}]}));
   const now=Date.now();
   write("migrations/9999_synthetic.sql",`
-    INSERT INTO families VALUES ('home','Synthetic');
+    INSERT INTO families VALUES ('home','Synthetic'),('away','Isolated');
     INSERT INTO users VALUES ('a','TestOwner','unused',NULL);
     INSERT INTO family_memberships VALUES ('home','a','owner',NULL);
     INSERT INTO legal_entities(family_id,id,name,country,tax_identifier)
-      VALUES ('home','holder','Local issuer','EC','0000000000001');
+      VALUES ('home','holder','Local issuer','EC','0000000000001'),('away','holder','Other issuer','EC','0000000000001');
     INSERT INTO books(family_id,id,kind,name,currency,time_zone,legal_entity_id)
-      VALUES ('home','one','project','Local shop','USD','UTC','holder');
+      VALUES ('home','one','project','Local shop','USD','UTC','holder'),
+      ('home','two','project','Other shop','USD','UTC','holder'),
+      ('away','one','project','Separate shop','USD','UTC','holder');
     INSERT INTO ledger_accounts(family_id,book_id,id,name,kind) VALUES
-      ('home','one','cash','Money','cash'),('home','one','expense','Goods','expense');
+      ('home','one','cash','Money','cash'),('home','one','expense','Goods','expense'),('home','one','income','Sales','income');
     INSERT INTO sessions(token_hash,user_id,created_at,expires_at)
       VALUES ('${createHash("sha256").update(session).digest("hex")}','a',${now},${now+300000});
   `);
@@ -107,7 +110,9 @@ try {
       "x-invoice-signature":"v1="+(invalid?"0".repeat(64):signature)
     }});
     assert.equal(response.status,status,"Webhook HTTP "+response.status);
-    if(status===202) assert.deepEqual(await response.json(),{accepted:true});
+    const result=await response.json();
+    if(status===202) assert.deepEqual(result,{accepted:true});
+    return result;
   };
   const one=issue("001"),two=issue("002");
   await hook("one",one,401,{invalid:true});
@@ -193,8 +198,9 @@ try {
   const totals=await web("summary?familyId=home&from="+day+"&to="+day);
   assert.equal(totals.incomeMinor,"0");
   assert.equal(totals.expenseMinor,"0");
+  await checkProvider({page,issuer,one,hook,pending,inbox,web});
   assert.equal(errors,0);
-  console.log("Conector local OK · firma, vigencia, reintentos, revisión humana, importación y descarte sin asientos.");
+  console.log("Conector local OK · firma, vigencia, reintentos, revisión humana, reenvíos acumulativos, cobros mixtos, anulación, devolución, aislamiento y conciliación.");
 } finally {
   await browser?.close();
   if(server && server.exitCode===null && !server.signalCode){

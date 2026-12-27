@@ -1,3 +1,4 @@
+import {livePending, sendReceipt, TelegramRetry, type ReceiptTransport} from "./telegram-receipt.ts";
 import {tokenHash} from "../identity/crypto.ts";
 import type {Database} from "../database.ts";
 import {journalSummary,postJournalEntry} from "../journal-routes.ts";
@@ -32,13 +33,13 @@ function reply(chat_id:number,text:string) {
 
 // Only called after validation of Telegram's webhook secret. A single CAS selects
 // the transition winner. The journal key also survives a lost commit response.
-export async function telegramCommand(db:Database,update:Record<string,unknown>,headers:Headers) {
+export async function telegramCommand(db:Database,update:Record<string,unknown>,headers:Headers,transport?:ReceiptTransport) {
   const chat=privateSender(update);
   if(!chat) return;
-  return transition(db,update,headers,chat);
+  return transition(db,update,headers,chat,transport);
 }
 
-async function transition(db:Database,update:Record<string,unknown>,headers:Headers,chat:number,
+async function transition(db:Database,update:Record<string,unknown>,headers:Headers,chat:number,transport?:ReceiptTransport,
   retry?:{id:string;scopeVersion:number}):Promise<ReturnType<typeof reply>|undefined>{
   const now=Date.now();
   const context=await telegramContext(db,chat,now,(update.message as {date:number}).date);
@@ -51,20 +52,25 @@ async function transition(db:Database,update:Record<string,unknown>,headers:Head
   if(!step.state || ["ignored","busy","stale"].includes(step.code)) return;
   let action=step.action;
   let revision=saved?.revision??0;
-  if (previous && saved?.pending) {
+  // The state keeps the confirmation ID for deduplication. It can outlive the
+  // draft that authorized the expense, especially for a late confirmation.
+  // Only a newer valid command may retire an expired action, via the same CAS.
+  const pending:TelegramAction & {deliveryHash?:string;retryAt?:number}|null=
+    previous && saved?.pending ? JSON.parse(saved.pending) : null;
+  if (pending && pending.expiresAt>now) {
     // Replay only the original confirmation, not a later unrelated command.
-    const pending:TelegramAction & {deliveryHash?:string}=JSON.parse(saved.pending);
     const event=pending.kind==="expense"?pending.confirmationUpdateId:pending.sourceUpdateId;
     if(event!==update.update_id) return reply(chat,link.language==="es"?
       "Procesando la operación anterior. Revisa el diario antes de volver a intentarlo.":
       "Previous request is processing. Check the journal before retrying.");
     if(step.code!=="duplicate" || pending.deliveryHash!==await deliveryHash(update,chat)) return;
+    if(pending.retryAt && pending.retryAt>now)throw new TelegramRetry(Math.ceil((pending.retryAt-now)/1000));
     action=pending;
   } else {
     if (step.code==="duplicate") return;
     // An expired state can be overwritten but an old request may never recreate
     // a state after its scope was revoked.
-    const pending=action?JSON.stringify({...action,deliveryHash:await deliveryHash(update,chat)}):null;
+    const nextPending=action?JSON.stringify({...action,deliveryHash:await deliveryHash(update,chat)}):null;
     const result=await db.prepare(`INSERT INTO telegram_state(link_id,revision,state_json,pending_json,expires_at)
       SELECT id,?,?,?,? FROM telegram_links WHERE id=? AND scope_version=? AND chat_id=?
         AND revoked_at IS NULL AND linked_at IS NOT NULL AND (expires_at IS NULL OR expires_at>unixepoch('subsec')*1000)
@@ -72,11 +78,11 @@ async function transition(db:Database,update:Record<string,unknown>,headers:Head
         AND COALESCE((SELECT revision FROM telegram_state WHERE link_id=?),0)=?
       ON CONFLICT(link_id) DO UPDATE SET revision=excluded.revision,state_json=excluded.state_json,
         pending_json=excluded.pending_json,expires_at=excluded.expires_at`)
-      .bind(revision+1,JSON.stringify(step.state),pending,now+300000,
+      .bind(revision+1,JSON.stringify(step.state),nextPending,now+300000,
         link.id,link.scopeVersion,chat,link.id,revision).run();
     // Re-evaluate an overlapping delivery at most once, never on a new binding
     // or after a change of permissions. Older messages remain stale.
-    if(!result.meta.changes)return retry?undefined:transition(db,update,headers,chat,link);
+    if(!result.meta.changes)return retry?undefined:transition(db,update,headers,chat,transport,link);
     revision++;
   }
   if(!action) return step.reply ? reply(chat,step.reply) : undefined;
@@ -99,12 +105,13 @@ async function transition(db:Database,update:Record<string,unknown>,headers:Head
       if(posted.status===201) text=link.language==="es"?"Gasto registrado.":"Expense recorded.";
     }
   }
-  const done=await db.prepare(`UPDATE telegram_state SET pending_json=NULL,revision=revision+1 WHERE link_id=? AND revision=?
-    AND pending_json IS NOT NULL AND expires_at>unixepoch('subsec')*1000
-    AND EXISTS(SELECT 1 FROM telegram_links t JOIN users u ON u.id=t.user_id AND u.disabled_at IS NULL
-      WHERE t.id=? AND t.scope_version=? AND t.chat_id=? AND t.revoked_at IS NULL
-      AND (t.expires_at IS NULL OR t.expires_at>unixepoch('subsec')*1000))`)
-    .bind(link.id,revision,link.id,link.scopeVersion,chat).run();
-  if(!done.meta.changes) return;
+  const external=!!transport && action.kind==="expense" && !!text;
+  if(transport && external && text){
+    await sendReceipt(db,transport,link,revision,action.expiresAt,text);
+    revision++;
+  }
+  const done=await db.prepare(`UPDATE telegram_state SET pending_json=NULL,revision=revision+1 WHERE ${livePending}`)
+    .bind(link.id,revision,action.expiresAt,link.id,link.scopeVersion,chat).run();
+  if(!done.meta.changes || external) return;
   return reply(chat,text??(link.language==="es"?"No se pudo confirmar la operación. Revisa el diario.":"Could not confirm the operation. Check the journal."));
 }

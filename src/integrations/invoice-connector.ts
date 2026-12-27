@@ -170,6 +170,7 @@ export async function invoiceConnectorRoute(request:Request,db:Database,headers:
     const duplicate=await db.prepare(`SELECT 1 FROM invoice_deliveries WHERE scope_hash=? AND fingerprint=? AND events IS NOT NULL`)
       .bind(scopeHash,fingerprint).first();
     const heads=new Map(events.map(e=>[e.invoiceId,0]));
+    let staged=data;
     if (!duplicate) {
       const {results}=await db.prepare(`SELECT event FROM invoice_inbox_events
         WHERE family_id=? AND legal_entity_id=? AND book_id=? AND establishment=? AND point_of_sale=?
@@ -177,18 +178,29 @@ export async function invoiceConnectorRoute(request:Request,db:Database,headers:
         .bind(familyId,legalEntityId,bookId,establishment,pointOfSale,JSON.stringify([...heads.keys()])).all<{event:string}>();
       if (results.length>200) return error("INVALID_DELIVERY",422);
       const history=results.map(row=>JSON.parse(row.event) as InvoiceEvent);
-      for (const e of history) heads.set(e.invoiceId,e.version);
-      const fresh=events.filter(e=>e.version>heads.get(e.invoiceId)!);
-      for (const e of events) if (e.version<=heads.get(e.invoiceId)! &&
-        !history.some(h=>h.eventId===e.eventId && JSON.stringify(h)===JSON.stringify(e))) return error("DELIVERY_CONFLICT",409);
+      const imported=new Map<string,string>();
+      for (const e of history) {
+        heads.set(e.invoiceId,e.version);
+        imported.set(e.eventId,JSON.stringify(e));
+      }
+      const fresh:InvoiceEvent[]=[];
+      for (const e of events) {
+        if (e.version>heads.get(e.invoiceId)!) fresh.push(e);
+        else if (imported.get(e.eventId)!==JSON.stringify(e)) return error("DELIVERY_CONFLICT",409);
+      }
       projectInvoiceBatch(scope,[...history,...fresh]);
+      // Cumulative feeds can repeat already imported events whose delivery still awaits
+      // manual acknowledgement. Keep the full receipt fingerprint, but reserve only new
+      // events. The INSERT trigger checks all prior heads, including omitted invoices.
+      // A history-only delivery still needs the existing manual confirmation flow.
+      if (fresh.length && fresh.length<events.length) staged=JSON.stringify(fresh);
     }
     try {
       await db.prepare(`INSERT INTO invoice_deliveries(id,scope_hash,family_id,book_id,legal_entity_id,
         assignment_id,issuer_tax_id,currency,establishment,point_of_sale,received_at,delivery_hash,fingerprint,events,prior_versions)
         SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,CASE WHEN EXISTS(SELECT 1 FROM invoice_deliveries
           WHERE scope_hash=? AND fingerprint=? AND events IS NOT NULL) THEN NULL ELSE ? END,?`)
-        .bind(crypto.randomUUID(),scopeHash,...params,Date.now(),deliveryHash,fingerprint,scopeHash,fingerprint,data,
+        .bind(crypto.randomUUID(),scopeHash,...params,Date.now(),deliveryHash,fingerprint,scopeHash,fingerprint,staged,
           JSON.stringify([...heads])).run();
       return accepted();
     } catch (cause) {

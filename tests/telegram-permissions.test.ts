@@ -391,3 +391,55 @@ test("an assistant selects an authorized cash desk twice, writes once and still 
     assert.match((await command(18,"/pagos tienda "+cash+" hoy"))!.text,/no disponible/);
   }finally{sql.close();}
 });
+
+test("an interrupted late confirmation does not block the chat past the original draft deadline",async t=>{
+  for(const committed of [false,true]){
+    const {sql,post,date,draft,count,state}=await resilienceFixture();
+    const clock=t.mock.method(Date,"now",()=>date*1000+900);
+    try{
+      // Keep the simulated confirmation on the same civil date near UTC midnight.
+      if(new Date(date*1000).getUTCHours()===23)sql.exec("UPDATE books SET time_zone='America/Guayaquil'");
+      await post(120,draft);
+      clock.mock.mockImplementation(()=> (date+290)*1000);
+      sql.exec(committed
+        ? `CREATE TRIGGER interrupt BEFORE UPDATE OF pending_json ON telegram_state
+             WHEN OLD.pending_json IS NOT NULL AND NEW.pending_json IS NULL
+             BEGIN SELECT RAISE(ABORT,'interrupted'); END`
+        : "CREATE TRIGGER interrupt BEFORE INSERT ON journal_entries BEGIN SELECT RAISE(ABORT,'interrupted'); END");
+      const confirm=()=>post(121,"/confirmar 120",121,date+290);
+      await assert.rejects(confirm(),/interrupted/);
+      sql.exec("DROP TRIGGER interrupt");
+      const pending=state();
+      assert.ok(pending?.pending_json);
+      assert.match((await post(122,"/proyectos",122,date+290))!.text,/Procesando/);
+      assert.deepEqual(state(),pending);
+      clock.mock.mockImplementation(()=> (date+300)*1000);
+      assert.match((await post(123,"/proyectos",123,date+300))!.text,/tienda/);
+      assert.equal(state()?.pending_json,null);
+      assert.equal(await confirm(),undefined);
+      assert.equal(count(),Number(committed));
+    }finally{clock.mock.restore();sql.close();}
+  }
+});
+
+test("a delayed financial response expires with the message even when its state is still live",async t=>{
+  const {sql,db,post,date,state}=await resilienceFixture();
+  // The request arrives after 290 seconds of delay. The Worker still has ten
+  // seconds to process it, but the DB clock reaches the deadline at final CAS.
+  const clock=t.mock.method(Date,"now",()=> (date+290)*1000);
+  let dbSeconds=date+290;
+  sql.function("unixepoch",(_unit)=>dbSeconds);
+  const prepare=db.prepare.bind(db);
+  db.prepare=query=>{
+    if(query.startsWith("UPDATE telegram_state SET pending_json=NULL"))dbSeconds=date+300;
+    return prepare(query);
+  };
+  try{
+    assert.equal(await post(130,"/resumen tienda hoy"),undefined);
+    assert.equal(dbSeconds,date+300);
+    assert.ok(state()?.pending_json);
+    clock.mock.mockImplementation(()=> (date+301)*1000);
+    assert.match((await post(131,"/proyectos",131,date+301))!.text,/tienda/);
+    assert.equal(state()?.pending_json,null);
+  }finally{clock.mock.restore();sql.close();}
+});
