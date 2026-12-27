@@ -1,3 +1,4 @@
+import {contractStatement} from "./contract-statement.ts";
 import type {Database} from "./database.ts";
 import {readJsonObject} from "./http.ts";
 import {authenticatedUser} from "./identity/routes.ts";
@@ -52,6 +53,13 @@ export async function financeEventRoute(request:Request,db:Database,headers:Head
     .bind(user.id,...scope).first<Terms>();
   if(!terms) return error("NOT_FOUND",404);
   if(request.method==="GET"){
+    if(url.searchParams.has("from") || url.searchParams.has("to")){
+      const from=url.searchParams.get("from"),to=url.searchParams.get("to");
+      if(!validDate(from) || !validDate(to) || from>to || Date.parse(to)-Date.parse(from)>365*86400000 ||
+        url.searchParams.has("before")) return error("INVALID_DATE_RANGE");
+      const statement=await contractStatement(db,scope,from,to,terms.currency);
+      return statement?json(statement):error("STATEMENT_CAPACITY",422);
+    }
     const cursor=url.searchParams.get("before")??"9007199254740991";
     if(!/^[1-9]\d{0,15}$/.test(cursor) || !Number.isSafeInteger(Number(cursor))) return error("INVALID_CURSOR");
     // Capture the latest book balance and its first page in one snapshot.

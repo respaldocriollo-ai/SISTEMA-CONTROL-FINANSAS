@@ -98,3 +98,16 @@ Registros → Bandeja de comprobantes → public/invoice-inbox.js → src/integr
 | Administrar espacio → Ecuador | public/fiscal-workpaper.js → src/fiscal-workpaper.ts → GET families/{family}/legal-entities/{entity}/fiscal-workpaper?month=… | Titular o administración familiar. Solo EC, revisión por mes y moneda. Hojas de diario, revisión y documentos |
 | Bandeja → Cartera | public/invoice-portfolio.js → src/integrations/invoice-portfolio.ts → GET books/{book}/invoice-portfolio | Estado al día de corte. Fecha, pagos, notas de crédito, devoluciones. Excel completo con límite de 500 documentos |
 | Diagnóstico | public/diagnostic-log.js → descarga JSON local | Hasta 12 fallos de servicio, red o pantalla. Solo etiquetas fijas y línea para módulos locales reconocidos. No guardar texto libre ni rutas recibidas |
+
+## Ampliaciones verificadas localmente el 27 de diciembre
+
+| Panel | Interfaz y servicio | Comprobación |
+|---|---|---|
+| Dispositivos de la familia | device-delegation.js y management.js → device-delegations y device-management | Titular, administrador específico, código fresco, revisión y revocación. check-team.mjs |
+| Avisos | journal.js → notifications | Diez registros combinados por tiempo de captura, con motivo y fecha efectiva. Solo administración y titular |
+| Contratos y cuotas | finance-events.js → finance-events.ts y contract-statement.ts | Reintento, abono y reverso, extracto y descarga. check-finance-events.mjs |
+| Calendario | agenda.js → agenda.ts | Resultado, movimientos de caja y vencimientos independientes. check-finance-cycle.mjs |
+| Estado de cuenta | account-statement.js → account-statement.ts | Apertura, movimientos, diferencia frente a extracto y cierre. check-trial.mjs |
+| Simulador | loan-schedule.js → loan-schedule-model.js | Sin escritura. Exportación y borrado al cambiar de espacio. check-loan-schedule.mjs |
+| Consolidado | consolidation-finance.js → consolidation-finance.ts | Datos a fecha final, familia y moneda. No se suman cuotas al pasivo |
+| Revisión por titular | fiscal-workpaper.js → papel de trabajo mensual | Solo Ecuador. Resultado interno separado de comprobantes. check-fiscal.mjs |

@@ -88,6 +88,33 @@ export async function checkFinanceEvents(page,today) {
   await field("cashId").selectOption("test-cash");
   await posted(4,/Por pagar · 0,00/);
   assert.equal(await page.evaluate(async id=>(await (await fetch("/api/v1/books/synthetic-home/finance/contracts/"+id+"/events?familyId=synthetic-family")).json()).balanceMinor,card),"0");
+  const statement=events.locator(".contract-statement");
+  await statement.locator("summary").click();
+  await statement.locator("input[name=reported]").fill("0");
+  await statement.locator("form button").click();
+  await statement.getByText("Los saldos coinciden.",{exact:true}).waitFor();
+  assert.equal(await statement.locator("tbody tr").count(),4);
+  assert.match(await statement.locator("dd").nth(4).innerText(),/-91,00/);
+  await statement.locator("input[name=reported]").fill("3,01");
+  assert.equal(await statement.locator("table").count(),0);
+  await statement.locator("form button").click();
+  await statement.getByText(/Los saldos difieren/).waitFor();
+  assert.match(await statement.locator("dd").last().innerText(),/3,01/);
+  for(const width of [320,768,1440,390]){
+    await page.setViewportSize({width,height:844});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Statement overflow at "+width);
+  }
+  for(const name of ["Excel","PDF"]){
+    const pending=page.waitForEvent("download");
+    await statement.getByRole("button",{name,exact:true}).click();
+    const download=await pending;
+    const {readFileSync}=await import("node:fs");
+    const bytes=readFileSync(await download.path());
+    if(name==="PDF") assert.ok(bytes.includes(Buffer.from("3.01").toString("hex")));
+    else assert.ok(bytes.includes("<v>3.01</v>"));
+    await download.delete();
+  }
+  console.log("Verified own card statement, zero balance, cash impact, differences, mobile and both exports.");
   await page.selectOption("#locale","en");
   await events.getByText("Purchase",{exact:true}).waitFor();
   for(const width of [320,768,1440,390]) {

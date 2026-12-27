@@ -74,6 +74,11 @@ test("card event records expense before settlement and rejects a refund beyond t
     assert.equal((await send({...refund,sequence:3,principalMinor:"5000"},"excess")).status,422);
     assert.equal((await send({...common,operation:"payment",method:"transfer",sequence:3,principalMinor:"4800",
       effectiveDate:"2024-02-10",cashId:"cash"},"payment")).status,201);
+    const statement=(await send(undefined,"read","a",true,undefined,"one","&from=2024-01-01&to=2024-02-29")).body;
+    assert.equal(statement.increasesMinor,"6000");
+    assert.equal(statement.decreasesMinor,"6000");
+    assert.equal(statement.closingMinor,"0");
+    assert.deepEqual(statement.lines.map((line:{cashMinor:string})=>line.cashMinor),["0","0","-4800"]);
     assert.equal(sql.prepare("SELECT SUM(result_minor) n FROM result_lines_v2 WHERE effective_date<'2024-02-01'").get()?.n,-4800);
     assert.equal(sql.prepare("SELECT SUM(signed_minor) n FROM cash_lines_v2 WHERE effective_date>='2024-02-01'").get()?.n,-4800);
     assert.equal(sql.prepare("SELECT COUNT(*) n FROM result_lines_v2 WHERE effective_date>='2024-02-01'").get()?.n,0);
@@ -217,4 +222,36 @@ test("manager notices keep the original date, reason and reversal without repeat
     assert.equal((await call("notifications","GET",undefined,"b")).status,404);
     assert.deepEqual((await call("notifications","GET",undefined,"a","read","two")).body.notifications,[]);
   }finally{sql.close();}
+});
+
+test("contract statements separate loan balance from cash including partial principal and interest",async()=>{
+  for(const kind of ["lent","borrowed"]){
+    const {sql,send}=await setup(kind);
+    try{
+      sql.exec("INSERT INTO ledger_accounts(family_id,book_id,id,name,kind) VALUES ('home','one','income','Interest','income')");
+      const report=(query:string,actor="a")=>send(undefined,"get",actor,true,undefined,"one",query);
+      assert.equal((await send(principal,"principal")).status,201);
+      const result=await send({...payment,effectiveDate:"2024-02-01",interestId:kind==="lent"?"income":"expense"},"paid");
+      assert.equal(result.status,201);
+      const interval="&from=2024-02-01&to=2024-02-29";
+      const {body}=await report(interval,"b");
+      assert.equal(body.openingMinor,"100000");
+      assert.equal(body.closingMinor,"90000");
+      assert.equal(body.lines.length,1);
+      assert.equal(body.lines[0].balanceMinor,body.closingMinor);
+      assert.equal(body.cashMinor,kind==="lent"?"11000":"-11000");
+      assert.equal(body.lines[0].interestMinor,"1000");
+      assert.equal((await report(interval,"c")).status,404);
+      for(const bad of ["&from=2024-01-01","&from=2024-02-30&to=2024-03-01",interval+"&before=2","&from=2024-01-01&to=2025-01-01"])
+        assert.equal((await report(bad)).status,400);
+      assert.equal((await send({...common,sequence:3,reversalOf:result.body.id,effectiveDate:"2024-03-01"},"undo")).status,201);
+      assert.deepEqual((await report(interval)).body,body);
+      const reversed=(await report("&from=2024-03-01&to=2024-03-31")).body;
+      assert.equal(reversed.lines[0].interestMinor,"-1000");
+      assert.equal(reversed.closingMinor,"100000");
+      const empty=(await report("&from=2024-04-01&to=2024-04-30")).body;
+      assert.equal(empty.closingMinor,"100000");
+      assert.deepEqual(empty.lines,[]);
+    }finally{sql.close();}
+  }
 });

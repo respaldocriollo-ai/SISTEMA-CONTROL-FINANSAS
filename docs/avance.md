@@ -31,13 +31,21 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 
 ### Sesión desde las 05:26 UTC
 
-Solo GitHub. El piloto remoto conserva 0030. En local, aplicar hasta 0040. La opción de captura de financiación sigue apagada por defecto.
+Solo GitHub. El piloto remoto conserva 0030. En local, aplicar hasta 0043. La opción de captura de financiación sigue apagada por defecto.
 
 - 3506d4d, 9b1189e y 8912595. Informes con devoluciones, [abonos y reversos por cuota](financiacion-vencimientos.md), previsión histórica y calendario de pendientes por fecha.
 - 1329e8d. Identidad tributaria protegida al registrar documentos, movimientos de inventario o financiación.
 - a9db6e0 y fdbe71c. Se corrigió un falso conflicto después de guardar en D1. Los disparadores de partidas también sumaban cambios. Ahora se verifica el identificador devuelto. Chromium probó pérdida de respuesta, reintento sin duplicado y reverso.
 - [Revisión mensual por RUC](papel-trabajo-ecuador.md) y exportación en Excel. Prueba local reproducible con `FINANSAS_FINANCE_TEST=1 bash scripts/smoke-agenda-local.sh`. Crea una base aislada y activa financiación únicamente en ese proceso. Prueba de Ecuador en español e inglés, 320 y 1024 píxeles.
-- Pendiente validar los cortes, el volumen y la revisión tributaria con el responsable. Sin autorización de publicación.
+- 0fa1046 y 079e1a0. Cartera por fecha y estado y papel de trabajo de Ecuador, con Excel. Requieren revisión tributaria antes de usarse para declarar.
+- 57790e4, 89adfb0 y ea0e40e. [Corte anual por caja](prueba-cortes-local.md), [carga y contención](carga-financiacion.md). El balance usa índices de familia, proyecto y fecha en todas las ramas. Los tiempos locales no acreditan CPU Free.
+- d52024b. Ensayo de Telegram con transporte simulado, reintento sin duplicación y permisos. Falta un bot real autorizado.
+- b57c6c9 y c0056ea. Diagnóstico con módulo y línea sin datos financieros. Restauración local de 0030 hasta 0043 con 4.413 filas anteriores intactas en 40 tablas.
+- 571e01c y 0197aee. Extracto de caja o banco y [simulación de cuotas](simulador-cuotas.md) exportables. Se probaron plazos de 600 meses, capital constante, cuota fija y febrero bisiesto.
+- 80c0801. [Delegación de recuperación de acceso](delegacion-dispositivos.md) por titular. Dos sesiones en Chromium, autorización explícita, enlace, retirada y posterior ocultación. Migración 0042 solo local.
+- 58c9c59 y 3bc18df. Lectura de financiación independiente de las altas, opción de limitar el piloto a una familia y avisos de reverso o registro tardío. Compras de tarjeta propia sin salida de caja diferenciadas del método de pago del diario.
+- d325c16 y 9e3fc16. [Calendario de caja](calendario-financiacion.md) y [consolidado de financiación](consolidado-financiacion.md). El ciclo en USD, JPY y KWD prueba 1.000 recibidos, cuota de 110, saldo de caja 890, deuda 900, interés y presupuesto 10, reverso y cuota independiente intacta.
+- 1238dbb. Primera comprobación de 49 descargas en siete monedas con lectores independientes. En el hito 11 sigue pendiente la evidencia de CPU y lecturas D1 del piloto publicada en sus criterios. Ninguna operación remota de Cloudflare en esta sesión.
 
 ### Estado anterior al bloque 0040
 
@@ -160,6 +168,9 @@ Sin incidencias abiertas. La revisión integral de cuotas queda en el hito 02.
 
 | ID | Estado | Detección UTC, impacto y resolución |
 |---|---|---|
+| FIN-27 | Cerrada | 27 dic. D1 contabilizaba escrituras de disparadores y el registro mostraba conflicto tras confirmarse. a9db6e0 comprueba la fila devuelta y fdbe71c reproduce la pérdida de respuesta. |
+| D1-27 | Cerrada | 27 dic. El cambio de titular excedía el límite de términos de una consulta compuesta. c0056ea usa EXISTS y pasó la integración HTTP local. |
+| BAL-27 | Cerrada | 27 dic. El balance recorría datos de otros libros antes de filtrar. ea0e40e limita las cinco ramas de consulta por índice y añade prueba de plan. |
 | CSV-26 | Cerrada | 26 dic. Tras importar, el mensaje de éxito se adelantaba al resumen y el selector de archivo podía desbordar la pantalla móvil. Se espera la actualización, se distingue el fallo de lectura y se descarta el archivo al cambiar de libro. scripts/check-import-refresh.mjs confirmó el neto tras reabrir el proyecto. |
 | UI-26 | Cerrada | 26 dic. Una tarjeta de presupuesto obsoleta podía recibir cambios al abrir el panel mientras cargaba. 7af7e33 descarta datos anteriores. Chromium confirmó el exceso. |
 | WEB-26 | Cerrada | 26 dic. Propagación del Worker 415c67c con un 404 y un recurso anterior. Se validaron los archivos de nuevo. 7a098cf comprueba también entrada e iconos. |

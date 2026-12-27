@@ -7,3 +7,9 @@
 #finance-events button { white-space: normal; margin: .2rem; }
 #finance-events [role=alert]:not(:empty) { border-inline-start: .25rem solid var(--warning); padding-inline-start: .75rem; font-weight: 650; }
 #finance-events [hidden] { display: none !important; }
+.contract-statement { margin-block: 1rem; min-width: 0; }
+.contract-statement dl { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:.65rem; }
+.contract-statement dd { font-weight:700; margin:0; text-align:end; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.contract-statement .table-scroll { overflow:auto; max-height:60vh; }
+.contract-statement :is(td,th) { white-space:nowrap; padding:.6rem; }
+.contract-statement td:nth-child(n+4) { text-align:end; font-variant-numeric:tabular-nums; }

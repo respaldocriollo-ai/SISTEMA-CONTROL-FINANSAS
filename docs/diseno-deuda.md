@@ -1,6 +1,6 @@
 # Hito 11 · Préstamos, tarjetas y conciliación de capital
 
-**Estado propuesto.** Este documento describe una ampliación del piloto. No hay asientos de financiación habilitados por este diseño. El hito seguirá abierto hasta probar la contabilidad, los cierres, los permisos y las exportaciones con el mismo juego de datos.
+**Estado al 27 de diciembre.** Implementado localmente bajo un interruptor. Los criterios de aceptación siguen incluyendo medición remota. La prueba de tres monedas se ejecuta con `FINANSAS_FINANCE_TEST=1 bash scripts/smoke-agenda-local.sh`. La opción de solo consulta permite mantener el histórico al retirar la captura. Ver [contratos](contratos-locales.md), [calendario](calendario-financiacion.md) y [consolidación](consolidado-financiacion.md). Las fases que siguen documentan el diseño original.
 
 ## Qué representa cada cifra
 
@@ -129,4 +129,4 @@ En Contratos de financiación, el titular o quien administra la familia registra
 
 En Por cobrar y pagar, elegir Préstamo o Tarjeta. Buscar contratos compatibles filtra por dirección, tipo y espacio. La contraparte se completa desde el contrato. La fecha de vencimiento no puede preceder al inicio. El vínculo es opcional y los vencimientos anteriores no se transforman automáticamente. El enlace, el desglose opcional y el vencimiento se crean en la misma transacción. Un contrato con vencimientos vinculados sin cancelar no puede archivarse. Una cancelación exige motivo y se conserva la relación para auditoría.
 
-La liquidación contable de capital sigue pendiente. No cancelar una cuota para representar un pago. Al incorporar aplicaciones de pago, revisar el disparador finance_contract_open_schedule para distinguir cuotas liquidadas y comprobar que el saldo del contrato sea cero.
+La migración 0040 incorpora [imputación y reversión de cuotas](financiacion-vencimientos.md). Al pagar se separan capital, intereses y comisiones. Una cuota sin abono no se convierte automáticamente en un hecho contable.

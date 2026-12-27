@@ -1,3 +1,4 @@
+import {contractStatementPanel} from "./contract-statement.js";
 import { apiFetch } from "./diagnostic-log.js";
 import { loadAccountPages } from "./book-pages.js";
 
@@ -310,6 +311,7 @@ export function createFinanceEvents(locale,parseAmount,formatAmount,route,lock,o
       if(!active()) return;
       message.textContent=saved?savedLabel:"";
       summary.textContent=balanceLabel+" · "+money(balance)+" · "+(card?t("Disponible","Available"):t("Por desembolsar","Undrawn"))+" · "+money(BigInt(row.limitMinor)-(card?balance:drawn));
+      history.before(contractStatementPanel({row,today,book,labels,request,path,route,active,parseAmount,money,t}));
       if(writable) for(const op of card?["purchase","charge","payment"]:["disbursement","payment"]) button(actions,labels[op],()=>edit(op));
       renderHistory();
     } catch {
