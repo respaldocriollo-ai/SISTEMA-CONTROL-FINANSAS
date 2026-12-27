@@ -242,3 +242,9 @@ Usar una sesión de prueba por cuenta a la vez. No iniciar una segunda sesión d
 ### Ensayar el regreso al Worker anterior
 
 Tras guardar las migraciones candidatas, ejecutar desde la raíz `bash scripts/rehearse-worker-rollback.sh SHA_ANTERIOR` con los 40 caracteres del commit confiable del Worker publicado. El script exige que sea antecesor de HEAD y que las dependencias coincidan. Usa el Worker y las pruebas de navegador de ese commit con la carpeta migrations de HEAD, un puerto local y una D1 temporal con datos sintéticos. No copia configuraciones privadas. El ensayo detecta incompatibilidades de rutas, SQL y permisos utilizados por la versión anterior. Se complementa con la comparación del respaldo y con pruebas específicas de las operaciones nuevas. No revierte el entorno remoto ni elimina columnas.
+
+### Comprobación de autenticación aislada
+
+Desde un checkout de pruebas con Node 24 y las dependencias instaladas, ejecutar `npm run smoke:auth-local`. El comando aplica las migraciones en un directorio temporal bajo .wrangler, prepara el usuario sintético local, levanta Wrangler en la interfaz de bucle local, comprueba MFA, permisos y operaciones del diario y detiene el servidor. El puerto predeterminado es 18995. Se puede ajustar con FINANSAS_SMOKE_PORT. Nunca apunta al piloto.
+
+Ejecutar los recorridos que generan credenciales de prueba en copias distintas si se lanzan simultáneamente. El archivo de credenciales de cada copia es de uso local y no se sube a Git. Si Wrangler indica que su puerto interno está ocupado, repetir aislado tras finalizar el otro proceso de prueba. Evitar publicar el registro completo de Wrangler en el historial de integración.

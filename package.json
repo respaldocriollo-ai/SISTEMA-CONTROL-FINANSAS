@@ -31,6 +31,7 @@
     "smoke:finance": "FINANSAS_FINANCE_TEST=1 bash scripts/smoke-agenda-local.sh",
     "smoke:connector": "node scripts/smoke-connector-local.mjs",
     "smoke:telegram": "node scripts/smoke-telegram-local.mjs",
+    "smoke:auth-local": "FINANSAS_AUTH_TEST=1 bash scripts/smoke-agenda-local.sh",
     "smoke:auth": "node scripts/smoke-auth.ts",
     "predev": "node scripts/prepare-assets.mjs",
     "prebuild": "node scripts/prepare-assets.mjs"

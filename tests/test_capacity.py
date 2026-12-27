@@ -17,6 +17,9 @@ class CapacityTest(unittest.TestCase):
         self.assertEqual(check("statement",10,sample(20))["readStatus"],"verified_read_sample")
         self.assertEqual(check("report",10,sample(20,"over_budget"))["readStatus"],"over_budget")
         self.assertEqual(check("calendar",10,sample(10))["readStatus"],"verified_read_sample")
+        self.assertEqual(check("summary",9,sample(17))["readStatus"],"pending")
+        self.assertEqual(check("summary",9,sample(18))["readStatus"],"verified_read_sample")
+        self.assertEqual(check("summary",9,sample(18),True)["readStatus"],"pending")
 
     def test_shift_and_fiscal_probe_minimums(self):
         probe=runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/verify-pilot-probes.py"))

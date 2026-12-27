@@ -11,7 +11,7 @@ import sys
 # Minimum D1 queries per successful route read. Do not accept telemetry while
 # the counters are still incomplete, even if the CPU distribution is available.
 minimum={"calendar":1,"statement":2,"trial":2,"alerts":3,"contracts":3,
-         "consolidated":2,"summary":3,"report":3,"loan-calendar":1,
+         "consolidated":2,"summary":2,"report":3,"loan-calendar":1,
          "events":3,"loan-statement":3,"loan-report":3,"installments":2,
          "shifts":1,"deliveries":2,"fiscal-profile":2,"filings":1,
          "filing-history":1,"match-daily":3}
@@ -41,11 +41,12 @@ def windows(records, isolated=False):
         yield name,count,start.replace(microsecond=0)-dt.timedelta(seconds=before),end.replace(microsecond=0)+dt.timedelta(seconds=after)
 
 
-def require_complete_reads(name,count,result):
+def require_complete_reads(name,count,result,legacy_summary=False):
     # A route may change between Worker versions. Use only a lower bound here.
+    needed=3 if name=="summary" and legacy_summary else minimum[name]
     queries=(result.get("d1") or [{}])[0].get("sum",{}).get("readQueries")
     if result.get("readStatus")=="verified_read_sample" and (
-            type(queries) is not int or queries<count*minimum[name]):
+            type(queries) is not int or queries<count*needed):
         result["readStatus"]="pending"
     return result
 
@@ -55,6 +56,7 @@ def main():
     parser.add_argument("samples",type=Path)
     parser.add_argument("version")
     parser.add_argument("--isolated",action="store_true",help="Use only with the 11-second isolation protocol")
+    parser.add_argument("--legacy-summary",action="store_true",help="Before e669ec1, summaries required three D1 reads")
     args=parser.parse_args()
     if not re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}",args.version):
         parser.error("Expected a Worker version UUID")
@@ -68,7 +70,7 @@ def main():
         call=subprocess.run(command,capture_output=True,text=True)
         if call.returncode not in (0,2):
             raise SystemExit("Telemetry unavailable for "+name)
-        result=require_complete_reads(name,count,json.loads(call.stdout))
+        result=require_complete_reads(name,count,json.loads(call.stdout),args.legacy_summary)
         print(json.dumps({"route":name,**result}),flush=True)
         passed=passed and result["readStatus"]=="verified_read_sample"
     return 0 if passed else 2
