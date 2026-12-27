@@ -49,6 +49,7 @@ test("paid professional attentions keep mixed methods linked, scoped and reversi
     const planText = plan.map(row => String(row["detail"] ?? "")).join("\n");
     assert.match(planText, /journal_attendance_by_account_date/);
     assert.match(planText, /journal_one_reversal_per_entry/);
+    assert.match(planText, /journal_reversals_by_date/);
     const ownerToken = "a".repeat(64);
     const cashierToken = "b".repeat(64);
     for (const [token, user] of [[ownerToken, "owner"], [cashierToken, "cashier"]]) {
