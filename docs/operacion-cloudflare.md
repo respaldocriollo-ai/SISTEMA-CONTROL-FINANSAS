@@ -228,13 +228,13 @@ Para medir lecturas de la cuenta sintética separar los grupos por ruta y utiliz
 ```sh
 umask 077
 NODE_USE_ENV_PROXY=1 node scripts/probe-pilot-reads.mjs "$sha" trial,statement,calendar,consolidated,alerts,contracts,summary,report 5 > "$MUESTRA"
-python scripts/verify-pilot-probes.py "$MUESTRA" "$VERSION_WORKER" > "$CONTADORES"
+python scripts/verify-pilot-probes.py --isolated "$MUESTRA" "$VERSION_WORKER" > "$CONTADORES"
 ```
 
 `MUESTRA` y `CONTADORES` son rutas de archivos privados fuera del repositorio. Cada línea de contadores informa la ruta, número de solicitudes, tiempos en microsegundos y actividad D1. El estado verified_read_sample requiere que coincidan versión y número de solicitudes, sin errores ni escrituras, con filas leídas, p95 por debajo de 7 ms y máximo de 10 ms. La prueba de lectura de contratos en el proyecto base no sustituye al recorrido de un préstamo real en el proyecto sintético aislado.
 
 ### Comprobación aislada de cierres y fiscalidad
 
-Con la cuenta sintética preparada y los marcadores privados de conciliación y declaraciones ya verificados, ejecutar `node scripts/probe-shifts-pilot.mjs --pilot <SHA completo>` y conservar la salida JSONL en un archivo privado. Acepta un tercer argumento con las etiquetas separadas por comas. Emplear `python3 scripts/verify-pilot-probes.py <archivo> <UUID de versión desplegada>` tras la ingestión. Confirmar todos los contadores, las consultas mínimas y cero escrituras. Una muestra incompleta permanece pendiente. Para simular sin tocar Cloudflare usar `node scripts/probe-shifts-pilot.mjs --local`.
+Con la cuenta sintética preparada y los marcadores privados de conciliación y declaraciones ya verificados, ejecutar `node scripts/probe-shifts-pilot.mjs --pilot <SHA completo>` y conservar la salida JSONL en un archivo privado. Acepta un tercer argumento con las etiquetas separadas por comas. Emplear `python3 scripts/verify-pilot-probes.py --isolated <archivo> <UUID de versión desplegada>` tras la ingestión. Confirmar todos los contadores, las consultas mínimas y cero escrituras. Una muestra incompleta permanece pendiente. Para simular sin tocar Cloudflare usar `node scripts/probe-shifts-pilot.mjs --local`.
 
 Usar una sesión de prueba por cuenta a la vez. No iniciar una segunda sesión del mismo usuario en el mismo intervalo TOTP de 30 segundos. Si una segunda ejecución inmediata recibe 401, revisar primero la ventana y la identidad del ensayo. No insistir ni modificar el límite de intentos. El cierre de sesión no vuelve a habilitar un código ya usado.

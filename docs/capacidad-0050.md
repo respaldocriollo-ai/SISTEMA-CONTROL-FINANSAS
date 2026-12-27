@@ -23,9 +23,9 @@ Datos sintéticos, diez lecturas consecutivas por fila. Cada grupo se separó po
 | events | 07:53:23 | 10 | 4.364 | 4.364 | 30 | 150 | Verificada |
 | loan-statement | 07:53:42 | 10 | 2.621 | 2.621 | 30 | 230 | Verificada |
 | installments | 07:54:00 | 10 | 4.21 | 4.21 | 30 | 270 | Verificada |
-| loan-report | 07:54:19 | 10 | 3.031 | 3.031 | 4 | 94 | Por verificar |
+| loan-report | 07:54:19 | 10 | 3.031 | 3.031 | 30 | 920 | Verificada |
 | loan-calendar | 07:54:38 | 10 | 2.633 | 2.633 | 10 | 790 | Verificada |
-| alerts | 07:55:24 | 10 | 4.258 | 4.258 | 18 | 820 | Por verificar |
+| alerts | 07:55:24 | 10 | 4.258 | 4.258 | 30 | 1040 | Verificada |
 
 ## Seguimiento
 

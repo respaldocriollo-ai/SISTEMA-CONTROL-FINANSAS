@@ -503,3 +503,7 @@ Ambas muestras pasaron la comprobación estricta de versión y ventana. No se ex
 - [Matriz de capacidad 0050](capacidad-0050.md) con 19 rutas y una repetición de avisos. Mantener separado el objetivo interno de 7 ms del límite de 10 ms. Las filas marcadas por verificar requieren completar la telemetría antes de aceptarse.
 - El escenario de quince cierres mezcla turnos, cajas y proyecto. Verifica el orden global de diez avisos, el nombre de caja cuando corresponde y la privacidad de la nota interna. Pasaron 251 pruebas de Node y 7 de capacidad.
 - Próximo trabajo técnico del hito 19. Medir concurrencia y escrituras controladas con datos sintéticos, reducir lecturas de estados de cuenta, revisar avisos y comprobar restauración antes de producción. En paralelo quedan 02, 15 y 20 según el tablero. La activación de administración global requiere seleccionar una cuenta real con autenticador y rotar la versión de invitación. No otorgar este privilegio al usuario sintético.
+
+### 27 de diciembre · 12:33 UTC · Reanudación del piloto
+
+Relectura de los intervalos originales de 0050. Cloudflare completó los contadores de D1 del informe de préstamo (30 consultas, 920 filas) y de avisos (30 consultas, 1040 filas). Se cerraron los dos pendientes de telemetría. El p95 inicial de avisos de 8,335 ms permanece documentado junto a la repetición de 4,258 ms.
