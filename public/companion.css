@@ -18,3 +18,32 @@
 #companion-panel .characters [aria-pressed=true] {box-shadow:inset 0 0 0 3px var(--accent)}
 @media(max-width:1151px){#companion[data-corner="3"] {bottom:5.5rem} #companion[data-corner="3"] aside {max-height:calc(100dvh - 11rem)}}
 @media(prefers-reduced-motion:no-preference){#companion-panel {animation:guide-in .18s ease-out} @keyframes guide-in{from{opacity:0;transform:translateY(6px)}}}
+/* Keep the default guide off the last visible navigation action. */
+#companion-panel > label {display:grid;gap:.25rem}
+#companion-panel > label select {width:100%;min-width:0}
+#companion-toggle .companion-label {display:none}
+@media(min-width:1152px) {
+  body.with-rail:has(#companion[data-corner="0"]:not([hidden])) #navigation {height:calc(100dvh - 84px)}
+  body.with-rail:has(#companion[data-corner="1"]:not([hidden])) #navigation {top:84px;height:calc(100dvh - 84px)}
+  .with-rail #companion:is([data-corner="0"],[data-corner="1"]) #companion-toggle {
+    display:flex;align-items:center;gap:.65rem;justify-content:flex-start;background:var(--panel);
+    color:var(--text);padding:.35rem .75rem;border-radius:16px;width:calc(var(--rail) - 2rem);
+    max-width:none;border:1px solid var(--line);box-shadow:var(--shadow);
+  }
+  .with-rail #companion:is([data-corner="0"],[data-corner="1"]) #companion-toggle svg {margin:0}
+  .with-rail #companion:is([data-corner="0"],[data-corner="1"]) .companion-label {display:block}
+}
+@media(max-width:1151px) {
+  body.signed-in::after {
+    content:"";position:fixed;inset:auto 0 0;height:calc(76px + env(safe-area-inset-bottom));z-index:2;
+    background:var(--panel);border-top:1px solid var(--line);pointer-events:none;
+  }
+  body.signed-in #nav-toggle {bottom:calc(16px + env(safe-area-inset-bottom));box-shadow:none}
+  #companion[data-corner="0"] {bottom:calc(10px + env(safe-area-inset-bottom))}
+  #companion[data-corner="0"] #companion-toggle {
+    display:flex;align-items:center;justify-content:flex-start;gap:.45rem;width:max-content;max-width:none;
+    border:0;box-shadow:none;color:var(--text);padding-right:.35rem;
+  }
+  #companion[data-corner="0"] .companion-label {display:block}
+  @media(max-width:359px) {#companion[data-corner="0"] .companion-label {display:none}}
+}

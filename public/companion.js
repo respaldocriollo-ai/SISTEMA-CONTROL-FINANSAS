@@ -65,7 +65,7 @@ export function companion(locale, destinations, start) {
   const available = key => keys.includes(key) && target(key) && !target(key).closest("[hidden]");
   function refresh() {
     root.dataset.corner = String(corner);
-    avatar.replaceChildren(portrait(selected));
+    avatar.replaceChildren(portrait(selected),Object.assign(element("span",locale()==="es"?"Mi guía":"My guide"),{className:"companion-label"}));
     avatar.title = text()[0]+" · "+names[selected];
     avatar.setAttribute("aria-label",avatar.title);
     avatar.setAttribute("aria-expanded",String(!panel.hidden));

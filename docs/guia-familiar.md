@@ -27,3 +27,25 @@ La ayuda usa reglas locales y textos revisables en español e inglés. No transm
 | public/help.js | Temas por perfil, destinos y recorrido paso a paso | scripts/smoke-agenda.mjs |
 | public/companion.js, companion.css y portraits.js | Contexto, preguntas, selección y visibilidad | scripts/check-companion.mjs y scripts/check-team.mjs |
 | public/navigation.js y styles.css | Porcelana y tres temas oscuros, navegación adaptable | scripts/check-navigation.mjs |
+
+## Revisión visual del navegador
+
+Las capturas proceden de una cuenta local sintética. Las dos vistas de escritorio muestran los mismos movimientos y la misma versión con temas diferentes. Las dimensiones de teléfono y tablet corresponden a ventanas de Chromium.
+
+### Escritorio con Porcelana
+
+![Vista clara con menú lateral](capturas/porcelain.png)
+
+[Comparar con Bosque](capturas/forest.png)
+
+### Tablet horizontal
+
+![Vista de tablet con navegación inferior](capturas/tablet.png)
+
+### Teléfono, selección de personajes y guía contextual
+
+| Inicio | Elegir personaje | Registrar un movimiento |
+|---|---|---|
+| ![Inicio](capturas/mobile.png) | ![Ocho personajes](capturas/characters.png) | ![Ayuda de caja](capturas/guide.png) |
+
+Para repetir las capturas, iniciar un Worker privado con datos exclusivamente sintéticos en localhost y ejecutar `FINANSAS_SMOKE_PORT=18973 node scripts/screens-local.mjs` indicando el puerto local utilizado. Los archivos quedan bajo `.wrangler/screens`. Revisarlos antes de incluirlos en Git.
