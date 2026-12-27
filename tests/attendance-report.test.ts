@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { attendanceReportSql, cashCutReportRoute } from "../src/cash-cut-report.ts";
+import { attendanceReportBatchesSql, attendanceReportSql, cashCutReportRoute } from "../src/cash-cut-report.ts";
 import type { Database, Statement } from "../src/database.ts";
 import { journalRoute } from "../src/journal-routes.ts";
 import { tokenHash } from "../src/identity/crypto.ts";
@@ -132,6 +132,42 @@ test("paid professional attentions keep mixed methods linked, scoped and reversi
     assert.equal(adjustment.signedMinor, "-10000", "reversal is reported on its own effective date");
     assert.deepEqual(adjustment.payments.map((line: { signedMinor: string }) => line.signedMinor), ["-6000", "-4000"]);
     assert.equal(data.days[0].date, yesterday);
+
+    const addPackedBoundaryEntry = sql.prepare(`INSERT INTO journal_entries
+      (family_id, book_id, id, actor_id, effective_date, created_at, currency, amount_minor, kind,
+       cash_account_id, category_account_id, idempotency_key, request_hash, payment_lines, attendance_record)
+      VALUES ('family','book',?,'owner',?,?,'USD',1400,'income','doctor-a','fees',?,?,?,1)`);
+    for (let index = 0; index < 249; index++) {
+      const id = `packed-${String(index).padStart(3, "0")}`;
+      addPackedBoundaryEntry.run(id, today, Date.now() + index, `packed-key-${index}`, "packed-hash",
+        JSON.stringify([{accountId: "doctor-a", method: "cash", amountMinor: 900},
+          {accountId: "doctor-a", method: "transfer", amountMinor: 500}]));
+    }
+    const packedRows = sql.prepare(attendanceReportBatchesSql).all(
+      "family", "book", "doctor-a", yesterday, today, "family", "book", "doctor-a", yesterday, today) as {
+        batch: number; rowCount: number; invalidRows: number; payloadBytes: number; payload: string;
+      }[];
+    assert.deepEqual(packedRows.map(row => [row.batch, row.rowCount, row.invalidRows]), [[0, 250, 0], [1, 1, 0]]);
+    assert.ok(packedRows.every(row => row.payloadBytes < 1_900_000));
+    const boundaryReportResponse = await reportRequest();
+    assert.equal(boundaryReportResponse?.status, 200);
+    const boundaryReport = await boundaryReportResponse!.json();
+    const legacyRows = sql.prepare(attendanceReportSql).all(
+      "family", "book", "doctor-a", yesterday, today, "family", "book", "doctor-a", yesterday, today) as {
+        id: string; date: string; amountMinor: string; currency: string; recordedAt: number;
+        isReversed: number; isReversal: number; originalId: string; paymentsJson: string;
+      }[];
+    const legacyAttendances = legacyRows.map(({paymentsJson, isReversed, isReversal, amountMinor, ...item}) => {
+      const reversalFlag = isReversal === 1;
+      const sign = reversalFlag ? "-" : "";
+      const payments = JSON.parse(paymentsJson) as {method: string; amountMinor: number}[];
+      return {...item, amountMinor, signedMinor: sign + amountMinor, isReversed: isReversed === 1,
+        isReversal: reversalFlag, payments: payments.map(payment => ({method: payment.method,
+          amountMinor: String(payment.amountMinor), signedMinor: sign + String(payment.amountMinor)}))};
+    });
+    assert.equal(boundaryReport.attendances.length, 251);
+    assert.deepEqual(boundaryReport.attendances, legacyAttendances,
+      "SQL packed JSON preserves mixed methods, reversal signs, fields and global ordering across a 250-row boundary");
 
     const bulk = sql.prepare(`INSERT INTO journal_entries
       (family_id, book_id, id, actor_id, effective_date, created_at, currency, amount_minor, kind,

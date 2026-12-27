@@ -30,3 +30,20 @@ El p95 de extractos incumplió el objetivo interno de 7 ms. Se conserva esa mues
 ## Comprobación de 604cb44
 
 La muestra de 06:19:21–06:19:27 UTC contiene las diez solicitudes del estado de cuenta, versión única e05edc69-b88e-4aff-a737-90bc966044f7, sin errores. Mediana de CPU 3,560 ms frente a 5,396 ms en el grupo anterior. El p95 y el máximo fueron 6,324 ms. Al consultar a las 06:21:13, D1 indicaba cero escrituras, 12 consultas de lectura y 29.034 filas. Es un recuento preliminar, dado que diez solicitudes de extracto requieren al menos veinte consultas de lectura. Verificar la integridad de los contadores de D1 antes de comparar el coste por solicitud. El reintento del flujo de financiación en este Worker respetó las operaciones ya existentes y volvió a cerrar la sesión correctamente.
+
+La consulta posterior completó las 20 lecturas D1 y 48.390 filas del estado de cuenta. La cifra preliminar de 29.034 no era comparable. Se añadió un mínimo de consultas por función al verificador para evitar conclusiones con muestras parciales. La optimización del Worker bajó el p95 pero aumentó la lectura de 4.089 a 4.839 filas por solicitud de extracto. La revisión siguiente elimina una tabla intermedia.
+
+| Muestra adicional de 604cb44 | Solicitudes | p95 ms | Máximo ms | Filas D1 |
+|---|---:|---:|---:|---:|
+| Balance de comprobación | 10 | 3,278 | 3,278 | 28.060 |
+| Resumen | 10 | 3,286 | 3,286 | 3.770 |
+| Rubros | 10 | 9,586 | 9,586 | 16.870 |
+| Calendario | 10 | 8,120 | 8,120 | 3.920 |
+| Consolidado de financiación | 10 | 2,553 | 2,553 | 830 |
+| Anual sintético con 366 atenciones | 27 | 6,590 | 10,176 | 3.504 |
+
+Avisos y contratos no tuvieron el recuento de solicitudes esperado y se excluyen del dictamen. Los informes de rubros y el calendario superaron el objetivo interno. La muestra anual superó el límite de CPU en el máximo sin registrar errores de respuesta. Se conserva el tamaño del tramo de 14 días mientras se optimizan los datos devueltos al Worker.
+
+## Revisión de equivalencia
+
+Se compararon 144 resultados con la versión 604cb44 sobre el respaldo restaurado de 0043. Para cada mes de enero de 2024 a diciembre de 2026 se contrastaron informe por rubro, estado de cuenta, calendario y corte de caja de la cuenta sintética. Se ignoró solo la hora de generación del corte. Fechas, desgloses y saldos coincidieron, incluidos los meses sin actividad. La medición no representa a clientes reales.

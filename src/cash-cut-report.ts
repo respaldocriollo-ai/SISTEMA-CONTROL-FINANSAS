@@ -47,17 +47,16 @@ interface CutRow {
   other: string | null;
 }
 
-interface AttendanceRow {
-  id: string;
-  date: string;
-  amountMinor: string;
-  currency: string;
-  recordedAt: number;
-  isReversed: number;
-  isReversal: number;
-  originalId: string;
-  paymentsJson: string;
+interface AttendanceBatchRow {
+  batch: number;
+  rowCount: number;
+  invalidRows: number;
+  payloadBytes: number;
+  payload: string;
 }
+
+const ATTENDANCE_BATCH_SIZE = 250;
+const ATTENDANCE_BATCH_BYTE_LIMIT = 1_900_000;
 
 interface FinanceMovementRow {
   id: string;
@@ -97,6 +96,43 @@ export const attendanceReportSql = `SELECT entry.id, entry.effective_date AS dat
     AND original.attendance_record = 1 AND reversal.reversal_of_entry_id IS NOT NULL
     AND reversal.effective_date BETWEEN ? AND ?
   ORDER BY date, recordedAt, id LIMIT 5001`;
+
+// Keep each D1 result cell small and parse one JSON array per 250 attendance rows
+// in the Worker. Valid attendance lines are normalized by paymentLines() to at
+// most 10 entries; the SQL guard keeps malformed legacy rows from making a batch
+// unbounded or silently truncating their payment detail.
+export const attendanceReportBatchesSql = `WITH source AS (${attendanceReportSql}),
+  sequenced AS (
+    SELECT ROW_NUMBER() OVER (ORDER BY date, recordedAt, id) AS ordinal, * FROM source
+  ), safe_rows AS (
+    SELECT ordinal,
+      CASE WHEN length(id) <= 128 AND length(originalId) <= 128 AND length(currency) <= 16
+        AND length(date) = 10 AND length(amountMinor) <= 13 AND length(paymentsJson) <= 4096
+        AND json_array_length(paymentsJson) BETWEEN 1 AND 10 THEN 0 ELSE 1 END AS invalid,
+      CASE WHEN length(id) <= 128 AND length(originalId) <= 128 AND length(currency) <= 16
+        AND length(date) = 10 AND length(amountMinor) <= 13 AND length(paymentsJson) <= 4096
+        AND json_array_length(paymentsJson) BETWEEN 1 AND 10 THEN json_object(
+          'id', id, 'date', date, 'amountMinor', amountMinor,
+          'signedMinor', CASE WHEN isReversal = 1 THEN '-' || amountMinor ELSE amountMinor END,
+          'currency', currency, 'recordedAt', recordedAt, 'originalId', originalId,
+          'isReversed', json(CASE WHEN isReversed = 1 THEN 'true' ELSE 'false' END),
+          'isReversal', json(CASE WHEN isReversal = 1 THEN 'true' ELSE 'false' END),
+          'payments', json((SELECT json_group_array(json_object(
+              'method', json_extract(line.value, '$.method'),
+              'amountMinor', CAST(json_extract(line.value, '$.amountMinor') AS TEXT),
+              'signedMinor', CASE WHEN sequenced.isReversal = 1
+                THEN '-' || CAST(json_extract(line.value, '$.amountMinor') AS TEXT)
+                ELSE CAST(json_extract(line.value, '$.amountMinor') AS TEXT) END
+            ) ORDER BY CAST(line.key AS INTEGER))
+            FROM json_each(sequenced.paymentsJson) line))
+        ) ELSE '{}' END AS recordJson
+    FROM sequenced
+  )
+  SELECT CAST((ordinal - 1) / ${ATTENDANCE_BATCH_SIZE} AS INTEGER) AS batch,
+    COUNT(*) AS rowCount, SUM(invalid) AS invalidRows,
+    length(json_group_array(json(recordJson) ORDER BY ordinal)) AS payloadBytes,
+    json_group_array(json(recordJson) ORDER BY ordinal) AS payload
+  FROM safe_rows GROUP BY batch ORDER BY batch`;
 
 // Only finance entries posted to this permitted cash account are returned. Contract
 // names, counterparties, reasons and external references stay out of cash reports.
@@ -211,19 +247,19 @@ export async function cashCutReportRoute(request: Request, db: Database, headers
       difference: expected === null ? null : String(BigInt(row.counted!) - expected),
     };
   });
-  const { results: attendanceRows } = await db.prepare(attendanceReportSql)
-    .bind(familyId, match[1], accountId, from, to, familyId, match[1], accountId, from, to).all<AttendanceRow>();
-  if (attendanceRows.length > 5000) return error("ATTENDANCE_REPORT_LIMIT", 422);
-  const attendances = attendanceRows.map(({ paymentsJson, isReversed, isReversal, amountMinor, ...entry }) => {
-    const reversed = isReversed === 1;
-    const reversal = isReversal === 1;
-    const sign = reversal ? "-" : "";
-    const payments = JSON.parse(paymentsJson) as { method: string; amountMinor: number }[];
-    return { ...entry, isReversed: reversed, isReversal: reversal,
-      amountMinor, signedMinor: sign + amountMinor,
-      payments: payments.map(payment => ({ method: payment.method, amountMinor: String(payment.amountMinor),
-        signedMinor: sign + String(payment.amountMinor) })) };
-  });
+  const { results: attendanceBatches } = await db.prepare(attendanceReportBatchesSql)
+    .bind(familyId, match[1], accountId, from, to, familyId, match[1], accountId, from, to).all<AttendanceBatchRow>();
+  const attendanceCount = attendanceBatches.reduce((count, batch) => count + batch.rowCount, 0);
+  if (attendanceCount > 5000) return error("ATTENDANCE_REPORT_LIMIT", 422);
+  if (attendanceBatches.some((batch, index) => batch.batch !== index || batch.rowCount < 1 ||
+      batch.rowCount > ATTENDANCE_BATCH_SIZE || batch.invalidRows > 0 || batch.payload.length < 2 ||
+      !batch.payload.startsWith("[") || !batch.payload.endsWith("]"))) {
+    return error("ATTENDANCE_DATA_INVALID", 500);
+  }
+  if (attendanceBatches.some(batch => batch.payloadBytes > ATTENDANCE_BATCH_BYTE_LIMIT)) {
+    return error("ATTENDANCE_REPORT_BATCH_TOO_LARGE", 500);
+  }
+  const attendanceJson = "[" + attendanceBatches.map(batch => batch.payload.slice(1, -1)).join(",") + "]";
   const { results: financeRows } = await db.prepare(financeReportSql)
     .bind(familyId, match[1], accountId, from, to).all<FinanceMovementRow>();
   if (financeRows.length > 5000) return error("FINANCE_REPORT_LIMIT", 422);
@@ -239,6 +275,9 @@ export async function cashCutReportRoute(request: Request, db: Database, headers
   });
   const now = new Date();
   const today = localDay(now, first.timeZone);
-  return json({ project: first.project, account: first.account, timeZone: first.timeZone,
-    from, to, today, days, attendances, financeMovements, generatedAt: now.toISOString() });
+  const prefix = JSON.stringify({ project: first.project, account: first.account, timeZone: first.timeZone,
+    from, to, today, days });
+  const suffix = JSON.stringify({ financeMovements, generatedAt: now.toISOString() });
+  headers.set("content-type", "application/json");
+  return new Response(prefix.slice(0, -1) + ',"attendances":' + attendanceJson + "," + suffix.slice(1), { headers });
 }
