@@ -1,3 +1,4 @@
+import {familyMembersRoute} from "./identity/family-members.ts";
 import {invoiceConnectorRoute,type InvoiceConnectorEnvironment} from "./integrations/invoice-connector.ts";
 import {fiscalFilingsRoute} from "./fiscal-filings.ts";
 import {fiscalProfileRoute} from "./fiscal-profile.ts";
@@ -177,6 +178,10 @@ export default {
         if (invitation) return invitation;
         const legalEntities = await legalEntitiesRoute(request, env.DB, new Headers(headers));
         if (legalEntities) return legalEntities;
+        if (path.endsWith("/members")) {
+          const members = await familyMembersRoute(request, { DB: env.DB, TOTP_KEY: env.TOTP_KEY }, new Headers(headers));
+          if (members) return members;
+        }
         if (path==="/api/v1/families") return (await familyRoute(request,env.DB,new Headers(headers)))!;
         const books = await booksRoute(request, env.DB, new Headers(headers));
         if (books) return books;

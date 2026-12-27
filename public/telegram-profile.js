@@ -17,6 +17,7 @@ const copy = {
     signIn:"Vuelve a iniciar sesión para gestionar Telegram.",
     permissions:"Permisos para este espacio", access:"Acciones permitidas", alias:"Alias del espacio",
     format:"De 1 a 32 caracteres con letras a–z, números, guion o guion bajo. El alias es único y queda fijo al guardar.",
+    methods:"Con ambos permisos, el bot también podrá mostrar las entradas y salidas por método de pago de una caja y fecha.",
     expense:"Registrar gastos", report:"Consultar resúmenes", save:"Guardar permisos", saved:"Permisos guardados.",
     conflict:"El alias ya está en uso o cambió el acceso. Actualiza el estado y revisa el alias.",
     scopeError:"No se pudieron verificar los permisos de este espacio. Pulsa Actualizar estado.",
@@ -37,6 +38,7 @@ const copy = {
     signIn:"Sign in again to manage Telegram.",
     permissions:"Permissions for this workspace", access:"Allowed actions", alias:"Workspace alias",
     format:"Use 1–32 characters from a–z, digits, hyphens or underscores. The alias is unique and cannot be changed once saved.",
+    methods:"With both permissions, the bot will also be able to show inflows and outflows by payment method for one account and day.",
     expense:"Record expenses", report:"View summaries", save:"Save permissions", saved:"Permissions saved.",
     conflict:"The alias is in use or access changed. Refresh the status and check the alias.",
     scopeError:"Unable to verify permissions for this workspace. Select Refresh status.",
@@ -216,7 +218,13 @@ function createPermissions(panel,locale) {
   const status = space.querySelector("[role=status]");
   const allowedAlias = /^[a-z0-9_-]{1,32}$/;
   let scope,request,message;
-  function render() { status.textContent = copy[locale()][message] ?? ""; }
+  const methods = document.createElement("p");
+  form.querySelector("fieldset").append(methods);
+  function render() {
+    status.textContent = copy[locale()][message] ?? "";
+    methods.hidden = !scope || !["owner","administrator"].includes(scope.book.role);
+    methods.textContent = methods.hidden ? "" : copy[locale()].methods;
+  }
   function reset() {
     request?.abort();
     request = scope = message = undefined;

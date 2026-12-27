@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  telegramActionAllowed, telegramStep, telegramSummaryReply,
+  telegramActionAllowed, telegramStep, telegramSummaryReply, telegramPaymentsReply,
   type TelegramBook, type TelegramContext, type TelegramLink, type TelegramState,
 } from "../src/integrations/telegram.ts";
 import { paymentLines } from "../src/domain/payment-splits.ts";
@@ -265,5 +265,56 @@ test("Telegram guidance advertises only commands enabled for this profile in bot
     const disabled=help(access({canExpense:false,canReport:false}));
     assert.ok(!disabled.includes(expense) && !disabled.includes(summary));
     assert.ok(help(ctx).includes(expense) && help(ctx).includes(summary));
+  }
+});
+
+test("Payment breakdown requires both privileges on the same project and a single active cash alias",()=>{
+  const command="/pagos tienda caja hoy";
+  assert.match(step("/ayuda").reply!,/\/pagos/);
+  for(const context of [
+    access({canReport:false}),access({canExpense:false}),access({role:"reader"}),access({role:"cashier"}),
+    {...ctx,books:[{...book,canExpense:false},{...book,id:"other",alias:"otro",canReport:false}]},
+  ]){
+    assert.doesNotMatch(step("/ayuda",null,100,context).reply!,/\/pagos/);
+    assert.equal(step(command,null,100,context).action,undefined);
+  }
+  for(const accounts of [[{...book.accounts[0],archivedAt:now}], [...book.accounts,{...book.accounts[0],id:"other"}]]){
+    assert.equal(step(command,null,100,access({accounts})).action,undefined);
+  }
+  for(const suffix of ["caja","papel hoy","caja 2025-02-29","caja 2026-01-05","caja hoy hoy","caja semana"]){
+    assert.equal(step("/pagos tienda "+suffix).action,undefined);
+  }
+  const pending=draft();
+  const result=step(command,pending,101);
+  assert.deepEqual(result.state?.draft,pending.draft);
+  const action=result.action;
+  assert.ok(action?.kind==="payments");
+  assert.equal(action.date,"2026-01-04");
+  assert.doesNotMatch(JSON.stringify(action),/principal|central|Compra/);
+  const answer={...action,overflow:false,lines:[{method:"transfer",inMinor:"10",outMinor:"150"}],note:"PRIVATE"};
+  const text=telegramPaymentsReply(ctx,action,answer)!;
+  assert.match(text,/Transferencia · Entradas: 0,10 USD · Salidas: 1,50 USD/);
+  assert.match(text,/Flujo neto · -1,40 USD/);
+  assert.doesNotMatch(text,/PRIVATE|principal|central/);
+  for(const change of [{accountId:"other"},{familyId:"other"},{bookId:"other"},{date:"2026-01-03"},
+    {currency:"MXN"},{idempotencyKey:"x"},{lines:answer.lines.concat(answer.lines)},
+    ...[{method:"PRIVATE"},{inMinor:"-1"},{outMinor:1}].map(item=>({lines:[{...answer.lines[0],...item}]}))]){
+    assert.equal(telegramPaymentsReply(ctx,action,{...answer,...change}),undefined);
+  }
+  for(const context of [access({canReport:false}),access({canExpense:false}),access({accounts:[]}),
+    {...ctx,link:{...link,scopeVersion:2}},{...ctx,link:{...link,revokedAt:now}}]){
+    assert.equal(telegramPaymentsReply(context,action,answer),undefined);
+  }
+});
+
+test("Payment breakdown supports English and native precision without floating point",()=>{
+  for(const [currency,value] of [["JPY","12345"],["USD","123.45"],["KWD","12.345"],["CLF","1.2345"]]){
+    const context:TelegramContext={...access({currency,role:"administrator"}),link:{...link,language:"en"}};
+    const action=step("/payments tienda caja 2024-02-29",null,100,context).action;
+    assert.ok(action?.kind==="payments");
+    assert.equal(action.date,"2024-02-29");
+    const answer={...action,overflow:false,lines:[{method:"credit_card",inMinor:"12345",outMinor:"0"}]};
+    assert.ok(telegramPaymentsReply(context,action,answer)?.includes("Credit card · Inflows: "+value+" "+currency));
+    assert.match(telegramPaymentsReply(context,action,{...answer,overflow:true})!,/^Too many transactions/);
   }
 });

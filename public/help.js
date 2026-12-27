@@ -129,6 +129,7 @@ const topics = {
       "En el proyecto, genera una invitación de caja. Marca las cajas y rubros que puede usar esa persona.",
       "La invitación dura cinco días hábiles. Después del alta puede volver desde la página estable de Finansas.",
       "En Enlaces pendientes, compara el proyecto y la hora de creación antes de pulsar Cancelar enlace.",
+      "Si eres propietario, abre Miembros de la familia para retirar a un lector o administrador con el autenticador. En el historial puedes ver quién retiró el acceso y cuándo.",
     ]],
     budgets: ["Controlar el presupuesto mensual", [
       "Abre Presupuesto mensual y selecciona el mes. Cada rubro muestra el gasto neto de reversos.",
@@ -284,6 +285,7 @@ const topics = {
       "Create a cash desk invitation in the project and choose the accounts and categories the assistant can use.",
       "The invitation lasts five business days. After signing up, the assistant can return from the permanent Finansas page.",
       "In Pending links, check the project and creation time before selecting Cancel link.",
+      "Owners can open Family members and use their authenticator to remove a reader or administrator. History shows who removed access and when.",
     ]],
     budgets: ["Track monthly spending", [
       "Open Monthly budget and select the month. Each category shows net spending after reversals.",

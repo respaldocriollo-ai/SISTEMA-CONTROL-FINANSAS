@@ -35,6 +35,7 @@ type Expense = Envelope & {
 type Draft = Omit<Expense,"kind"> & {kind:"draft"};
 export type TelegramAction =
   | (Expense & {confirmationUpdateId:number})
+  | (Envelope & {kind:"payments";accountId:string;accountAlias:string;date:string})
   | (Envelope & {kind:"summary";from:string;to:string});
 export interface TelegramState {
   identity:Identity;
@@ -63,6 +64,9 @@ const labels = {
   es:{
     help:"/proyectos [página]",
     expenses:"/cuentas proyecto [página]\n/rubros proyecto [página]\n/gasto proyecto cuenta rubro importe método [nota]\nMétodos: efectivo, transferencia, depósito, crédito, débito, otro\n/confirmar número · /cancelar",
+    payments:"/pagos proyecto cuenta hoy|AAAA-MM-DD",
+    flowNet:"Flujo neto",paymentTitle:"Flujo por método",credit:"Entradas",debit:"Salidas",card:"Tarjeta sin tipo",unspecified:"Sin método",
+    excluded:"Incluye financiación. Excluye traslados internos.",limit:"Demasiados movimientos. Consulta el informe en la web.",
     reports:"/resumen proyecto hoy|semana|mes\n/resumen proyecto AAAA-MM-DD AAAA-MM-DD",
     invalid:"Revisa el comando. Consulta /ayuda.", denied:"Operación no disponible para este acceso.",
     expired:"El borrador caducó o dejó de ser válido. Crea otro con /gasto.", cancelled:"Borrador descartado.",
@@ -73,6 +77,9 @@ const labels = {
   en:{
     help:"/projects [page]",
     expenses:"/accounts project [page]\n/categories project [page]\n/expense project account category amount method [note]\nMethods: cash, transfer, deposit, credit_card, debit_card, other\n/confirm number · /cancel",
+    payments:"/payments project account today|YYYY-MM-DD",
+    flowNet:"Net flow",paymentTitle:"Cash flow by method",credit:"Inflows",debit:"Outflows",card:"Card (unspecified)",unspecified:"No method",
+    excluded:"Includes financing. Excludes internal transfers.",limit:"Too many transactions. Check the report on the web.",
     reports:"/summary project today|week|month\n/summary project YYYY-MM-DD YYYY-MM-DD",
     invalid:"Check the command. See /help.", denied:"Operation unavailable for this access.",
     expired:"Draft expired or no longer valid. Create another with /expense.", cancelled:"Draft discarded.",
@@ -128,6 +135,10 @@ function expenseAllowed(book:TelegramBook) {
 function reportAllowed(book:TelegramBook) {
   return book.canReport===true && ["owner","administrator","reader"].includes(book.role);
 }
+// Account discovery and reporting are separate opt-ins. Never broaden either one.
+function paymentsAllowed(book:TelegramBook) {
+  return expenseAllowed(book) && reportAllowed(book);
+}
 function projects(ctx:TelegramContext,link:TelegramLink) {
   return ctx.books.filter(book=>book.userId===link.userId && visible(book) && key.test(book.familyId)
     && currencyDigits(book.currency)!==undefined && (expenseAllowed(book) || reportAllowed(book)));
@@ -173,7 +184,7 @@ function display(text:string,currency:string,language:Language) {
   const fraction = digits ? (language==="es" ? "," : ".")+raw.slice(-digits) : "";
   return (text.startsWith("-") ? "-" : "")+(digits ? raw.slice(0,-digits) : raw)+fraction+" "+currency;
 }
-function actionKey(link:TelegramLink,source:number,kind:"summary"|"expense") {
+function actionKey(link:TelegramLink,source:number,kind:TelegramAction["kind"]) {
   return "tg_"+link.id+"_"+source+"_"+kind;
 }
 
@@ -185,10 +196,15 @@ export function telegramActionAllowed(ctx:TelegramContext,action:TelegramAction)
       action.issuedAt<link.linkedAt || action.expiresAt>action.issuedAt+ttl ||
       action.idempotencyKey!==actionKey(link,action.sourceUpdateId,action.kind)) return false;
   const book = unique(projects(ctx,link),b=>b.familyId===action.familyId && b.id===action.bookId);
-  if (!book || book.currency!==action.currency || book.name!==action.project || book.timeZone!==action.timeZone) return false;
+  if (!book || book.currency!==action.currency || (action.kind==="payments"?book.alias:book.name)!==action.project || book.timeZone!==action.timeZone) return false;
   const today = civilDate(book,ctx.now);
   if (!validDate(today)) return false;
   if (action.kind==="summary") return reportAllowed(book) && !!range([action.from,action.to],today);
+  if (action.kind==="payments") {
+    const account=unique(book.accounts,a=>a.kind==="cash" && visible(a) && a.alias===action.accountAlias);
+    return ctx.webhookVerified && paymentsAllowed(book) && validDate(action.date) && action.date<=today &&
+      !!account && account.id===action.accountId;
+  }
   const entry = action.body;
   const permitted = (kind:"cash"|"expense",id:string,name:string)=>!!unique(book.accounts,
     a=>a.kind===kind && a.id===id && visible(a) && a.name===name);
@@ -212,6 +228,35 @@ export function telegramSummaryReply(ctx:TelegramContext,action:TelegramAction,a
   const amount = (s:string)=>display(s,action.currency,lang);
   return [action.project,action.from+" – "+action.to,w.income+" · "+amount(incomeMinor),
     w.expense+" · "+amount(expenseMinor),w.net+" · "+amount(netMinor)].join("\n");
+}
+
+const paymentLabels=["cash","transfer","deposit","credit_card","debit_card","card","other","unspecified"] as const;
+export function telegramPaymentsReply(ctx:TelegramContext,action:TelegramAction,answer:unknown):string|undefined {
+  if (action.kind!=="payments" || !telegramActionAllowed(ctx,action) || !record(answer) ||
+      answer.accountId!==action.accountId || answer.bookId!==action.bookId || answer.familyId!==action.familyId ||
+      answer.currency!==action.currency || answer.date!==action.date || answer.idempotencyKey!==action.idempotencyKey ||
+      !Array.isArray(answer.lines) || answer.lines.length>paymentLabels.length) return;
+  const lang=ctx.link!.language,w=labels[lang];
+  if (answer.overflow===true) return w.limit;
+  if (answer.overflow!==false) return;
+  const rows=[w.paymentTitle+" · "+action.project+" / "+action.accountAlias,action.date,w.excluded];
+  const seen=new Set<string>();
+  let incoming=0n,outgoing=0n;
+  const amount=(n:bigint)=>display(String(n),action.currency,lang);
+  for(const line of answer.lines){
+    if(!record(line) || typeof line.method!=="string" || seen.has(line.method) ||
+        typeof line.inMinor!=="string" || !/^\d{1,18}$/.test(line.inMinor) ||
+        typeof line.outMinor!=="string" || !/^\d{1,18}$/.test(line.outMinor)) return;
+    const method=paymentLabels.find(key=>key===line.method);
+    if(!method) return;
+    seen.add(method);
+    const plus=BigInt(line.inMinor),minus=BigInt(line.outMinor);
+    incoming+=plus;
+    outgoing+=minus;
+    rows.push(w[method]+" · "+w.credit+": "+amount(plus)+" · "+w.debit+": "+amount(minus));
+  }
+  rows.push(w.credit+" · "+amount(incoming),w.debit+" · "+amount(outgoing),w.flowNet+" · "+amount(incoming-outgoing));
+  return rows.join("\n");
 }
 
 /** A deterministic transition for a single linked chat. Persist state and the proposal atomically. */
@@ -248,6 +293,7 @@ export function telegramStep(ctx:TelegramContext,previous:TelegramState|null,upd
     const help=[w.help];
     if (visibleBooks.some(expenseAllowed)) help.push(w.expenses);
     if (visibleBooks.some(reportAllowed)) help.push(w.reports);
+    if (visibleBooks.some(paymentsAllowed)) help.push(w.payments);
     if(!visibleBooks.length) help.push(w.empty);
     return {state,code:"help",reply:help.join("\n")};
   }
@@ -281,12 +327,13 @@ export function telegramStep(ctx:TelegramContext,previous:TelegramState|null,upd
   }
   const expense = command==="/gasto" || command==="/expense";
   const report = command==="/resumen" || command==="/summary";
+  const payments = command==="/pagos" || command==="/payments";
   const cash = command==="/cuentas" || command==="/accounts";
   const categories = command==="/rubros" || command==="/categories";
   if (expense) delete state.draft;
-  if (!(expense || report || cash || categories) || !args.length) return reject("invalid");
+  if (!(expense || report || payments || cash || categories) || !args.length) return reject("invalid");
   const book = unique(books,b=>b.alias===args[0].toLowerCase());
-  if (!book || !(report ? reportAllowed(book) : expenseAllowed(book))) return reject("denied");
+  if (!book || !(payments ? paymentsAllowed(book) : report ? reportAllowed(book) : expenseAllowed(book))) return reject("denied");
   if (cash || categories) {
     if (args.length>2) return reject("invalid");
     return list(book.accounts.filter(a=>visible(a) && a.kind===(cash ? "cash" : "expense")),
@@ -297,7 +344,15 @@ export function telegramStep(ctx:TelegramContext,previous:TelegramState|null,upd
   if (!validDate(today)) return reject("denied");
   const base = {...identity,familyId:book.familyId,bookId:book.id,currency:book.currency,project:book.name,
     timeZone:book.timeZone,sourceUpdateId:input.id,issuedAt:input.sentAt,expiresAt,
-    idempotencyKey:actionKey(link,input.id,report ? "summary" : "expense")};
+    idempotencyKey:actionKey(link,input.id,payments ? "payments" : report ? "summary" : "expense")};
+  if (payments) {
+    if(args.length!==3) return reject("invalid");
+    const date=["hoy","today"].includes(args[2].toLowerCase())?today:args[2];
+    if(!validDate(date) || date>today) return reject("invalid");
+    const account=unique(book.accounts,a=>visible(a) && a.kind==="cash" && a.alias===args[1].toLowerCase());
+    if(!account) return reject("denied");
+    return proposal({...base,kind:"payments",project:book.alias,accountId:account.id,accountAlias:account.alias,date});
+  }
   if (report) {
     const period = range(args.slice(1),today);
     return period ? proposal({...base,kind:"summary",...period}) : reject("invalid");

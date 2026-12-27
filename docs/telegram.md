@@ -24,11 +24,23 @@ Cada espacio, cuenta y rubro tiene un alias corto, estable, en minúsculas y sin
 | Confirmar el borrador mostrado | `/confirmar 100` | `/confirm 100` |
 | Descartar borrador | `/cancelar` | `/cancel` |
 | Resumen rápido | `/resumen tienda hoy` | `/summary tienda today` |
+| Caja por método, hoy | `/pagos tienda caja hoy` | `/payments tienda caja today` |
+| Caja por método, fecha local | `/pagos tienda caja 2026-01-31` | `/payments tienda caja 2026-01-31` |
 | Semana en curso | `/resumen tienda semana` | `/summary tienda week` |
 | Mes en curso | `/resumen tienda mes` | `/summary tienda month` |
 | Intervalo inclusivo | `/resumen tienda 2026-01-01 2026-01-31` | `/summary tienda 2026-01-01 2026-01-31` |
 
 Las listas admiten un número de página al final y muestran 12 opciones por página. El alias del espacio es único dentro del vínculo. El de cada cuenta o rubro lo es dentro de su tipo y espacio. Evitar reutilizarlos tras un cambio de permisos. Los comandos ambiguos se rechazan.
+
+### Desglose diario por caja
+
+Los propietarios y administradores pueden consultar una caja si habilitan tanto el registro de gastos como la consulta de resúmenes en ese mismo espacio. La primera opción da acceso a los alias de las cuentas y la segunda permite leer cifras. Usa `/cuentas tienda` para obtener el alias que sustituye a `caja`. Si solo quieres habilitar resúmenes globales, deja desmarcado el registro de gastos. Los roles lector y cajero quedan fuera de este desglose.
+
+La consulta admite un solo día hasta hoy según la zona horaria del proyecto. Muestra entradas, salidas y flujo neto en moneda nativa y separa los métodos, incluidas tarjetas de crédito y de débito. Si una venta se cobra con 7 USD por transferencia y 3 USD en efectivo en una caja y otros 10 USD en otra, la primera muestra solo 7 y 3. Incluye financiación con movimiento real de caja y reversos en su fecha efectiva. Excluye traslados internos. El resultado mide flujo de dinero y puede diferir de la utilidad o del saldo de cierre. El comando conserva cualquier borrador vigente y no registra movimientos.
+
+La respuesta omite notas, titulares, nombres visibles, referencias e identificadores internos. Se muestran los alias, por lo que conviene elegirlos sin datos personales. La consulta verifica el acceso antes y después de leer. Si el día supera 1 000 operaciones entre los asientos del proyecto y los eventos financieros de la caja, remite a la web y nunca muestra cifras parciales.
+
+### Registro de gastos
 
 El gasto requiere un método y admite una nota de una sola línea, hasta 500 caracteres. Los puntos y comas solo separan decimales. El importe debe ser positivo y respetar las cifras decimales de la moneda nativa del espacio. El límite coincide con el del diario, 10¹² unidades menores. Para pagos mixtos y fechas anteriores se usa la web.
 
@@ -72,6 +84,6 @@ scripts/check-telegram-journal.ts actúa como adaptador de prueba exclusivamente
 
 Con las dependencias instaladas, ejecutar desde el repositorio `node scripts/smoke-telegram-local.mjs`. No requiere iniciar sesión en Wrangler ni configurar Telegram. La prueba crea una carpeta temporal, copia el código y las migraciones, inicia una D1 local vacía y prepara un propietario sintético con una sesión desechable. El proceso de Wrangler recibe un entorno separado y escucha solo en 127.0.0.1. Al terminar elimina la copia temporal.
 
-El cliente simula a Telegram mediante solicitudes HTTP al webhook local, sin abrir el enlace t.me ni usar un token del proveedor. La entrada de prueba deshabilita las llamadas salientes de fetch del Worker. El flujo comprueba el secreto, la vinculación y el código privado, los permisos explícitos, la separación de proyectos, la selección de cuenta y rubro, y el resumen del diario antes y después de confirmar un gasto. Reenvía la misma confirmación y comprueba que el gasto se registró una vez. Finalmente prueba otro chat, deshabilita permisos durante un borrador y revoca el vínculo completo con otro gasto pendiente.
+El cliente simula a Telegram mediante solicitudes HTTP al webhook local, sin abrir el enlace t.me ni usar un token del proveedor. La entrada de prueba deshabilita las llamadas salientes de fetch del Worker. El flujo comprueba el secreto, la vinculación y el código privado, los permisos explícitos, la separación de proyectos, la selección de cuenta y rubro, y el resumen del diario antes y después de confirmar un gasto. Comprueba el desglose diario de una transferencia sin mostrar la nota. Reenvía la misma confirmación y comprueba que el gasto se registró una vez. Finalmente prueba otro chat, deshabilita permisos durante un borrador y revoca el vínculo completo con otro gasto pendiente.
 
 Telegram expresa la fecha del mensaje en segundos. Por seguridad, se descartan comandos cuya fecha sea anterior a la vinculación registrada en milisegundos. Para la primera consulta, esperar al segundo siguiente a la confirmación. Si un comando no recibe respuesta, verificar el diario antes de repetir un gasto.

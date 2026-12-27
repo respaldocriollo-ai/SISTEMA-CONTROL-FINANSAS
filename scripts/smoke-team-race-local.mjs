@@ -1,5 +1,6 @@
 // Disposable D1 + workerd. No developer .dev.vars, seed, pilot config, cookies or external requests.
 import {enrollmentCode} from "./check-enrollment.ts";
+import {encryptTotp} from "../src/identity/crypto.ts";
 import assert from "node:assert/strict";
 import {randomBytes,createHash} from "node:crypto";
 import {readdirSync,readFileSync,cpSync,mkdtempSync,rmSync,writeFileSync} from "node:fs";
@@ -22,22 +23,27 @@ const env={PATH:process.env.PATH,HOME:dir,XDG_CONFIG_HOME:dir,WRANGLER_SEND_METR
   HTTP_PROXY:"http://127.0.0.1:1",HTTPS_PROXY:"http://127.0.0.1:1",NO_PROXY:"127.0.0.1,localhost,::1"};
 let server;
 try {
+  const members=process.argv.includes("--members");
+  if(members) cpSync(join(root,"public"),join(dir,"public"),{recursive:true});
   for(const name of ["src","shared","migrations","node_modules/@noble/hashes"]) cpSync(join(root,name),join(dir,name),{recursive:true});
   const write=(name,data)=>writeFileSync(join(dir,name),data,{mode:0o600});
   write("entry.ts",`globalThis.fetch=async()=>{throw new Error("Outbound fetch disabled in local test")};
     export {default,PasswordExecutor} from "./src/worker.ts";`);
   write("wrangler.json",JSON.stringify({name:"finansas-team-race-local",main:"entry.ts",
+    assets:members?{directory:"./public"}:undefined,
     compatibility_date:"2025-04-01",compatibility_flags:["nodejs_compat"],
     durable_objects:{bindings:[{name:"PASSWORD_EXECUTOR",class_name:"PasswordExecutor"}]},
     migrations:[{tag:"v1",new_sqlite_classes:["PasswordExecutor"]}],
     d1_databases:[{binding:"DB",database_name:"team-race-local",database_id:"00000000-0000-0000-0000-000000000000"}]}));
-  write(".dev.vars","TOTP_KEY="+random()+"\n");
+  const key=random(),secret=crypto.getRandomValues(new Uint8Array(20));
+  write(".dev.vars","TOTP_KEY="+key+"\n");
   const now=Date.now();
   write("migrations/9999_synthetic.sql",`
 
     INSERT INTO families VALUES ('home','Synthetic'),('other','Private');
     INSERT INTO users VALUES ('a','owner','unused',NULL),('b','manager','unused',NULL),
       ('c','reader','unused',NULL),('d','outside','unused',NULL);
+    INSERT INTO totp_credentials VALUES ('a','${await encryptTotp(secret,key,"a")}','1',1,NULL);
     INSERT INTO family_memberships VALUES ('home','a','owner',NULL),('home','b','administrator',NULL),
       ('home','c','reader',NULL),('other','d','owner',NULL);
     INSERT INTO books(family_id,id,kind,name,currency,time_zone) VALUES
@@ -186,6 +192,13 @@ try {
   if(remaining.length)await revoke(remaining[0].id,owner,200);
   assert.equal((await confirm(finalInput)).status,404);
   await cancel(disputed.id,owner,404);
+  if(members){
+    const {checkMembers}=await import("./smoke-family-members-local.mjs");
+    const open=await createPending();
+    await checkMembers(origin,owner,secret);
+    assert.deepEqual(await books(manager),[]);
+    await request("invitations/enroll",null,{token:open.path.split("=")[1],username:"former",password:random()},404);
+  }
   console.log("OK Wrangler y D1 locales · canje concurrente, aislamiento, revocación, reasignación y nombre único");
 } finally {
   if(server && server.exitCode===null && !server.signalCode){

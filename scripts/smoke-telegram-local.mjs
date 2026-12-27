@@ -113,12 +113,16 @@ try {
   await hook(12,"/confirmar 11");
   assert.doesNotMatch((await hook(13,"/resumen tienda hoy")).text??"",/5,25/);
   await enable(true);
-  assert.match((await hook(14,draft)).text,/confirmar 14/);
+  const payments=await hook(14,"/pagos tienda "+cash+" hoy");
+  assert.match(payments.text,/Transferencia.*5,25 USD/);
+  assert.doesNotMatch(payments.text,/papel|Money|Goods/);
+  assert.equal(payments.protect_content,true);
+  assert.match((await hook(15,draft)).text,/confirmar 15/);
   assert.equal((await web(link,"DELETE",{id:pending.id})).status,"unlinked");
-  assert.deepEqual(await hook(15,"/confirmar 14"),{ok:true});
-  assert.deepEqual(await hook(16,"/resumen tienda hoy"),{ok:true});
+  assert.deepEqual(await hook(16,"/confirmar 15"),{ok:true});
+  assert.deepEqual(await hook(17,"/resumen tienda hoy"),{ok:true});
   assert.equal(await total(),"525");
-  console.log("Telegram local OK · vínculo, permisos, gasto confirmado una sola vez, resumen y revocación");
+  console.log("Telegram local OK · vínculo, permisos, gasto confirmado una sola vez, resumen, métodos por caja y revocación");
 } finally {
   if(server && server.exitCode===null && !server.signalCode){
     const closed=once(server,"exit");

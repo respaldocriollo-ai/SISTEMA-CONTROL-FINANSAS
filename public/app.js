@@ -1,3 +1,4 @@
+import {createFamilyMembers} from "./family-members.js";
 import {pendingInvitations} from "./pending-invitations.js";
 import {createPlatform} from "./platform.js";
 import {createTelegramProfile} from "./telegram-profile.js";
@@ -146,6 +147,10 @@ const inviteLinkRow = document.querySelector("#invite-link-row");
 const inviteScope = document.querySelector("#invite-account-scope");
 const inviteAccounts = document.querySelector("#invite-accounts");
 const pendingLinks=pendingInvitations(()=>locale.value,clearInviteLink);
+const familyMembers=createFamilyMembers(()=>locale.value,id=>{
+  pendingLinks.reset(id);
+  document.querySelector("#family-devices").open=false;
+});
 const inviteInstructions = document.createElement("p");
 inviteInstructions.id = "invite-instructions";
 inviteForm.elements.role.setAttribute("aria-describedby", inviteInstructions.id);
@@ -165,6 +170,7 @@ function selectBook(book) {
   help.open(book);
   cashierAccess.open(book);
   familyPanel.open(book);
+  familyMembers.open(book);
   consolidation.open(book);
   const canInviteStaff = book?.kind === "project" && ["owner", "administrator"].includes(book.role);
   invitePanel.hidden = book?.role !== "owner" && !canInviteStaff;
@@ -202,6 +208,7 @@ const labels = {
 function render() {
   platformPanel.render();
   pendingLinks.render();
+  familyMembers.render();
   renderNavigation(locale.value);
   telegramProfile.render();
   consolidation.render();

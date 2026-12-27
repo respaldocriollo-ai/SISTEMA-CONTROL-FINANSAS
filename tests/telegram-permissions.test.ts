@@ -5,7 +5,7 @@ import {telegramContext,telegramPermissionRoute} from "../src/integrations/teleg
 import {telegramStep,telegramActionAllowed} from "../src/integrations/telegram.ts";
 
 async function setup(){
-  const {sql}=await fixture();
+  const {sql,call:ledger}=await fixture();
   const db=adapter(sql);
   const now=Date.now();
   for(const [i,user] of ["a","b","c"].entries()){
@@ -20,7 +20,7 @@ async function setup(){
     assert.ok(res);
     return {status:res.status,body:await res.json()};
   }
-  return {sql,db,call,now};
+  return {sql,db,call,now,ledger};
 }
 const save={alias:"tienda",expense:true,report:true,revision:1,linkId:"link_a"};
 
@@ -151,5 +151,58 @@ test("Telegram recovers a lost response after journal commit and rejects a chang
     assert.equal(await post(33,"/confirmar 32"),undefined);
     assert.equal(changed,true);
     assert.equal(sql.prepare("SELECT COUNT(*) n FROM journal_entries").get()?.n,1);
+  }finally{sql.close();}
+});
+
+test("Telegram daily method totals isolate split lines, dates and financing and suppress oversized results",async()=>{
+  const {sql,db,call,ledger}=await setup();
+  try{
+    sql.exec(`INSERT INTO ledger_accounts(family_id,book_id,id,name,kind) VALUES
+      ('home','one','second','PRIVATE BOX','cash'),('home','one','income','PRIVATE CATEGORY','income')`);
+    const entry={currency:"USD",effectiveDate:"2024-02-29",lateReason:"PRIVATE REASON",note:"PRIVATE NOTE",
+      cashAccountId:"cash",categoryAccountId:"income",amountMinor:"2000",kind:"income",payments:[
+        {accountId:"cash",method:"transfer",amountMinor:"700"},
+        {accountId:"cash",method:"cash",amountMinor:"300"},
+        {accountId:"second",method:"transfer",amountMinor:"1000"}]};
+    const income=await ledger("entries","POST",entry);
+    assert.equal(income.status,201);
+    assert.equal((await ledger("entries","POST",{...entry,effectiveDate:"2024-02-28"},"a","prior")).status,201);
+    assert.equal((await ledger("entries","POST",{...entry,kind:"expense",amountMinor:"125",categoryAccountId:"expense",
+      payments:[{accountId:"cash",method:"transfer",amountMinor:"125"}]},"a","expense")).status,201);
+    const contract=await ledger("finance/contracts","POST",{currency:"USD",kind:"borrowed",name:"PRIVATE",
+      counterparty:"PRIVATE",startDate:"2024-01-01",limitMinor:"100000"},"a","contract");
+    assert.equal(contract.status,201);
+    const {default:worker}=await import("../src/worker.ts");
+    const res=await worker.fetch(new Request("https://app.test/api/v1/books/one/finance/contracts/"+contract.body.id+"/events?familyId=home",{
+      method:"POST",body:JSON.stringify({currency:"USD",reason:"PRIVATE",sequence:1,effectiveDate:entry.effectiveDate,
+        operation:"disbursement",cashId:"cash",method:"deposit",principalMinor:"777"}),
+      headers:{cookie:"__Host-finansas_session="+"a".repeat(64),origin:"https://app.test",
+        "content-type":"application/json","idempotency-key":"borrow"}
+    }),{DB:db,FINANCE_EVENTS_ENABLED:"true"});
+    assert.equal(res.status,201);
+    assert.equal((await call("a",save)).status,200);
+    const ctx=await telegramContext(db,11,Date.now());
+    const alias=ctx?.books[0].accounts.find(a=>a.id==="cash")?.alias;
+    assert.ok(alias);
+    const {telegramCommand}=await import("../src/integrations/telegram-commands.ts");
+    const post=(n:number,date="2024-02-29")=>telegramCommand(db,{update_id:n,message:{message_id:n,date:Math.floor(Date.now()/1000),
+      text:"/pagos tienda "+alias+" "+date,chat:{id:11,type:"private"},from:{id:11,is_bot:false}}},new Headers());
+    const report=await post(1);
+    assert.ok(report?.protect_content);
+    assert.match(report.text,/Transferencia · Entradas: 7,00 USD · Salidas: 1,25 USD/);
+    assert.match(report.text,/Efectivo · Entradas: 3,00 USD/);
+    assert.match(report.text,/Depósito · Entradas: 7,77 USD/);
+    assert.match(report.text,/Flujo neto · 16,52 USD/);
+    assert.doesNotMatch(report.text,/PRIVATE|Goods|Shop|Cash/);
+    assert.equal(await post(1),undefined);
+    assert.match((await post(2,"2024-03-01"))!.text,/Flujo neto · 0,00 USD/);
+    assert.equal(sql.prepare("SELECT count(*) n FROM journal_entries").get()?.n,3);
+    sql.exec(`WITH RECURSIVE more(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM more WHERE i<998)
+      INSERT INTO journal_entries(family_id,book_id,id,actor_id,effective_date,created_at,currency,amount_minor,kind,
+        cash_account_id,category_account_id,note,late_reason,idempotency_key,request_hash,payment_lines)
+      SELECT family_id,book_id,'clone'||i,actor_id,effective_date,created_at,currency,amount_minor,kind,
+        cash_account_id,category_account_id,note,late_reason,'clone'||i,request_hash,payment_lines
+        FROM journal_entries CROSS JOIN more WHERE idempotency_key='expense'`);
+    assert.match((await post(3))!.text,/^Demasiados movimientos/);
   }finally{sql.close();}
 });

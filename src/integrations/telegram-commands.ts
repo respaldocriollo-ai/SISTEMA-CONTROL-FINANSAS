@@ -1,7 +1,8 @@
 import type {Database} from "../database.ts";
 import {journalSummary,postJournalEntry} from "../journal-routes.ts";
+import {telegramPayments} from "./telegram-payments.ts";
 import {telegramContext} from "./telegram-permissions.ts";
-import {telegramActionAllowed,telegramStep,telegramSummaryReply,type TelegramAction,type TelegramState} from "./telegram.ts";
+import {telegramActionAllowed,telegramPaymentsReply,telegramStep,telegramSummaryReply,type TelegramAction,type TelegramState} from "./telegram.ts";
 
 function privateSender(update:Record<string,unknown>) {
   if(Object.keys(update).some(k=>k!=="update_id" && k!=="message")) return;
@@ -65,7 +66,11 @@ export async function telegramCommand(db:Database,update:Record<string,unknown>,
   let text:string|undefined;
   if(fresh && telegramActionAllowed(fresh,action)) {
     const {familyId,bookId,currency}=action;
-    if(action.kind==="summary") {
+    if(action.kind==="payments") {
+      const result=await telegramPayments(db,action);
+      const checked=await telegramContext(db,chat,Date.now());
+      if(checked) text=telegramPaymentsReply(checked,action,result);
+    } else if(action.kind==="summary") {
       const summary=await journalSummary(db,familyId,bookId,currency,action.from,action.to);
       const checked=await telegramContext(db,chat,Date.now());
       if (checked) text=telegramSummaryReply(checked,action,{...summary,familyId,bookId,idempotencyKey:action.idempotencyKey});

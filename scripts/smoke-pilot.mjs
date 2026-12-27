@@ -91,6 +91,7 @@ assert.equal(icon.status, 200);
 const app = await get("/app.js");
 assert.equal(app.status, 200);
 assert.match(await app.text(), /beforeinstallprompt/);
+assert.equal((await get("/api/v1/families/synthetic-family/members")).status,401);
 assert.equal((await get("/api/v1/invitations?familyId=synthetic-family")).status,401);
 assert.equal((await get("/api/v1/platform/invitations")).status,401);
 assert.equal((await get("/api/v1/families")).status,401);
