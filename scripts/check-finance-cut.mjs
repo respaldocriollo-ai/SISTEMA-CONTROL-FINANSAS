@@ -61,6 +61,7 @@ export async function checkFinanceCut(page, today) {
   const cardHistory = await api(page, `${prefix}finance/contracts/${encodeURIComponent(card.id)}/events?familyId=${familyId}`);
   const loanCashIds = loanHistory.events.filter(event => event.cashId).map(event => event.id);
   const cardCashIds = cardHistory.events.filter(event => event.cashId).map(event => event.id);
+  const reversedLoanIds = new Set(loanHistory.events.filter(event => event.reversalOf).map(event => event.reversalOf));
   assert.equal(loanCashIds.length, 3, "loan draw, payment and reversal are the three expected cash events");
   assert.equal(cardCashIds.length, 1, "only the card settlement touches cash");
 
@@ -135,6 +136,10 @@ export async function checkFinanceCut(page, today) {
   assert.equal(report.financeMovements.reduce((sum, event) => sum + BigInt(event.signedMinor), 0n), 90900n);
 
   await panel.locator("#cash-cut-downloads").waitFor({ state: "visible" });
+  const financeDetails = page.locator("#cash-cut-finance-panel");
+  if (!await financeDetails.evaluate(el => el.open)) await financeDetails.locator("summary").click();
+  const attendanceDetails = page.locator("#cash-cut-attendance-panel");
+  if (!await attendanceDetails.evaluate(el => el.open)) await attendanceDetails.locator("summary").click();
   await page.locator("#cash-cut-finance-panel").locator("li").first().waitFor();
   assert.equal(await page.locator("#cash-cut-attendances li").count(), 1, "one mixed-payment attendance renders once");
   assert.equal(await page.locator("#cash-cut-finance-panel li").count(), report.financeMovements.length);
@@ -143,7 +148,10 @@ export async function checkFinanceCut(page, today) {
   const workbook = xlsx.toString("utf8");
   assert.match(workbook, /name="Atenciones y finanzas"/);
   assert.equal(countText(workbook, attendanceId), 1, "the workbook has one row for the split-payment attendance");
-  for (const eventId of [...loanCashIds, ...cardCashIds]) assert.equal(countText(workbook, eventId), 1);
+  for (const eventId of [...loanCashIds, ...cardCashIds]) {
+    assert.equal(countText(workbook, eventId), 1 + Number(reversedLoanIds.has(eventId)),
+      "a reversed financing reference appears once more only in its reversal row");
+  }
   assert.equal(countText(workbook, privateEvent.id), 0, "the other cash account's financing is absent from Excel");
   assert.match(workbook, /Depósito bancario/);
   assert.match(workbook, /1000\.00/);
@@ -156,7 +164,10 @@ export async function checkFinanceCut(page, today) {
   assert.ok(pdfHas(pdf, "Movimientos de financiamiento"));
   assert.ok(pdfHas(pdf, "Depósito bancario"));
   assert.equal(pdfCount(pdf, attendanceId), 1, "the PDF contains the split-payment attendance once");
-  for (const eventId of [...loanCashIds, ...cardCashIds]) assert.equal(pdfCount(pdf, eventId), 1);
+  for (const eventId of [...loanCashIds, ...cardCashIds]) {
+    assert.equal(pdfCount(pdf, eventId), 1 + Number(reversedLoanIds.has(eventId)),
+      "a reversed financing reference appears once more only in its reversal block");
+  }
   assert.equal(pdfCount(pdf, privateEvent.id), 0, "the other cash account's financing is absent from PDF");
   for (const value of ["1000.00 USD", "95.00 USD", "7.00 USD", "5.34 USD"]) assert.ok(pdfHas(pdf, value), value);
   for (const secret of ["NOTA_PRIVADA_CORTE", "CONTRAPARTE_PRIVADA_CORTE", "CONTRATO_PRIVADO_CORTE",

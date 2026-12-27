@@ -46,6 +46,8 @@ try {
   if(process.env.FINANSAS_FINANCE_TEST==="1"){
     const {checkFinanceEvents}=await import("./check-finance-events.mjs");
     await checkFinanceEvents(page,await page.inputValue("#entry [name=date]"));
+    const {checkFinanceCycle}=await import("./check-finance-cycle.mjs");
+    await checkFinanceCycle(page);
     const {checkFinanceCut}=await import("./check-finance-cut.mjs");
     await checkFinanceCut(page,await page.inputValue("#entry [name=date]"));
     const {checkFiscal,checkPortfolio}=await import("./check-fiscal.mjs");

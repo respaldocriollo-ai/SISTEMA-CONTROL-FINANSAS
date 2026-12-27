@@ -4,8 +4,11 @@ const labels = {
     pending: "Recordatorios y vencimientos pendientes", firstTen: "Primeros 10 por fecha",
     calendar: "Calendario financiero", month: "Mes", today: "Hoy", previous: "Mes anterior", next: "Mes siguiente",
     payable:"Por pagar", receivable:"Por cobrar", outstanding:"Vencimientos abiertos",
-    legend: "El rombo marca vencimientos abiertos. El punto marca movimientos. El número junto al lápiz indica cuántas anotaciones hay.",
-    income: "Ingresos", expense: "Gastos", net: "Neto", detail: "Ver movimientos del día", type: "Tipo",
+    legend:"El rombo marca vencimientos abiertos, el punto indica ingresos o gastos y la flecha doble señala movimientos de financiación. El lápiz cuenta anotaciones.",
+    finance:"Financiación en caja y bancos", incoming:"Entradas", outgoing:"Salidas", change:"Variación de fondos",
+    financeNote:"Estos importes incluyen capital y pueden incluir intereses y comisiones ya reflejados en el resultado. No sumes ambos totales.",
+    methods:"Desglose por método", cash:"Efectivo", deposit:"Depósito", transfer:"Transferencia",
+    income: "Ingresos", expense: "Gastos", net: "Neto", detail: "Ver ingresos y gastos del día", type: "Tipo",
     note: "Nota", reminder: "Recordatorio", due: "Vencimiento", description: "Descripción",
     noPost: "Guardar o completar una anotación no registra pagos ni modifica el saldo.",
     save: "Guardar anotación", complete: "Marcar como atendido", completed: "Atendido", overdue: "Vencido",
@@ -16,14 +19,17 @@ const labels = {
     error: "No se pudo completar la operación. Inténtalo de nuevo.", loading: "Consultando…",
     conflict: "Revisa si el nombre ya existe, si se alcanzó el límite de 500 proveedores o si otra persona modificó el registro.",
     limit: "No se pudo añadir la nota. Revisa los datos y el límite de 200 anotaciones por mes.",
-    saved: "Guardado.", required: "Escribe un texto válido.", retry: "Reintentar", movements: "Movimientos",
+    saved: "Guardado.", required: "Escribe un texto válido.", retry: "Reintentar", movements: "Movimientos de ingresos y gastos",
   },
   en: {
     pending: "Open reminders and due dates", firstTen: "First 10 by date",
     calendar: "Financial calendar", month: "Month", today: "Today", previous: "Previous month", next: "Next month",
     payable:"Payable", receivable:"Receivable", outstanding:"Open due dates",
-    legend: "A diamond marks open due dates. A dot indicates transactions. The number by the pencil counts notes and reminders.",
-    income: "Income", expense: "Expenses", net: "Net", detail: "View daily transactions", type: "Type",
+    legend:"A diamond marks open due dates, a dot marks income or expenses and a double arrow marks financing flows. The pencil counts notes.",
+    finance:"Financing in cash and bank accounts",incoming:"Inflows",outgoing:"Outflows",change:"Net cash change",
+    financeNote:"These amounts include principal and may include interest and fees already reflected in net results. Do not add the totals together.",
+    methods:"Breakdown by method",cash:"Cash",deposit:"Deposit",transfer:"Transfer",
+    income: "Income", expense: "Expenses", net: "Net", detail: "View daily income and expenses", type: "Type",
     note: "Note", reminder: "Reminder", due: "Due date", description: "Description",
     noPost: "Saving or completing a note does not post a payment or change your balance.",
     save: "Save note", complete: "Mark as handled", completed: "Handled", overdue: "Overdue",
@@ -34,7 +40,7 @@ const labels = {
     error: "Could not complete the operation. Please try again.", loading: "Loading…",
     conflict: "Check for a duplicate name, a concurrent change or the 500 supplier limit.",
     limit: "Could not add this note. Check the input and the limit of 200 notes per month.",
-    saved: "Saved.", required: "Enter valid text.", retry: "Retry", movements: "Transactions",
+    saved: "Saved.", required: "Enter valid text.", retry: "Retry", movements: "Income and expense transactions",
   },
 };
 
@@ -58,6 +64,11 @@ function element(tag,text) {
 export function createAgenda(locale, formatAmount, route, openReport) {
   const get = id => document.getElementById(id);
   const calendar = get("money-calendar"), month = get("calendar-month"), form = get("calendar-add");
+  const finance=element("section","");
+  finance.id="calendar-finance";
+  finance.hidden=true;
+  finance.setAttribute("aria-labelledby","calendar-finance-title");
+  get("calendar-totals").after(finance);
   const supplierPanel = get("suppliers-panel"), addSupplier = get("supplier-add");
   const picker = get("entry").elements.supplier;
   const filter = get("supplier-filter");
@@ -85,6 +96,34 @@ export function createAgenda(locale, formatAmount, route, openReport) {
     return response.json();
   }
 
+  function showFinance(rows) {
+    finance.replaceChildren();
+    finance.hidden=!rows?.length;
+    if(finance.hidden) return;
+    const w=words(),amount=value=>formatAmount(String(value),locale(),book.currency);
+    const heading=element("h4",w.finance);
+    heading.id="calendar-finance-title";
+    const totals=element("div","");
+    totals.className="totals";
+    const methods=element("details","");
+    const list=element("ul","");
+    let incoming=0n,outgoing=0n;
+    for(const row of rows) {
+      incoming+=BigInt(row.incomingMinor);
+      outgoing+=BigInt(row.outgoingMinor);
+      list.append(element("li",[w[row.method],w.incoming+" "+amount(row.incomingMinor),
+        w.outgoing+" "+amount(row.outgoingMinor)].join(" · ")));
+    }
+    for(const [key,value] of [["incoming",incoming],["outgoing",outgoing],["change",incoming-outgoing]]) {
+      const item=element("p",w[key]);
+      item.dataset.flow=key;
+      item.append(element("strong",amount(value)));
+      totals.append(item);
+    }
+    methods.append(element("summary",w.methods),list);
+    finance.append(heading,totals,element("p",w.financeNote),methods);
+  }
+
   function renderDay() {
     const w = words();
     const status = get("calendar-status");
@@ -92,6 +131,7 @@ export function createAgenda(locale, formatAmount, route, openReport) {
     if (noteStatus === "error") status.append(button(w.retry,()=>loadMonth()));
     get("calendar-content").hidden = !data;
     if (!data) {
+      showFinance([]);
       for (const control of [month,get("previous-month"),get("next-month"),get("calendar-today")]) control.disabled = false;
       return;
     }
@@ -115,6 +155,11 @@ export function createAgenda(locale, formatAmount, route, openReport) {
     const {dates,offset} = calendarDates(data.month);
     const byDay = new Map(data.days.map(row=>[row.date,row]));
     const byDue = new Map((data.dues ?? []).map(row=>[row.date,row]));
+    const byCash=new Map();
+    for(const row of data.financeCash??[]) {
+      if(!byCash.has(row.date)) byCash.set(row.date,[]);
+      byCash.get(row.date).push(row);
+    }
     const notes = new Map();
     for (const note of data.notes) {
       if (!notes.has(note.date)) notes.set(note.date,[]);
@@ -134,9 +179,15 @@ export function createAgenda(locale, formatAmount, route, openReport) {
       cell.setAttribute("aria-pressed",String(date===selected));
       if (date===today) cell.setAttribute("aria-current","date");
       const dueCount = byDue.get(date)?.count ?? 0;
+      const cashCount=byCash.get(date)?.reduce((n,item)=>n+item.movements,0)??0;
       cell.setAttribute("aria-label",displayDate(date)+", "+w.movements+" "+(row?.movements ?? 0)+", "+w.note+" "+count+
+        (cashCount ? ", "+w.finance+" "+cashCount : "")+
         (dueCount ? ", "+w.outstanding+" "+dueCount : ""));
-      cell.append(element("small",(dueCount ? "◆" : "")+(row ? "●" : "")+(count ? "✎"+count : "")));
+      const marks=element("small","");
+      for(const mark of [dueCount?"◆":"",row?"●":"",cashCount?"↕":"",count?"✎"+count:""]) {
+        if(mark) marks.append(document.createElement("wbr"),mark);
+      }
+      cell.append(marks);
       grid.append(cell);
     }
     get("calendar-date").textContent = displayDate(selected);
@@ -158,6 +209,7 @@ export function createAgenda(locale, formatAmount, route, openReport) {
         get("calendar-totals").append(block);
       }
     }
+    showFinance(byCash.get(selected));
     get("calendar-report").hidden = !day;
     const list = get("calendar-notes");
     list.replaceChildren();

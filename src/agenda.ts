@@ -20,6 +20,16 @@ export const monthlyFlows = `SELECT effective_date AS date,
   WHERE family_id=? AND book_id=? AND effective_date BETWEEN ? AND ?
   GROUP BY effective_date ORDER BY effective_date`;
 
+// Read only the cash leg of each financing event. Principal never enters income
+// or expenses. Group independently of installment allocations and category legs.
+export const monthlyFinanceCash = `SELECT e.effective_date AS date,e.method,COUNT(*) AS movements,
+  CAST(SUM(CASE p.side WHEN 'debit' THEN p.amount_minor ELSE 0 END) AS TEXT) AS incomingMinor,
+  CAST(SUM(CASE p.side WHEN 'credit' THEN p.amount_minor ELSE 0 END) AS TEXT) AS outgoingMinor
+  FROM finance_events e JOIN finance_postings p
+    ON p.family_id=e.family_id AND p.book_id=e.book_id AND p.event_id=e.id AND p.account_id=e.cash_account_id
+  WHERE e.family_id=? AND e.book_id=? AND e.effective_date BETWEEN ? AND ?
+  GROUP BY e.effective_date,e.method ORDER BY e.effective_date,e.method`;
+
 // Unpaid commitments are distinct from posted results. Keep at most one row per date.
 export const monthlyDues = `WITH remaining AS MATERIALIZED (
   SELECT due_date,direction,amount_minor-paid_minor AS amount FROM obligation_status
@@ -50,6 +60,7 @@ export async function agendaRoute(request: Request, db: Database, headers: Heade
     if (!month || !validDate(month+"-01")) return error("INVALID_MONTH");
     const bounds = [family,book,month+"-01",month+"-31"];
     const {results:days} = await db.prepare(monthlyFlows).bind(...bounds).all();
+    const {results:financeCash} = await db.prepare(monthlyFinanceCash).bind(...bounds).all();
     const {results:notes} = await db.prepare(`SELECT id,effective_date AS date,kind,body,created_at AS createdAt,
       completed_at AS completedAt FROM financial_notes
       WHERE family_id=? AND book_id=? AND effective_date BETWEEN ? AND ?
@@ -59,7 +70,7 @@ export async function agendaRoute(request: Request, db: Database, headers: Heade
       FROM financial_notes WHERE family_id=? AND book_id=? AND completed_at IS NULL
       AND kind IN ('reminder','due') ORDER BY effective_date,id LIMIT 11`).bind(family,book).all();
     const {results:dues}=await db.prepare(monthlyDues).bind(...bounds).all();
-    return json({month,currency:permission.currency,days,dues,notes,pending:pending.slice(0,10),hasMore:pending.length>10});
+    return json({month,currency:permission.currency,days,financeCash,dues,notes,pending:pending.slice(0,10),hasMore:pending.length>10});
   }
   if (canRead && resource === "suppliers" && !id) {
     const {results:suppliers} = await db.prepare(`SELECT id,name,revision,archived_at AS archivedAt FROM suppliers
