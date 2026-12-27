@@ -4,9 +4,11 @@ import assert from "node:assert/strict";
 import {setTimeout as delay} from "node:timers/promises";
 import {totpAt} from "../src/identity/crypto.ts";
 
-const [sha,selection="trial,statement,calendar,consolidated,alerts",count="5"]=process.argv.slice(2);
+const [sha,selection="trial,statement,calendar,consolidated,alerts",count="5",parallel="1"]=process.argv.slice(2);
 assert.match(sha??"",/^[a-f0-9]{40}$/);
 assert.match(count,/^(?:[1-9]|10)$/);
+assert.match(parallel,/^[123]$/);
+const width=Number(parallel);
 const fixture=JSON.parse(readFileSync("/workspace/scratch/finansas-pilot-fixture/accounts.json","utf8"));
 if(fixture.family!=="synthetic-pilot-finansas" || fixture.owner.username!=="finansas-prueba-titular") throw Error("Invalid pilot fixture");
 const {book,cash,family,owner}=fixture;
@@ -40,6 +42,8 @@ async function call(path,body){
     cookie=res.headers.getSetCookie().map(header=>header.split(";")[0]).find(c=>c.startsWith("__Host-finansas_session="));
     if(!cookie) throw Error("Missing session");
   }
+  if(res.headers.get("x-finansas-version")!==sha || res.headers.get("cache-control")!=="no-store")
+    throw Error("Unexpected release or cache policy");
   return res.status===204?null:res.json();
 }
 const health=await call("health");
@@ -66,8 +70,7 @@ try{
     await delay(11000);
     const start=at();
     const latency=[];
-    for(let i=0;i<Number(count);i++){
-      if(i) await delay(500);
+    async function sample(){
       const t=performance.now();
       const value=await call(paths[name]);
       latency.push(Math.round(performance.now()-t));
@@ -83,7 +86,13 @@ try{
       if(name==="loan-calendar") assert.ok(value.financeCash.length>0 && value.days.length===1);
       if(name==="contracts") assert.equal(value.financeEventsEnabled,true);
     }
-    console.log(JSON.stringify({name,start,end:at(),count:latency.length,latency}));
+    for(let i=0;i<Number(count);i+=width){
+      if(i) await delay(500);
+      const group=await Promise.allSettled(Array.from({length:Math.min(width,Number(count)-i)},sample));
+      const error=group.find(result=>result.status==="rejected");
+      if(error) throw error.reason;
+    }
+    console.log(JSON.stringify({name,start,end:at(),count:latency.length,latency,width}));
   }
 }finally{
   if(cookie){

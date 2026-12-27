@@ -10,7 +10,9 @@ const fixture = JSON.parse(readFileSync(".wrangler/local-fixture/account.json", 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? "/usr/bin/chromium", headless: true });
 
 try {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
+  // A travelling user must keep the project day, even across the date line.
+  const timezoneId=process.env.FINANSAS_BROWSER_ZONE || "UTC";
+  const context = await browser.newContext({ timezoneId, viewport: { width: 390, height: 844 }, acceptDownloads: true });
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
   const errors = [];
@@ -71,6 +73,8 @@ try {
       await submit("#account-create","/accounts");
       await open("#manage-panel");
     }
+    const projectDay=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Guayaquil"}).format(new Date());
+    assert.equal(await page.inputValue("#entry [name=date]"),projectDay,"Project day for "+code);
     const amount=(n)=>String(n)+(digits?(locale==="es"?",":".")+"1234".slice(0,digits):"");
     if(process.env.FINANSAS_MATRIX_IMPORT==="1") {
       const day=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Guayaquil"}).format(new Date(Date.now()-86400000));
