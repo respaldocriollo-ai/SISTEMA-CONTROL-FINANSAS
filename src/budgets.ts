@@ -12,11 +12,10 @@ interface Allocation {
 }
 
 export const budgetQuery = `WITH expenses AS (
-  SELECT e.category_account_id AS category_id,
-    SUM(CASE WHEN e.reversal_of_entry_id IS NULL THEN e.amount_minor ELSE -e.amount_minor END) AS spent
-  FROM journal_entries e
-  WHERE e.family_id=? AND e.book_id=? AND e.effective_date BETWEEN ? AND ?
-  GROUP BY e.category_account_id
+  SELECT ledger_account_id AS category_id, SUM(signed_minor) AS spent
+  FROM result_lines_v2
+  WHERE family_id=? AND book_id=? AND effective_date BETWEEN ? AND ? AND account_kind='expense'
+  GROUP BY ledger_account_id
 )
 SELECT a.id,a.name,a.archived_at AS archivedAt,
   COALESCE(b.revision,0) AS revision, CAST(b.limit_minor AS TEXT) AS limitMinor,

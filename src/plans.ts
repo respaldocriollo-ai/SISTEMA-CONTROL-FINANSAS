@@ -50,8 +50,8 @@ function parsePlan(input: unknown, timeZone: string): Plan | null | undefined {
 }
 
 export const plansQuery = `WITH balances AS (
-  SELECT account_id, SUM(CASE side WHEN 'debit' THEN amount_minor ELSE -amount_minor END) AS balance
-  FROM journal_postings WHERE family_id=? AND book_id=? GROUP BY account_id
+  SELECT ledger_account_id account_id,SUM(signed_minor) AS balance
+  FROM cash_lines_v2 WHERE family_id=? AND book_id=? GROUP BY ledger_account_id
 )
 SELECT a.id AS accountId,a.name,a.archived_at AS archivedAt,
   CAST(COALESCE(b.balance,0) AS TEXT) AS balanceMinor,

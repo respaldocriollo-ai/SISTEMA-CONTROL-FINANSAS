@@ -12,15 +12,13 @@ const access = `SELECT b.currency, m.role FROM books b JOIN family_memberships m
   WHERE b.family_id=? AND b.id=? AND b.archived_at IS NULL AND m.user_id=?`;
 const editor = access + " AND m.role IN ('owner','administrator')";
 
-export const monthlyFlows = `SELECT e.effective_date AS date, COUNT(*) AS movements,
-  CAST(SUM(CASE WHEN COALESCE(o.kind,e.kind)='income' THEN
-    CASE WHEN o.id IS NULL THEN e.amount_minor ELSE -e.amount_minor END ELSE 0 END) AS TEXT) AS incomeMinor,
-  CAST(SUM(CASE WHEN COALESCE(o.kind,e.kind)='expense' THEN
-    CASE WHEN o.id IS NULL THEN e.amount_minor ELSE -e.amount_minor END ELSE 0 END) AS TEXT) AS expenseMinor
-  FROM journal_entries e LEFT JOIN journal_entries o ON o.family_id=e.family_id AND o.book_id=e.book_id
-    AND o.id=e.reversal_of_entry_id
-  WHERE e.family_id=? AND e.book_id=? AND e.effective_date BETWEEN ? AND ?
-  GROUP BY e.effective_date ORDER BY e.effective_date`;
+export const monthlyFlows = `SELECT effective_date AS date,
+  COUNT(DISTINCT source_kind||':'||source_id) AS movements,
+  CAST(SUM(CASE WHEN account_kind='income' THEN signed_minor ELSE 0 END) AS TEXT) AS incomeMinor,
+  CAST(SUM(CASE WHEN account_kind='expense' THEN signed_minor ELSE 0 END) AS TEXT) AS expenseMinor
+  FROM result_lines_v2
+  WHERE family_id=? AND book_id=? AND effective_date BETWEEN ? AND ?
+  GROUP BY effective_date ORDER BY effective_date`;
 
 export async function agendaRoute(request: Request, db: Database, headers: Headers) {
   const url = new URL(request.url);

@@ -1,0 +1,130 @@
+import type {Database} from "./database.ts";
+import {readJsonObject} from "./http.ts";
+import {authenticatedUser} from "./identity/routes.ts";
+import {tokenHash} from "./identity/crypto.ts";
+import {financingEntry} from "./domain/financing.ts";
+
+const id=/^[\w-]{1,128}$/;
+const validDate=(d:unknown):d is string=>typeof d==="string" && /^[1-9]\d{3}-\d\d-\d\d$/.test(d) &&
+  Number.isFinite(Date.parse(d)) && new Date(d).toISOString().slice(0,10)===d;
+type Terms={kind:"borrowed"|"lent"|"card";currency:string;zone:string;role:string;startDate:string;archived:number};
+type Operation="disbursement"|"payment"|"purchase"|"charge"|"refund";
+type Components={
+  operation:Operation;principalMinor:number;interestMinor:number;feeMinor:number;
+  cashId:string|null;purchaseId:string|null;interestId:string|null;feeId:string|null;
+  method:string|null;purchaseEventId:string|null;
+};
+const projection=`operation,principal_minor principalMinor,interest_minor interestMinor,fee_minor feeMinor,
+  cash_account_id cashId,purchase_account_id purchaseId,interest_category_id interestId,fee_category_id feeId,
+  method,purchase_event_id purchaseEventId`;
+
+function parse(body:Record<string,unknown>):Components|null {
+  const {operation,cashId=null,purchaseId=null,interestId=null,feeId=null,method=null,purchaseEventId=null}=body;
+  if(operation!=="disbursement" && operation!=="payment" && operation!=="purchase" && operation!=="charge" && operation!=="refund") return null;
+  if([cashId,purchaseId,interestId,feeId,purchaseEventId].some(v=>v!==null && (typeof v!=="string" || !id.test(v)))) return null;
+  if(cashId===null ? method!==null : method!=="cash" && method!=="transfer" && method!=="deposit") return null;
+  if((operation==="refund")!==(purchaseEventId!==null)) return null;
+  const parts=[body.principalMinor??"0",body.interestMinor??"0",body.feeMinor??"0"];
+  if(parts.some(n=>typeof n!=="string" || !/^(0|[1-9]\d{0,12})$/.test(n) || Number(n)>1e12)) return null;
+  const [principalMinor,interestMinor,feeMinor]=parts.map(Number);
+  return {operation,principalMinor,interestMinor,feeMinor,cashId,purchaseId,interestId,feeId,method,purchaseEventId} as Components;
+}
+
+// The route is gated independently of contract registration while report consumers migrate.
+export async function financeEventRoute(request:Request,db:Database,headers:Headers) {
+  const url=new URL(request.url);
+  const match=/^\/api\/v1\/books\/([\w-]{1,128})\/finance\/contracts\/([\w-]{1,128})\/events$/.exec(url.pathname);
+  if(!match) return;
+  const [,book,contract]=match;
+  const json=(data:unknown,status=200)=>Response.json(data,{status,headers});
+  const error=(code:string,status=400)=>json({code,requestId:headers.get("x-request-id")},status);
+  const user=await authenticatedUser(request,db);
+  if(!user) return error("AUTH_REQUIRED",401);
+  const family=url.searchParams.get("familyId")??"";
+  if(!id.test(family)) return error("INVALID_INPUT");
+  const scope=[family,book,contract];
+  const terms=await db.prepare(`SELECT c.kind,b.currency,b.time_zone zone,m.role,c.start_date startDate,
+      EXISTS(SELECT 1 FROM finance_contract_history a WHERE a.family_id=c.family_id AND a.book_id=c.book_id
+        AND a.contract_id=c.id AND a.action='archive') archived
+    FROM finance_contracts c JOIN books b ON b.family_id=c.family_id AND b.id=c.book_id AND b.currency=c.currency
+    JOIN family_memberships m ON m.family_id=b.family_id AND m.user_id=? AND m.revoked_at IS NULL
+    WHERE c.family_id=? AND c.book_id=? AND c.id=? AND b.archived_at IS NULL`)
+    .bind(user.id,...scope).first<Terms>();
+  if(!terms) return error("NOT_FOUND",404);
+  if(request.method==="GET"){
+    const cursor=url.searchParams.get("before")??"9007199254740991";
+    if(!/^[1-9]\d{0,15}$/.test(cursor) || !Number.isSafeInteger(Number(cursor))) return error("INVALID_CURSOR");
+    const {results}=await db.prepare(`SELECT id,sequence,effective_date effectiveDate,recorded_at recordedAt,
+      reversal_of_event_id reversalOf,reason,external_reference reference,${projection}
+      FROM finance_events WHERE family_id=? AND book_id=? AND contract_id=? AND sequence<? ORDER BY sequence DESC LIMIT 51`)
+      .bind(...scope,Number(cursor)).all<Components & {sequence:number}>();
+    const events=results.slice(0,50).map(row=>({...row,principalMinor:String(row.principalMinor),
+      interestMinor:String(row.interestMinor),feeMinor:String(row.feeMinor)}));
+    return json({currency:terms.currency,events,nextBefore:results.length>50?events.at(-1)!.sequence:null});
+  }
+  if(request.method!=="POST") return error("METHOD_NOT_ALLOWED",405);
+  if(request.headers.get("origin")!==url.origin) return error("ORIGIN_REQUIRED",403);
+  if(!["owner","administrator"].includes(terms.role)) return error("NOT_FOUND",404);
+  const key=request.headers.get("idempotency-key")??"";
+  if(!id.test(key)) return error("IDEMPOTENCY_KEY_REQUIRED");
+  const body=await readJsonObject(request,4096);
+  const {currency,sequence,effectiveDate,reversalOf=null}=body;
+  const common=["currency","sequence","effectiveDate","reason","reference"];
+  const allowed=common.concat(reversalOf===null?["operation","principalMinor","interestMinor","feeMinor","cashId",
+    "purchaseId","interestId","feeId","method","purchaseEventId"]:["reversalOf"]);
+  if(Object.keys(body).some(k=>!allowed.includes(k)) || currency!==terms.currency || !validDate(effectiveDate) ||
+    typeof sequence!=="number" || !Number.isSafeInteger(sequence) || sequence<1 ||
+    (reversalOf!==null && (typeof reversalOf!=="string" || !id.test(reversalOf)))) return error("INVALID_INPUT");
+  const {reason="",reference=""}=body;
+  if(typeof reason!=="string" || typeof reference!=="string" || reason.length>180 || reference.length>80 ||
+      /[\p{Cc}\p{Cf}]/u.test(reason+reference) || /(?:\p{Nd}[ ./-]*){12}/u.test(reason+reference)) return error("INVALID_INPUT");
+  const now=Date.now();
+  const today=new Intl.DateTimeFormat("sv-SE",{timeZone:terms.zone,year:"numeric",month:"2-digit",day:"2-digit"}).format(now);
+  if(effectiveDate<terms.startDate || effectiveDate>today) return error("INVALID_DATE",422);
+  const fingerprint=await tokenHash(JSON.stringify([contract,allowed.map(k=>body[k]??null)]));
+  async function replay() {
+    const prior=await db.prepare(`SELECT id,sequence,fingerprint FROM finance_events
+      WHERE family_id=? AND book_id=? AND actor_id=? AND idempotency_key=?`)
+      .bind(family,book,user!.id,key).first<{id:string;sequence:number;fingerprint:string}>();
+    if(prior) return prior.fingerprint===fingerprint?json({id:prior.id,sequence:prior.sequence},201):error("IDEMPOTENCY_CONFLICT",409);
+  }
+  const previous=await replay();
+  if(previous) return previous;
+  if(terms.archived) return error("CONTRACT_ARCHIVED",409);
+  if((reversalOf || effectiveDate<today) && !reason.trim()) return error("REASON_REQUIRED",422);
+  const part=reversalOf ? await db.prepare(`SELECT ${projection} FROM finance_events WHERE family_id=? AND book_id=?
+    AND contract_id=? AND id=? AND reversal_of_event_id IS NULL AND effective_date<=?`)
+    .bind(...scope,reversalOf,effectiveDate).first<Components>() : parse(body);
+  if(!part) return error("INVALID_OPERATION",422);
+  const base={familyId:family,bookId:book,currency};
+  const account=(value:string|null,kind:"income"|"expense"|"cash")=>value ? {...base,id:value,kind} : undefined;
+  const category=terms.kind==="lent"?"income":"expense";
+  try {
+    financingEntry({...base,id:contract,kind:terms.kind},{operation:part.operation,principal:BigInt(part.principalMinor),
+      interest:BigInt(part.interestMinor),fee:BigInt(part.feeMinor),cash:account(part.cashId,"cash"),
+      purchase:account(part.purchaseId,"expense"),interestCategory:account(part.interestId,category),
+      feeCategory:account(part.feeId,category)});
+  }catch{return error("INVALID_COMPONENTS",422);}
+  const event=crypto.randomUUID();
+  try{
+    const result=await db.prepare(`INSERT INTO finance_events
+      (family_id,book_id,id,contract_id,sequence,currency,operation,effective_date,recorded_at,actor_id,reason,
+       external_reference,idempotency_key,fingerprint,principal_minor,interest_minor,fee_minor,cash_account_id,
+       purchase_account_id,interest_category_id,fee_category_id,method,purchase_event_id,reversal_of_event_id,local_today)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .bind(family,book,event,contract,sequence,currency,part.operation,effectiveDate,now,user.id,reason.trim()||null,
+        reference.trim()||null,key,fingerprint,part.principalMinor,part.interestMinor,part.feeMinor,part.cashId,
+        part.purchaseId,part.interestId,part.feeId,part.method,part.purchaseEventId,reversalOf,today).run();
+    if(result.meta.changes===1) return json({id:event,sequence},201);
+  } catch(cause) {
+    if(!(cause instanceof Error) || !/FINANCE_|UNIQUE constraint failed|CHECK constraint failed|FOREIGN KEY constraint failed/.test(cause.message)) throw cause;
+    const prior=await replay();
+    if(prior) return prior;
+    const code=cause.message.match(/\bFINANCE_[A-Z_]+\b/)?.[0];
+    if(code==="FINANCE_SCOPE_DENIED") return error("NOT_FOUND",404);
+    if(code && /^FINANCE_(OVERPAYMENT|LIMIT_EXCEEDED|DATE_INVALID|OPERATION_INVALID|AMOUNT_INVALID|ACCOUNT_INVALID|METHOD_INVALID|REASON_REQUIRED|REFUND_INVALID|SHARED_CASH)$/.test(code))
+      return error(code,422);
+    return error(code??"FINANCE_CONFLICT",409);
+  }
+  return error("FINANCE_CONFLICT",409);
+}

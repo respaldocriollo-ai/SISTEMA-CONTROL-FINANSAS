@@ -390,18 +390,11 @@ export async function postJournalEntry(db:Database,headers:Headers,user:{id:stri
 }
 
 export async function journalSummary(db:Database,familyId:string,bookId:string,currency:string,from:string,to:string) {
-      const totals = await db.prepare(`SELECT
-        CAST(COALESCE(SUM(CASE
-          WHEN original.id IS NOT NULL AND original.kind = 'income' THEN -entry.amount_minor
-          WHEN original.id IS NULL AND entry.kind = 'income' THEN entry.amount_minor ELSE 0 END),0) AS TEXT) AS incomeMinor,
-        CAST(COALESCE(SUM(CASE
-          WHEN original.id IS NOT NULL AND original.kind = 'expense' THEN -entry.amount_minor
-          WHEN original.id IS NULL AND entry.kind = 'expense' THEN entry.amount_minor ELSE 0 END),0) AS TEXT) AS expenseMinor
-        FROM journal_entries entry LEFT JOIN journal_entries original
-          ON original.family_id = entry.family_id AND original.book_id = entry.book_id
-          AND original.id = entry.reversal_of_entry_id
-        WHERE entry.family_id = ? AND entry.book_id = ? AND entry.effective_date BETWEEN ? AND ?`)
-        .bind(familyId, bookId, from, to).first<{ incomeMinor: string; expenseMinor: string }>();
-      const { incomeMinor = "0", expenseMinor = "0" } = totals ?? {};
+  const totals = await db.prepare(`SELECT
+      CAST(COALESCE(SUM(CASE WHEN account_kind='income' THEN signed_minor ELSE 0 END),0) AS TEXT) AS incomeMinor,
+      CAST(COALESCE(SUM(CASE WHEN account_kind='expense' THEN signed_minor ELSE 0 END),0) AS TEXT) AS expenseMinor
+    FROM result_lines_v2 WHERE family_id=? AND book_id=? AND effective_date BETWEEN ? AND ?`)
+    .bind(familyId,bookId,from,to).first<{incomeMinor:string;expenseMinor:string}>();
+  const {incomeMinor="0",expenseMinor="0"} = totals ?? {};
   return {from,to,currency,incomeMinor,expenseMinor,netMinor:String(BigInt(incomeMinor)-BigInt(expenseMinor))};
 }

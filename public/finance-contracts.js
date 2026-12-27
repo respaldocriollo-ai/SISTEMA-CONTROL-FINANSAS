@@ -231,7 +231,10 @@ export function createFinanceContracts(locale,parseAmount,formatAmount,route) {
       if (!response.ok) {
         const reason=response.status===409?(await response.json()).code:null;
         if (id!==request) return;
-        if(reason==="FINANCE_OPEN_SCHEDULE") {
+        if(reason==="FINANCE_OPEN_BALANCE") {
+          message.removeAttribute("data-contract-label");
+          message.textContent=locale()==="es"?"Queda capital pendiente. Revisa los movimientos antes de archivar.":"Principal is outstanding. Review transactions before archiving.";
+        } else if(reason==="FINANCE_OPEN_SCHEDULE") {
           message.removeAttribute("data-contract-label");
           message.textContent=locale()==="es"?"Hay vencimientos pendientes vinculados. Revísalos en Por cobrar y pagar antes de archivar.":"There are linked amounts due. Review receivables and payables before archiving.";
         } else label(message,response.status===409?"conflict":"saveError");

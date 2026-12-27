@@ -1,3 +1,4 @@
+import {financeEventRoute} from "./finance-events.ts";
 import { invoiceInboxRoute } from "./integrations/invoice-inbox.ts";
 import {trialBalanceRoute} from "./trial-balance.ts";
 import { telegramPermissionRoute } from "./integrations/telegram-permissions.ts";
@@ -33,6 +34,7 @@ import { identityRoute } from "./identity/routes.ts";
 
 interface Environment extends TelegramLinkConfiguration {
   APP_VERSION?: string;
+  FINANCE_EVENTS_ENABLED?: string;
   DB?: Database;
   TOTP_KEY?: string;
   PASSWORD_EXECUTOR?: PasswordExecutorBinding;
@@ -97,6 +99,10 @@ export default {
           if (outlook) return outlook;
         }
         if (path.includes("/finance/contracts")) {
+          if (env.FINANCE_EVENTS_ENABLED==="true" && path.endsWith("/events")) {
+            const event=await financeEventRoute(request,env.DB,new Headers(headers));
+            if(event) return event;
+          }
           const contracts = await financeContractsRoute(request, env.DB, new Headers(headers));
           if (contracts) return contracts;
         }

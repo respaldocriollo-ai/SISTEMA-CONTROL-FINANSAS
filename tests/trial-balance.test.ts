@@ -40,7 +40,7 @@ test("trial balance rejects unauthorized readers, cashiers, bad periods and miss
     assert.equal((await call(report,"POST",{})).status,405);
     for(const end of ["2023-12-31","2024-02-30","2025-02-01"]) assert.equal((await call(report.replace("2024-02-29",end))).status,400);
     assert.equal((await call("entries","POST",expense)).status,201);
-    sql.exec("ALTER TABLE journal_payments RENAME TO saved_payments; DROP VIEW journal_postings; CREATE VIEW journal_postings AS SELECT family_id,book_id,cash_account_id account_id,effective_date,amount_minor,'credit' side FROM journal_entries");
+    sql.exec("DROP VIEW book_postings_v2; CREATE VIEW book_postings_v2 AS SELECT family_id,book_id,'ledger:'||cash_account_id account_id,effective_date,amount_minor,'credit' side FROM journal_entries");
     assert.equal((await call(report)).body.code,"TRIAL_IMBALANCE");
   } finally {sql.close();}
 });

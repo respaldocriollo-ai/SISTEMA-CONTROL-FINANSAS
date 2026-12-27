@@ -32,6 +32,12 @@ export const outlookQuery = `WITH components AS (
   UNION ALL
   SELECT to_account_id,SUM(amount_minor),COUNT(*) FROM journal_transfers
   WHERE family_id=? AND book_id=? AND effective_date<=? GROUP BY to_account_id
+  UNION ALL
+  SELECT p.account_id,SUM(CASE p.side WHEN 'debit' THEN p.amount_minor ELSE -p.amount_minor END),COUNT(*)
+  FROM finance_events f JOIN finance_postings p ON p.family_id=f.family_id AND p.book_id=f.book_id
+    AND p.event_id=f.id AND p.account_id=f.cash_account_id
+  WHERE f.family_id=? AND f.book_id=? AND f.effective_date<=?
+  GROUP BY p.account_id
 ), balances AS (
   SELECT account_id,SUM(amount) AS amount,SUM(postings) AS postings FROM components GROUP BY account_id
 ), cash AS (
@@ -92,7 +98,7 @@ interface OutlookRow {
 
 export function outlookParams(family:string,book:string,today:string,through:string) {
   const asOf=[family,book,today];
-  return [...asOf,...asOf,...asOf,family,book,today,today,family,book,through,today,today,today];
+  return [...asOf,...asOf,...asOf,...asOf,family,book,today,today,family,book,through,today,today,today];
 }
 
 export async function outlookRoute(request: Request,db: Database,headers: Headers) {

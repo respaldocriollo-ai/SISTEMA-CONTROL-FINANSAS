@@ -4,9 +4,9 @@ import {currencyDigits} from "./currency-catalog.js";
 const texts={
   es:{
     title:"Balance de comprobación",from:"Desde",to:"Hasta",run:"Comprobar saldos",total:"Total",archive:"Archivada",
-    info:"Diario registrado, sin previsiones ni contratos. El saldo inicial acumula los movimientos anteriores. Un signo negativo indica saldo acreedor. No incluye cierres de ejercicio ni ajustes fiscales.",
+    info:"Diario registrado, sin previsiones ni contratos sin movimientos. El saldo inicial acumula los movimientos anteriores. Un signo negativo indica saldo acreedor. No incluye cierres de ejercicio ni ajustes fiscales.",
     columns:["Cuenta","Clase","Inicial","Debe","Haber","Saldo deudor","Saldo acreedor"],
-    cash:"Caja o banco",income:"Ingreso",expense:"Gasto",liability:"Pasivo",equity:"Patrimonio",
+    asset:"Capital por cobrar",cash:"Caja o banco",income:"Ingreso",expense:"Gasto",liability:"Pasivo",equity:"Patrimonio",
     loading:"Comprobando…",error:"No se pudo comprobar el período. Revisa las fechas y vuelve a intentarlo.",
     TRIAL_IMBALANCE:"Las partidas no cuadran. Revisa el diario antes de emitir un informe.",
     TRIAL_CAPACITY:"El libro supera el límite de comprobación local. No se mostrarán cifras parciales.",
@@ -15,9 +15,9 @@ const texts={
   },
   en:{
     title:"Trial balance",from:"From",to:"Through",run:"Check balances",total:"Total",archive:"Archived",
-    info:"Posted journal only, excluding forecasts and contracts. Opening includes previous activity. Negative opening amounts indicate credits. Excludes year-end closing and tax adjustments.",
+    info:"Posted journal only, excluding forecasts and contracts without activity. Opening includes previous activity. Negative opening amounts indicate credits. Excludes year-end closing and tax adjustments.",
     columns:["Account","Type","Opening","Debit","Credit","Closing debit","Closing credit"],
-    cash:"Cash or bank",income:"Income",expense:"Expense",liability:"Liability",equity:"Equity",
+    asset:"Loan receivable",cash:"Cash or bank",income:"Income",expense:"Expense",liability:"Liability",equity:"Equity",
     loading:"Checking…",error:"Could not check this period. Verify the dates and try again.",
     TRIAL_IMBALANCE:"Unbalanced postings. Check the journal before issuing a report.",
     TRIAL_CAPACITY:"This book exceeds the report limit. Partial figures are unavailable.",

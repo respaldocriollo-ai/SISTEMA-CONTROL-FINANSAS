@@ -70,7 +70,7 @@ test("family summary keeps each project's native currency separate and blocks co
     const origin = "https://app.test";
     const query = new URLSearchParams({ familyId: "family", from: "2026-12-01", to: "2026-12-31" });
     const plan = sql.prepare(`EXPLAIN QUERY PLAN ${consolidationSummarySql}`)
-      .all("family", "owner", "2026-12-01", "2026-12-31")
+      .all("family", "owner", "2026-12-01", "2026-12-31", "2026-12-01", "2026-12-31")
       .map(row => String((row as { detail: string }).detail)).join("\n");
     assert.match(plan, /journal_by_date|journal_by_category_date/);
     const request = (method = "GET", path = "/api/v1/reports/summary") => consolidationRoute(

@@ -54,8 +54,8 @@ const reconciliationFields = `reconciliation.id, reconciliation.account_id AS ac
   CAST(reconciliation.statement_closing_minor AS TEXT) AS statementClosingMinor,
   CAST(reconciliation.ledger_net_minor AS TEXT) AS ledgerNetMinor,
   CAST(reconciliation.variance_minor AS TEXT) AS varianceMinor, reconciliation.note,
-  (SELECT COUNT(*) FROM journal_postings later WHERE later.family_id = reconciliation.family_id
-    AND later.book_id = reconciliation.book_id AND later.account_id = reconciliation.account_id
+  (SELECT COUNT(*) FROM cash_lines_v2 later WHERE later.family_id = reconciliation.family_id
+    AND later.book_id = reconciliation.book_id AND later.ledger_account_id = reconciliation.account_id
     AND later.effective_date BETWEEN reconciliation.period_start AND reconciliation.period_end
     AND later.created_at > reconciliation.created_at) AS laterMovements`;
 
@@ -228,8 +228,8 @@ export async function ledgerOperationsRoute(request: Request, db: Database, head
   const id = crypto.randomUUID();
   const inserted = await db.prepare(`WITH movement AS (
       SELECT COALESCE(SUM(CASE posting.side WHEN 'debit' THEN posting.amount_minor ELSE -posting.amount_minor END), 0) AS ledger_net
-      FROM journal_postings posting
-      WHERE posting.family_id = ? AND posting.book_id = ? AND posting.account_id = ?
+      FROM cash_lines_v2 posting
+      WHERE posting.family_id = ? AND posting.book_id = ? AND posting.ledger_account_id = ?
         AND posting.effective_date BETWEEN ? AND ?
     )
     INSERT INTO account_reconciliations

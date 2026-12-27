@@ -35,6 +35,16 @@ Avance = hitos aceptados y registrados en Git / 20. Cada hito pesa lo mismo para
 - Hitos 17 y 18 ampliados. Tema claro Porcelana, navegación, ocho personajes, preguntas y recorridos por perfil. Ayuda para importes, pagos mixtos y motivo de registro tardío. Revisión visual final del propietario pendiente.
 - Pruebas locales. Se reprodujo una discrepancia de Playwright al comprobar una opción deshabilitada dentro de una etiqueta. El navegador sí deshabilitaba Tarjeta al cambiar a Por cobrar. Ahora se comprueban la propiedad nativa y el selector :disabled, además de volver a habilitar la opción al cambiar a Por pagar.
 
+### Continuidad de la rama arquitectura-piloto
+
+El piloto remoto sigue en 0030. Las migraciones 0031 a 0039 se prueban en local. Para un futuro despliegue hay que autorizar, respaldar, verificar restauración y aplicar la serie completa en orden antes de cambiar el Worker. Los informes ya consultan las vistas de 0039.
+
+- 600bcde, 2070c8f, 44227e7 y 2b690b4. [Ver las capturas](guia-familiar.md#revisión-visual-del-navegador). La guía recuerda la selección en este navegador. Se comprobó el alta por invitación y el acceso limitado a un rubro de ingreso, la navegación con teclado y el zoom al 200 %.
+- 791bb79, a650a6d, 09694df y 6742230. Contratos y previsiones de préstamos y tarjetas. Separar capital, intereses y comisiones. El cupo disponible no representa efectivo.
+- 00f9fd5. Vinculación y comandos de Telegram probados mediante simulación. Mantener apagada la integración real.
+- e033aca. Bandeja de comprobantes con vista previa y reintentos, sin contabilización automática ni envío al SRI. Balance de comprobación con exportación a PDF y Excel.
+- 0039. Movimientos de financiación en pruebas. Mantener FINANCE_EVENTS_ENABLED desactivado. La siguiente comprobación es conciliar el detalle de informes y cierres con los totales, vincular los pagos con los vencimientos, probar reversiones y completar la interfaz antes de habilitar movimientos.
+
 ## Prioridad de diseño · Revisión visual pendiente
 
 **El propietario considera que el dashboard del piloto es demasiado oscuro y que los colores chillones cansan la vista.** El hito 10 acredita la conciliación de cifras. La presentación visual sigue pendiente de aprobación antes de la publicación final (hito 20). Revisar el conjunto desde el acceso hasta los informes, incluidos formularios, gráficos y tablas.
