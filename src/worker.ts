@@ -88,7 +88,7 @@ export default {
 
     if (env.DB) {
       try {
-        if (journalPath.test(path)) {
+        if (request.method==="GET" && path.endsWith("/summary") && journalPath.test(path)) {
           const journal = await journalRoute(request, env.DB, new Headers(headers));
           if (journal) return journal;
         }
@@ -205,6 +205,8 @@ export default {
         if (historicalImports) return historicalImports;
         const consolidated = await consolidationRoute(request, env.DB, new Headers(headers));
         if (consolidated) return consolidated;
+        const journal = await journalRoute(request, env.DB, new Headers(headers));
+        if (journal) return journal;
         const ledgerOperations = await ledgerOperationsRoute(request, env.DB, new Headers(headers));
         if (ledgerOperations) return ledgerOperations;
         const activity = await cashActivityRoute(request, env.DB, new Headers(headers));
