@@ -25,7 +25,18 @@ function adapter(sql: DatabaseSync): Database {
       };
       return binding;
     },
-    async batch() { throw new Error("Batch is unavailable in this fixture"); },
+    async batch(statements) {
+      sql.exec("BEGIN");
+      try {
+        const results=[];
+        for (const statement of statements) results.push(await statement.run());
+        sql.exec("COMMIT");
+        return results;
+      } catch (error) {
+        sql.exec("ROLLBACK");
+        throw error;
+      }
+    },
   };
 }
 

@@ -167,3 +167,35 @@ test("paginated obligations and candidates never truncate global outstanding tot
     assert.match(JSON.stringify(candidates),/obligation_entry_links/);
   } finally {sql.close();}
 });
+
+test("forecast breakdown stays atomic, scoped and counted only once",async()=>{
+  const {sql,call}=await fixture();
+  try {
+    const loan={...bill,kind:"loan",breakdown:{principalMinor:"900",interestMinor:"90",feeMinor:"10"}};
+    const card={...bill,kind:"card",breakdown:{statementMinor:"2000",minimumMinor:"100"}};
+    const post=(data:unknown,key="first")=>call("obligations","POST",data,"a",key);
+    for (const breakdown of [null,{},[],{...loan.breakdown,feeMinor:"9"},{...loan.breakdown,feeMinor:10},
+        {...loan.breakdown,feeMinor:"010"},{...loan.breakdown,extra:0},card.breakdown]) {
+      assert.equal((await post({...loan,breakdown})).status,400);
+    }
+    for(const breakdown of [{statementMinor:"900",minimumMinor:"400"},{statementMinor:"2000",minimumMinor:"1001"}]) {
+      assert.equal((await post({...card,breakdown})).status,400);
+    }
+    assert.equal((await post({...bill,breakdown:loan.breakdown})).status,400);
+    const created=await post(loan);
+    assert.equal(created.status,201);
+    assert.deepEqual(await post(loan),created);
+    assert.equal((await post({...loan,breakdown:undefined})).status,409);
+    assert.equal((await post({...loan,breakdown:{...loan.breakdown,feeMinor:"20",interestMinor:"80"}})).status,409);
+    assert.equal((await post(card,"card")).status,201);
+    const list=(await call("obligations")).body;
+    assert.equal(list.payableMinor,"2000");
+    for(const item of list.obligations) assert.deepEqual(item.breakdown,item.kind==="card"?card.breakdown:loan.breakdown);
+    assert.equal((await call("obligations","GET",undefined,"a","k","two")).body.obligations.length,0);
+    assert.throws(()=>sql.exec("UPDATE finance_schedule_details SET fee_minor=5"),/IMMUTABLE/);
+    assert.throws(()=>sql.exec("DELETE FROM finance_schedule_details"),/IMMUTABLE/);
+    sql.exec("CREATE TRIGGER fail_detail BEFORE INSERT ON finance_schedule_details BEGIN SELECT RAISE(ABORT,'test rollback'); END");
+    await assert.rejects(post(loan,"rollback"),/test rollback/);
+    assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM obligations").get()?.n,2);
+  } finally {sql.close();}
+});

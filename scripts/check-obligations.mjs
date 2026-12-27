@@ -14,7 +14,7 @@ export async function checkObligations(page,today) {
   await toggle.click();
   await exact(panel,"Registrar obligación").click();
   await field("kind").selectOption("card");
-  assert.equal(await form.locator("p").isVisible(),true);
+  assert.equal(await form.locator(":scope > p").isVisible(),true);
   await field("direction").selectOption("receivable");
   assert.equal(await field("kind").inputValue(),"invoice");
   // Playwright can retarget an option inside a label to its enabled select.

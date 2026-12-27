@@ -1,6 +1,10 @@
 import { apiFetch as fetch } from "./diagnostic-log.js";
 const copy = {
   es:{
+    principalMinor:"Capital",interestMinor:"Intereses",feeMinor:"Comisiones",statementMinor:"Saldo al corte",minimumMinor:"Pago mínimo",
+    detail:"Desglose opcional",loanHint:"Si añades el desglose, capital, intereses y comisiones deben sumar el importe de la cuota. Usa cero donde corresponda.",
+    cardHint:"Escribe como importe lo que planeas pagar. Debe estar entre el mínimo y el saldo al corte. El resto puede generar intereses.",
+    unpaid:"Saldo al corte después del pago previsto, sin cargos nuevos",
     title:"Por cobrar y pagar", create:"Registrar obligación", save:"Guardar obligación",
     help:"Registra cada vencimiento por separado. Una obligación no mueve dinero. Vincula un ingreso o gasto ya registrado para reflejar el cobro o pago.",
     forecast:"Préstamos y tarjetas solo sirven para prever vencimientos. No contabilices capital como ingreso ni como gasto.",
@@ -20,6 +24,10 @@ const copy = {
     removed:"Vínculo retirado.", cancel:"Cancelar obligación", reason:"Motivo", confirmAction:"Confirmar", totals:"Pendiente en todo el espacio",
   },
   en:{
+    principalMinor:"Principal",interestMinor:"Interest",feeMinor:"Fees",statementMinor:"Statement balance",minimumMinor:"Minimum payment",
+    detail:"Optional breakdown",loanHint:"Principal, interest and fees must add up to the installment. Use zero where applicable.",
+    cardHint:"Enter your planned payment as the amount. It must be between the minimum and the statement balance. The rest may accrue interest.",
+    unpaid:"Statement balance after the planned payment, before new charges",
     title:"Receivables and payables", create:"Record obligation", save:"Save obligation",
     help:"Record each due date separately. An obligation does not move money. Link a recorded income or expense to reflect collection or payment.",
     forecast:"Loans and cards are due date forecasts only. Do not record principal as income or spending.",
@@ -112,6 +120,28 @@ export function createObligations(locale,parseAmount,formatAmount,route,onChange
     const party = field(form,w.counterparty,"counterparty");
     party.maxLength = 100;
     const amount = field(form,w.amount+" · "+book.currency,"amount","decimal");
+    const breakdown = node("fieldset");
+    breakdown.append(node("legend",w.detail));
+    form.append(breakdown);
+    const hint=node("p");
+    breakdown.append(hint);
+    const components = {};
+    function resetDetails() {
+      breakdown.hidden=!["loan","card"].includes(kind.value);
+      for(const key of Object.keys(components)) delete components[key];
+      for(const label of breakdown.querySelectorAll("label")) label.remove();
+      if(breakdown.hidden) return;
+      const card=kind.value==="card";
+      hint.textContent=card?w.cardHint:w.loanHint;
+      for(const key of card?["statementMinor","minimumMinor"]:["principalMinor","interestMinor","feeMinor"]) {
+        components[key]=field(breakdown,w[key],key,"decimal");
+        components[key].required=false;
+      }
+    }
+    function clearValidation() {
+      for(const input of Object.values(components)) input.setCustomValidity("");
+    }
+    form.addEventListener("input",clearValidation);
     const dueDate = field(form,w.dueDate,"dueDate","date");
     dueDate.value = today;
     const note = field(form,w.note,"note","textarea");
@@ -120,6 +150,7 @@ export function createObligations(locale,parseAmount,formatAmount,route,onChange
       const receivable = direction.value==="receivable";
       kind.querySelector('[value="card"]').disabled = receivable;
       if (receivable && kind.value==="card") kind.value = "invoice";
+      if (breakdown.dataset.kind!==kind.value) {resetDetails();breakdown.dataset.kind=kind.value;}
       warning.hidden = !["loan","card"].includes(kind.value);
     }
     direction.addEventListener("change",update);
@@ -131,7 +162,19 @@ export function createObligations(locale,parseAmount,formatAmount,route,onChange
       if (!party.value.trim()) return invalid(party,w.required);
       const amountMinor = parseAmount(amount.value,book.currency);
       if (!amountMinor) return invalid(amount,w.invalid);
-      void save("obligations",{direction:direction.value,kind:kind.value,counterparty:party.value.trim(),
+      const details={};
+      if (Object.values(components).some(input=>input.value.trim())) {
+        for (const [name,input] of Object.entries(components)) {
+          const minor=parseAmount(input.value,book.currency,true);
+          if(minor===null) return invalid(input,w.invalid);
+          details[name]=minor;
+        }
+        if (kind.value==="loan" && BigInt(details.principalMinor)+BigInt(details.feeMinor)+BigInt(details.interestMinor)!==BigInt(amountMinor))
+          return invalid(components.principalMinor,w.loanHint);
+        if (kind.value==="card" && (BigInt(details.minimumMinor)>BigInt(amountMinor) || BigInt(details.statementMinor)<BigInt(amountMinor)))
+          return invalid(components.statementMinor,w.cardHint);
+      }
+      void save("obligations",{...(Object.keys(details).length?{breakdown:details}:{}),direction:direction.value,kind:kind.value,counterparty:party.value.trim(),
         amountMinor,dueDate:dueDate.value,note:note.value.trim()},"saved");
     });
     return disclosure(w.create,form);
@@ -228,6 +271,10 @@ export function createObligations(locale,parseAmount,formatAmount,route,onChange
     item.dataset.state = state;
     item.append(node("h4",row.counterparty),node("p",w[row.direction]+" · "+w[row.kind]+" · "+money(row.amountMinor)),
       node("p",w.dueDate+" · "+row.dueDate+" · "+w[state]));
+    if (row.breakdown) {
+      for(const [key,value] of Object.entries(row.breakdown)) item.append(node("p",w[key]+" · "+money(value)));
+      if(row.kind==="card" && !closed) item.append(node("p",w.unpaid+" · "+money(String(BigInt(row.breakdown.statementMinor)-BigInt(row.amountMinor)))));
+    }
     if (row.note) item.append(node("p",row.note));
     if (row.cancelledAt) item.append(node("p",w.reason+" · "+row.cancelledReason));
     else item.append(node("strong",w.remaining+" · "+money(row.remainingMinor)),node("p",w.paid+" · "+money(row.paidMinor)));

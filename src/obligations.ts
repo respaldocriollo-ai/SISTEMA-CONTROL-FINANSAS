@@ -12,6 +12,7 @@ type ObligationRow = {
   receivableMinor: string;
   id: string | null;
   paymentsJson: string;
+  detailsJson: string | null;
 };
 
 const writable = `JOIN family_memberships m ON m.family_id=b.family_id AND m.user_id=?
@@ -35,6 +36,9 @@ export const listObligations = `WITH balances AS MATERIALIZED (
 SELECT t.payableMinor,t.receivableMinor,o.id,o.kind,o.direction,o.counterparty,o.note,o.due_date AS dueDate,
   CAST(o.amount_minor AS TEXT) AS amountMinor,CAST(p.paid_minor AS TEXT) AS paidMinor,
   CAST(p.remaining AS TEXT) AS remainingMinor,p.cancelled_at AS cancelledAt,p.cancelled_reason AS cancelledReason,p.revision,
+  CASE WHEN d.obligation_id IS NULL THEN NULL WHEN o.kind='loan' THEN
+    json_object('principalMinor',CAST(d.principal_minor AS TEXT),'interestMinor',CAST(d.interest_minor AS TEXT),'feeMinor',CAST(d.fee_minor AS TEXT))
+    ELSE json_object('statementMinor',CAST(d.statement_minor AS TEXT),'minimumMinor',CAST(d.minimum_minor AS TEXT)) END AS detailsJson,
   (SELECT json_group_array(json_object('entryId',entry_id,'effectiveDate',effective_date,
       'amountMinor',CAST(amount_minor AS TEXT),'reversed',json(CASE WHEN reversal_id IS NULL THEN 'false' ELSE 'true' END),
       'unlinkedReason',unlinked_reason))
@@ -42,6 +46,7 @@ SELECT t.payableMinor,t.receivableMinor,o.id,o.kind,o.direction,o.counterparty,o
       AND obligation_id=o.id ORDER BY revision)) AS paymentsJson
 FROM totals t LEFT JOIN page p ON 1
 LEFT JOIN obligations o ON o.family_id=? AND o.book_id=? AND o.id=p.id
+LEFT JOIN finance_schedule_details d ON d.family_id=o.family_id AND d.book_id=o.book_id AND d.obligation_id=o.id
 ORDER BY p.due_date,p.id`;
 
 export const listCandidates = `SELECT e.id,e.note,e.effective_date AS effectiveDate,
@@ -58,6 +63,21 @@ WHERE o.family_id=? AND o.book_id=? AND o.id=? AND e.effective_date=?
   AND NOT EXISTS (SELECT 1 FROM obligation_payments p WHERE p.family_id=e.family_id
     AND p.book_id=e.book_id AND p.entry_id=e.id AND p.unlinked_reason IS NULL)
 ORDER BY e.id DESC LIMIT 51 OFFSET ?`;
+
+function breakdown(kind:string,amount:string,raw:unknown) {
+  if (raw===undefined) return [null,null,null,null,null];
+  if (!raw || typeof raw!=="object" || Array.isArray(raw)) return null;
+  const keys = kind==="loan" ? ["principalMinor","interestMinor","feeMinor"] :
+    kind==="card" ? ["statementMinor","minimumMinor"] : [];
+  if (!keys.length || Object.keys(raw).length!==keys.length) return null;
+  const values = keys.map(k=>(raw as Record<string,unknown>)[k]);
+  if (values.some(v=>typeof v!=="string" || !/^(0|[1-9]\d{0,12})$/.test(v) || Number(v)>1e12)) return null;
+  // All values and their sum remain below 2^53.
+  const [a,b,c] = values.map(Number);
+  const total=Number(amount);
+  if (kind==="loan") return a+b+c===total ? [a,b,c,null,null] : null;
+  return b<=total && total<=a ? [null,null,null,a,b] : null;
+}
 
 export async function obligationsRoute(request: Request,db: Database,headers: Headers) {
   const url = new URL(request.url);
@@ -97,7 +117,8 @@ export async function obligationsRoute(request: Request,db: Database,headers: He
       .bind(family,book,direction,direction,state,offset,family,book).all<ObligationRow>();
     const {payableMinor,receivableMinor} = results[0];
     const obligations = results.slice(0,50).filter(row=>row.id)
-      .map(({paymentsJson,payableMinor,receivableMinor,...row})=>({...row,payments:JSON.parse(paymentsJson)}));
+      .map(({paymentsJson,detailsJson,payableMinor,receivableMinor,...row})=>({...row,
+        ...(detailsJson ? {breakdown:JSON.parse(detailsJson)} : {}),payments:JSON.parse(paymentsJson)}));
     return json({currency,payableMinor,receivableMinor,obligations,nextOffset:results.length>50 ? offset+50 : null});
   }
 
@@ -118,16 +139,28 @@ export async function obligationsRoute(request: Request,db: Database,headers: He
         note.length>500 || (body.note!==undefined && typeof body.note!=="string") || note.includes("\0") ||
         typeof amountMinor!=="string" || !/^[1-9]\d{0,12}$/.test(amountMinor) || BigInt(amountMinor)>1000000000000n ||
         !validDate(dueDate)) return error("INVALID_INPUT");
-    const created = await db.prepare(`INSERT INTO obligations
+    const parts=breakdown(kind,amountMinor,body.breakdown);
+    if (!parts) return error("INVALID_FINANCE_SCHEDULE");
+    const id=crypto.randomUUID();
+    const insert = db.prepare(`INSERT INTO obligations
       (family_id,book_id,id,direction,kind,counterparty,amount_minor,due_date,note,actor_id,recorded_at,idempotency_key)
       SELECT b.family_id,b.id,?,?,?,?,?,?,?,?,?,? FROM books b ${writable}
-      ON CONFLICT DO NOTHING RETURNING id`)
-      .bind(crypto.randomUUID(),direction,kind,counterparty,Number(amountMinor),dueDate,note,user.id,Date.now(),key,
-        user.id,family,book,currency).first();
-    if (created) return json(created,201);
-    const replay = await db.prepare(`SELECT id FROM obligations WHERE family_id=? AND book_id=? AND actor_id=?
-      AND idempotency_key=? AND direction=? AND kind=? AND counterparty=? AND amount_minor=? AND due_date=? AND note=?`)
-      .bind(family,book,user.id,key,direction,kind,counterparty,Number(amountMinor),dueDate,note).first();
+      ON CONFLICT DO NOTHING`)
+      .bind(id,direction,kind,counterparty,Number(amountMinor),dueDate,note,user.id,Date.now(),key,
+        user.id,family,book,currency);
+    // A replay has a fresh id that was never inserted. Never attach new details to an earlier forecast.
+    const created=body.breakdown===undefined ? await insert.run() : (await db.batch([insert,
+      db.prepare(`INSERT INTO finance_schedule_details
+        SELECT family_id,book_id,id,?,?,?,?,? FROM obligations WHERE family_id=? AND book_id=? AND id=?`)
+        .bind(...parts,family,book,id)
+    ]))[0];
+    if (created.meta.changes===1) return json({id},201);
+    const replay = await db.prepare(`SELECT o.id FROM obligations o
+      LEFT JOIN finance_schedule_details d ON d.family_id=o.family_id AND d.book_id=o.book_id AND d.obligation_id=o.id
+      WHERE o.family_id=? AND o.book_id=? AND actor_id=?
+      AND idempotency_key=? AND direction=? AND kind=? AND counterparty=? AND amount_minor=? AND due_date=? AND note=?
+      AND principal_minor IS ? AND interest_minor IS ? AND fee_minor IS ? AND statement_minor IS ? AND minimum_minor IS ?`)
+      .bind(family,book,user.id,key,direction,kind,counterparty,Number(amountMinor),dueDate,note,...parts).first();
     return replay ? json(replay,201) : error("IDEMPOTENCY_CONFLICT",409);
   }
 

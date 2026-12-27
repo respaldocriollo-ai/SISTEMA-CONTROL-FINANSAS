@@ -112,3 +112,9 @@ Propietario y administrador escriben. El lector familiar consulta. Los usuarios 
 Se puede avanzar con cuotas y montos tomados del contrato o del extracto, interés y comisión explícitos, saldo por libro y conciliación manual. Para una tarjeta, registrar por separado saldo de corte y mínimo exigido. Si solo se conoce el mínimo, marcar que la financiación pendiente puede generar intereses. Si falta calendario, mostrar «vencimiento pendiente de confirmar» y no afirmar que hay capacidad suficiente.
 
 Dejar configurables antes de calcular automáticamente intereses el sistema de amortización, la base de días, la fecha inicial de devengo, el redondeo contractual, la prelación de cobro y el tratamiento de anticipos. Los extractos reales son la referencia para conciliar. Los refinanciamientos, intereses moratorios, capitalización, saldos a favor y tratamiento tributario requieren reglas propias. Este módulo de gestión interna no acredita cumplimiento fiscal ni genera declaraciones al SRI.
+
+## Primer paso de persistencia · 0032
+
+El desglose opcional de un vencimiento se guarda en finance_schedule_details junto con su obligación mediante una operación D1 por lotes. El mismo identificador de solicitud y cuerpo devuelve el alta original. Cambiar el desglose exige una operación nueva. Para préstamos, capital + intereses + comisiones debe coincidir con la cuota. Para tarjeta, mínimo ≤ pago previsto ≤ saldo al corte. El monitor cuenta solo el pago previsto. El resto del estado de cuenta puede generar intereses. Una previsión sin desglose sigue siendo válida.
+
+No se han generado asientos por estas previsiones. No mezclar la estimación con un pago ya ocurrido. En caso de error se cancela la previsión y se crea otra. Las cifras originales quedan en el historial.
