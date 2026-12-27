@@ -120,6 +120,7 @@ export async function financeContractsRoute(request:Request,db:Database,headers:
       if (result.meta.changes===1) return json({id,revision:2});
     }
   } catch (cause) {
+    if (cause instanceof Error && cause.message.includes("FINANCE_OPEN_SCHEDULE")) return error("FINANCE_OPEN_SCHEDULE",409);
     if (cause instanceof Error && cause.message.includes("FINANCE_CONTRACT_FORBIDDEN")) return error("NOT_FOUND",404);
     throw cause;
   }

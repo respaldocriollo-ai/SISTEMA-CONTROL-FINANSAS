@@ -1,6 +1,9 @@
 import { apiFetch as fetch } from "./diagnostic-log.js";
 const copy = {
   es:{
+    contract:"Contrato", independent:"Sin contrato asociado", find:"Buscar contratos compatibles", more:"Cargar más contratos",
+    noContracts:"No hay contratos compatibles activos.", invalidLink:"Revisa el contrato, el tipo de operación y la fecha de inicio.",
+    linkNote:"Elige un contrato para asociar este vencimiento. No repitas una cuota que ya esté en la lista.",
     principalMinor:"Capital",interestMinor:"Intereses",feeMinor:"Comisiones",statementMinor:"Saldo al corte",minimumMinor:"Pago mínimo",
     detail:"Desglose opcional",loanHint:"Si añades el desglose, capital, intereses y comisiones deben sumar el importe de la cuota. Usa cero donde corresponda.",
     cardHint:"Escribe como importe lo que planeas pagar. Debe estar entre el mínimo y el saldo al corte. El resto puede generar intereses.",
@@ -24,6 +27,9 @@ const copy = {
     removed:"Vínculo retirado.", cancel:"Cancelar obligación", reason:"Motivo", confirmAction:"Confirmar", totals:"Pendiente en todo el espacio",
   },
   en:{
+    contract:"Contract", independent:"No linked contract", find:"Find matching contracts", more:"Load more contracts",
+    noContracts:"No active matching contracts.", invalidLink:"Check the contract, transaction type and start date.",
+    linkNote:"Select a contract to link this due date. Do not enter the same installment twice.",
     principalMinor:"Principal",interestMinor:"Interest",feeMinor:"Fees",statementMinor:"Statement balance",minimumMinor:"Minimum payment",
     detail:"Optional breakdown",loanHint:"Principal, interest and fees must add up to the installment. Use zero where applicable.",
     cardHint:"Enter your planned payment as the amount. It must be between the minimum and the statement balance. The rest may accrue interest.",
@@ -119,6 +125,59 @@ export function createObligations(locale,parseAmount,formatAmount,route,onChange
     form.append(warning);
     const party = field(form,w.counterparty,"counterparty");
     party.maxLength = 100;
+    const contractBox=node("div");
+    form.append(contractBox);
+    const contract=field(contractBox,w.contract,"contractId","select");
+    contract.required=false;
+    const options=new Map();
+    const hintContract=node("p");
+    hintContract.setAttribute("role","status");
+    let generation=0,offset=0,filter;
+    const search=action(w.find,async()=>{
+      const version=++generation;
+      search.disabled=true;
+      hintContract.textContent=w.loading;
+      try {
+        const response=await fetch(route("finance/contracts",{status:"active",offset}));
+        const result=await response.json();
+        if (!form.isConnected || version!==generation || writing) return;
+        if(!response.ok || result.currency!==book.currency) throw Error();
+        for (const row of result.contracts) {
+          if(row.kind!==filter || row.archivedAt || options.has(row.id)) continue;
+          options.set(row.id,row);
+          contract.add(new Option(row.name+" · "+row.counterparty+" · "+row.startDate,row.id));
+        }
+        offset=result.nextOffset;
+        search.hidden=offset===null;
+        search.textContent=w.more;
+        hintContract.textContent=options.size?w.linkNote:search.hidden?w.noContracts:w.more;
+        if(options.size) contract.focus();
+      } catch {
+        if (version===generation) hintContract.textContent=w.error;
+      } finally {
+        if(version===generation && !writing) search.disabled=false;
+      }
+    });
+    contractBox.append(search,hintContract);
+    function chooseContract() {
+      const row=options.get(contract.value);
+      party.readOnly=Boolean(row);
+      party.value=row?.counterparty ?? "";
+      dueDate.min=row?.startDate ?? "1000-01-01";
+    }
+    contract.onchange=chooseContract;
+    function updateContracts() {
+      const next=kind.value==="card"?"card":kind.value==="loan"?(direction.value==="receivable"?"lent":"borrowed"):null;
+      if(filter===next) return;
+      filter=next; generation++; offset=0;
+      options.clear();
+      if(party.readOnly) chooseContract();
+      contractBox.hidden=!filter;
+      contract.replaceChildren(new Option(w.independent,""));
+      hintContract.textContent="";
+      search.disabled=search.hidden=false;
+      search.textContent=w.find;
+    }
     const amount = field(form,w.amount+" · "+book.currency,"amount","decimal");
     const breakdown = node("fieldset");
     breakdown.append(node("legend",w.detail));
@@ -150,6 +209,7 @@ export function createObligations(locale,parseAmount,formatAmount,route,onChange
       const receivable = direction.value==="receivable";
       kind.querySelector('[value="card"]').disabled = receivable;
       if (receivable && kind.value==="card") kind.value = "invoice";
+      updateContracts();
       if (breakdown.dataset.kind!==kind.value) {resetDetails();breakdown.dataset.kind=kind.value;}
       warning.hidden = !["loan","card"].includes(kind.value);
     }
@@ -174,7 +234,7 @@ export function createObligations(locale,parseAmount,formatAmount,route,onChange
         if (kind.value==="card" && (BigInt(details.minimumMinor)>BigInt(amountMinor) || BigInt(details.statementMinor)<BigInt(amountMinor)))
           return invalid(components.statementMinor,w.cardHint);
       }
-      void save("obligations",{...(Object.keys(details).length?{breakdown:details}:{}),direction:direction.value,kind:kind.value,counterparty:party.value.trim(),
+      void save("obligations",{...(contract.value?{contractId:contract.value}:{}),...(Object.keys(details).length?{breakdown:details}:{}),direction:direction.value,kind:kind.value,counterparty:party.value.trim(),
         amountMinor,dueDate:dueDate.value,note:note.value.trim()},"saved");
     });
     return disclosure(w.create,form);
@@ -271,6 +331,7 @@ export function createObligations(locale,parseAmount,formatAmount,route,onChange
     item.dataset.state = state;
     item.append(node("h4",row.counterparty),node("p",w[row.direction]+" · "+w[row.kind]+" · "+money(row.amountMinor)),
       node("p",w.dueDate+" · "+row.dueDate+" · "+w[state]));
+    if (row.contractName) item.append(node("p",w.contract+" · "+row.contractName));
     if (row.breakdown) {
       for(const [key,value] of Object.entries(row.breakdown)) item.append(node("p",w[key]+" · "+money(value)));
       if(row.kind==="card" && !closed) item.append(node("p",w.unpaid+" · "+money(String(BigInt(row.breakdown.statementMinor)-BigInt(row.amountMinor)))));
@@ -372,6 +433,15 @@ export function createObligations(locale,parseAmount,formatAmount,route,onChange
     try {
       const response = await fetch(route(resource),{method:"POST",headers,body});
       if (id!==request) return;
+      if (!response.ok && response.status===409 && values.contractId) {
+        const reason=await response.json();
+        if (id!==request) return;
+        if(reason.code==="FINANCE_LINK_CONFLICT") {
+          writing=false;
+          await load("invalidLink");
+          return;
+        }
+      }
       if (response.ok) onChange();
       writing = false;
       if (response.ok && resource==="obligations") {

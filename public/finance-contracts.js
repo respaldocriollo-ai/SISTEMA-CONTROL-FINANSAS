@@ -229,7 +229,12 @@ export function createFinanceContracts(locale,parseAmount,formatAmount,route) {
         headers:{"Content-Type":"application/json","Idempotency-Key":pending.key}});
       if (id!==request) return;
       if (!response.ok) {
-        label(message,response.status===409?"conflict":"saveError");
+        const reason=response.status===409?(await response.json()).code:null;
+        if (id!==request) return;
+        if(reason==="FINANCE_OPEN_SCHEDULE") {
+          message.removeAttribute("data-contract-label");
+          message.textContent=locale()==="es"?"Hay vencimientos pendientes vinculados. Revísalos en Por cobrar y pagar antes de archivar.":"There are linked amounts due. Review receivables and payables before archiving.";
+        } else label(message,response.status===409?"conflict":"saveError");
         return;
       }
       pending = undefined;

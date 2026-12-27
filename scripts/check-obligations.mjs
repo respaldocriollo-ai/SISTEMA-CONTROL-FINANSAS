@@ -26,7 +26,7 @@ export async function checkObligations(page,today) {
   await field("amount").fill("20,00");
   await field("dueDate").fill("2000-01-01");
   await field("note").fill("Saldo de factura");
-  await form.locator("button").click();
+  await form.locator(":scope > button").click();
   await row.waitFor();
   assert.equal(await row.getAttribute("data-state"),"overdue");
   assert.match(await row.innerText(),/Pendiente.*20,00/);

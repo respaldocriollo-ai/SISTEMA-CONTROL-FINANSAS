@@ -37,11 +37,11 @@ export async function checkOutlook(page,today) {
   await form.locator("[name=amount]").fill("25");
   await form.locator("[name=minimumMinor]").fill("5");
   await form.locator("[name=statementMinor]").fill("20");
-  await form.locator("button").click();
+  await form.locator(":scope > button").click();
   assert.ok(await form.locator("[name=statementMinor]").evaluate(el=>!el.validity.valid));
   await form.locator("[name=statementMinor]").fill("100");
   await form.locator("[name=dueDate]").fill(new Date(Date.parse(today)+8*86400000).toISOString().slice(0,10));
-  await form.locator("button").click();
+  await form.locator(":scope > button").click();
   await obligations.getByText(/Saldo al corte después.*75,00/).waitFor();
   await state("short").waitFor();
   assert.match(await state("short").innerText(),/37,34/);

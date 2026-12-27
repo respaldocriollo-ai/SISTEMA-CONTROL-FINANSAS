@@ -122,3 +122,11 @@ No se han generado asientos por estas previsiones. No mezclar la estimación con
 ## Plantillas del servidor
 
 `src/domain/financing.ts` genera apuntes de doble partida sin persistirlos. Usa cuentas de contrato separadas de las ordinarias y exige que rubros y caja correspondan a la misma familia, libro y moneda. `tests/financing-entry.test.ts` verifica desembolso, capital e intereses, comisiones, devolución, compra, pago y compensación mediante reverso. Las pruebas usan USD, JPY, KWD y CLF. Estas plantillas requieren comprobar autorización, saldo disponible, historial y referencia original antes de usarlas para insertar asientos. La revisión de saldos no forma parte de la plantilla.
+
+## Condiciones y vencimientos asociados · 0033 y 0034
+
+En Contratos de financiación, el titular o quien administra la familia registra el capital o cupo pactado de una tarjeta propia, préstamo recibido u otorgado. Se puede indicar una terminación de cuatro dígitos. Evita guardar números de tarjeta completos. Los importes de los contratos no incrementan el patrimonio ni el efectivo. Una operación repetida con la misma clave se contrasta con la huella de la solicitud.
+
+En Por cobrar y pagar, elegir Préstamo o Tarjeta. Buscar contratos compatibles filtra por dirección, tipo y espacio. La contraparte se completa desde el contrato. La fecha de vencimiento no puede preceder al inicio. El vínculo es opcional y los vencimientos anteriores no se transforman automáticamente. El enlace, el desglose opcional y el vencimiento se crean en la misma transacción. Un contrato con vencimientos vinculados sin cancelar no puede archivarse. Una cancelación exige motivo y se conserva la relación para auditoría.
+
+La liquidación contable de capital sigue pendiente. No cancelar una cuota para representar un pago. Al incorporar aplicaciones de pago, revisar el disparador finance_contract_open_schedule para distinguir cuotas liquidadas y comprobar que el saldo del contrato sea cero.
