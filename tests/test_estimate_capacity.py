@@ -39,6 +39,20 @@ class ScenarioTest(unittest.TestCase):
         self.assertEqual(costs["workpaper"],31)
         self.assertEqual(costs["portfolio"],36)
 
+    def test_incremental_writes(self):
+        self.data["additionalPerBox"]={"requests":100,"rowsRead":200,"rowsWritten":30000}
+        result=estimate(self.data,{"summary":10})
+        self.assertEqual(result["modeledBoxCeiling"],2)
+        self.assertEqual(result["limitingResources"],["rowsWritten"])
+        self.assertEqual(result["perBoxIncrement"],{"requests":103,"rowsRead":230,"rowsWritten":30000})
+        self.assertEqual(result["daily"]["rowsWritten"]["projected"],60015)
+        self.assertTrue(result["withinScenario"])
+        self.data["boxes"]=3
+        self.assertFalse(estimate(self.data,{"summary":10})["withinScenario"])
+        for value in (None,{},{"requests":1,"rowsRead":0,"rowsWritten":True}):
+            with self.assertRaises(ValueError):
+                estimate({**self.data,"additionalPerBox":value},{"summary":10})
+
     def test_latest(self):
         costs=mod["rates"](mod["LATEST"].read_text())
         self.assertEqual(len(costs),21)

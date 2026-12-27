@@ -31,3 +31,13 @@ Con `python3 scripts/estimate-capacity.py scripts/fixtures/volume-example.json -
 Con `--latest` se utiliza [la tabla de diciembre](medicion-00d7758.md). El ejemplo arroja 10 120 solicitudes, 581 722 filas leídas y 15 000 escritas. El corte anual sintético de baja densidad consume 27 solicitudes y 9090 filas adicionales si se incluye manualmente en otherUsage.
 
 El campo perBoxIncrement muestra lo que agrega una caja idéntica en lecturas. readOnlyBoxCeilingAtFixedOtherUsage calcula hasta cuántas cabrían aritméticamente manteniendo fijos los consumos compartidos y adicionales. Si esos consumos ya agotan el margen y exceden el presupuesto, devuelve cero. Si ninguna lectura depende del número de cajas y el consumo fijo cabe, devuelve null. El resultado de 166 en el ejemplo excluye el crecimiento de escrituras, sesiones, usuarios simultáneos y tamaño del diario. No usarlo como aforo operativo.
+
+## Cajas con actividad adicional
+
+Para que el modelo incluya operaciones que se repiten por cada caja, añadir al objeto JSON un campo opcional como el siguiente. Las cantidades son hipotéticas.
+
+```json
+"additionalPerBox": {"requests":100,"rowsRead":200,"rowsWritten":30000}
+```
+
+Mover esos consumos fuera de otherUsage para evitar duplicarlos. Registrar filas de D1, incluidos índices, y no confundirlas con la cantidad de ventas. El cálculo multiplica los tres valores por las cajas activas. En este modo modeledBoxCeiling sustituye al límite de solo lecturas. limitingResources indica qué recursos se agotarían primero, incluidos empates. Si no hay estimación de escrituras por caja, omitir el campo y mantener explícita esa limitación. Los ensayos SQLite locales por sí solos no permiten estimar los índices cobrados por D1.

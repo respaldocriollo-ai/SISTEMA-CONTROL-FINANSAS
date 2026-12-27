@@ -33,7 +33,7 @@ def rates(text):
 
 def estimate(scenario, costs):
     required = {"boxes", "perBox", "shared", "otherUsage", "reservePercent"}
-    if set(scenario) != required or not isinstance(scenario, dict):
+    if not isinstance(scenario, dict) or set(scenario) - {"additionalPerBox"} != required:
         raise ValueError("Revisar campos del escenario")
     boxes = integer(scenario["boxes"])
     reserve = integer(scenario["reservePercent"])
@@ -42,7 +42,12 @@ def estimate(scenario, costs):
         raise ValueError("Revisar número de cajas, margen y uso adicional")
     totals = {k: integer(usage[k]) for k in LIMITS}
     detail = {}
-    per_box = {key: 0 for key in LIMITS}
+    extra = scenario.get("additionalPerBox", dict.fromkeys(LIMITS, 0))
+    if not isinstance(extra, dict) or set(extra) != set(LIMITS):
+        raise ValueError("Indicar los tres consumos adicionales por caja")
+    per_box = {key: integer(extra[key]) for key in LIMITS}
+    for key, amount in per_box.items():
+        totals[key] += boxes * amount
     for key, factor in (("perBox", boxes), ("shared", 1)):
         part = scenario[key]
         if not isinstance(part, dict) or set(part) - set(costs):
@@ -62,7 +67,7 @@ def estimate(scenario, costs):
         allowed = limit * (100-reserve)//100
         budgets[key] = {"projected": totals[key], "limit": limit, "afterReserve": allowed,
                         "remaining": allowed - totals[key]}
-    # Marginal read load only. Other account activity stays fixed in this projection.
+    # Marginal load including declared per-box operations. Other account activity stays fixed in this projection.
     ceilings = {}
     for key, unit in per_box.items():
         remaining = budgets[key]["remaining"]
@@ -70,7 +75,10 @@ def estimate(scenario, costs):
             ceilings[key] = max(0, boxes + remaining // unit)
         elif remaining < 0:
             ceilings[key] = 0
-    return {"boxes": boxes, "readOnlyBoxCeilingAtFixedOtherUsage": min(ceilings.values(), default=None),
+    ceiling = min(ceilings.values(), default=None)
+    field = "modeledBoxCeiling" if "additionalPerBox" in scenario else "readOnlyBoxCeilingAtFixedOtherUsage"
+    return {"boxes": boxes, field: ceiling,
+            "limitingResources": sorted(k for k, v in ceilings.items() if v == ceiling),
             "perBoxIncrement": per_box, "routes": {k: {"calls": n, "rowsRead": n * costs[k]} for k,n in sorted(detail.items())},
             "daily": budgets, "withinScenario": all(b["remaining"] >= 0 for b in budgets.values())}
 
