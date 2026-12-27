@@ -27,3 +27,15 @@ El icono muestra un libro abierto sobre fondo oscuro. Al abrirlo se usa la pági
 `node scripts/check-install-platforms.mjs` comprueba los textos en español e inglés entre 320 y 1280 píxeles, iPad con identificación de escritorio, apertura en modo independiente, copia de la dirección limpia, bloqueo del portapapeles y eventos de instalación simultáneos. Usa respuestas locales y funciones simuladas. No escribe en el portapapeles real.
 
 Los menús varían según la versión y las políticas del navegador. Si el navegador no ofrece el evento de instalación, no aparece un botón que finja instalar. La aceptación de una solicitud tampoco garantiza que el sistema haya terminado de crear el icono. Para cerrar la validación física hay que abrir el acceso desde la pantalla de inicio o escritorio de cada plataforma, comprobar que abre la raíz del sitio y verificar la autenticación cuando el sistema usa una sesión separada.
+
+## Actualización y retorno tras una caída de red
+
+Después de una primera visita con conexión, si el navegador autoriza el registro, el service worker de Finansas solicita siempre por red las navegaciones de inicio a `/` o `/index.html`. Si el transporte falla, muestra una página mínima en español o inglés según el navegador. **Volver a intentar** abre únicamente la raíz. Si aún tenías que activar tu usuario, vuelve a abrir el enlace original de invitación cuando recuperes la conexión.
+
+El aviso no contiene información del usuario, no incluye formularios y no se almacena. El service worker no guarda el sitio, las respuestas de la API, el diario ni las credenciales. No intercepta la API ni reenvía operaciones. Los errores HTTP del servidor se mantienen. Al activarse o al recibir la señal de salida de la interfaz se retiran únicamente las cachés del espacio de nombres `finansas-pwa-`. El navegador administra por separado su caché HTTP de activos públicos. El cierre de sesión aún requiere que el servidor lo confirme. Sin registro previo o con políticas que bloquean este mecanismo puede aparecer la página de error propia del navegador.
+
+### Ensayo de actualización
+
+`node scripts/check-pwa-upgrade.mjs` requiere Chromium, Node, tar y acceso de lectura al objeto Git local `00d7758`. Sirve por la interfaz local los archivos reales de esa revisión y después los archivos candidatos en el mismo origen, sin borrar la caché HTTP. El servidor reproduce revalidación con ETag y respuestas 304 para activos sin cambios. La API se simula con información sintética.
+
+La revisión inicial no tenía service worker. Una sesión comprueba el primer registro real durante la actualización. Otra introduce deliberadamente un registro anterior y una caché obsoleta sintéticos para verificar la sustitución, el aislamiento respecto de otros nombres de caché y la eliminación tras salir. Se provocan cortes de transporte antes y después de cerrar sesión. Se comprueba la respuesta 503 sin información privada, el retorno por teclado y la respuesta 401 de la API tras salir. El ensayo no verifica cabeceras reales del CDN, un despliegue remoto ni el comportamiento de Safari físico.

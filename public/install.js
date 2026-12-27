@@ -42,7 +42,16 @@ function platform(){
   return /safari/i.test(ua)?"mac":"other";
 }
 
+function enableOfflineNotice(){
+  try{
+    if(window.isSecureContext && navigator.serviceWorker)
+      navigator.serviceWorker.register("/pwa-service-worker.js",{scope:"/",updateViaCache:"none"}).catch(()=>{});
+  }catch{ /* A blocked registration must not prevent normal sign-in. */ }
+}
+
 export function createInstallation(locale){
+  // Let the synchronous invitation bootstrap remove temporary URL parameters first.
+  queueMicrotask(enableOfflineNotice);
   const get=id=>document.getElementById(id);
   const panel=get("install-panel"),welcome=get("install-welcome"),install=get("install-button");
   const status=get("install-status"),link=get("stable-login-link"),help=get("install-help");
@@ -137,6 +146,7 @@ export function createInstallation(locale){
   };
   return {render,capture,installed,
     reset(){
+      try{navigator.serviceWorker?.controller?.postMessage("finansas:reset");}catch{ /* Storage may be unavailable. */ }
       generation++;
       copyResult=undefined;
       copy.removeAttribute("aria-disabled");
