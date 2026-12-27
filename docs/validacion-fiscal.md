@@ -1,0 +1,31 @@
+# Validación sintética del papel fiscal interno de Ecuador
+
+El validador y sus pruebas comprueban la conciliación interna del papel mensual por titular con datos inventados. Todo se ejecuta en SQLite en memoria. El identificador `0000000000001` se usa solo para pasar la comprobación de forma de 13 dígitos; no corresponde a una consulta de RUC ni afirma que sea un RUC válido.
+
+**El resultado no tiene validez oficial.** No se consulta el SRI, no se verifica identidad o régimen, no se determinan obligaciones ni tasas, no se calcula impuesto y no se genera ni presenta una declaración. La revisión mantiene separados el diario y los documentos importados; sus resultados no se suman entre sí.
+
+## Ejecución
+
+```sh
+node scripts/validate-fiscal-ecuador.mjs
+node --test tests/fiscal-validation.test.ts
+```
+
+El primer comando imprime JSON con los resultados y las anomalías detectadas. El segundo ejecuta aserciones independientes contra el mismo escenario sintético.
+
+## Escenario reproducible
+
+Se asignan tres proyectos a un titular sintético: dos en USD y uno en MXN. Las entradas del diario para febrero de 2024 son USD 28.000 de ingresos y USD 5.000 de gastos entre los dos proyectos USD, y MXN 40.000 de ingresos y MXN 10.000 de gastos en el proyecto MXN. El validador calcula esos valores directamente desde un manifiesto de hechos con `BigInt`, por proyecto, y los compara con la respuesta del endpoint.
+
+Los eventos documentales del proyecto USD incluyen una factura emitida en enero, un cobro y reembolso en febrero, una factura de febrero con crédito y cobro, y otra factura de febrero anulada. El cálculo independiente por fecha espera USD 25.000 emitidos, USD 13.000 en notas de crédito, USD 5.000 anulados según saldo residual, USD 7.000 de neto documental, USD 11.000 cobrados y USD 1.000 reembolsados. El neto del diario USD 23.000 permanece separado del neto documental USD 7.000. No se convierten los MXN.
+
+## Comprobaciones y anomalías
+
+- Compara cada proyecto y total por moneda con un reductor en JavaScript independiente de la consulta SQL y de `checkFiscal`.
+- Comprueba que un total alterado se rechaza y que importar comprobantes no crea asientos en el diario.
+- Rechaza una factura cuyo RUC emisor sintético difiere del titular, sin devolver el identificador en el mensaje de error.
+- Rechaza un identificador registrado que no tenga 13 dígitos y no produce cifras para ese titular.
+- Bloquea el informe cuando se cambia la asignación de un proyecto después de importar documentos bajo el titular anterior.
+- Verifica las advertencias internas y la ausencia de conversión entre monedas.
+
+Los estados 422 y 409 demuestran las barreras internas del sistema para estos casos sintéticos. No prueban la interpretación de una normativa tributaria, la validez documental, la exactitud de una presentación ni la aceptación del SRI.

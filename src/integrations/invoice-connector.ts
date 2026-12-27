@@ -199,7 +199,13 @@ export async function invoiceConnectorRoute(request:Request,db:Database,headers:
       return row?replay(row):error("DELIVERY_CONFLICT",409);
     }
   } catch (cause) {
-    if (cause instanceof InvoiceInputError) return error("INVALID_DELIVERY",422);
+    if (cause instanceof InvoiceInputError) {
+      // Never project unreviewed deliveries as history. Tell the sender when the
+      // same payload may be retried after its predecessors have been imported.
+      if (cause.code==="MISSING_INVOICE" || cause.code==="MISSING_VERSION")
+        return error("DELIVERY_SEQUENCE_PENDING",422);
+      return error("INVALID_DELIVERY",422);
+    }
     throw cause;
   }
 }

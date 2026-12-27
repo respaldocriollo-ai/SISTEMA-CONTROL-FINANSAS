@@ -2,7 +2,7 @@ import {telegramCommand} from "./telegram-commands.ts";
 import type {Database} from "../database.ts";
 import {readJsonObject} from "../http.ts";
 import {randomToken,tokenHash} from "../identity/crypto.ts";
-import {authenticatedUser} from "../identity/routes.ts";
+import {authenticatedSessionHash,authenticatedUserSql} from "../identity/routes.ts";
 
 export interface TelegramLinkConfiguration {
   TELEGRAM_ENABLED?: string;
@@ -102,6 +102,11 @@ async function handleStart(db:Database,secret:string,update:Record<string,unknow
   return {method:"sendMessage",chat_id:chatId,text,protect_content:true};
 }
 
+// Recheck a web session at the database boundary, including the confirmation
+// fallback. A revoked browser cannot finish a challenge it started earlier.
+const liveWebSession=`EXISTS(SELECT 1 FROM sessions s JOIN users u ON u.id=s.user_id
+  WHERE s.token_hash=? AND s.user_id=? AND s.revoked_at IS NULL
+    AND s.expires_at>unixepoch('subsec')*1000 AND u.disabled_at IS NULL)`;
 const revoke=`UPDATE telegram_links SET revoked_at=?,scope_version=scope_version+1,
   chat_id=NULL,challenge_hash=NULL,code_hash=NULL WHERE user_id=? AND revoked_at IS NULL`;
 
@@ -125,21 +130,26 @@ export async function telegramLinkRoute(request:Request,db:Database,headers:Head
     return json(await handleStart(db,config.secret,update)??{ok:true});
   }
 
-  const user=await authenticatedUser(request,db);
-  if (!user) return error("AUTH_REQUIRED",401);
+  const session=await authenticatedSessionHash(request);
+  if (!session) return error("AUTH_REQUIRED",401);
   const now=Date.now();
   const unlinked=()=>json({enabled,status:"unlinked"});
   if (request.method==="GET" && path===linkPath) {
-    const current=await db.prepare(`SELECT id,language,linked_at AS linkedAt,challenge_expires_at AS expiresAt
-      FROM telegram_links WHERE user_id=? AND revoked_at IS NULL
-        AND ((linked_at IS NOT NULL AND (expires_at IS NULL OR expires_at>?))
-          OR (linked_at IS NULL AND challenge_expires_at>?))`)
-      .bind(user.id,now,now).first<{id:string;language:string;linkedAt:number|null;expiresAt:number}>();
-    if (!current) return unlinked();
+    const current=await db.prepare(`WITH actor AS (${authenticatedUserSql})
+      SELECT t.id,t.language,t.linked_at AS linkedAt,t.challenge_expires_at AS expiresAt
+      FROM actor LEFT JOIN telegram_links t ON t.user_id=actor.id AND t.revoked_at IS NULL
+        AND ((t.linked_at IS NOT NULL AND (t.expires_at IS NULL OR t.expires_at>?))
+          OR (t.linked_at IS NULL AND t.challenge_expires_at>?))`)
+      .bind(session,now,now,now).first<{id:string|null;language:string;linkedAt:number|null;expiresAt:number}>();
+    if (!current) return error("AUTH_REQUIRED",401);
+    if (!current.id) return unlinked();
     const {id,language,linkedAt,expiresAt}=current;
     return linkedAt===null ? json({enabled,status:"pending",id,language,expiresAt})
       : json({enabled,status:"linked",id,language,linkedAt});
   }
+  const actor=()=>db.prepare(authenticatedUserSql).bind(session,Date.now()).first<{id:string}>();
+  const user=await actor();
+  if (!user) return error("AUTH_REQUIRED",401);
   const remove=request.method==="DELETE" && path===linkPath;
   if (!remove && request.method!=="POST") return error("METHOD_NOT_ALLOWED",405);
   if (request.headers.get("origin")!==url.origin) return error("ORIGIN_REQUIRED",403);
@@ -152,13 +162,15 @@ export async function telegramLinkRoute(request:Request,db:Database,headers:Head
     const token=randomToken();
     const expiresAt=now+ttl;
     const results=await db.batch([
-      db.prepare(revoke+` AND ((linked_at IS NULL AND challenge_expires_at<=?) OR expires_at<=?)`)
-        .bind(now,user.id,now,now),
+      db.prepare(revoke+` AND ((linked_at IS NULL AND challenge_expires_at<=?) OR expires_at<=?) AND ${liveWebSession}`)
+        .bind(now,user.id,now,now,session,user.id),
       db.prepare(`INSERT INTO telegram_links(id,user_id,language,created_at,challenge_expires_at,challenge_hash)
         SELECT ?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM telegram_links WHERE user_id=? AND created_at>?)<5
-        ON CONFLICT DO NOTHING`).bind(id,user.id,language,now,expiresAt,await tokenHash(token),user.id,now-900_000),
+          AND ${liveWebSession}
+        ON CONFLICT DO NOTHING`).bind(id,user.id,language,now,expiresAt,await tokenHash(token),user.id,now-900_000,session,user.id),
     ]);
     if (results[1].meta.changes!==1) {
+      if(!await actor()) return error("AUTH_REQUIRED",401);
       const existing=await db.prepare("SELECT 1 FROM telegram_links WHERE user_id=? AND revoked_at IS NULL").bind(user.id).first();
       return existing ? error("TELEGRAM_LINK_EXISTS",409) : error("RATE_LIMITED",429);
     }
@@ -168,8 +180,9 @@ export async function telegramLinkRoute(request:Request,db:Database,headers:Head
   if (typeof id!=="string" || !/^[a-f0-9-]{36}$/.test(id)) return error("INVALID_INPUT",400);
   if (remove) {
     if (Object.keys(body).length!==1) return error("INVALID_INPUT",400);
-    const result=await db.prepare(revoke+" AND id=?").bind(now,user.id,id).run();
+    const result=await db.prepare(revoke+` AND id=? AND ${liveWebSession}`).bind(now,user.id,id,session,user.id).run();
     if (result.meta.changes===1) return unlinked();
+    if(!await actor()) return error("AUTH_REQUIRED",401);
     const old=await db.prepare("SELECT 1 FROM telegram_links WHERE id=? AND user_id=? AND revoked_at IS NOT NULL")
       .bind(id,user.id).first();
     return old ? unlinked() : error("NOT_FOUND",404);
@@ -187,13 +200,14 @@ export async function telegramLinkRoute(request:Request,db:Database,headers:Head
       chat_id=CASE WHEN code_hash<>? AND attempts=4 THEN NULL ELSE chat_id END,
       code_hash=CASE WHEN code_hash=? OR attempts=4 THEN NULL ELSE code_hash END
     WHERE id=? AND user_id=? AND revoked_at IS NULL AND linked_at IS NULL AND code_hash IS NOT NULL
-      AND challenge_expires_at>? AND attempts<5
+      AND challenge_expires_at>? AND challenge_expires_at>unixepoch('subsec')*1000 AND attempts<5 AND ${liveWebSession}
     RETURNING language,linked_at AS linkedAt,attempts`)
-    .bind(hash,now,hash,hash,now,hash,hash,id,user.id,now).first<{language:string;linkedAt:number|null;attempts:number}>();
+    .bind(hash,now,hash,hash,now,hash,hash,id,user.id,Date.now(),session,user.id).first<{language:string;linkedAt:number|null;attempts:number}>();
   if (result?.attempts===5) return error("RATE_LIMITED",429);
+  if(!result && !await actor()) return error("AUTH_REQUIRED",401);
   const linked=result??await db.prepare(`SELECT language,linked_at AS linkedAt FROM telegram_links
-    WHERE user_id=? AND id=? AND revoked_at IS NULL AND linked_at IS NOT NULL AND (expires_at IS NULL OR expires_at>?)`)
-    .bind(user.id,id,now).first<{language:string;linkedAt:number}>();
+    WHERE user_id=? AND id=? AND revoked_at IS NULL AND linked_at IS NOT NULL AND (expires_at IS NULL OR expires_at>?) AND ${liveWebSession}`)
+    .bind(user.id,id,now,session,user.id).first<{language:string;linkedAt:number}>();
   if (!linked?.linkedAt) return error("TELEGRAM_CODE_INVALID",422);
   return json({enabled,status:"linked",id,language:linked.language,linkedAt:linked.linkedAt});
 }

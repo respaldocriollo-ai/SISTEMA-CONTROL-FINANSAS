@@ -128,7 +128,8 @@ test("Telegram recovers a lost response after journal commit and rejects a chang
     const [cash,expense]=ctx.books[0].accounts;
     const cmd="/gasto tienda "+cash.alias+" "+expense.alias+" 9,90 debito";
     const {telegramCommand}=await import("../src/integrations/telegram-commands.ts");
-    const post=(n:number,text:string)=>telegramCommand(db,{update_id:n,message:{message_id:n,date:Math.floor(Date.now()/1000),text,
+    const date=Math.floor(Date.now()/1000);
+    const post=(n:number,text:string)=>telegramCommand(db,{update_id:n,message:{message_id:n,date,text,
       chat:{id:11,type:"private"},from:{id:11,is_bot:false}}},new Headers());
     await post(30,cmd);
     sql.exec(`CREATE TRIGGER test_crash BEFORE UPDATE OF pending_json ON telegram_state
@@ -204,5 +205,146 @@ test("Telegram daily method totals isolate split lines, dates and financing and 
         cash_account_id,category_account_id,note,late_reason,'clone'||i,request_hash,payment_lines
         FROM journal_entries CROSS JOIN more WHERE idempotency_key='expense'`);
     assert.match((await post(3))!.text,/^Demasiados movimientos/);
+  }finally{sql.close();}
+});
+
+test("a session ending before the permission read or write cannot disclose or extend access",async()=>{
+  for(const method of ["GET","PUT"]){
+    const {sql,db,call}=await setup();
+    try{
+      assert.equal((await call("a",save)).status,200);
+      const previous=sql.prepare("SELECT * FROM telegram_book_permissions").get();
+      let changed=false;
+      const prepare=db.prepare.bind(db);
+      db.prepare=query=>{
+        if(!changed && query.includes("WITH allowed AS")){
+          changed=true;
+          sql.exec("UPDATE sessions SET revoked_at=5 WHERE user_id='a'");
+        }
+        return prepare(query);
+      };
+      const result=await call("a",method==="PUT"?{...save,report:false,revision:2}:undefined);
+      assert.ok(changed);
+      assert.equal(result.status,method==="PUT"?409:404);
+      assert.ok(!result.body.linkId && !result.body.alias);
+      assert.deepEqual(sql.prepare("SELECT * FROM telegram_book_permissions").get(),previous);
+    }finally{sql.close();}
+  }
+});
+
+async function resilienceFixture(){
+  const {sql,db,call}=await setup();
+  assert.equal((await call("a",save)).status,200);
+  const ctx=await telegramContext(db,11,Date.now());
+  assert.ok(ctx);
+  const [cash,expense]=ctx.books[0].accounts;
+  const draft="/gasto tienda "+cash.alias+" "+expense.alias+" 7,35 efectivo";
+  const {telegramCommand}=await import("../src/integrations/telegram-commands.ts");
+  const date=Math.floor(Date.now()/1000);
+  function post(id:number,text:string,messageId=id,sent=date){
+    return telegramCommand(db,{update_id:id,message:{message_id:messageId,date:sent,text,
+      chat:{id:11,type:"private"},from:{id:11,is_bot:false}}},new Headers());
+  }
+  const count=()=>sql.prepare("SELECT COUNT(*) n FROM journal_entries").get()?.n;
+  const state=()=>sql.prepare("SELECT revision,pending_json FROM telegram_state WHERE link_id='link_a'").get();
+  return {sql,db,call,post,date,draft,count,state};
+}
+
+test("interruption before posting: only the same private delivery can resume, concurrent retries commit once",async()=>{
+  const {sql,post,date,draft,count,state}=await resilienceFixture();
+  try{
+    assert.match((await post(40,draft))!.text,/confirmar 40/);
+    sql.exec(`CREATE TRIGGER stop_before_entry BEFORE INSERT ON journal_entries
+      BEGIN SELECT RAISE(ABORT,'interrupted-before-write'); END`);
+    const confirm="/confirmar 40";
+    await assert.rejects(post(41,confirm),/interrupted-before-write/);
+    sql.exec("DROP TRIGGER stop_before_entry");
+    const pending=state();
+    assert.ok(pending?.pending_json);
+    assert.doesNotMatch(String(pending.pending_json),/confirmar/);
+    assert.equal(await post(41,"/cancelar"),undefined);
+    assert.equal(await post(41,confirm,900),undefined);
+    assert.equal(await post(41,confirm,41,date-1),undefined);
+    assert.match((await post(42,"/proyectos"))!.text,/Procesando/);
+    assert.deepEqual(state(),pending);
+    assert.equal(count(),0);
+    const responses=await Promise.all([post(41,confirm),post(41,confirm),post(41,confirm)]);
+    assert.deepEqual(responses.filter(Boolean).map(row=>row!.text),["Gasto registrado."]);
+    assert.equal(state()?.pending_json,null);
+    assert.equal(await post(41,confirm),undefined);
+    assert.equal(count(),1);
+  }finally{sql.close();}
+});
+
+test("an interrupted expense cannot resume after the scope was removed and restored",async()=>{
+  const {sql,call,post,draft,count,state}=await resilienceFixture();
+  try{
+    await post(50,draft);
+    sql.exec(`CREATE TRIGGER stop_before_entry BEFORE INSERT ON journal_entries
+      BEGIN SELECT RAISE(ABORT,'interrupted'); END`);
+    await assert.rejects(post(51,"/confirmar 50"),/interrupted/);
+    sql.exec("DROP TRIGGER stop_before_entry");
+    assert.ok(state()?.pending_json);
+    assert.equal((await call("a",{...save,revision:2,expense:false})).status,200);
+    assert.equal(state(),undefined);
+    assert.equal((await call("a",{...save,revision:3})).status,200);
+    assert.match((await post(51,"/confirmar 50"))!.text,/caducó/);
+    assert.equal(count(),0);
+  }finally{sql.close();}
+});
+
+test("overlap retries once when a revision changes, never after a scope change",async()=>{
+  for(const conflict of ["once","always","scope"]){
+    const {sql,db,post}=await resilienceFixture();
+    try{
+      await post(60,"/ayuda");
+      const prepare=db.prepare.bind(db);
+      let attempts=0;
+      db.prepare=query=>{
+        if(query.startsWith("INSERT INTO telegram_state")){
+          attempts++;
+          if(conflict==="scope")sql.exec("UPDATE telegram_book_permissions SET report=0 WHERE link_id='link_a'");
+          else if(conflict==="always" || attempts===1)sql.exec("UPDATE telegram_state SET revision=revision+1");
+        }
+        return prepare(query);
+      };
+      const result=await post(61,"/proyectos");
+      assert.equal(attempts,conflict==="scope"?1:2);
+      if(conflict==="once")assert.match(result!.text,/tienda/);
+      else assert.equal(result,undefined);
+    }finally{sql.close();}
+  }
+});
+
+test("old Telegram updates do not recover access when a book is enabled again",async()=>{
+  const {sql,post,date,draft,count,call}=await resilienceFixture();
+  try{
+    sql.exec(`UPDATE telegram_links SET created_at=created_at-10000,linked_at=linked_at-10000,
+      challenge_expires_at=challenge_expires_at-10000 WHERE id='link_a'`);
+    assert.equal((await call("a",{...save,revision:2,expense:false,report:false})).status,200);
+    assert.equal((await call("a",{...save,revision:3})).status,200);
+    assert.doesNotMatch((await post(70,"/proyectos",70,date-3))!.text,/tienda/);
+    assert.match((await post(71,draft,71,date-3))!.text,/no disponible/);
+    assert.match((await post(72,"/confirmar 71",72,date-3))!.text,/caducó/);
+    assert.match((await post(73,"/resumen tienda hoy",73,date-3))!.text,/no disponible/);
+    assert.equal(count(),0);
+    assert.match((await post(74,"/proyectos",74,Math.floor(Date.now()/1000)))!.text,/tienda/);
+  }finally{sql.close();}
+});
+
+test("a report is suppressed if the account is disabled just before finishing the webhook",async()=>{
+  const {sql,db,post}=await resilienceFixture();
+  try{
+    const prepare=db.prepare.bind(db);
+    let changed=false;
+    db.prepare=query=>{
+      if(query.startsWith("UPDATE telegram_state SET pending_json=NULL")){
+        changed=true;
+        sql.exec("UPDATE users SET disabled_at=42 WHERE id='a'");
+      }
+      return prepare(query);
+    };
+    assert.equal(await post(81,"/resumen tienda hoy"),undefined);
+    assert.equal(changed,true);
   }finally{sql.close();}
 });

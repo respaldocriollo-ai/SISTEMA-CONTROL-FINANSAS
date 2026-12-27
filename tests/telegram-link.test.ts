@@ -41,7 +41,7 @@ async function setup() {
     return {id:result.body.id,token,expiresAt:result.body.expiresAt};
   }
   const state=(user="a")=>sql.prepare("SELECT * FROM telegram_links WHERE user_id=? AND revoked_at IS NULL").get(user);
-  return {sql,profile,webhook,confirm,start,state};
+  return {sql,DB,profile,webhook,confirm,start,state};
 }
 
 test("Telegram linking is opt-in, requires a live session, verifies origin and checks the webhook secret before parsing",async()=>{
@@ -184,4 +184,31 @@ test("challenge expiration, chat throttling, five failed attempts and five start
     t.mock.timers.tick(900000);
     assert.ok((await start()).id);
   } finally {sql.close();}
+});
+
+test("a web session revoked in flight cannot issue, approve or remove a Telegram link",async()=>{
+  for(const stage of ["issue","approve","remove"]){
+    const {sql,DB,profile,webhook,confirm,start,state}=await setup();
+    try{
+      const pending=stage!=="issue"?await start():null;
+      const code=pending?(await webhook(message(pending.token))).body.text.match(/\d{8}/)[0]:"";
+      if(stage==="remove")assert.equal((await confirm(pending!.id,code)).status,200);
+      const before=state();
+      let changed=false;
+      const prepare=DB.prepare.bind(DB);
+      DB.prepare=query=>{
+        if(!changed && /^(UPDATE|INSERT)/.test(query)){
+          sql.exec("UPDATE sessions SET revoked_at=5 WHERE user_id='a'");
+          changed=true;
+        }
+        return prepare(query);
+      };
+      const response=stage==="issue"?await profile("a","POST",{language:"es"}):
+        stage==="approve"?await confirm(pending!.id,code):await profile("a","DELETE",{id:pending!.id});
+      assert.ok(changed);
+      assert.equal(response.status,401);
+      assert.equal(response.body.code,"AUTH_REQUIRED");
+      assert.deepEqual(state(),before);
+    }finally{sql.close();}
+  }
 });

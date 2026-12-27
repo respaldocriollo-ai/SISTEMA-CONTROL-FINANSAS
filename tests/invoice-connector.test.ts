@@ -211,3 +211,64 @@ test("pagination, backlog and receipt rate are bounded and rejected writes are a
     assert.equal(count("invoice_deliveries"),60);
   } finally {sql.close();}
 });
+
+test("a gap is distinct from a permanent error and a retry succeeds only after predecessor import",async()=>{
+  const {sql,webhook,manage,count,confirm}=await setup();
+  try {
+    const later=[refund,credit,extra(5)];
+    const gap=async()=>{
+      const result=await webhook(later,"delayed");
+      assert.deepEqual(result,{status:422,body:{code:"DELIVERY_SEQUENCE_PENDING",requestId:null}});
+    };
+    await gap();
+    assert.equal(count("invoice_deliveries"),0);
+    assert.equal((await webhook([issued],"first")).status,202);
+    await gap();
+    await confirm([issued],"first");
+    await gap();
+    assert.equal((await webhook([paid],"second")).status,202);
+    await gap();
+    assert.equal(count("invoice_deliveries"),2);
+    assert.equal(count("invoice_delivery_claims"),2);
+    assert.equal(count("invoice_inbox_events"),1);
+    await confirm([paid],"second");
+    const result=await Promise.all([webhook(later,"delayed"),webhook([...later].reverse(),"delayed",{skew:1})]);
+    assert.deepEqual(result.map(v=>v.status),[202,202]);
+    assert.equal(count("invoice_deliveries"),3);
+    assert.equal(count("invoice_delivery_queue"),3);
+    assert.equal(count("invoice_delivery_claims"),5);
+    assert.equal((await webhook([extra(5)],"delayed")).status,409);
+    const pending=(await manage()).body.pending.find((item:{events:unknown[]})=>item.events.length===3);
+    await confirm(pending.events,"delayed");
+    assert.equal((await manage({id:pending.id,action:"confirmed"})).status,201);
+    assert.equal((await webhook(later,"delayed")).status,202);
+    assert.equal(count("invoice_delivery_queue"),2);
+    assert.equal(count("invoice_inbox_events"),5);
+    assert.equal(count("journal_entries"),0);
+    assert.equal((await webhook([{...extra(6),amountMinor:"1"}],"bad")).body.code,"INVALID_DELIVERY");
+  } finally {sql.close();}
+});
+
+test("a predecessor in another family cannot fill a gap or acknowledge that family's queue",async()=>{
+  const {sql,webhook,manage,count,confirm,scope,env}=await setup();
+  try {
+    const assignmentId=sql.prepare("SELECT id FROM book_legal_entity_events WHERE family_id='away' AND book_id='one'").get()!.id;
+    const other={...env,INVOICE_CONNECTOR_SCOPE:JSON.stringify({...scope,assignmentId,familyId:"away"})};
+    const actor={user:"c",family:"away",env:other};
+    await confirm([issued],"home");
+    assert.equal((await webhook([paid],"same")).status,202);
+    const home=(await manage()).body.pending[0];
+    assert.equal((await webhook([paid],"same",{env:other})).body.code,"DELIVERY_SEQUENCE_PENDING");
+    assert.equal((await manage(undefined,"read",actor)).body.pending.length,0);
+    assert.equal((await manage({id:home.id,action:"discarded"},"discard",actor)).status,409);
+    assert.equal((await webhook([issued],"same",{env:other})).status,202);
+    const away=(await manage(undefined,"read",actor)).body.pending;
+    assert.equal(away.length,1);
+    assert.equal(away[0].events[0].kind,"issued");
+    assert.notEqual(away[0].id,home.id);
+    assert.equal((await manage({id:away[0].id,action:"confirmed"},"confirm",actor)).body.code,"DELIVERY_NOT_IMPORTED");
+    assert.equal((await manage({id:away[0].id,action:"discarded"},"discard",actor)).status,201);
+    assert.deepEqual((await manage()).body.pending,[home]);
+    assert.equal(count("journal_entries"),0);
+  } finally {sql.close();}
+});

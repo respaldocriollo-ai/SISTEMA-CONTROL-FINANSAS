@@ -1,5 +1,5 @@
 import type {Database} from "../database.ts";
-import {authenticatedUser} from "../identity/routes.ts";
+import {authenticatedSessionHash,authenticatedUserSql} from "../identity/routes.ts";
 import {readJsonObject} from "../http.ts";
 import type {TelegramBook, TelegramContext, TelegramLink} from "./telegram.ts";
 
@@ -13,7 +13,9 @@ const access=`WITH allowed AS (
  LEFT JOIN family_memberships m ON m.family_id=b.family_id AND m.user_id=u.id AND m.revoked_at IS NULL
  LEFT JOIN cashier_grants g ON m.user_id IS NULL AND g.user_id=u.id AND g.family_id=b.family_id
    AND g.book_id=b.id AND g.revoked_at IS NULL
- WHERE t.user_id=? AND t.linked_at<=? AND t.revoked_at IS NULL AND (t.expires_at IS NULL OR t.expires_at>?)
+ JOIN sessions s ON s.user_id=t.user_id AND s.token_hash=? AND s.revoked_at IS NULL
+   AND s.expires_at>unixepoch('subsec')*1000
+ WHERE t.user_id=? AND t.linked_at<=? AND t.revoked_at IS NULL AND (t.expires_at IS NULL OR t.expires_at>unixepoch('subsec')*1000)
    AND t.chat_id IS NOT NULL AND (m.role IS NOT NULL OR g.id IS NOT NULL)
 )`;
 
@@ -22,12 +24,13 @@ export async function telegramPermissionRoute(request:Request,db:Database,header
   const match=/^\/api\/v1\/books\/([\w-]{1,128})\/telegram$/.exec(url.pathname);
   if (!match) return;
   const json=(data:unknown,status=200)=>Response.json(data,{status,headers});
-  const user=await authenticatedUser(request,db);
+  const session=await authenticatedSessionHash(request);
+  const user=session && await db.prepare(authenticatedUserSql).bind(session,Date.now()).first<{id:string}>();
   if (!user) return json({code:"AUTH_REQUIRED"},401);
   const family=url.searchParams.get("familyId")??"";
-  if(!validId.test(family)) return json({code:"INVALID_INPUT"},400);
+  if(!validId.test(family) || url.searchParams.getAll("familyId").length!==1) return json({code:"INVALID_INPUT"},400);
   const now=Date.now();
-  const scope=[family,match[1],user.id,now,now];
+  const scope=[family,match[1],session,user.id,now];
   if(request.method==="GET") {
     const row=await db.prepare(access+` SELECT a.link_id linkId,a.scope_version revision,a.role,p.alias,
       CASE WHEN p.role=a.role AND p.grant_id IS a.grant_id THEN p.expense ELSE 0 END expense,
@@ -61,7 +64,9 @@ export async function telegramPermissionRoute(request:Request,db:Database,header
 
 // Caller has already validated the webhook and the sender. Never trust aliases
 // supplied by Telegram as a source of roles, grant IDs or resource identifiers.
-export async function telegramContext(db:Database,chatId:number,now:number):Promise<TelegramContext|null> {
+// Delivery timestamps have second precision. Suppress a delayed command for
+// a book whose permission was granted or changed in a later second.
+export async function telegramContext(db:Database,chatId:number,now:number,sentSecond=Number.MAX_SAFE_INTEGER):Promise<TelegramContext|null> {
   if(!Number.isSafeInteger(chatId) || chatId<1) return null;
   const link=await db.prepare(`SELECT t.id,t.user_id userId,t.chat_id chatId,t.linked_at linkedAt,t.expires_at expiresAt,
     t.revoked_at revokedAt,t.scope_version scopeVersion,t.language
@@ -82,12 +87,12 @@ export async function telegramContext(db:Database,chatId:number,now:number):Prom
       AND (p.role<>'cashier' OR EXISTS(SELECT 1 FROM cashier_accounts ca WHERE ca.grant_id=p.grant_id
         AND ca.family_id=b.family_id AND ca.book_id=b.id AND ca.account_id=a.id))
     LEFT JOIN telegram_account_aliases aa ON aa.family_id=a.family_id AND aa.book_id=a.book_id AND aa.account_id=a.id
-    WHERE p.link_id=? AND (p.expense=1 OR p.report=1) AND (
+    WHERE p.link_id=? AND CAST(p.updated_at/1000 AS INTEGER)<=? AND (p.expense=1 OR p.report=1) AND (
       (p.role='cashier' AND EXISTS(SELECT 1 FROM cashier_grants g WHERE g.id=p.grant_id AND g.user_id=p.user_id
         AND g.family_id=p.family_id AND g.book_id=p.book_id AND g.revoked_at IS NULL)) OR
       EXISTS(SELECT 1 FROM family_memberships m WHERE m.user_id=p.user_id AND m.family_id=p.family_id
         AND m.role=p.role AND m.revoked_at IS NULL))
-    ORDER BY p.alias,a.id LIMIT 501`).bind(link.scopeVersion,link.id).all<Row>();
+    ORDER BY p.alias,a.id LIMIT 501`).bind(link.scopeVersion,link.id,sentSecond).all<Row>();
   if(results.length>500) return null;
   const books=new Map<string,TelegramBook>();
   for(const row of results) {

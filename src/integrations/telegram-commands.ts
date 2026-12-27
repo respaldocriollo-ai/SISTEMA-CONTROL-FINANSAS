@@ -1,3 +1,4 @@
+import {tokenHash} from "../identity/crypto.ts";
 import type {Database} from "../database.ts";
 import {journalSummary,postJournalEntry} from "../journal-routes.ts";
 import {telegramPayments} from "./telegram-payments.ts";
@@ -11,10 +12,17 @@ function privateSender(update:Record<string,unknown>) {
   const from=m?.from as Record<string,unknown>|undefined;
   if (!m || chat?.type!=="private" || !from || chat.id!==from.id || from.is_bot!==false ||
       typeof chat.id!=="number" || !Number.isSafeInteger(chat.id) || chat.id<=0 ||
+      typeof m.date!=="number" || !Number.isSafeInteger(m.date) || m.date<1 ||
       typeof m.text!=="string" || !m.text.startsWith("/") || m.text.startsWith("/start ") ||
       Object.keys(m).some(k=>k.startsWith("forward_") || ["sender_chat","via_bot","edit_date",
         "business_connection_id","sender_business_bot","is_automatic_forward"].includes(k))) return;
   return chat.id;
+}
+// Redelivery must represent the same command, not merely reuse update_id.
+// This is called only after privateSender and telegramStep validated the message.
+function deliveryHash(update:Record<string,unknown>,chat:number) {
+  const message=update.message as Record<string,unknown>;
+  return tokenHash(JSON.stringify([chat,update.update_id,message.message_id,message.date,message.text]));
 }
 type Snapshot={revision:number;state:string;pending:string|null;expires:number};
 
@@ -27,10 +35,15 @@ function reply(chat_id:number,text:string) {
 export async function telegramCommand(db:Database,update:Record<string,unknown>,headers:Headers) {
   const chat=privateSender(update);
   if(!chat) return;
+  return transition(db,update,headers,chat);
+}
+
+async function transition(db:Database,update:Record<string,unknown>,headers:Headers,chat:number,
+  retry?:{id:string;scopeVersion:number}):Promise<ReturnType<typeof reply>|undefined>{
   const now=Date.now();
-  const context=await telegramContext(db,chat,now);
+  const context=await telegramContext(db,chat,now,(update.message as {date:number}).date);
   const link=context?.link;
-  if(!context || !link) return;
+  if(!context || !link || (retry && (link.id!==retry.id || link.scopeVersion!==retry.scopeVersion))) return;
   const saved=await db.prepare(`SELECT revision,state_json state,pending_json pending,expires_at expires
     FROM telegram_state WHERE link_id=?`).bind(link.id).first<Snapshot>();
   const previous:TelegramState|null=saved && saved.expires>now ? JSON.parse(saved.state) : null;
@@ -40,25 +53,30 @@ export async function telegramCommand(db:Database,update:Record<string,unknown>,
   let revision=saved?.revision??0;
   if (previous && saved?.pending) {
     // Replay only the original confirmation, not a later unrelated command.
-    const pending:TelegramAction=JSON.parse(saved.pending);
+    const pending:TelegramAction & {deliveryHash?:string}=JSON.parse(saved.pending);
     const event=pending.kind==="expense"?pending.confirmationUpdateId:pending.sourceUpdateId;
     if(event!==update.update_id) return reply(chat,link.language==="es"?
       "Procesando la operación anterior. Revisa el diario antes de volver a intentarlo.":
       "Previous request is processing. Check the journal before retrying.");
+    if(step.code!=="duplicate" || pending.deliveryHash!==await deliveryHash(update,chat)) return;
     action=pending;
   } else {
     if (step.code==="duplicate") return;
     // An expired state can be overwritten but an old request may never recreate
     // a state after its scope was revoked.
+    const pending=action?JSON.stringify({...action,deliveryHash:await deliveryHash(update,chat)}):null;
     const result=await db.prepare(`INSERT INTO telegram_state(link_id,revision,state_json,pending_json,expires_at)
       SELECT id,?,?,?,? FROM telegram_links WHERE id=? AND scope_version=? AND chat_id=?
-        AND revoked_at IS NULL AND linked_at IS NOT NULL AND (expires_at IS NULL OR expires_at>?)
+        AND revoked_at IS NULL AND linked_at IS NOT NULL AND (expires_at IS NULL OR expires_at>unixepoch('subsec')*1000)
+        AND EXISTS(SELECT 1 FROM users u WHERE u.id=telegram_links.user_id AND u.disabled_at IS NULL)
         AND COALESCE((SELECT revision FROM telegram_state WHERE link_id=?),0)=?
       ON CONFLICT(link_id) DO UPDATE SET revision=excluded.revision,state_json=excluded.state_json,
         pending_json=excluded.pending_json,expires_at=excluded.expires_at`)
-      .bind(revision+1,JSON.stringify(step.state),action?JSON.stringify(action):null,now+300000,
-        link.id,link.scopeVersion,chat,now,link.id,revision).run();
-    if(!result.meta.changes) return;
+      .bind(revision+1,JSON.stringify(step.state),pending,now+300000,
+        link.id,link.scopeVersion,chat,link.id,revision).run();
+    // Re-evaluate an overlapping delivery at most once, never on a new binding
+    // or after a change of permissions. Older messages remain stale.
+    if(!result.meta.changes)return retry?undefined:transition(db,update,headers,chat,link);
     revision++;
   }
   if(!action) return step.reply ? reply(chat,step.reply) : undefined;
@@ -82,9 +100,11 @@ export async function telegramCommand(db:Database,update:Record<string,unknown>,
     }
   }
   const done=await db.prepare(`UPDATE telegram_state SET pending_json=NULL,revision=revision+1 WHERE link_id=? AND revision=?
-    AND pending_json IS NOT NULL AND EXISTS(SELECT 1 FROM telegram_links WHERE id=? AND scope_version=? AND chat_id=?
-      AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?))`)
-    .bind(link.id,revision,link.id,link.scopeVersion,chat,Date.now()).run();
+    AND pending_json IS NOT NULL AND expires_at>unixepoch('subsec')*1000
+    AND EXISTS(SELECT 1 FROM telegram_links t JOIN users u ON u.id=t.user_id AND u.disabled_at IS NULL
+      WHERE t.id=? AND t.scope_version=? AND t.chat_id=? AND t.revoked_at IS NULL
+      AND (t.expires_at IS NULL OR t.expires_at>unixepoch('subsec')*1000))`)
+    .bind(link.id,revision,link.id,link.scopeVersion,chat).run();
   if(!done.meta.changes) return;
   return reply(chat,text??(link.language==="es"?"No se pudo confirmar la operación. Revisa el diario.":"Could not confirm the operation. Check the journal."));
 }
