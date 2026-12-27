@@ -43,11 +43,18 @@ SELECT t.payableMinor,t.receivableMinor,c.id AS contractId,c.name AS contractNam
   CASE WHEN d.obligation_id IS NULL THEN NULL WHEN o.kind='loan' THEN
     json_object('principalMinor',CAST(d.principal_minor AS TEXT),'interestMinor',CAST(d.interest_minor AS TEXT),'feeMinor',CAST(d.fee_minor AS TEXT))
     ELSE json_object('statementMinor',CAST(d.statement_minor AS TEXT),'minimumMinor',CAST(d.minimum_minor AS TEXT)) END AS detailsJson,
-  (SELECT json_group_array(json_object('entryId',entry_id,'effectiveDate',effective_date,
+  CASE WHEN o.kind IN ('loan','card') THEN
+    (SELECT json_group_array(json_object('financeEventId',event_id,'effectiveDate',effective_date,
+      'amountMinor',CAST(amount_minor AS TEXT),'principalMinor',CAST(principal_minor AS TEXT),
+      'interestMinor',CAST(interest_minor AS TEXT),'feeMinor',CAST(fee_minor AS TEXT),
+      'method',method,'reversalOf',reversal_of_event_id))
+      FROM (SELECT * FROM finance_allocations WHERE family_id=o.family_id AND book_id=o.book_id
+        AND obligation_id=o.id ORDER BY revision))
+  ELSE (SELECT json_group_array(json_object('entryId',entry_id,'effectiveDate',effective_date,
       'amountMinor',CAST(amount_minor AS TEXT),'reversed',json(CASE WHEN reversal_id IS NULL THEN 'false' ELSE 'true' END),
       'unlinkedReason',unlinked_reason))
     FROM (SELECT * FROM obligation_payments WHERE family_id=o.family_id AND book_id=o.book_id
-      AND obligation_id=o.id ORDER BY revision)) AS paymentsJson
+      AND obligation_id=o.id ORDER BY revision)) END AS paymentsJson
 FROM totals t LEFT JOIN page p ON 1
 LEFT JOIN obligations o ON o.family_id=? AND o.book_id=? AND o.id=p.id
 LEFT JOIN finance_schedule_details d ON d.family_id=o.family_id AND d.book_id=o.book_id AND d.obligation_id=o.id

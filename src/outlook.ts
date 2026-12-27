@@ -62,7 +62,10 @@ export const outlookQuery = `WITH components AS (
         AND r.reversal_of_entry_id=p.entry_id AND r.effective_date<=?)
       AND NOT EXISTS (SELECT 1 FROM obligation_events u WHERE u.family_id=p.family_id AND u.book_id=p.book_id
         AND u.obligation_id=p.obligation_id AND u.action='unlink' AND u.linked_revision=p.revision)
-  ),0) AS remaining
+  ),0)-CASE WHEN o.kind IN ('loan','card') THEN COALESCE((
+    SELECT SUM(a.amount_minor) FROM finance_allocations a
+    WHERE a.family_id=o.family_id AND a.book_id=o.book_id AND a.obligation_id=o.id AND a.effective_date<=?
+  ),0) ELSE 0 END AS remaining
   FROM obligations o
   WHERE o.family_id=? AND o.book_id=? AND o.due_date<=?
     AND NOT EXISTS (SELECT 1 FROM obligation_events c WHERE c.family_id=o.family_id AND c.book_id=o.book_id
@@ -98,7 +101,7 @@ interface OutlookRow {
 
 export function outlookParams(family:string,book:string,today:string,through:string) {
   const asOf=[family,book,today];
-  return [...asOf,...asOf,...asOf,...asOf,family,book,today,today,family,book,through,today,today,today];
+  return [...asOf,...asOf,...asOf,...asOf,family,book,today,today,today,family,book,through,today,today,today];
 }
 
 export async function outlookRoute(request: Request,db: Database,headers: Headers) {

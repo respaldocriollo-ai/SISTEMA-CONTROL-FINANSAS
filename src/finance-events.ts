@@ -54,13 +54,24 @@ export async function financeEventRoute(request:Request,db:Database,headers:Head
   if(request.method==="GET"){
     const cursor=url.searchParams.get("before")??"9007199254740991";
     if(!/^[1-9]\d{0,15}$/.test(cursor) || !Number.isSafeInteger(Number(cursor))) return error("INVALID_CURSOR");
-    const {results}=await db.prepare(`SELECT id,sequence,effective_date effectiveDate,recorded_at recordedAt,
-      reversal_of_event_id reversalOf,reason,external_reference reference,${projection}
-      FROM finance_events WHERE family_id=? AND book_id=? AND contract_id=? AND sequence<? ORDER BY sequence DESC LIMIT 51`)
-      .bind(...scope,Number(cursor)).all<Components & {sequence:number}>();
-    const events=results.slice(0,50).map(row=>({...row,principalMinor:String(row.principalMinor),
-      interestMinor:String(row.interestMinor),feeMinor:String(row.feeMinor)}));
-    return json({currency:terms.currency,events,nextBefore:results.length>50?events.at(-1)!.sequence:null});
+    // Capture the latest book balance and its first page in one snapshot.
+    const first=!url.searchParams.has("before");
+    const {results}=await db.prepare(`WITH latest AS MATERIALIZED (
+      SELECT CAST(balance_minor AS TEXT) AS balanceMinor,CAST(drawn_minor AS TEXT) AS drawnMinor
+      FROM finance_event_balances WHERE family_id=? AND book_id=? AND contract_id=? AND ?=1
+      ORDER BY sequence DESC LIMIT 1
+    )
+    SELECT id,sequence,effective_date effectiveDate,recorded_at recordedAt,
+      reversal_of_event_id reversalOf,reason,external_reference reference,${projection},
+      obligation_id obligationId,obligation_revision obligationRevision,latest.balanceMinor,latest.drawnMinor
+      FROM finance_events LEFT JOIN latest ON 1
+      WHERE family_id=? AND book_id=? AND contract_id=? AND sequence<? ORDER BY sequence DESC LIMIT 51`)
+      .bind(...scope,Number(first),...scope,Number(cursor))
+      .all<Components & {sequence:number;balanceMinor:string|null;drawnMinor:string|null}>();
+    const events=results.slice(0,50).map(({balanceMinor,drawnMinor,...row})=>({...row,
+      principalMinor:String(row.principalMinor),interestMinor:String(row.interestMinor),feeMinor:String(row.feeMinor)}));
+    const balance=first?{balanceMinor:results[0]?.balanceMinor??"0",drawnMinor:results[0]?.drawnMinor??"0"}:{};
+    return json({currency:terms.currency,events,nextBefore:results.length>50?events.at(-1)!.sequence:null,...balance});
   }
   if(request.method!=="POST") return error("METHOD_NOT_ALLOWED",405);
   if(request.headers.get("origin")!==url.origin) return error("ORIGIN_REQUIRED",403);
@@ -72,6 +83,16 @@ export async function financeEventRoute(request:Request,db:Database,headers:Head
   const common=["currency","sequence","effectiveDate","reason","reference"];
   const allowed=common.concat(reversalOf===null?["operation","principalMinor","interestMinor","feeMinor","cashId",
     "purchaseId","interestId","feeId","method","purchaseEventId"]:["reversalOf"]);
+  // Preserve the exact pre-0040 fingerprint for every unallocated operation.
+  let obligationId:string|null=null,obligationRevision:number|null=null;
+  if(Object.hasOwn(body,"obligationId") || Object.hasOwn(body,"obligationRevision")){
+    if(reversalOf!==null || body.operation!=="payment" || typeof body.obligationId!=="string" ||
+      !id.test(body.obligationId) || typeof body.obligationRevision!=="number" ||
+      !Number.isSafeInteger(body.obligationRevision) || body.obligationRevision<1) return error("INVALID_INPUT");
+    obligationId=body.obligationId;
+    obligationRevision=body.obligationRevision;
+    allowed.push("obligationId","obligationRevision");
+  }
   if(Object.keys(body).some(k=>!allowed.includes(k)) || currency!==terms.currency || !validDate(effectiveDate) ||
     typeof sequence!=="number" || !Number.isSafeInteger(sequence) || sequence<1 ||
     (reversalOf!==null && (typeof reversalOf!=="string" || !id.test(reversalOf)))) return error("INVALID_INPUT");
@@ -92,9 +113,21 @@ export async function financeEventRoute(request:Request,db:Database,headers:Head
   if(previous) return previous;
   if(terms.archived) return error("CONTRACT_ARCHIVED",409);
   if((reversalOf || effectiveDate<today) && !reason.trim()) return error("REASON_REQUIRED",422);
-  const part=reversalOf ? await db.prepare(`SELECT ${projection} FROM finance_events WHERE family_id=? AND book_id=?
-    AND contract_id=? AND id=? AND reversal_of_event_id IS NULL AND effective_date<=?`)
-    .bind(...scope,reversalOf,effectiveDate).first<Components>() : parse(body);
+  let part:Components|null;
+  if(reversalOf){
+    // The caller never chooses the installment for a reversal. SQL checks
+    // the observed revision again when the new event is inserted.
+    const original=await db.prepare(`SELECT ${projection},obligation_id obligationId,
+        (SELECT o.revision FROM obligation_status o WHERE o.family_id=e.family_id AND o.book_id=e.book_id
+          AND o.id=e.obligation_id) obligationRevision
+      FROM finance_events e WHERE family_id=? AND book_id=? AND contract_id=?
+        AND id=? AND reversal_of_event_id IS NULL AND effective_date<=?`)
+      .bind(...scope,reversalOf,effectiveDate).first<Components & {obligationId:string|null;obligationRevision:number|null}>();
+    if(!original) return error("INVALID_OPERATION",422);
+    obligationId=original.obligationId;
+    obligationRevision=original.obligationRevision;
+    part=original;
+  }else part=parse(body);
   if(!part) return error("INVALID_OPERATION",422);
   const base={familyId:family,bookId:book,currency};
   const account=(value:string|null,kind:"income"|"expense"|"cash")=>value ? {...base,id:value,kind} : undefined;
@@ -110,11 +143,13 @@ export async function financeEventRoute(request:Request,db:Database,headers:Head
     const result=await db.prepare(`INSERT INTO finance_events
       (family_id,book_id,id,contract_id,sequence,currency,operation,effective_date,recorded_at,actor_id,reason,
        external_reference,idempotency_key,fingerprint,principal_minor,interest_minor,fee_minor,cash_account_id,
-       purchase_account_id,interest_category_id,fee_category_id,method,purchase_event_id,reversal_of_event_id,local_today)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+       purchase_account_id,interest_category_id,fee_category_id,method,purchase_event_id,reversal_of_event_id,local_today,
+       obligation_id,obligation_revision)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
       .bind(family,book,event,contract,sequence,currency,part.operation,effectiveDate,now,user.id,reason.trim()||null,
         reference.trim()||null,key,fingerprint,part.principalMinor,part.interestMinor,part.feeMinor,part.cashId,
-        part.purchaseId,part.interestId,part.feeId,part.method,part.purchaseEventId,reversalOf,today).run();
+        part.purchaseId,part.interestId,part.feeId,part.method,part.purchaseEventId,reversalOf,today,
+        obligationId,obligationRevision).run();
     if(result.meta.changes===1) return json({id:event,sequence},201);
   } catch(cause) {
     if(!(cause instanceof Error) || !/FINANCE_|UNIQUE constraint failed|CHECK constraint failed|FOREIGN KEY constraint failed/.test(cause.message)) throw cause;
@@ -122,7 +157,7 @@ export async function financeEventRoute(request:Request,db:Database,headers:Head
     if(prior) return prior;
     const code=cause.message.match(/\bFINANCE_[A-Z_]+\b/)?.[0];
     if(code==="FINANCE_SCOPE_DENIED") return error("NOT_FOUND",404);
-    if(code && /^FINANCE_(OVERPAYMENT|LIMIT_EXCEEDED|DATE_INVALID|OPERATION_INVALID|AMOUNT_INVALID|ACCOUNT_INVALID|METHOD_INVALID|REASON_REQUIRED|REFUND_INVALID|SHARED_CASH)$/.test(code))
+    if(code && /^FINANCE_(OVERPAYMENT|LIMIT_EXCEEDED|DATE_INVALID|OPERATION_INVALID|AMOUNT_INVALID|ACCOUNT_INVALID|METHOD_INVALID|REASON_REQUIRED|REFUND_INVALID|SHARED_CASH|SCHEDULE_REQUIRED|SCHEDULE_MISMATCH|SCHEDULE_EXCESS)$/.test(code))
       return error(code,422);
     return error(code??"FINANCE_CONFLICT",409);
   }

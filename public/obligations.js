@@ -10,7 +10,8 @@ const copy = {
     unpaid:"Saldo al corte después del pago previsto, sin cargos nuevos",
     title:"Por cobrar y pagar", create:"Registrar obligación", save:"Guardar obligación",
     help:"Registra cada vencimiento por separado. Una obligación no mueve dinero. Vincula un ingreso o gasto ya registrado para reflejar el cobro o pago.",
-    forecast:"Préstamos y tarjetas solo sirven para prever vencimientos. No contabilices capital como ingreso ni como gasto.",
+    cash:"Efectivo", transfer:"Transferencia", deposit:"Depósito", reversal:"Reverso", installment:"Abono",
+    forecast:"Este vencimiento es una previsión. Si el contrato tiene la opción Movimientos, registra allí el abono y selecciona esta cuota. El capital no es un ingreso ni un gasto.",
     kind:"Concepto", invoice:"Factura", loan:"Préstamo", card:"Tarjeta", other:"Otro",
     direction:"Operación", receivable:"Por cobrar", payable:"Por pagar", both:"Ambas",
     amount:"Importe", counterparty:"Persona o entidad", dueDate:"Vencimiento", note:"Nota (opcional)",
@@ -36,7 +37,8 @@ const copy = {
     unpaid:"Statement balance after the planned payment, before new charges",
     title:"Receivables and payables", create:"Record obligation", save:"Save obligation",
     help:"Record each due date separately. An obligation does not move money. Link a recorded income or expense to reflect collection or payment.",
-    forecast:"Loans and cards are due date forecasts only. Do not record principal as income or spending.",
+    cash:"Cash", transfer:"Transfer", deposit:"Deposit", reversal:"Reversal", installment:"Payment",
+    forecast:"This due date is a forecast. If Transactions is available on the contract, record the payment there and select this installment. Principal is neither income nor spending.",
     kind:"Type", invoice:"Invoice", loan:"Loan", card:"Card", other:"Other",
     direction:"Direction", receivable:"Receivable", payable:"Payable", both:"Both",
     amount:"Amount", counterparty:"Person or organization", dueDate:"Due date", note:"Note (optional)",
@@ -260,6 +262,14 @@ export function createObligations(locale,parseAmount,formatAmount,route,onChange
     const w = copy[language], list = node("ul");
     for (const payment of row.payments) {
       const item = node("li",payment.effectiveDate+" · "+money(payment.amountMinor));
+      if (payment.financeEventId) {
+        item.append(node("p",(payment.reversalOf?w.reversal:w.installment)+" · "+w[payment.method]));
+        for (const key of ["principalMinor","interestMinor","feeMinor"]) {
+          if (payment[key]!=="0") item.append(node("p",w[key]+" · "+money(payment[key])));
+        }
+        list.append(item);
+        continue;
+      }
       if (payment.reversed) item.append(node("p",w.reversed));
       if (payment.unlinkedReason) item.append(node("p",w.unlinked+" · "+payment.unlinkedReason));
       if (!payment.reversed && !payment.unlinkedReason && !row.cancelledAt && manager()) item.append(reasonForm(row,payment));

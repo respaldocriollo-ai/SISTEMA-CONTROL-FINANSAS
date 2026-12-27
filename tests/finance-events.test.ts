@@ -79,3 +79,83 @@ test("card event records expense before settlement and rejects a refund beyond t
     assert.equal(sql.prepare("SELECT COUNT(*) n FROM result_lines_v2 WHERE effective_date>='2024-02-01'").get()?.n,0);
   }finally{sql.close();}
 });
+
+test("installment payments bind a current revision, survive retries and reverse into their original schedule",async()=>{
+  const {sql,send,call,id}=await setup();
+  try{
+    const blank=(await send()).body;
+    assert.deepEqual([blank.balanceMinor,blank.drawnMinor],["0","0"]);
+    const due={kind:"loan",direction:"payable",contractId:id,currency:"USD",counterparty:"Bank",amountMinor:"11000",
+      dueDate:"2024-02-01",breakdown:{principalMinor:"10000",interestMinor:"1000",feeMinor:"0"}};
+    const dueId=(await call("obligations","POST",due)).body.id;
+    assert.ok(dueId);
+    const status=async()=> (await call("obligations")).body.obligations[0];
+    assert.equal((await send(principal,"draw")).status,201);
+    const part={...payment,principalMinor:"5000",interestMinor:"500",obligationId:dueId,obligationRevision:1};
+    assert.equal((await send(payment,"none")).body.code,"FINANCE_SCHEDULE_REQUIRED");
+    for(const patch of [{obligationId:""}, {obligationRevision:null},{obligationRevision:"1"},{obligationRevision:0},
+        {obligationId:undefined},{obligationRevision:undefined},{operation:"disbursement"}]) {
+      assert.equal((await send({...part,...patch},"bad")).status,400);
+    }
+    assert.equal((await send({...part,obligationId:"missing"},"w")).status,409);
+    assert.equal((await send({...part,interestMinor:"1001"},"large")).status,422);
+    const [first,repeated]=await Promise.all([send(part,"left"),send(part,"left")]);
+    assert.equal(first.status,201,JSON.stringify(first));
+    assert.deepEqual(first,repeated);
+    assert.equal((await send({...part,obligationId:"other"},"left")).status,409);
+    const partial=await status();
+    assert.deepEqual([partial.paidMinor,partial.remainingMinor,partial.revision],["5500","5500",2]);
+    assert.equal((await call("outlook")).body.payable.totalMinor,"5500");
+    assert.equal(partial.payments[0].financeEventId,first.body.id);
+    assert.equal((await send({...part,sequence:3},"stale")).body.code,"FINANCE_SCHEDULE_CONFLICT");
+    const second=await send({...part,sequence:3,obligationRevision:2},"right");
+    assert.equal(second.status,201,JSON.stringify(second));
+    assert.equal((await status()).remainingMinor,"0");
+    assert.equal((await call("outlook")).body.payable.totalMinor,"0");
+    assert.equal((await call("obligations?state=open&contractId="+id)).body.obligations.length,0);
+    const list=(await send()).body;
+    assert.deepEqual([list.balanceMinor,list.drawnMinor],["90000","100000"]);
+    assert.deepEqual(list.events.map((row:{obligationId:string;obligationRevision:number})=>
+      [row.obligationId,row.obligationRevision]),[[dueId,2],[dueId,1],[null,null]]);
+    const older=(await send(undefined,"","a",true,undefined,"one","&before=3")).body;
+    assert.ok(!("balanceMinor" in older) && !("drawnMinor" in older));
+    assert.equal(older.events.length,2);
+    const undo={...common,sequence:4,reversalOf:first.body.id,reason:"Wrong amount"};
+    assert.equal((await send({...undo,obligationId:dueId,obligationRevision:3},"manual")).status,400);
+    const reversed=await send(undo,"reverse");
+    assert.equal(reversed.status,201,JSON.stringify(reversed));
+    assert.deepEqual(await send(undo,"reverse"),reversed);
+    const reopened=await status();
+    assert.deepEqual([reopened.paidMinor,reopened.remainingMinor,reopened.revision],["5500","5500",4]);
+    assert.equal((await call("outlook")).body.payable.totalMinor,"5500");
+    assert.equal(reopened.payments[2].amountMinor,"-5500");
+    assert.equal(reopened.payments[2].reversalOf,first.body.id);
+    assert.equal((await send()).body.events[0].obligationId,dueId);
+    assert.equal((await send()).body.events[0].obligationRevision,3);
+    assert.equal((await send({...part,sequence:5,obligationRevision:4},"again")).status,201);
+    assert.equal((await status()).remainingMinor,"0");
+    assert.equal(sql.prepare("SELECT SUM(amount_minor) n FROM finance_allocations").get()?.n,11000);
+    assert.equal(sql.prepare("SELECT SUM(result_minor) n FROM result_lines_v2").get()?.n,-1000);
+    assert.equal(sql.prepare("SELECT SUM(signed_minor) n FROM cash_lines_v2").get()?.n,89000);
+    assert.equal(sql.prepare("SELECT COUNT(*) n FROM journal_entries").get()?.n,0);
+  }finally{sql.close();}
+});
+
+test("a credit card installment caps payments at the selected amount without recording its expense twice",async()=>{
+  const {sql,send,call,id}=await setup("card");
+  try {
+    const due={kind:"card",direction:"payable",contractId:id,currency:"USD",counterparty:"Bank",amountMinor:"1500",
+      dueDate:"2024-02-01",breakdown:{statementMinor:"6000",minimumMinor:"300"}};
+    const obligationId=(await call("obligations","POST",due)).body.id;
+    assert.ok(obligationId);
+    assert.equal((await send({...common,operation:"purchase",purchaseId:"expense",principalMinor:"6000"},"buy")).status,201);
+    const settle={...common,operation:"payment",cashId:"cash",method:"cash",principalMinor:"1500",sequence:2,
+      obligationId,obligationRevision:1};
+    assert.equal((await send({...settle,principalMinor:"1501"},"excess")).body.code,"FINANCE_SCHEDULE_EXCESS");
+    assert.equal((await send(settle,"settle")).status,201);
+    assert.equal((await call("obligations")).body.payableMinor,"0");
+    const snapshot=(await send()).body;
+    assert.deepEqual([snapshot.balanceMinor,snapshot.drawnMinor],["4500","0"]);
+    assert.equal(sql.prepare("SELECT SUM(result_minor) n FROM result_lines_v2").get()?.n,-6000);
+  } finally {sql.close();}
+});
