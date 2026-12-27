@@ -54,7 +54,7 @@ export function createFinanceEvents(locale,parseAmount,formatAmount,route,lock,o
     const t=(es,en)=>locale()==="es"?es:en;
     const money=value=>formatAmount(String(value),locale(),book.currency);
     const card=row.kind==="card", lent=row.kind==="lent";
-    const writable=!row.archivedAt && ["owner","administrator"].includes(book.role);
+    const writable=!row.readOnly && !row.archivedAt && ["owner","administrator"].includes(book.role);
     const labels={
       disbursement:t("Desembolso","Disbursement"),payment:lent?t("Cobro","Collection"):t("Pago","Payment"),
       purchase:t("Compra","Purchase"),charge:t("Intereses y comisiones","Interest and fees"),
@@ -70,7 +70,7 @@ export function createFinanceEvents(locale,parseAmount,formatAmount,route,lock,o
     actions.className=header.className="contract-tools";
     button(header,t("Actualizar movimientos","Refresh transactions"),()=>open(book,today,row,trigger));
     button(header,t("Cerrar movimientos","Close transactions"),()=>{reset();if(trigger.isConnected) trigger.focus();else document.querySelector("#finance-contracts > summary").focus();});
-    const notice=node("p",t("Cada movimiento confirmado actualiza tus cuentas. No lo registres otra vez en el diario.","Each confirmed transaction updates your accounts. Do not record it again in the journal."));
+    const notice=node("p",!writable?t("Solo consulta. Puedes revisar el historial sin modificarlo.","Read only. You can view the history without making changes."):t("Cada movimiento confirmado actualiza tus cuentas. No lo registres otra vez en el diario.","Each confirmed transaction updates your accounts. Do not record it again in the journal."));
     element.replaceChildren(heading,node("p",row.counterparty),summary,notice,header,message,actions,editor,history);
     element.hidden=false;
     focus(heading);

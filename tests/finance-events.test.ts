@@ -159,3 +159,38 @@ test("a credit card installment caps payments at the selected amount without rec
     assert.equal(sql.prepare("SELECT SUM(result_minor) n FROM result_lines_v2").get()?.n,-6000);
   } finally {sql.close();}
 });
+
+test("pilot scope and read-only switch stop new postings and preserve history",async()=>{
+  const {sql,send,id}=await setup();
+  try{
+    assert.equal((await send(principal,"pilot")).status,201);
+    const path="https://app.test/api/v1/books/one/finance/contracts";
+    const get=async (suffix:string,flags:Record<string,string>,post=false)=>{
+      const request=new Request(path+suffix+"?familyId=home",{
+        method:post?"POST":"GET",headers:{cookie:"__Host-finansas_session="+"a".repeat(64),origin:"https://app.test",
+          "content-type":"application/json","idempotency-key":"pilot-payment"},
+        body:post?JSON.stringify(payment):undefined});
+      const res=await worker.fetch(request,{DB:adapter(sql),...flags});
+      return {status:res.status,body:await res.json()};
+    };
+    const target="/"+id+"/events";
+    const base={FINANCE_EVENTS_ENABLED:"true",FINANCE_EVENTS_FAMILY:"home"};
+    assert.equal((await get("",base)).body.financeEventsWritable,true);
+    for(const scope of ["","away"]){
+      const flags={...base,FINANCE_EVENTS_FAMILY:scope};
+      assert.equal((await get("",flags)).body.financeEventsEnabled,false);
+      assert.equal((await get(target,flags)).status,404);
+      assert.equal((await get(target,flags,true)).status,404);
+    }
+    for(const enabled of ["true","false"]){
+      const flags={...base,FINANCE_EVENTS_ENABLED:enabled,FINANCE_EVENTS_READ_ONLY:"true"};
+      const {body}=await get("",flags);
+      assert.equal(body.financeEventsEnabled,true);
+      assert.equal(body.financeEventsWritable,false);
+      assert.equal((await get(target,flags,true)).status,404);
+      const history=await get(target,flags);
+      assert.equal(history.status,200);
+      assert.equal(history.body.events.length,1);
+    }
+  } finally {sql.close();}
+});

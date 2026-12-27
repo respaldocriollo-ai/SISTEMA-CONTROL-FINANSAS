@@ -131,3 +131,10 @@ GET books/{book}/outlook con familyId y days=7, 30 o 90. Desde la fecha de la zo
 
 ### Existencias físicas
 Todas las operaciones usan /api/v1/books/{book}/inventory con familyId. GET acepta state=active|archived|low, search y offset. export=1 solicita el catálogo completo, 422 si supera 1000. POST recibe sku, name, unit y minimumMilli. PATCH /{id} recibe revision y catálogo editado o archived. POST /{id}/movements usa revision, kind=in|out|adjustment, quantityMilli, effectiveDate y reason. Los dos POST exigen Idempotency-Key. GET de movimientos pagina por offset. La unidad queda fija tras el primer movimiento y archivar requiere saldo cero. Una salida retroactiva no puede dejar saldos negativos intermedios. Las entradas físicas no sustituyen facturas o asientos de compra.
+
+## Protección y financiación · versión local 0042
+
+- [Delegación por titular](delegacion-dispositivos.md). GET y PUT en `/api/v1/device-delegations?familyId=…`. El permiso solo opera entre el titular que lo concede y el administrador seleccionado. El cambio requiere código fresco y revisión vigente.
+- [Simulación de cuotas](simulador-cuotas.md). Solo navegador. Usa el código de moneda del proyecto con escala de 0 a 4 decimales.
+- El informe de resultados distingue `own_card_accrual` (compra, cargo o devolución financiera sin movimiento de caja) de `credit_card` (método de una operación de diario). El primero solo aparece en respuestas de informes. No es válido como método de entrada.
+- En contratos, `financeEventsEnabled` permite consultar movimientos y `financeEventsWritable` informa si el rol y el entorno permiten altas. Las restricciones del servidor son obligatorias aunque el navegador envíe una petición manual. Solo se escribe con `FINANCE_EVENTS_ENABLED=true`. Con `FINANCE_EVENTS_READ_ONLY=true` se accede al histórico aunque se desactive la captura y se rechazan nuevas operaciones, incluidos reversos. El valor exacto de `FINANCE_EVENTS_FAMILY`, cuando se define, limita ambas capacidades a una familia. Un valor vacío no habilita ninguna. Esta opción no restringe la gestión previa del catálogo ni elimina registros de informes o saldos.

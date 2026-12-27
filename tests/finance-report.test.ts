@@ -29,7 +29,7 @@ test("monthly detail matches categories for card refunds, reversals and subseque
     assert.equal(jan.expenseMinor,"4800");
     assert.equal(jan.categories[0].expenseMinor,"4800");
     const credit=jan.transactions.find((t:{financeOperation:string})=>t.financeOperation==="refund");
-    assert.deepEqual(credit.payments,[{method:"credit_card",amountMinor:"1200",signedMinor:"-1200"}]);
+    assert.deepEqual(credit.payments,[{method:"own_card_accrual",amountMinor:"1200",signedMinor:"-1200"}]);
     await post({reversalOf:refund.id});
     const corrected=await report();
     validateProjectReport(corrected,period);

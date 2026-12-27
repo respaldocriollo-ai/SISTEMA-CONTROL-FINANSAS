@@ -39,6 +39,8 @@ import { identityRoute } from "./identity/routes.ts";
 interface Environment extends TelegramLinkConfiguration {
   APP_VERSION?: string;
   FINANCE_EVENTS_ENABLED?: string;
+  FINANCE_EVENTS_READ_ONLY?: string;
+  FINANCE_EVENTS_FAMILY?: string;
   DB?: Database;
   TOTP_KEY?: string;
   PASSWORD_EXECUTOR?: PasswordExecutorBinding;
@@ -115,11 +117,16 @@ export default {
           if (outlook) return outlook;
         }
         if (path.includes("/finance/contracts")) {
-          if (env.FINANCE_EVENTS_ENABLED==="true" && path.endsWith("/events")) {
+          const family=new URL(request.url).searchParams.get("familyId");
+          const withinPilot=env.FINANCE_EVENTS_FAMILY===undefined ||
+            (!!env.FINANCE_EVENTS_FAMILY && family===env.FINANCE_EVENTS_FAMILY);
+          const readOnly=env.FINANCE_EVENTS_READ_ONLY==="true";
+          const readable=withinPilot && (env.FINANCE_EVENTS_ENABLED==="true" || readOnly);
+          if (readable && (!readOnly || request.method==="GET") && path.endsWith("/events")) {
             const event=await financeEventRoute(request,env.DB,new Headers(headers));
             if(event) return event;
           }
-          const contracts = await financeContractsRoute(request, env.DB, new Headers(headers), env.FINANCE_EVENTS_ENABLED==="true");
+          const contracts = await financeContractsRoute(request, env.DB, new Headers(headers), readable, readOnly);
           if (contracts) return contracts;
         }
         if (path.includes("/obligations")) {

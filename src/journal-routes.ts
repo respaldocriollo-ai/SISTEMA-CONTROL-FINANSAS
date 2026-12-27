@@ -233,7 +233,7 @@ export async function journalRoute(request: Request, db: Database, headers: Head
           NULL,NULL,c.name,CASE WHEN f.reversal_of_event_id IS NULL THEN f.reason END,f.recorded_at,
           'finance:'||f.reversal_of_event_id||':'||p.ordinal,CASE WHEN f.reversal_of_event_id IS NOT NULL THEN f.reason END,
           NULL,NULL,NULL,'finance:'||r.id||':'||p.ordinal,a.name,
-          json_array(json_object('method',COALESCE(f.method,'credit_card'),'amountMinor',CAST(p.amount_minor AS TEXT))),
+          json_array(json_object('method',COALESCE(f.method,'own_card_accrual'),'amountMinor',CAST(p.amount_minor AS TEXT))),
           f.operation
         FROM finance_events f JOIN finance_postings p ON p.family_id=f.family_id AND p.book_id=f.book_id AND p.event_id=f.id
         JOIN ledger_accounts a ON a.family_id=p.family_id AND a.book_id=p.book_id AND a.id=p.account_id

@@ -86,6 +86,7 @@ const copy = {
     "attendance-record-label": "Marcar este ingreso como atención profesional",
     attendanceRecordHelp: "Una entrada por atención. Usa efectivo, transferencia, depósito, tarjeta de crédito o débito, u otro. Todos los pagos van a esta caja. No anotes nombres ni datos clínicos.",
     attendanceInvalid: "Para detallar una atención, registra un ingreso con métodos explícitos en la caja seleccionada.",
+    own_card_accrual: "Tarjeta propia · sin movimiento de caja",
     cash: "Efectivo", card: "Tarjeta sin especificar", deposit: "Depósito bancario", credit_card: "Tarjeta de crédito", debit_card: "Tarjeta de débito", transfer: "Transferencia", other: "Otro",
     closureReport: "Generar reporte de este corte",
     "closure-title": "Cierre de caja", "closure-account-label": "Caja", "closure-view": "Consultar cierre guardado",
@@ -187,6 +188,7 @@ const copy = {
     "attendance-record-label": "Mark this income as a professional visit",
     attendanceRecordHelp: "Enter one income per visit. Use cash, transfer, bank deposit, credit or debit card, or other. All payments go to this cash account. Do not enter patient names or clinical details.",
     attendanceInvalid: "To itemize a visit, record income with explicit payment methods to the selected cash account.",
+    own_card_accrual: "Own credit card · no cash movement",
     cash: "Cash", card: "Unspecified card", deposit: "Bank deposit", credit_card: "Credit card", debit_card: "Debit card", transfer: "Transfer", other: "Other",
     closureReport: "Generate report for this close",
     "closure-title": "Cash close", "closure-account-label": "Cash account", "closure-view": "View saved close",
@@ -537,6 +539,12 @@ export function createJournal(locale) {
     closurePanel.hidden = !book || !["owner", "administrator", "cashier"].includes(book.role);
     document.querySelector("#second-payment").hidden = !fields.mixed.checked;
     const attendanceRecord = fields.kind.value === "income";
+    const cardWarning = document.querySelector("#card-warning");
+    cardWarning.hidden = attendanceRecord || !(fields.method.value === "credit_card" ||
+      (fields.mixed.checked && fields.secondMethod.value === "credit_card"));
+    cardWarning.textContent = cardWarning.hidden ? "" : locale()==="es" ?
+      "Este egreso descuenta dinero de la cuenta seleccionada. Si la compra queda pendiente en tu tarjeta, regístrala solo en Financiación → Movimientos → Compra cuando esté habilitada." :
+      "This expense reduces the selected account balance. For an outstanding purchase on your own card, record it only under Financing → Transactions → Purchase when enabled.";
     document.querySelector("#attendance-record-row").hidden = !attendanceRecord;
     document.querySelector("#attendance-record-help").hidden = !attendanceRecord;
     document.querySelector("#attendance-record-help").textContent = words.attendanceRecordHelp;
@@ -849,6 +857,8 @@ export function createJournal(locale) {
     fillCategories();
     render();
   });
+  fields.method.addEventListener("change", render);
+  fields.secondMethod.addEventListener("change", render);
   fields.mixed.addEventListener("change", render);
   fields.attendanceRecord.addEventListener("change", render);
   fields.cash.addEventListener("change", () => {

@@ -178,7 +178,7 @@ export function createFinanceContracts(locale,parseAmount,formatAmount,route,onC
         show.type="button";
         show.setAttribute("aria-controls",events.element.id);
         show.setAttribute("aria-label",show.textContent+" · "+row.name);
-        show.addEventListener("click",()=>events.open(book,today,row,show));
+        show.addEventListener("click",()=>events.open(book,today,{...row,readOnly:!rows.financeEventsWritable},show));
         article.append(show);
       }
       list.append(article);
