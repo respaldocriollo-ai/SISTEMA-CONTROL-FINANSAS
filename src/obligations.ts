@@ -75,6 +75,8 @@ WHERE o.family_id=? AND o.book_id=? AND o.id=? AND e.effective_date=?
     AND r.book_id=e.book_id AND r.reversal_of_entry_id=e.id)
   AND NOT EXISTS (SELECT 1 FROM obligation_payments p WHERE p.family_id=e.family_id
     AND p.book_id=e.book_id AND p.entry_id=e.id AND p.unlinked_reason IS NULL)
+  AND NOT EXISTS (SELECT 1 FROM invoice_match_current im WHERE im.family_id=e.family_id
+    AND im.book_id=e.book_id AND im.entry_id=e.id AND im.state='matched')
 ORDER BY e.id DESC LIMIT 51 OFFSET ?`;
 
 function breakdown(kind:string,amount:string,raw:unknown) {

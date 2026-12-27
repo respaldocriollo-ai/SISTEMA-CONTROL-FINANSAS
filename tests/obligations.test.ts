@@ -163,7 +163,7 @@ test("paginated obligations and candidates never truncate global outstanding tot
     const summary=sql.prepare("EXPLAIN QUERY PLAN "+listObligations).all("home","one",null,null,null,null,null,0,"home","one");
     const candidates=sql.prepare("EXPLAIN QUERY PLAN "+listCandidates).all("home","one","id",expense.effectiveDate,0);
     assert.match(JSON.stringify(summary),/obligation_one_cancel/);
-    assert.match(JSON.stringify(candidates),/journal_by_date/);
+    assert.match(JSON.stringify(candidates),/SEARCH e USING INDEX (?:journal_by_date|invoice_match_journal) \(family_id=\? AND book_id=\? AND effective_date=\?/);
     assert.match(JSON.stringify(candidates),/obligation_entry_links/);
   } finally {sql.close();}
 });

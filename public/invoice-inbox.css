@@ -21,3 +21,7 @@
 #invoice-inbox .invoice-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .65rem; }
 #invoice-inbox button:not([data-inbox=preview],[data-inbox=save]) { background: var(--well); color: var(--accent); }
 #invoice-inbox form button { justify-self: start; }
+#invoice-matches { overflow-wrap: anywhere; min-width: 0; margin-block: 1rem; }
+#invoice-matches article { margin-block: .75rem; }
+#invoice-matches button { margin: .35rem .3rem .35rem 0; max-width: 100%; white-space: normal; }
+#invoice-matches label { display: grid; gap: .4rem; max-width: 26rem; }

@@ -1,3 +1,4 @@
+import {createMatches} from "./invoice-matches.js";
 import {createPortfolio} from "./invoice-portfolio.js";
 import {apiFetch} from "./diagnostic-log.js";
 
@@ -124,6 +125,7 @@ export function createInvoiceInbox(locale,formatAmount,route) {
   const status = find("[role=status]"), preview = find(".invoice-preview");
   const reviewed = find("[name=reviewed]");
   const portfolio=createPortfolio(panel,locale,route,formatAmount);
+  const matches=createMatches(panel,locale,route,formatAmount);
   let book,today,data,offset,pending,message,language,current;
 
   function invoiceCard(invoice) {
@@ -161,6 +163,7 @@ export function createInvoiceInbox(locale,formatAmount,route) {
   function render() {
     language = locale();
     portfolio(book,data,today);
+    matches(book,data,today);
     const w = copy[language];
     for (const el of panel.querySelectorAll("[data-inbox]")) el.textContent = w[el.dataset.inbox];
     status.textContent = w[message] ?? "";

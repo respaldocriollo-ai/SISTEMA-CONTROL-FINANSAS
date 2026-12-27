@@ -16,6 +16,7 @@ const topics = {
     inbox:["Revisar comprobantes",[
       "Selecciona el proyecto de su titular. Comprueba el establecimiento y punto de venta del archivo antes de importarlo.",
       "Revisa documentos y duplicados. La bandeja no crea un cobro ni presenta declaraciones.",
+      "En Conciliar cobros y devoluciones, busca el día del pago. Revisa rubro, cuenta y nota antes de confirmar el vínculo. Para corregirlo, quita el vínculo e indica el motivo.",
     ]],
     telegram:["Vincular mi Telegram",[
       "Si la integración está disponible, genera el enlace desde tu perfil. Ábrelo en tu chat privado con el bot y confirma aquí el código en cinco minutos.",
@@ -144,6 +145,7 @@ const topics = {
     inbox:["Review invoices",[
       "Select the issuer’s project. Verify the establishment and point of sale before importing.",
       "Review documents and duplicates. Importing does not post a payment or file a tax return.",
+      "In Match payments and refunds, search by payment date. Check the category, account and note before confirming. To correct a link, unlink it and enter a reason.",
     ]],
     telegram:["Link my Telegram",[
       "When available, create a link from your profile. Open it in your private bot chat and confirm the code here within five minutes.",

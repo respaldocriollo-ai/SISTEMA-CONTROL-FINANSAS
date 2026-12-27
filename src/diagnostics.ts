@@ -9,7 +9,7 @@ export interface DiagnosticEvent {
 
 const apiModules = new Set(["telegram", "auth", "books", "device-management", "device-delegations", "families", "health", "invitations", "reports"]);
 const bookOperations = new Set([
-  "notifications", "category-templates", "legal-entity-events", "cash-activity", "invoice-portfolio","invoice-inbox", "trial-balance", "telegram", "accounts", "cashiers", "inventory", "finance", "outlook", "obligations", "plans", "budgets", "calendar", "notes", "suppliers", "cash-closure", "cash-cut-report", "entries", "imports", "report", "summary", "transfers",
+  "notifications", "category-templates", "legal-entity-events", "cash-activity", "invoice-matches","invoice-portfolio","invoice-inbox", "trial-balance", "telegram", "accounts", "cashiers", "inventory", "finance", "outlook", "obligations", "plans", "budgets", "calendar", "notes", "suppliers", "cash-closure", "cash-cut-report", "entries", "imports", "report", "summary", "transfers",
 ]);
 
 /** Use fixed route templates in technical logs to omit resource IDs and query data. */

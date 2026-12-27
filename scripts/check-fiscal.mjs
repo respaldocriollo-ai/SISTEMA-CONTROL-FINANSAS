@@ -89,5 +89,66 @@ export async function checkPortfolio(page){
   await file.delete();
   await panel.locator("select").selectOption("settled");
   assert.equal(await panel.locator("article").count(),0);
-  console.log("Historical invoice balances, cutoff, partial transfer and spreadsheet verified.");
+  await checkInvoiceMatch(page,events[1]);
+  console.log("Historical invoice balances, cutoff, partial transfer, spreadsheet and manual reconciliation verified.");
+}
+
+// The fiscal scenario owns this newly created project in disposable local D1.
+async function checkInvoiceMatch(page,payment){
+  assert.equal(new URL(page.url()).hostname,"127.0.0.1");
+  const [familyId,bookId]= (await page.inputValue("#books")).split(":");
+  assert.ok(familyId && bookId);
+  const root="/api/v1/books/"+encodeURIComponent(bookId)+"/";
+  const post=async (resource,body)=>{
+    const path=root+resource+"?"+new URLSearchParams({familyId});
+    const result=await page.evaluate(async ({path,body})=>{
+      const response=await fetch(path,{
+        method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":crypto.randomUUID()},
+        body:JSON.stringify(body)
+      });
+      return {status:response.status,data:await response.json()};
+    },{path,body});
+    assert.equal(result.status,201,resource+" "+(result.data.code??result.status));
+    return result.data;
+  };
+  const cashAccountId=(await post("accounts",{name:"Banco local de prueba",kind:"cash"})).account.id;
+  const categoryAccountId=(await post("accounts",{name:"Ventas de prueba",kind:"income"})).account.id;
+  const {entry}=await post("entries",{
+    kind:"income",currency:payment.currency,effectiveDate:payment.date,
+    amountMinor:payment.amountMinor,cashAccountId,categoryAccountId,
+    lateReason:"Registro histórico para conciliación local",
+    payments:[{accountId:cashAccountId,method:"transfer",amountMinor:payment.amountMinor}]
+  });
+  assert.ok(entry.id);
+  const summaryPath=root+"summary?"+new URLSearchParams({familyId,from:payment.date,to:payment.date});
+  const balance=async ()=>page.evaluate(async path=>{
+    const response=await fetch(path,{cache:"no-store"});
+    if(!response.ok) throw new Error("Summary "+response.status);
+    return response.json();
+  },summaryPath);
+  const initial=await balance();
+  assert.equal(initial.incomeMinor,payment.amountMinor);
+
+  const matches=page.locator("#invoice-matches");
+  const action=key=>matches.locator('[data-match="'+key+'"]');
+  if(!await matches.evaluate(el=>el.open)) await matches.locator(":scope > summary").click();
+  await matches.locator('input[type="date"]').fill(payment.date);
+  await action("search").click();
+  await action("link").click();
+  await action("confirm").click();
+  await matches.locator('article[data-state="matched"]').waitFor();
+  assert.deepEqual(await balance(),initial,"Matching must not create a second receipt");
+  const pendingFile=page.waitForEvent("download");
+  await action("download").click();
+  const file=await pendingFile;
+  assert.equal(file.suggestedFilename(),"conciliacion-2024-02-20.xlsx");
+  const bytes=readFileSync(await file.path());
+  for(const value of ["001-002-0007","<v>50.00</v>"]) assert.ok(bytes.includes(value));
+  await file.delete();
+  await action("unlink").click();
+  await matches.locator('input[name="reason"]').fill("Corrección del vínculo de prueba");
+  await action("confirm").click();
+  await matches.locator('article[data-state="unlinked"]').waitFor();
+  assert.deepEqual(await balance(),initial,"Unlinking must not reverse the original entry");
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
 }

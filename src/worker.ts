@@ -1,3 +1,4 @@
+import {invoiceMatchesRoute} from "./integrations/invoice-matches.ts";
 import { deviceDelegationRoute } from "./identity/device-delegation.ts";
 import {accountStatementRoute} from "./account-statement.ts";
 import {invoicePortfolioRoute} from "./integrations/invoice-portfolio.ts";
@@ -99,6 +100,10 @@ export default {
         if (path.endsWith("/trial-balance")) {
           const trial = await trialBalanceRoute(request,env.DB,new Headers(headers));
           if (trial) return trial;
+        }
+        if (path.endsWith("/invoice-matches")) {
+          const result=await invoiceMatchesRoute(request,env.DB,new Headers(headers));
+          if (result) return result;
         }
         if (path.endsWith("/invoice-portfolio")) {
           const portfolio=await invoicePortfolioRoute(request,env.DB,new Headers(headers));
