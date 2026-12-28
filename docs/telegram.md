@@ -1,5 +1,7 @@
 # Telegram · motor local del hito 15
 
+[Propuesta de mejoras antes de la 1.0](telegram-antes-de-v1.md) · alcance, configuración y pruebas pendientes.
+
 El módulo `src/integrations/telegram.ts` interpreta comandos de un chat privado ya vinculado. Produce texto o una propuesta de trabajo. El motor está aislado de la red. El adaptador HTTP, la persistencia en D1 y Mi Telegram se prueban con mensajes sintéticos. No hay conexión real habilitada ni constancia de entregas a terceros.
 
 ## Estado en la rama de trabajo
