@@ -13,6 +13,7 @@ try{
   page.setDefaultTimeout(6000);
   const errors=[],enrollments=[];
   page.on("pageerror",error=>errors.push(error.name));
+  let starts=0,enabled=true;
   let outcome="expired",signedIn=false;
   await page.route("**/*",route=>{
     const request=route.request(),url=new URL(request.url());
@@ -35,6 +36,15 @@ try{
         if(outcome==="late")return route.fulfill({status:404,json:{code:"INVITATION_UNAVAILABLE"}});
         signedIn=true;
         return route.fulfill({json:{backupCodes:["SYNTHETIC"]}});
+      }
+      if(path.endsWith("/auth/recovery/confirm")){
+        signedIn=true;
+        return route.fulfill({json:{backupCodes:["EXAMPLE"]}});
+      }
+      if(path.endsWith("/telegram/link")){
+        if(request.method()==="GET")return route.fulfill({json:{enabled,status:"unlinked"}});
+        starts++;
+        return route.fulfill({json:{enabled,status:"pending",id:crypto.randomUUID(),expiresAt:Date.now()+300000,url:"https://t.me/ExampleBot?start="+synthetic}});
       }
       if(path.endsWith("/auth/recovery"))return route.fulfill({json:{uri:"test",setupKey:"SYNTHETIC",recovery:"test"}});
       return route.fulfill({status:404,json:{}});
@@ -122,6 +132,8 @@ try{
   await submit();
   await code.fill("000000");
   await page.click("#activation-confirm");
+  await page.locator("#activation-done").waitFor();
+  assert.ok(await page.isHidden("#activation-relink"));
   await page.click("#activation-done");
   await page.locator("#install-welcome").waitFor();
   assert.equal(page.url(),origin);
@@ -137,6 +149,29 @@ try{
   await back.click();
   await page.locator("#workspace").waitFor();
   assert.ok(await page.locator("#login").isHidden());
+  for(const kind of ["recovery","replacement","disabled"]){
+    signedIn=false;
+    enabled=kind!=="disabled";
+    const before=starts;
+    if(kind==="replacement")await open("device-recovery");
+    else {
+      await page.goto(origin+"?recover=1");
+      await page.click("#show-recovery");
+      await start.locator("[name=backup]").fill(synthetic);
+    }
+    await submit();
+    await code.fill("000000");
+    if(kind==="replacement")await page.fill("#replacement-device-name","New phone");
+    await page.click("#activation-confirm");
+    await page.locator("#activation-relink").waitFor();
+    assert.equal(starts,before);
+    await page.click("#activation-relink");
+    await page.locator(enabled?".telegram-qr":"[data-tg=disabled]").waitFor();
+    assert.equal(starts,before+Number(enabled));
+    assert.equal(await page.locator("#activation-codes li").count(),0);
+    assert.equal(await page.locator("#activation-qr").getAttribute("src"),null);
+    if(enabled)assert.ok(await page.isVisible("[data-tg=chat]"));
+  }
   assert.deepEqual(errors,[]);
   console.log("Invitation return: existing session, clean URL, unavailable/invalid links, QR cleanup, recovery and installation verified.");
 }finally{await browser.close();}

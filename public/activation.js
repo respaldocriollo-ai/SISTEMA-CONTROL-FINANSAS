@@ -18,6 +18,8 @@ const copy = {
     "activation-code": "Código del autenticador", "activation-confirm": "Confirmar",
     "activation-codes-title": "Guarda tus códigos de respaldo",
     "activation-codes-description": "Se muestran una sola vez. Cada código funciona una sola vez.",
+    "activation-relink": "Volver a vincular Telegram",
+    "activation-relink-note": "Guarda los códigos antes de continuar. Si perdiste el teléfono, cierra su sesión en Telegram desde Ajustes → Dispositivos. Puedes vincular tu chat ahora o más tarde desde Mi Telegram.",
     "activation-done": "Ir a mis espacios", "activation-back": "Volver al ingreso",
     error: "No se pudo verificar la solicitud. Revisa los datos o vuelve a intentarlo.",
   },
@@ -36,6 +38,8 @@ const copy = {
     "activation-code": "Authenticator code", "activation-confirm": "Confirm",
     "activation-codes-title": "Save your backup codes",
     "activation-codes-description": "Shown once. Each code can only be used once.",
+    "activation-relink": "Reconnect Telegram",
+    "activation-relink-note": "Save your codes before continuing. If you lost your phone, terminate its Telegram session in Settings → Devices. Reconnect now or later from My Telegram.",
     "activation-done": "Open my workspaces", "activation-back": "Back to sign in",
     error: "Could not verify the request. Check your details or try again.",
   },
@@ -82,6 +86,7 @@ export function createActivation({ locale, enter, back, hide }) {
     if (mode === "replacement") document.querySelector("#activation-password").textContent = words.current;
     document.querySelector("#replacement-device-name").textContent = words.deviceName;
     const invite=mode==="invitation" || mode==="household";
+    document.getElementById("relink-option").hidden=invite;
     existing.hidden=!invite || start.hidden;
     existing.textContent=existing.hidden?"":words.existing;
     if(invite && confirm.hidden) backButton.textContent=words.login;
@@ -238,6 +243,11 @@ export function createActivation({ locale, enter, back, hide }) {
   });
 
   backButton.addEventListener("click", () => { close(); back(mode); });
+  document.querySelector("#activation-relink").addEventListener("click", () => {
+    if (pane.hidden || complete.hidden || !["recovery","replacement"].includes(mode)) return;
+    close();
+    enter(mode,true);
+  });
   document.querySelector("#activation-done").addEventListener("click", () => {
     const completedMode = mode;
     close();

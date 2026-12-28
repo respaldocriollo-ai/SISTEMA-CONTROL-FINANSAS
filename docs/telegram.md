@@ -113,3 +113,7 @@ Cada persona abre Mi Telegram desde su sesión, pulsa Vincular Telegram y abre e
 ## Atenciones propuestas
 
 El contrato actual cubre gastos y resúmenes. Para ingresos se requiere un permiso de ingreso específico, caja asignada, rubro autorizado, importe y método de cobro. El borrador debe indicar fecha, proyecto, caja, cantidad de atenciones y distribución de pagos. Confirmar con revisión de permisos y clave idempotente. Rechazar importes ambiguos o pagos que no cuadren. No pedir nombres de pacientes, diagnósticos ni texto clínico. Priorizar botones de selección sobre texto libre. Esta propuesta aún no registra ingresos.
+
+## Volver a vincular tras recuperar la cuenta
+
+En la pantalla de los nuevos códigos de respaldo, guárdalos y elige **Volver a vincular Telegram**. La aplicación retira los códigos de la pantalla, comprueba la sesión y abre Mi Telegram. Si el bot está habilitado y no existe un vínculo o una solicitud pendiente, se genera un QR nuevo junto al botón para abrir el chat directamente. Confirma los ocho dígitos en la web y revisa los permisos de cada espacio. Para posponerlo, elige **Ir a mis espacios**. El retiro del vínculo financiero no cierra Telegram en el equipo perdido. Cierra esa sesión desde Ajustes → Dispositivos en Telegram antes de volver a conectar.

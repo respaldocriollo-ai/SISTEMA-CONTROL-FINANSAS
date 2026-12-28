@@ -98,8 +98,9 @@ let accessMessage;
 const access = document.querySelector("#access");
 const activation = createActivation({
   locale: () => locale.value,
-  enter: completedMode => {
-    return refreshSession(completedMode === "invitation" || completedMode === "household");
+  enter: async (completedMode,relink=false) => {
+    await refreshSession(completedMode === "invitation" || completedMode === "household");
+    if (relink && !workspace.hidden) telegramProfile.reconnect();
   },
   back: async mode => {
     if(mode==="invitation" || mode==="household") await refreshSession();

@@ -628,3 +628,7 @@ Se confirma recuperación por códigos de respaldo y autenticador. Sin preguntas
 #### Gráficos por pregunta financiera y recuperación de autenticador
 
 Se incorpora [análisis visual](analisis-visual.md) con una ventana independiente y vistas de egresos, ingresos o frecuencia. El calendario ofrece acumulados diarios. Verificados en Chromium con datos sintéticos, teclado, movimiento reducido y cuatro anchos. La prueba de recuperación personal cubre titular, administrador y colaborador de caja mediante el contenido del QR. No se utilizó una cámara física. Gestión → Dispositivos de confianza explica el recorrido personal. Gestión → Dispositivos de la familia y del equipo mantiene la recuperación asistida separada. No se modifican permisos ni factores de seguridad. Se mantiene el corte de 16 de 20 hitos.
+
+#### Regreso a Telegram tras recuperar el teléfono
+
+Se añadió un acceso opcional desde los nuevos códigos de respaldo. La prueba scripts/check-invitation-return.mjs cubre recuperación personal, enlace de reemplazo, integración desactivada y ausencia del botón en altas por invitación. Telegram simulado. Sin cambios de permisos, esquema ni despliegue.

@@ -95,7 +95,7 @@ export function createTelegramProfile(locale,onSessionChange) {
       void permissions.load(book,link.id);
     }
   }
-  let link, message, timer, request;
+  let link, message, timer, request, reconnectRequested=false;
 
   function render() {
     const w = copy[locale()];
@@ -122,6 +122,7 @@ export function createTelegramProfile(locale,onSessionChange) {
 
   // The one-time URL is held in memory only. Do not put it in an anchor, storage, diagnostics or page history.
   function clear() {
+    reconnectRequested=false;
     clearTimeout(timer);
     drawLink(null);
     permissions.reset();
@@ -207,7 +208,13 @@ export function createTelegramProfile(locale,onSessionChange) {
     }
   }
 
-  panel.addEventListener("toggle",()=>active() ? run("load") : reset());
+  panel.addEventListener("toggle",async()=>{
+    if (!active()) return reset();
+    const reconnect = reconnectRequested;
+    reconnectRequested=false;
+    await run("load");
+    if (reconnect && active() && link?.enabled && link.status==="unlinked") await run("start");
+  });
   part("start").addEventListener("click",()=>run("start"));
   part("reload").addEventListener("click",()=>run("load"));
   part("cancel").addEventListener("click",()=>run("delete"));
@@ -230,6 +237,13 @@ export function createTelegramProfile(locale,onSessionChange) {
   } catch { /* Optional in privacy-restricted browsers. */ }
   return {
     render,reset,
+    reconnect() {
+      if (panel.closest("[hidden]") || panel.open) return;
+      reconnectRequested=true;
+      panel.open=true;
+      panel.querySelector("summary").focus();
+      panel.scrollIntoView({block:"start"});
+    },
     selectBook(next) { book = next; updateScope(); },
     sessionChanged() { reset(); channel?.postMessage("changed"); },
   };
