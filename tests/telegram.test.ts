@@ -232,7 +232,7 @@ test("Telegram summaries use the book calendar, reconcile totals and never inclu
   const answer={familyId:book.familyId,bookId:book.id,idempotencyKey:request.idempotencyKey,from:request.from,to:request.to,
     currency:"USD",incomeMinor:"1000000000000000001",expenseMinor:"1000000000000000011",netMinor:"-10",details:"private"};
   const text=telegramSummaryReply(ctx,request,answer);
-  assert.equal(text,"Tienda central\n2024-02-29 – 2024-03-01\nIngresos · 10000000000000000,01 USD\nGastos · 10000000000000000,11 USD\nResultado · -0,10 USD");
+  assert.equal(text,"Tienda central\n2024-02-29 – 2024-03-01\nIngresos · 10000000000000000,01 USD\nGastos · 10000000000000000,11 USD\nResultado · -0,10 USD\nAviso · Los gastos superan los ingresos del período.");
   for (const patch of [{bookId:"other"},{familyId:"another"},{idempotencyKey:"different"},{currency:"PEN"},
     {from:"2024-02-28"},{to:"2024-03-02"},{incomeMinor:"bad"},{netMinor:"-11"}]) {
     assert.equal(telegramSummaryReply(ctx,request,{...answer,...patch}),undefined);
