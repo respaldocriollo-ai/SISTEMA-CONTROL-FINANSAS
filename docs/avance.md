@@ -632,3 +632,11 @@ Se incorpora [análisis visual](analisis-visual.md) con una ventana independient
 #### Regreso a Telegram tras recuperar el teléfono
 
 Se añadió un acceso opcional desde los nuevos códigos de respaldo. La prueba scripts/check-invitation-return.mjs cubre recuperación personal, enlace de reemplazo, integración desactivada y ausencia del botón en altas por invitación. Telegram simulado. Sin cambios de permisos, esquema ni despliegue.
+
+#### Publicación del piloto y preparación de Telegram
+
+- Git ce6c3d0fdbcbaef587f7074d1b338f81389dba7b en arquitectura-piloto. Los cuatro trabajos de GitHub Actions 52205135363 pasaron. Se comprobó la configuración y el empaquetado local.
+- Antes de publicar se restauró una exportación de D1 en SQLite y se verificaron integridad, referencias y monedas. Sin migraciones pendientes tras 0053.
+- Worker sistema-control-finansas-piloto. Versión anterior 602df766-ff28-4c1c-bf75-f77bb7f5675c, publicación 9d234edb-baf7-4b7c-88f0-f0fabf993e27 y configuración de vínculo de Telegram d9437e8e-70ad-43f6-90d6-b81fa6a1b1c3.
+- Verificados SHA, D1, 91 archivos, imagen de portada, rechazo de acceso anónimo, PWA en móvil y tablet simulados, recuperación de conexión e inicio con contraseña y autenticador sintéticos con consulta de un día sin movimientos nuevos.
+- El webhook rechazó la petición sin secreto y aceptó el evento vacío autenticado. Falta confirmar el registro en Telegram y probar un vínculo personal antes de activar comandos. La cuenta administradora de plataforma requiere completar el alta privada y verificar TOTP antes de otorgar permisos. Mantener la cuenta sintética sin privilegios adicionales.
