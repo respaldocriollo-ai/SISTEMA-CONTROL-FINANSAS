@@ -60,7 +60,7 @@ function validDate(value: string): boolean {
   return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value;
 }
 
-export const journalPath = /^\/api\/v1\/books\/([a-zA-Z0-9_-]{1,128})\/(entries|accounts|summary|report|notifications)(?:\/([a-zA-Z0-9_-]{1,128})\/(reverse))?$/;
+export const journalPath = /^\/api\/v1\/books\/([a-zA-Z0-9_-]{1,128})\/(entries|accounts|summary|report|notifications|sync)(?:\/([a-zA-Z0-9_-]{1,128})\/(reverse))?$/;
 
 export async function journalRoute(request: Request, db: Database, headers: Headers): Promise<Response | undefined> {
   const url = new URL(request.url);
@@ -130,6 +130,42 @@ export async function journalRoute(request: Request, db: Database, headers: Head
     WHERE books.family_id = ? AND books.id = ? AND (members.user_id IS NOT NULL OR grant.id IS NOT NULL)`)
     .bind(user.id, user.id, familyId, bookId).first<Book>();
   if (!book) return error("NOT_FOUND", 404);
+
+  // Journal rows are append-only. A reversal creates a row as well. Probe the
+  // indexed date window before asking for a full dashboard refresh.
+  if(resource==="sync"){
+    if(action||request.method!=="GET")return error("METHOD_NOT_ALLOWED",405);
+    if(book.archivedAt)return error("NOT_FOUND",404);
+    const from=url.searchParams.get("from")??"",to=url.searchParams.get("to")??"";
+    const cash=url.searchParams.get("cash");
+    if(!validDate(from)||!validDate(to)||from>to||Date.parse(to)-Date.parse(from)>30*86400000||
+      (cash!==null&&(!idPattern.test(cash)||from!==to)))return error("INVALID_INPUT",400);
+    if(book.role!=="cashier"&&cash===null){
+      const revision=await db.prepare(`SELECT count(*) AS n FROM journal_entries j
+        WHERE j.family_id=? AND j.book_id=? AND j.effective_date BETWEEN ? AND ?
+        AND EXISTS(SELECT 1 FROM family_memberships WHERE family_id=? AND user_id=? AND revoked_at IS NULL)`)
+        .bind(familyId,bookId,from,to,familyId,user.id).first<{n:number}>();
+      return json({revision:revision?.n});
+    }
+    // Only the acting user's receipts. Do not reveal another cashier's
+    // transactions, notes, balances or superseded permissions.
+    const staff=book.role==="cashier";
+    const scope=staff?`j.cashier_grant_id=? AND EXISTS(
+      SELECT 1 FROM cashier_grants g JOIN cashier_accounts a ON a.grant_id=g.id
+      JOIN cashier_accounts c ON c.grant_id=g.id WHERE g.id=j.cashier_grant_id
+      AND g.user_id=j.actor_id AND g.revoked_at IS NULL AND a.account_id=j.cash_account_id
+      AND c.account_id=j.category_account_id)`:
+      "EXISTS(SELECT 1 FROM family_memberships m WHERE m.family_id=j.family_id AND m.user_id=j.actor_id AND m.revoked_at IS NULL)";
+    const {results}=await db.prepare(`SELECT j.id,j.effective_date AS day,j.created_at AS at,j.kind,
+      j.cash_account_id AS cash,j.category_account_id AS category,CAST(j.amount_minor AS TEXT) AS amount,
+      EXISTS(SELECT 1 FROM journal_entries r WHERE r.family_id=j.family_id AND r.book_id=j.book_id AND r.reversal_of_entry_id=j.id) AS reversed
+      FROM journal_entries j WHERE j.family_id=? AND j.book_id=? AND j.actor_id=?
+      AND j.effective_date BETWEEN ? AND ? AND j.reversal_of_entry_id IS NULL
+      AND ${scope} ${cash===null?"":"AND j.cash_account_id=?"}
+      ORDER BY j.created_at DESC,j.id DESC LIMIT 10`)
+      .bind(familyId,bookId,user.id,from,to,...(staff?[book.grantId]:[]),...(cash?[cash]:[])).all();
+    return json({receipts:results});
+  }
 
   if (action === "reverse") {
     if (request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);

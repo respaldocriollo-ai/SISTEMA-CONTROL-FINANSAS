@@ -1,5 +1,5 @@
 import {profile,derive,unlock,commit,read,remove,registerDevice,unlockDevice} from "./offline-store.js";
-import {loadBookPages,loadAccountPages} from "./book-pages.js";
+import {epoch,who,request,prepare,route,bookKey,catalog} from "./offline-package.js";
 import {decimalAmount,buildTablePdf,buildTableXlsx,save} from "./report-export.js";
 import {currencyDigits} from "./currency-catalog.js";
 import {portrait} from "./portraits.js";
@@ -45,46 +45,6 @@ for(const event of ["pointerdown","keydown"])document.addEventListener(event,wat
 window.addEventListener("storage",e=>{if(e.key==="finansas.lock"&&state)lock();});
 window.addEventListener("pagehide",()=>{desk.hidden=true;state=null;});
 window.addEventListener("pageshow",event=>{if(event.persisted)lock();});
-function epoch(){return localStorage.getItem("finansas.lock")||"";}
-async function who(){
-  const response=await fetch("/api/v1/offline",{cache:"no-store",redirect:"error",signal:AbortSignal.timeout(10000)});
-  if(response.status>=500)throw Error("RETRY");
-  if(!response.ok)throw Error("AUTH");
-  const user=await response.json();
-  if(!/^[a-f0-9]{64}$/.test(user.binding)||!Number.isSafeInteger(user.until))throw Error("AUTH");
-  return user;
-}
-function request(binding,path,options={}){
-  return fetch(path,{cache:"no-store",redirect:"error",signal:AbortSignal.timeout(15000),...options,
-    headers:{...options.headers,"x-finansas-offline":binding}});
-}
-async function prepare(){
-  const registration=await navigator.serviceWorker.register("/pwa-service-worker.js",{scope:"/",updateViaCache:"none"});
-  await navigator.serviceWorker.ready;
-  if(!registration.active)throw Error("PACKAGE");
-  const cache=await caches.open("finansas-register-v1");
-  await cache.addAll(["/offline","/offline.js","/offline-store.js","/offline.css","/icon.png","/book-pages.js",
-    "/diagnostic-log.js","/report-export.js","/expense-analysis.js","/portraits.js","/currency-catalog.js"]
-    .map(path=>new Request(path,{cache:"reload",redirect:"error"})));
-  void navigator.storage?.persist?.().catch(()=>{});
-}
-const route=(book,resource)=>"/api/v1/books/"+encodeURIComponent(book.id)+"/"+resource+"?familyId="+encodeURIComponent(book.familyId);
-const bookKey=b=>b.familyId+":"+b.id;
-async function catalog(user){
-  const get=path=>request(user.binding,path);
-  const books=await loadBookPages(get);
-  const result=[];
-  for(const book of books){
-    if(!["owner","administrator","cashier"].includes(book.role))continue;
-    const {accounts}=await loadAccountPages(route(book,"accounts"),get);
-    const items=accounts.filter(a=>["cash","expense","income"].includes(a.kind));
-    if(items.some(a=>a.kind==="cash")&&items.some(a=>a.kind!=="cash")){
-      const {id,familyId,name,currency,timeZone,role,familyName}=book;
-      result.push({id,familyId,name,currency,timeZone,role,familyName,items});
-    }
-  }
-  return result;
-}
 async function store(value){
   if(!state)throw Error("LOCKED");
   const active=state;
@@ -220,6 +180,7 @@ async function sync(){
         {receipt:result.entry.id,synced:Date.now(),error:null}:{error:response.status};
       if(state!==current)return;
       await store({...current.value,entries:current.value.entries.map(e=>e.key===item.key?{...e,...patch}:e)});
+      if(patch.receipt)localStorage.setItem("finansas.synced",crypto.randomUUID());
       refresh();
     }
     if(state!==current)return;
@@ -233,13 +194,15 @@ async function sync(){
       localStorage.setItem("finansas.lock",crypto.randomUUID());
       lock();
     }else status(e.message==="STALE_TAB"?problem(e):t("Envío interrumpido. Los pendientes siguen guardados. Reintenta cuando haya red.","Sync interrupted. Pending entries are saved. Retry when online."),true);
-  }finally{working=false;if(current===state)refresh();}
+  }finally{working=false;if(current===state){refresh();void pull();}}
 }
 window.addEventListener("online",()=>{network();identity=null;void sync();});
 setInterval(()=>{
   if(state&&!working&&!document.hidden&&navigator.onLine&&pending(state.value).some(e=>!e.error&&allowed(state.value.books,e)))void sync();
 },60000);
-window.addEventListener("offline",network);
+let pull=()=>{};
+window.addEventListener("offline",()=>{network();void pull();});
+setInterval(()=>{if(!document.hidden&&!working)void pull();},90000);
 window.addEventListener("visibilitychange",()=>{
   if(!document.hidden&&state){
     if(Date.now()>=state.value.until||epoch()!==state.value.epoch)return lock();
@@ -342,7 +305,38 @@ function render(){
     group(field(t("Pago mixto","Split payment"),second),portion),
     field(t("Nota · sin datos personales de pacientes","Note · no patient details"),note),send);
   editor.append(node("h2",t("Registrar actividad","Record activity")),form);
-  desk.append(editor,history);
+  const cloud=details(t("Mis últimos 10 registros en línea · todos mis equipos","My last 10 online entries · all my devices"));
+  const list=node("ul");
+  cloud.append(list);
+  desk.append(editor,cloud,history);
+  let sequence=0;
+  pull=async()=>{
+    const token=++sequence,b=selected(),current=state;
+    if(!current||!cloud.open||!b||!cash.value||!date.value){
+      list.replaceChildren();
+      return;
+    }
+    const params=new URLSearchParams({from:date.value,to:date.value,cash:cash.value});
+    try{
+      if(!navigator.onLine)throw Error();
+      const response=await request(current.value.binding,route(b,"sync")+"&"+params);
+      if(token!==sequence||current!==state)return;
+      if([401,403,404].includes(response.status))return lock();
+      if(!response.ok)throw Error();
+      const {receipts}=await response.json();
+      if(token!==sequence||current!==state)return;
+      list.replaceChildren(...receipts.map(row=>node("li",[
+        new Date(row.at).toLocaleTimeString(lang,{timeZone:b.timeZone}),
+        b.items.find(i=>i.id===row.category)?.name,
+        (row.kind==="expense"?"−":"+")+decimalAmount(row.amount,b.currency)+" "+b.currency,
+        row.reversed?t("Anulado","Reversed"):""
+      ].filter(Boolean).join(" · "))));
+      if(!receipts.length)list.append(node("li",t("Sin registros confirmados para esta caja y día.","No confirmed entries for this register and day.")));
+    }catch{
+      if(token===sequence&&current===state)list.replaceChildren(node("li",t("Conéctate para actualizar esta lista.","Connect to refresh this list.")));
+    }
+  };
+  cloud.ontoggle=pull;
   const draw=()=>{
     if(!state)return;
     const value=state.value,count=pending(value).length;
@@ -355,6 +349,7 @@ function render(){
     erase.disabled=working||!!count;
     send.disabled=retry.disabled=device.disabled=working;
     editor.hidden=!value.books.length;
+    cloud.hidden=!selected()||!cash.value||!date.value;
     history.replaceChildren();
     const missing=pending(value).filter(e=>!allowed(value.books,e)).length;
     if(missing)history.append(node("p",missing+t(" pendientes sin acceso actual. Solicita revisar los permisos. No vuelvas a registrarlos."," pending without current access. Request a permission review. Do not enter them again.")));
@@ -367,9 +362,9 @@ function render(){
     amount.value=note.value=part.value=second.value="";
     attendance.checked=false;
     second.onchange();
-    change();draw();
+    change();draw();list.replaceChildren();void pull();
   };
-  cash.onchange=date.onchange=draw;
+  cash.onchange=date.onchange=()=>{draw();list.replaceChildren();void pull();};
   if(v.books.length)change();
   draw();
   form.onsubmit=async event=>{

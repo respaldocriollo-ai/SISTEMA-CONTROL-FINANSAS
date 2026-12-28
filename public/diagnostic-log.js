@@ -96,7 +96,10 @@ export async function apiFetch(input,options) {
     record(input,options,response,start,id);
     return response;
   } catch(error) {
-    if(error?.name!=="AbortError") record(input,options,null,start,id);
+    if(error?.name!=="AbortError"){
+      record(input,options,null,start,id);
+      if(typeof window!=="undefined")window.dispatchEvent(new Event("finansas-network-error"));
+    }
     throw error;
   }
 }

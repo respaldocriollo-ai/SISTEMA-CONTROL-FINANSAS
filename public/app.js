@@ -1,3 +1,4 @@
+import {observeConnection} from "./connection.js";
 import {createInstallation} from "./install.js";
 import {protectInvitation} from "./invitation-session.js";
 import {createFamilyMembers} from "./family-members.js";
@@ -133,7 +134,7 @@ syncTrustedName();
 const logout = document.querySelector("#logout-button");
 const books = document.querySelector("#books");
 let availableBooks = [];
-let selectedBook;
+let selectedBook,localUser;
 let inviteError, inviteVersion = 0, inviteBusy = false;
 const invitePanel = document.querySelector("#invite-panel");
 const inviteForm = document.querySelector("#invite-form");
@@ -161,7 +162,9 @@ const management = createManagement({
   refresh: book => showWorkspace(bookKey(book)),
 });
 function selectBook(book) {
+  connection.reset();
   selectedBook = book;
+  installation.enableRegister(!!book&&book.role!=="reader");
   document.querySelector("#offline-settings").hidden=!book||book.role==="reader";
   offlineBanner();
   renderNavigation.selectBook(book);
@@ -182,7 +185,9 @@ function selectBook(book) {
   resetInvitation();
   render();
   management.open(book);
-  return journal.open(book);
+  return journal.open(book).then(()=>{
+    if(book===selectedBook&&book?.role==="cashier")void connection.update();
+  });
 }
 const bookKey = book => book.familyId + ":" + book.id;
 books.addEventListener("change", () => selectBook(availableBooks.find(book => bookKey(book) === books.value)));
@@ -272,9 +277,15 @@ const recheckSession=observeAccess({
   signedIn:()=>!workspace.hidden,
   current:()=>accessView,
 });
+const connection=observeConnection({
+  locale:()=>locale.value,book:()=>selectedBook,user:()=>localUser,
+  sessionChanged:recheckSession,
+  check:force=>journal.sync(accessView?.split(".")[0],force)
+});
 const retryBooks = document.querySelector("#retry-books");
 retryBooks.addEventListener("click",()=>showWorkspace());
 function showSignedOut() {
+  localUser=null;
   accessView=null;
   platformPanel.reset();
   telegramProfile.reset();
@@ -343,6 +354,7 @@ async function refreshSession(offerInstall = false) {
   try {
     const response = await fetch("/api/v1/auth/me");
     if (response.ok) {
+      localUser=(await response.json()).user?.username;
       await showWorkspace();
       platformPanel.open();
       if (offerInstall) installation.offer();
@@ -377,6 +389,7 @@ login.addEventListener("submit", async event => {
       login.reset();
       syncTrustedName();
       telegramProfile.sessionChanged();
+      localUser=(await response.json()).user?.username;
       await showWorkspace();
       platformPanel.open();
     } else {

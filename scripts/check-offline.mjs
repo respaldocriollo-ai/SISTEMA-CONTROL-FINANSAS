@@ -25,20 +25,37 @@ try{
   await page.locator("#login [name=code]").fill(await totpAt(Buffer.from(fixture.totpHex,"hex"),Math.floor(Date.now()/30000)));
   await page.locator("#login-button").click();
   await page.locator("#books option").first().waitFor({state:"attached"});
-  await page.goto(origin+"/offline");
-  const keys=page.locator("input[type=password]");
+  const tablet=await browser.newContext({storageState:await context.storageState(),locale:"es"});
+  const other=await tablet.newPage();observe(other);
+  other.setDefaultTimeout(12000);
+  await other.goto(origin);
+  await other.locator("#books").selectOption("synthetic-family:synthetic-shop");
+  await other.waitForFunction(()=>document.querySelector("#books").disabled===false);
+  await other.locator("#entry [name=note]").evaluate(el=>el.value="Borrador");
+  await page.evaluate(()=>{
+    const event=new Event("beforeinstallprompt",{cancelable:true});
+    event.prompt=async()=>{};
+    event.userChoice=Promise.resolve({outcome:"accepted"});
+    window.dispatchEvent(event);
+  });
+  await page.locator("#quick-install").click();
+  const keys=page.locator("#install-local input[type=password]");
   await keys.first().fill(secret);await keys.last().fill(secret);
-  await page.getByText("Preparar este dispositivo").click();
-  await page.locator("#desk").waitFor();
-  await page.getByText(/Sincronización completa/).waitFor();
+  await page.locator("#install-local form button").click();
+  await page.getByText(/Caja preparada/).waitFor();
   assert.equal(await page.evaluate(async()=> (await (await caches.open("finansas-register-v1")).keys()).some(r=>r.url.includes("/api/"))),false);
   await context.setOffline(true);
+  await page.locator("#connection-choice a").click();
+  await page.getByLabel("Usuario").fill("piloto");
+  await page.locator("input[type=password]").fill(secret);
+  await page.getByText("Desbloquear",{exact:true}).click();
   await page.locator("#desk form select").first().selectOption("synthetic-family:synthetic-shop");
   await page.getByLabel("Contar como atención").check();
   await page.getByLabel("Importe total").fill("42.50");
   await page.getByLabel("Pago mixto").selectOption("transfer");
   await page.getByLabel("Segundo importe").fill("12.50");
-  await page.locator("textarea").fill("Offline test");
+  const marker="Offline "+crypto.randomUUID();
+  await page.locator("textarea").fill(marker);
   await page.getByText("Guardar movimiento").click();
   await page.getByText(/Pendientes de envío · 1/).waitFor();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
@@ -65,6 +82,12 @@ try{
   assert.equal(entry.amountMinor,"4250");
   assert.equal(entry.payments[1].amountMinor,"1250");
   await page.getByText(/Pendientes de envío · 0.*Confirmados · 1/).waitFor();
+  await page.locator("#desk form select").first().selectOption("synthetic-family:synthetic-shop");
+  await page.getByText(/Mis últimos 10 registros/).click();
+  await page.locator("details ul li").filter({hasText:"42.50"}).first().waitFor();
+  await other.evaluate(()=>window.dispatchEvent(new Event("online")));
+  await other.waitForFunction(id=>document.querySelector("#entries")?.textContent.includes(id),marker);
+  assert.equal(await other.locator("#entry [name=note]").inputValue(),"Borrador");
   const replay=await page.evaluate(async({url,key,body,binding})=>{
     async function send(marker){
       const r=await fetch(url,{method:"POST",headers:{"content-type":"application/json","idempotency-key":key,"x-finansas-offline":marker},body});

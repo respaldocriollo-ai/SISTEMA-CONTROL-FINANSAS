@@ -1,3 +1,4 @@
+import {registerStep} from "./install-register.js";
 // Display and copy the stable origin only, never the current URL or any invitation fragment.
 const words={
   es:{
@@ -72,6 +73,7 @@ export function createInstallation(locale){
   status.tabIndex=-1;
   link.parentElement.after(copy,manual,copied,external);
   panel.append(privacy);
+  const setup=registerStep(panel,locale);
   let prompt,choice,copyResult,busy=false,generation=0;
   function render(){
     const w=words[locale()];
@@ -127,6 +129,7 @@ export function createInstallation(locale){
     choice="installed";
     render();
     if(focused)status.focus();
+    void setup.start();
   }
   mode.addEventListener?.("change",render);
   quick.onclick=()=>{
@@ -135,6 +138,7 @@ export function createInstallation(locale){
     panel.scrollIntoView({block:"nearest"});
     // Keep the native prompt in the same user gesture. Other browsers show their own instructions.
     if(prompt && !busy)install.click();
+    else if(!busy)void setup.start();
   };
   install.onclick=async()=>{
     if(!prompt||busy||standalone())return;
@@ -152,12 +156,18 @@ export function createInstallation(locale){
       busy=false;
       if(turn===generation&&choice!=="installed"&&!prompt)choice=outcome;
       render();
+      if(outcome==="accepted"&&turn===generation&&choice!=="installed")void setup.start();
       if(focused&&turn===generation&&panel.open)(install.hidden?status:install).focus();
     }
   };
   return {render,capture,installed,
+    enableRegister(allowed){
+      setup.allow(allowed);
+      if(allowed&&standalone())void setup.start(true);
+    },
     reset(){
       try{navigator.serviceWorker?.controller?.postMessage("finansas:reset");}catch{ /* Storage may be unavailable. */ }
+      setup.reset();
       generation++;
       copyResult=undefined;
       copy.removeAttribute("aria-disabled");

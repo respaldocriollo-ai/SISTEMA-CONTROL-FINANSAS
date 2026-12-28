@@ -70,6 +70,7 @@ export function observeAccess({locale,signedIn,current}){
       if(view!==current() || !signedIn())return location.reload();
       document.body.classList.remove("access-covered");
       screen.close();
+      window.dispatchEvent(new Event("finansas-resumed"));
     }catch(error){
       if(task!==controller)return;
       if(error.message==="SESSION_CHANGED")return location.reload();

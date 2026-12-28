@@ -1,3 +1,4 @@
+import {tokenHash} from "./identity/crypto.ts";
 import {offlineAccess} from "./identity/offline.ts";
 import {feesRoute} from "./professional-fees.ts";
 import {familyMembersRoute} from "./identity/family-members.ts";
@@ -42,7 +43,7 @@ import { booksRoute } from "./books.ts";
 import { InputError } from "./http.ts";
 import { diagnosticEvent } from "./diagnostics.ts";
 import type { Database } from "./database.ts";
-import { identityRoute } from "./identity/routes.ts";
+import { authenticatedSessionHash, identityRoute } from "./identity/routes.ts";
 
 interface Environment extends TelegramLinkConfiguration,InvoiceConnectorEnvironment {
   APP_VERSION?: string;
@@ -90,6 +91,12 @@ export default {
 
     if (env.DB) {
       try {
+        const expectedSession=request.headers.get("x-finansas-session-view");
+        if(expectedSession!==null){
+          const session=await authenticatedSessionHash(request);
+          if(!session||expectedSession!==await tokenHash("view:session:"+session))
+            return Response.json({code:"SESSION_CHANGED",requestId},{status:401,headers});
+        }
         if(path==="/api/v1/offline" || request.headers.has("x-finansas-offline")){
           const identity=await offlineAccess(request,env.DB,env.PLATFORM_ADMIN_ID);
           if(!identity)return Response.json({code:"TRUST_REQUIRED",requestId},{status:403,headers});

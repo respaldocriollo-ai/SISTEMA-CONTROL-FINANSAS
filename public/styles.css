@@ -466,3 +466,12 @@ body.access-covered > :not(#resume-access) { visibility:hidden !important; }
 #authenticator-help { min-width:0; max-width:100%; overflow-wrap:anywhere; }
 #offline-banner:not([hidden]) { display:block; padding:.85rem 1rem; border-radius:.75rem; margin-block:.75rem; background:#ffedc6; color:#663600; font-weight:700; }
 #offline-settings:not([hidden]) { display:block; padding-block:.65rem; }
+#install-local:not([hidden]) { margin-block:1rem; padding:1rem; background:var(--panel); border:1px solid var(--line); border-radius:1rem; overflow-wrap:anywhere; }
+#install-local form { display:grid; gap:.85rem; max-width:34rem; }
+#install-local :is(label,input,select,button) { min-width:0; max-width:100%; }
+#connection-choice { width:min(90vw,28rem); padding:1.4rem; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:1rem; box-shadow:var(--shadow); }
+#connection-choice::backdrop { background:rgb(11 35 46 / .55); }
+#connection-choice h2 { margin-top:0; }
+#connection-choice a:not([hidden]),#connection-choice button { display:block; box-sizing:border-box; padding:.8rem; width:100%; margin-top:.75rem; text-align:center; font-weight:700; }
+#connection-choice a { background:#05635c; color:white; border-radius:.75rem; text-decoration:none; }
+#connection-choice button { background:var(--well); color:var(--accent); border:1px solid var(--outline); }

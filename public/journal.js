@@ -447,7 +447,7 @@ export function createJournal(locale) {
   let pending;
   let next;
   let submitting = false;
-  let filter;
+  let filter,serverRevision,refreshTurn=0;
 
   function route(resource, extra = {}) {
     return "/api/v1/books/" + encodeURIComponent(book.id) + "/" + resource + "?" +
@@ -899,6 +899,7 @@ export function createJournal(locale) {
   async function refresh(opened, append = false) {
     if (opened?.role === "cashier") return;
     if (!append) { agenda.refresh(); budgets.refresh(); savings.refresh(); outlook.refresh(); obligations.refresh(); trial.refresh(); statement.refresh(); }
+    refreshTurn++;
     const cursor = append ? next : null;
     if (append && !cursor) return;
     more.disabled = true;
@@ -918,7 +919,59 @@ export function createJournal(locale) {
     }
   }
 
+  async function sync(session,force=false){
+    if(!book||!session||!filter||submitting||importBusy)return;
+    const opened=book,turn=refreshTurn;
+    const to=dayInZone(book.timeZone);
+    const range={from:new Date(Date.parse(to)-29*86400000).toISOString().slice(0,10),to};
+    const getFresh=async resource=>{
+      const res=await fetch(route(resource,range),{cache:"no-store",signal:AbortSignal.timeout(12000),
+        headers:{"x-finansas-session-view":session}});
+      if(res.status===401)throw Error("SESSION_CHANGED");
+      if(!res.ok)throw Error("UNAVAILABLE");
+      return res.json();
+    };
+    const current=()=>book===opened&&turn===refreshTurn&&!submitting&&!importBusy;
+    const data=await getFresh("sync");
+    if(!current())return;
+    const panel=document.querySelector("#sync-receipts");
+    if(book.role==="cashier"){
+      if(!Array.isArray(data.receipts))return;
+      const ul=panel.querySelector("ul");
+      panel.hidden=!data.receipts.length;
+      panel.querySelector("summary").textContent=locale()==="es"?"Mis últimos registros confirmados":"My recent confirmed entries";
+      ul.replaceChildren(...data.receipts.map(row=>{
+        const li=document.createElement("li");
+        const name=id=>accounts.find(a=>a.id===id)?.name;
+        li.textContent=[row.day,name(row.cash),name(row.category),copy[locale()][row.kind],
+          formatAmount(row.amount,locale(),book.currency),row.reversed&&copy[locale()].reversed].filter(Boolean).join(" · ");
+        return li;
+      }));
+      return;
+    }
+    if(!Number.isSafeInteger(data.revision))return;
+    const changed=filter.to!==to||serverRevision!==data.revision;
+    if(!changed&&!force)return;
+    const busy=()=>document.querySelector("#entries details[open]")||reversalPending.size||more.disabled;
+    if(busy())return;
+    const [summary,list,feed]=await Promise.all([getFresh("summary"),getFresh("entries"),
+      ["owner","administrator"].includes(opened.role)?getFresh("notifications"):null]);
+    if(!current()||busy())return;
+    if(filter.to!==to&&fields.date.value===filter.to&&!fields.amount.value&&!fields.note.value)fields.date.value=to;
+    filter=range;
+    serverRevision=data.revision;
+    totals=summary;
+    entries=list.entries;
+    next=list.nextCursor;
+    if(feed)notices=feed.notifications;
+    if(changed&&report){invalidateReport();reportMessage=undefined;}
+    render();
+  }
   async function open(opened) {
+    serverRevision=undefined;
+    refreshTurn++;
+    const receipts=document.querySelector("#sync-receipts");
+    if(receipts){receipts.hidden=true;receipts.querySelector("ul").replaceChildren();}
     book = opened;
     ++importGeneration;
     importFile.value = "";
@@ -1516,5 +1569,5 @@ export function createJournal(locale) {
     }
   });
 
-  return { open, render };
+  return { open, render, sync };
 }
