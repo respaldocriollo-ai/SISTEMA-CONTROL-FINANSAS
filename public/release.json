@@ -1,0 +1,17 @@
+{
+  "version": "41cc65d09ec86f03f239443dc404c4ad81654175c772666bf0627e66e76826b0",
+  "files": {
+    "/offline": "sha256-hCH5Dgu/uE5+gi3+hQdhOGryocpVuFVVrpxwvO1/QSU=",
+    "/offline.js": "sha256-lCYhZJf17KHJNmcaLlcBDmFogGj0+xsNhQA53UfDZiI=",
+    "/offline-store.js": "sha256-dtjXr5jxZjq+e2yLyJI/h5n7sY2mhZAt1C6aOL3M9xg=",
+    "/offline-package.js": "sha256-YxKhLTV8quZdrd53P2xUB1JjogVLAxwKRxmvTW3n0U4=",
+    "/offline.css": "sha256-wMwod6zNTUXh1V8lmKmWLDVaBh3TaXOMsPwcznVAbpA=",
+    "/icon.png": "sha256-+yXV5WV9lCrRi4onzP2nen8ZeuVu0BbQ7oIFkBAc/YA=",
+    "/book-pages.js": "sha256-x0Isim95nrVLiYhVQ6ZdKH/QNZcwqwVlSkGvDbZQGEw=",
+    "/diagnostic-log.js": "sha256-M47JAT0PXK6p9PQKS9grB9IUu36i92D3eB5Yhd0bHAM=",
+    "/report-export.js": "sha256-o3oMlwtMX+sBWpxfMTil6AEcTaoZuN9gi/6p0AEHM1w=",
+    "/expense-analysis.js": "sha256-mSuKY5DLMLYX7de5aHpxpsS7Xi9SFX08yS9aTzepvqg=",
+    "/portraits.js": "sha256-c4/N9gNhpq+NU9iA4oRIOy9Su7Ncs0qV37OvrvFc2+A=",
+    "/currency-catalog.js": "sha256-yKDi3O+1VAsaDqc9hmgYh58zr/zDJBl5MfjsNFGW0N4="
+  }
+}

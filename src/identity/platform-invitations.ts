@@ -1,3 +1,4 @@
+import {usage} from "../usage.ts";
 import {currencyInfo} from "../currency.ts";
 import {readJsonObject} from "../http.ts";
 import {invitationExpiry} from "./business-days.ts";
@@ -6,6 +7,7 @@ import {createBackupCodes,decryptTotp,encryptTotp,matchingStep,passwordVerifier,
 
 export interface PlatformInvitationEnvironment extends IdentityEnvironment {
   PLATFORM_ADMIN_ID?:string;
+  CF_ANALYTICS?:string;
   PLATFORM_INVITATION_EPOCH?:string;
 }
 
@@ -37,7 +39,7 @@ const authorized=`SELECT u.id,t.encrypted_secret FROM users u
 
 export async function platformInvitationsRoute(request:Request,env:PlatformInvitationEnvironment,headers:Headers) {
   const url=new URL(request.url);
-  const route=/^\/api\/v1\/platform\/invitations(?:\/(enroll|confirm|revoke|directory|archive|restore|remove|recover))?$/.exec(url.pathname);
+  const route=/^\/api\/v1\/platform\/invitations(?:\/(enroll|confirm|revoke|usage|directory|archive|restore|remove|recover))?$/.exec(url.pathname);
   if (!route) return;
   const operation=route[1];
   const db=env.DB;
@@ -47,7 +49,7 @@ export async function platformInvitationsRoute(request:Request,env:PlatformInvit
   const disabled=()=>request.method==="GET"?json({enabled:false,invitations:[]}):error("NOT_FOUND",404);
   const directory=operation==="directory";
   if (url.search && !directory) return error("INVALID_INPUT");
-  if (directory ? request.method!=="GET" : request.method!=="POST" && !(request.method==="GET" && !operation)) return error("METHOD_NOT_ALLOWED",405);
+  if ((directory||operation==="usage") ? request.method!=="GET" : request.method!=="POST" && !(request.method==="GET" && !operation)) return error("METHOD_NOT_ALLOWED",405);
   if (request.method==="POST" && request.headers.get("origin")!==url.origin) return error("ORIGIN_REQUIRED",403);
   const admin=env.PLATFORM_ADMIN_ID;
   const epoch=env.PLATFORM_INVITATION_EPOCH;
@@ -63,6 +65,7 @@ export async function platformInvitationsRoute(request:Request,env:PlatformInvit
     const session=await authenticatedSessionHash(request);
     const credential=await db.prepare(authorized).bind(session,admin).first<{encrypted_secret:string}>();
     if (!credential) return disabled();
+    if(operation==="usage")return json({configured:!!env.CF_ANALYTICS,snapshot:await usage(env.CF_ANALYTICS)});
     if(directory){
       const family=url.searchParams.get("family");
       const after=url.searchParams.get("after")??"";

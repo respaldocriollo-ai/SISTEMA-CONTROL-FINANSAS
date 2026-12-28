@@ -123,6 +123,7 @@ const copy = {
     reconciliationMatch: "Los movimientos coinciden.", reconciliationVariance: "Hay una diferencia por investigar.",
     transferPrefix: "Transferencia", transferFrom: "Desde", transferTo: "hacia",
     reverseAction: "Revertir asiento", reverseReason: "Motivo de la corrección", reverseDate: "Fecha del reverso",
+    syncBeforeClose:"Conéctate y sincroniza la caja local antes del cierre.",
     reverseButton: "Guardar reverso", reverseSaved: "Reverso guardado.", reversed: "Asiento revertido",
     reversal: "Reverso de", reversalConflict: "Este asiento ya tiene un reverso.",
     "note-label": "Nota", "entry-button": "Registrar", "more-entries": "Ver más movimientos",
@@ -233,6 +234,7 @@ const copy = {
     reconciliationMatch: "The movements match.", reconciliationVariance: "There is a difference to investigate.",
     transferPrefix: "Transfer", transferFrom: "From", transferTo: "to",
     reverseAction: "Reverse entry", reverseReason: "Correction reason", reverseDate: "Reversal date",
+    syncBeforeClose:"Connect and sync your local register before closing.",
     reverseButton: "Save reversal", reverseSaved: "Reversal saved.", reversed: "Entry reversed",
     reversal: "Reversal of", reversalConflict: "This entry already has a reversal.",
     "note-label": "Note", "entry-button": "Save transaction", "more-entries": "Show more transactions",
@@ -310,7 +312,7 @@ export function formatAmount(minor, locale, currency) {
     .join("");
 }
 
-export function createJournal(locale) {
+export function createJournal(locale,hasPending=()=>false) {
   const cashActivity = createCashActivity(locale);
   const fees = createFees(locale);
   const cashCut = createCashCut(locale);
@@ -920,23 +922,26 @@ export function createJournal(locale) {
   }
 
   async function sync(session,force=false){
-    if(!book||!session||!filter||submitting||importBusy)return;
+    if(!book||!session||!filter||submitting||importBusy)return false;
     const opened=book,turn=refreshTurn;
     const to=dayInZone(book.timeZone);
     const range={from:new Date(Date.parse(to)-29*86400000).toISOString().slice(0,10),to};
     const getFresh=async resource=>{
       const res=await fetch(route(resource,range),{cache:"no-store",signal:AbortSignal.timeout(12000),
         headers:{"x-finansas-session-view":session}});
+      const pressure=Number(res.headers.get("x-finansas-pressure"));
+      if(resource==="sync"&&Number.isInteger(pressure)&&pressure>=0&&pressure<=4)
+        window.dispatchEvent(new CustomEvent("finansas-pressure",{detail:pressure}));
       if(res.status===401)throw Error("SESSION_CHANGED");
       if(!res.ok)throw Error("UNAVAILABLE");
       return res.json();
     };
     const current=()=>book===opened&&turn===refreshTurn&&!submitting&&!importBusy;
     const data=await getFresh("sync");
-    if(!current())return;
+    if(!current())return false;
     const panel=document.querySelector("#sync-receipts");
     if(book.role==="cashier"){
-      if(!Array.isArray(data.receipts))return;
+      if(!Array.isArray(data.receipts))return false;
       const ul=panel.querySelector("ul");
       panel.hidden=!data.receipts.length;
       panel.querySelector("summary").textContent=locale()==="es"?"Mis últimos registros confirmados":"My recent confirmed entries";
@@ -949,14 +954,15 @@ export function createJournal(locale) {
       }));
       return;
     }
-    if(!Number.isSafeInteger(data.revision))return;
+    if(!Number.isSafeInteger(data.revision))return false;
     const changed=filter.to!==to||serverRevision!==data.revision;
+    const known=serverRevision!==undefined;
     if(!changed&&!force)return;
     const busy=()=>document.querySelector("#entries details[open]")||reversalPending.size||more.disabled;
-    if(busy())return;
+    if(busy())return false;
     const [summary,list,feed]=await Promise.all([getFresh("summary"),getFresh("entries"),
       ["owner","administrator"].includes(opened.role)?getFresh("notifications"):null]);
-    if(!current()||busy())return;
+    if(!current()||busy())return false;
     if(filter.to!==to&&fields.date.value===filter.to&&!fields.amount.value&&!fields.note.value)fields.date.value=to;
     filter=range;
     serverRevision=data.revision;
@@ -964,7 +970,7 @@ export function createJournal(locale) {
     entries=list.entries;
     next=list.nextCursor;
     if(feed)notices=feed.notifications;
-    if(changed&&report){invalidateReport();reportMessage=undefined;}
+    if(changed&&known&&report){invalidateReport();reportMessage=undefined;}
     render();
   }
   async function open(opened) {
@@ -1232,6 +1238,11 @@ export function createJournal(locale) {
   closureForm.addEventListener("submit", async event => {
     event.preventDefault();
     if (!book) return;
+    if(!navigator.onLine || hasPending()){
+      closeMessage="syncBeforeClose";
+      render();
+      return;
+    }
     const opened = book;
     const values = new FormData(closureForm);
     const openingCashMinor = parseAmount(String(values.get("opening")), book.currency, true);
@@ -1447,6 +1458,7 @@ export function createJournal(locale) {
         reportMessage = undefined;
         message = "ready";
         await refresh(opened);
+        setTimeout(()=>{if(book===opened)window.dispatchEvent(new Event("finansas-posted"));},0);
       } else {
         const { code } = await response.json();
         if(code==="LATE_REASON_REQUIRED") explain(fields.reason,"late");

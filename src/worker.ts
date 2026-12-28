@@ -1,3 +1,4 @@
+import {usage,pressure} from "./usage.ts";
 import {tokenHash} from "./identity/crypto.ts";
 import {offlineAccess} from "./identity/offline.ts";
 import {feesRoute} from "./professional-fees.ts";
@@ -47,6 +48,7 @@ import { authenticatedSessionHash, identityRoute } from "./identity/routes.ts";
 
 interface Environment extends TelegramLinkConfiguration,InvoiceConnectorEnvironment {
   APP_VERSION?: string;
+  CF_ANALYTICS?:string;
   FINANCE_EVENTS_ENABLED?: string;
   FINANCE_EVENTS_READ_ONLY?: string;
   FINANCE_EVENTS_FAMILY?: string;
@@ -58,7 +60,7 @@ interface Environment extends TelegramLinkConfiguration,InvoiceConnectorEnvironm
 }
 
 export default {
-  async fetch(request: Request, env: Environment): Promise<Response> {
+  async fetch(request: Request, env: Environment, ctx?:{waitUntil(p:Promise<unknown>):void}): Promise<Response> {
     const startedAt = Date.now();
     const requestId = crypto.randomUUID();
     const path = new URL(request.url).pathname;
@@ -195,7 +197,7 @@ export default {
         const device = await deviceManagement(request, env.DB, new Headers(headers));
         if (device) return device;
         if (path.startsWith("/api/v1/platform/invitations")) {
-          const result = await platformInvitationsRoute(request, { DB: env.DB, TOTP_KEY: env.TOTP_KEY, PASSWORD_EXECUTOR: env.PASSWORD_EXECUTOR, PLATFORM_ADMIN_ID: env.PLATFORM_ADMIN_ID, PLATFORM_INVITATION_EPOCH: env.PLATFORM_INVITATION_EPOCH }, new Headers(headers));
+          const result = await platformInvitationsRoute(request, { CF_ANALYTICS:env.CF_ANALYTICS, DB: env.DB, TOTP_KEY: env.TOTP_KEY, PASSWORD_EXECUTOR: env.PASSWORD_EXECUTOR, PLATFORM_ADMIN_ID: env.PLATFORM_ADMIN_ID, PLATFORM_INVITATION_EPOCH: env.PLATFORM_INVITATION_EPOCH }, new Headers(headers));
           if (result) return result;
         }
         const invitation = await invitationsRoute(request, { DB: env.DB, TOTP_KEY: env.TOTP_KEY, PASSWORD_EXECUTOR: env.PASSWORD_EXECUTOR }, new Headers(headers));
@@ -229,6 +231,11 @@ export default {
         const consolidated = await consolidationRoute(request, env.DB, new Headers(headers));
         if (consolidated) return consolidated;
         const journal = await journalRoute(request, env.DB, new Headers(headers));
+        if(journal?.ok&&path.endsWith("/sync")&&env.CF_ANALYTICS){
+          const level=pressure();
+          if(level!==undefined)journal.headers.set("x-finansas-pressure",String(level));
+          ctx?.waitUntil(usage(env.CF_ANALYTICS));
+        }
         if (journal) return journal;
         const ledgerOperations = await ledgerOperationsRoute(request, env.DB, new Headers(headers));
         if (ledgerOperations) return ledgerOperations;

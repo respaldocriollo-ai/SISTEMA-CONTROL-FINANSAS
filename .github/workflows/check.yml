@@ -97,6 +97,7 @@ jobs:
           node scripts/check-delivery-ui.mjs
           node scripts/check-delivery-ui-sequence.mjs
           node scripts/check-install-platforms.mjs
+          node scripts/check-release-update.mjs
           node scripts/check-report-isolation.mjs
           node --test scripts/check-fiscal-download.ts
           node --test scripts/check-fiscal-period-download.ts

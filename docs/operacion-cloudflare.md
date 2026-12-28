@@ -277,3 +277,10 @@ Si Chromium en Codex Cloud no reconoce el certificado del proxy gestionado, prep
   node scripts/smoke-pwa-pilot.mjs "$sha"
 )
 ```
+
+### Paquete y consumo adaptativo
+Después de modificar public/ ejecutar `node scripts/prepare-assets.mjs` y `node scripts/release-assets.mjs`. Guardar public/release.json en Git. `npm run check` verifica la versión. Mantener alineada la lista de archivos públicos con offline-package.js y pwa-service-worker.js. Probar `node scripts/check-release-update.mjs` en Chromium. Si se detecta un defecto de lógica, seleccionar un Worker anterior compatible con el esquema. Nunca borrar IndexedDB para actualizar.
+
+El administrador puede abrir «Consumo de Cloudflare». Para activar lectura automática, configurar exclusivamente en el Worker piloto un secreto CF_ANALYTICS con JSON de dos campos, account (ID de cuenta) y token (token dedicado de Analytics de solo lectura restringido a esa cuenta). Usar Wrangler secret put interactivo y la configuración local explícita. No reutilizar OAuth de despliegue. La vía manual existente es scripts/shared-usage.py con fecha UTC. Sin secreto o ante errores el panel informa que no tiene medición y continúa el ahorro normal.
+
+Métricas agregadas desde 00:00 UTC con 15 minutos de retraso, caché de hasta 15 minutos por ubicación, sin cron ni escritura en D1. Se aplica el mayor porcentaje de Workers, solicitudes Durable Objects y filas D1 leídas y escritas. El sondeo de diario en segundo plano pasa a un mínimo de 5, 10, 15 o 60 minutos desde 60, 75, 85 o 95 %. Los envíos y consultas explícitas siguen disponibles. Las cifras son orientativas y no garantizan que no se excedan cuotas.

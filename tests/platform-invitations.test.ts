@@ -288,3 +288,14 @@ for(const cashier of [false,true])test("platform recovery for "+(cashier?"cashie
     assert.equal(sql.prepare("SELECT label FROM trusted_devices WHERE user_id='c'").get()?.label,"New phone");
   }finally{sql.close();}
 });
+
+test("usage snapshot requires active platform credentials and never substitutes fake zeroes",async()=>{
+  const {sql,call}=await setup();
+  try{
+    assert.equal((await call("/usage",undefined,"")).status,401);
+    assert.deepEqual((await call("/usage",undefined,"b")).body,{enabled:false,invitations:[]});
+    assert.equal((await call("/usage",{})).status,405);
+    assert.deepEqual((await call("/usage")).body,{configured:false,snapshot:null});
+    assert.deepEqual((await call("/usage",undefined,"a",{CF_ANALYTICS:"bad"})).body,{configured:true,snapshot:null});
+  }finally{sql.close();}
+});

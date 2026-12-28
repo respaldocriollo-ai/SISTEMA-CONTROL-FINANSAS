@@ -1,5 +1,5 @@
 import {profile,derive,unlock,commit,read,remove,registerDevice,unlockDevice} from "./offline-store.js";
-import {epoch,who,request,prepare,route,bookKey,catalog} from "./offline-package.js";
+import {watchRelease,adaptivePoll,epoch,who,request,prepare,route,bookKey,catalog} from "./offline-package.js";
 import {decimalAmount,buildTablePdf,buildTableXlsx,save} from "./report-export.js";
 import {currencyDigits} from "./currency-catalog.js";
 import {portrait} from "./portraits.js";
@@ -31,6 +31,7 @@ function network(){
   $("network").textContent=navigator.onLine?t("Red disponible","Network available"):t("Sin red · Los registros quedan en este equipo","Offline · Entries stay on this device");
 }
 network();
+watchRelease(()=>lang);
 function lock(){
   state=null;
   desk.replaceChildren();
@@ -50,6 +51,7 @@ async function store(value){
   const active=state;
   bytes=await commit(active,value);
   if(state!==active)return;
+  localStorage.setItem("finansas.pending."+active.id,pending(value).length?"1":"0");
   localStorage.setItem("finansas.pending",pending(value).length?"1":"0");
   watch();
 }
@@ -119,7 +121,8 @@ async function setup(){
         if(user.binding!==v.binding)throw Error("AUTH");
         if(!create){
           v.books=await catalog(user);
-          await prepare();
+          // Keep access to previously saved receipts if the public update fails.
+          await prepare().catch(()=>{});
         }
         v.until=Math.min(user.until,user.now+v.days*day);
         v.checked=user.now;
@@ -202,7 +205,7 @@ setInterval(()=>{
 },60000);
 let pull=()=>{};
 window.addEventListener("offline",()=>{network();void pull();});
-setInterval(()=>{if(!document.hidden&&!working)void pull();},90000);
+adaptivePoll(()=>{if(!working)void pull();},()=>true);
 window.addEventListener("visibilitychange",()=>{
   if(!document.hidden&&state){
     if(Date.now()>=state.value.until||epoch()!==state.value.epoch)return lock();
@@ -250,7 +253,7 @@ function render(){
   const erase=button(t("Eliminar copia local","Remove local copy"),async()=>{
     if(working||pending(state.value).length||!confirm(t("¿Borrar este historial local? El diario se conserva en el servidor.","Erase local history? The server journal is preserved.")))return;
     working=true;
-    try{await remove(state);localStorage.removeItem("finansas.pending");lock();}
+    try{await remove(state);localStorage.removeItem("finansas.pending."+state.id);localStorage.removeItem("finansas.pending");lock();}
     catch(e){working=false;status(problem(e),true);}
   });
   erase.className="secondary";
@@ -323,6 +326,7 @@ function render(){
       if(token!==sequence||current!==state)return;
       if([401,403,404].includes(response.status))return lock();
       if(!response.ok)throw Error();
+      window.dispatchEvent(new CustomEvent("finansas-pressure",{detail:Number(response.headers.get("x-finansas-pressure"))}));
       const {receipts}=await response.json();
       if(token!==sequence||current!==state)return;
       list.replaceChildren(...receipts.map(row=>node("li",[

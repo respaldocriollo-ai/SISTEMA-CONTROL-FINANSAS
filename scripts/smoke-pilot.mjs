@@ -135,12 +135,13 @@ const connector=await fetch(new URL("/api/v1/integrations/invoices/v1",url),{
 assert.ok([401,403,404].includes(connector.status));
 assert.match(html, /id="financial-monitor"/);
 assert.match(html, /id="small-expenses"/);
+assert.equal((await get("/api/v1/platform/invitations/usage")).status,401);
 const privateMonitor = await get("/api/v1/reports/summary?monitor=1&familyId=synthetic-family&from=2026-01-01&to=2026-01-31");
 assert.equal(privateMonitor.status, 401);
 assert.equal((await privateMonitor.json()).code, "AUTH_REQUIRED");
 // Compare against the deployed commit even if the checkout has newer documentation.
 const files = execFileSync("git",["ls-tree","-r","--name-only","-z",expectedSha,"--","public/"],{encoding:"utf8"})
-  .split("\0").filter(path=>/^public\/[a-zA-Z0-9_-]+\.(js|css|png|webmanifest|html)$/.test(path))
+  .split("\0").filter(path=>/^public\/[a-zA-Z0-9_-]+\.(js|css|png|webmanifest|html|json)$/.test(path))
   .map(path=>path.slice(7));
 assert.ok(files.includes("index.html") && files.includes("app.js") && files.includes("styles.css"));
 const pending = new Map(files.map(asset=>[asset,execFileSync("git",["show",expectedSha+":public/"+asset])]));

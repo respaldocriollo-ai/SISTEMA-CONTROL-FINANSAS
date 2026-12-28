@@ -1,3 +1,5 @@
+import {profile} from "./offline-store.js";
+import {watchRelease} from "./offline-package.js";
 import {observeConnection} from "./connection.js";
 import {createInstallation} from "./install.js";
 import {protectInvitation} from "./invitation-session.js";
@@ -134,7 +136,7 @@ syncTrustedName();
 const logout = document.querySelector("#logout-button");
 const books = document.querySelector("#books");
 let availableBooks = [];
-let selectedBook,localUser;
+let selectedBook,localUser,localId;
 let inviteError, inviteVersion = 0, inviteBusy = false;
 const invitePanel = document.querySelector("#invite-panel");
 const inviteForm = document.querySelector("#invite-form");
@@ -156,14 +158,14 @@ let invitationOnly=false;
 const familyPanel=createFamilyPanel(()=>locale.value,book=>showWorkspace(bookKey(book)));
 const cashierAccess = createCashierAccess(() => locale.value);
 const help = createHelp(() => locale.value);
-const journal = createJournal(() => locale.value);
+const journal = createJournal(() => locale.value,offlinePending);
 const management = createManagement({
   locale: () => locale.value,
   refresh: book => showWorkspace(bookKey(book)),
 });
 function selectBook(book) {
-  connection.reset();
   selectedBook = book;
+  connection.reset();
   installation.enableRegister(!!book&&book.role!=="reader");
   document.querySelector("#offline-settings").hidden=!book||book.role==="reader";
   offlineBanner();
@@ -266,6 +268,7 @@ async function checkConnection() {
 }
 
 locale.addEventListener("change", render);
+locale.addEventListener("change",()=>connection.render());
 retry.addEventListener("click", checkConnection);
 checkConnection();
 
@@ -285,7 +288,7 @@ const connection=observeConnection({
 const retryBooks = document.querySelector("#retry-books");
 retryBooks.addEventListener("click",()=>showWorkspace());
 function showSignedOut() {
-  localUser=null;
+  localUser=localId=null;
   accessView=null;
   platformPanel.reset();
   telegramProfile.reset();
@@ -355,6 +358,7 @@ async function refreshSession(offerInstall = false) {
     const response = await fetch("/api/v1/auth/me");
     if (response.ok) {
       localUser=(await response.json()).user?.username;
+      localId=localUser?await profile(localUser):null;
       await showWorkspace();
       platformPanel.open();
       if (offerInstall) installation.offer();
@@ -390,6 +394,7 @@ login.addEventListener("submit", async event => {
       syncTrustedName();
       telegramProfile.sessionChanged();
       localUser=(await response.json()).user?.username;
+      localId=localUser?await profile(localUser):null;
       await showWorkspace();
       platformPanel.open();
     } else {
@@ -585,6 +590,11 @@ function offlineBanner(){
 window.addEventListener("offline",offlineBanner);
 window.addEventListener("online",offlineBanner);
 function offlinePending(){
-  try{return localStorage.getItem("finansas.pending")==="1";}catch{return false;}
+  try{
+    const flag=localId&&localStorage.getItem("finansas.pending."+localId);
+    return (flag??localStorage.getItem("finansas.pending"))==="1";
+  }catch{return false;}
 }
-window.addEventListener("storage",e=>{if(e.key==="finansas.pending")offlineBanner();});
+window.addEventListener("storage",e=>{if(e.key?.startsWith("finansas.pending"))offlineBanner();});
+
+watchRelease(()=>locale.value);

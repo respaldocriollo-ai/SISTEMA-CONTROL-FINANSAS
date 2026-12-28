@@ -80,7 +80,10 @@ function record(input,options,response,start,id) {
   try {
     const status=response?.status??0;
     const build=response?.headers.get("x-finansas-version");
-    if (build && /^[a-f0-9]{40}$/i.test(build)) version=build;
+    if (build && /^[a-f0-9]{40}$/i.test(build)) {
+      if(version&&version!==build&&typeof window!=="undefined")window.dispatchEvent(new Event("finansas-release"));
+      version=build;
+    }
     if (status && status!==429 && status<500) return;
     const event=safeEvent(typeof input==="string"?input:input.url??input.href,status,
       response?.headers.get("x-request-id"),build,options?.method??input.method??"GET",performance.now()-start);

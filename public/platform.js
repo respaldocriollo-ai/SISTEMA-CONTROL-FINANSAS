@@ -141,7 +141,44 @@ export function createPlatform(locale){
       if(current===task){current=null;render();status.scrollIntoView({block:"nearest"});}
     }
   }
-  panel.append(guide,form,status,share,copy,heading,list,refresh,expired,directory);
+  const usage=node("details"),usageTitle=node("summary"),meter=node("div"),readUsage=node("button");
+  readUsage.type="button";
+  meter.setAttribute("role","status");
+  usage.append(usageTitle,meter,readUsage);
+  panel.append(guide,form,status,share,copy,heading,list,refresh,expired,directory,usage);
+  let meterTurn=0;
+  usage.ontoggle=()=>{if(usage.open)void loadUsage();};
+  readUsage.onclick=loadUsage;
+  async function loadUsage(){
+    const turn=++meterTurn,es=locale()==="es";
+    readUsage.disabled=true;
+    meter.textContent=w.busy;
+    try{
+      const r=await apiFetch(path+"/usage",{cache:"no-store",signal:AbortSignal.timeout(8000)});
+      if(!r.ok)throw Error();
+      const {configured,snapshot}=await r.json();
+      if(turn!==meterTurn||panel.hidden)return;
+      if(configured===false){
+        meter.textContent=es?"Falta conectar Analytics de solo lectura. Los intervalos de ahorro por actividad ya funcionan.":"Connect read-only Analytics. Activity-based savings are active.";
+        return;
+      }
+      if(!snapshot)throw Error();
+      const {level,counts,limits,end}=snapshot;
+      const modes=es?["Normal","Ahorro","Ahorro reforzado","Prioridad a operaciones","Ahorro intensivo"]:
+        ["Normal","Saving","Extra savings","Prioritize transactions","Maximum savings"];
+      meter.replaceChildren(node("p",modes[level]+" · "+(es?"Cuenta completa desde las 00:00 UTC hasta ":"Entire account from 00:00 UTC through ")+new Date(end).toISOString().slice(0,16).replace("T"," ")+" UTC"));
+      const names={requests:"Workers",durableRequests:"Durable Objects",rowsRead:es?"Filas leídas":"Rows read",rowsWritten:es?"Filas escritas":"Rows written"};
+      for(const [key,title] of Object.entries(names)){
+        const n=counts[key],max=limits[key];
+        const label=node("label",title+" · "+n.toLocaleString(locale())+" / "+max.toLocaleString(locale())+" ("+(100*n/max).toFixed(2)+" %)");
+        label.append(Object.assign(node("progress"),{max,value:n}));
+        meter.append(label);
+      }
+      meter.append(node("p",es?"Estimación con retraso. Los límites de referencia son diarios.":"Delayed estimate. Reference limits reset daily."));
+    }catch{
+      if(turn===meterTurn)meter.textContent=es?"Medición no disponible. Se mantiene el ahorro por actividad.":"Metrics unavailable. Activity-based savings remain active.";
+    }finally{if(turn===meterTurn)readUsage.disabled=false;}
+  }
   const deadline=invitationExpiryNotice(copy,hideLink,render);
   function hideLink(){
     deadline.clear();
@@ -150,6 +187,7 @@ export function createPlatform(locale){
     link.value="";
   }
   function reset(){
+    meterTurn++;usage.open=false;meter.replaceChildren();readUsage.disabled=false;
     clearDirectory();
     current?.abort();
     current=null;
@@ -165,6 +203,8 @@ export function createPlatform(locale){
     if(language!==locale()){
       hideLink();
       language=locale();
+      usageTitle.textContent=language==="es"?"Consumo de Cloudflare":"Cloudflare usage";
+      readUsage.textContent=language==="es"?"Consultar consumo":"Check usage";
       w=words[language];
       if(panel.open)void loadDirectory();
       summary.textContent=w.title;

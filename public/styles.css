@@ -475,3 +475,7 @@ body.access-covered > :not(#resume-access) { visibility:hidden !important; }
 #connection-choice a:not([hidden]),#connection-choice button { display:block; box-sizing:border-box; padding:.8rem; width:100%; margin-top:.75rem; text-align:center; font-weight:700; }
 #connection-choice a { background:#05635c; color:white; border-radius:.75rem; text-decoration:none; }
 #connection-choice button { background:var(--well); color:var(--accent); border:1px solid var(--outline); }
+#sync-tools:not([hidden]),.release-notice { display:flex;flex-wrap:wrap;align-items:center;gap:.65rem;justify-content:flex-end;margin-block:.55rem; }
+#sync-tools button,.release-notice button { width:auto;min-height:44px;padding:.55rem .85rem; }
+#sync-tools button { background:var(--panel);color:var(--accent);border:1px solid var(--outline); }
+.release-notice { padding:1rem;background:var(--raised);border-radius:.85rem;justify-content:flex-start; }
