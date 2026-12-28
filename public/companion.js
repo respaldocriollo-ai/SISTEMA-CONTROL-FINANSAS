@@ -1,3 +1,6 @@
+import {feeQuestions} from "./help-fees.js";
+import {accessQuestions} from "./help-access.js";
+import {cashQuestions} from "./help-cash.js";
 import { names, portrait } from "./portraits.js";
 
 const strings = {
@@ -7,6 +10,15 @@ const strings = {
 
 // Gate the question, its answer and its tour together. No project data is copied into help.
 const cashierQuestions = [
+  {key:"supervision",
+    es:["¿Por qué el efectivo esperado no coincide con los cobros?","El cierre suma apertura, efectivo neto y traslados internos netos. Tarjetas, depósitos y transferencias bancarias no son billetes. Consulta al titular si el cierre cambió."],
+    en:["Why does expected cash differ from collections?","Opening cash, net cash and net internal transfers determine the close. Cards, deposits and bank transfers are not physical cash. Ask the owner if the close changed."]},
+  {key:"supervision",
+    es:["¿Por qué falta un turno?","Un turno conjunto de varias cajas no puede atribuirse a una sola. Consulta el cierre individual o avisa al titular."],
+    en:["Why is a shift missing?","A combined shift for several accounts cannot be attributed to one. Review the individual close or ask the owner."]},
+  {key:"supervisors",
+    es:["¿Puedo dar acceso a dos supervisores?","Sí. Cada uno necesita su propia cuenta. Invítalos por separado y selecciona únicamente las cajas que cada uno debe consultar."],
+    en:["Can two supervisors have access?","Yes. Invite each separately with their own account and choose the accounts each needs to review."]},
   {
     key:"cut",when:"#cash-cut-day-controls",context:"discrepancy",
     es:["¿Cómo encuentro un faltante o un sobrante?","En Filtrar descuadres elige Solo faltantes si hay menos efectivo del esperado o Solo sobrantes si hay más. El filtro compara cierres guardados. Un día sin cierre queda fuera de ambos."],
@@ -337,10 +349,11 @@ export function companion(locale, destinations, start) {
       faq.append(item);
     }
     const income = document.querySelector('#entry [name=kind] option[value="income"]:enabled');
-    const questions=[...cashierQuestions,...moneyQuestions];
+    const questions=[...cashierQuestions,...moneyQuestions,...feeQuestions,...accessQuestions,...cashQuestions];
     // Put the current task first, preserving the order within a topic.
     questions.sort((a,b)=>Number(b.key===current)-Number(a.key===current));
     for(const question of questions) {
+      if(question.roles && !question.roles.includes(role))continue;
       if(question.write && !words.canPostFinance) continue;
       if (!allowed.includes(question.key) || !applicable(question) || (question.income && !income)) continue;
       const [q,a] = question[locale()];

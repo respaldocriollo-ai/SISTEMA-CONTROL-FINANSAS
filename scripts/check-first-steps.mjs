@@ -33,6 +33,7 @@ try{
       window.choose=(role,kind="project")=>{
         const book=role?{role,kind}:undefined;
         nav.selectBook(book);
+        get("fees").hidden=kind!=="project"||!["owner","administrator"].includes(role);
         help.open(book);
         get("install-welcome").hidden=false;
         for(const id of ["invoice-inbox","catalog-panel","cashier-access","invite-panel"])
@@ -70,17 +71,31 @@ try{
       assert.ok((await visible()).includes("inbox"));
       await topic("inbox").locator("summary").click();
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Overflow at "+width);
+      await page.locator("#fees > summary").click();
+      await page.locator("#fees [data-context-guide=fees]").click();
+      assert.equal(await search.inputValue(),"");
+      assert.ok(await topic("fees").evaluate(el=>el.open));
+      assert.match(await topic("fees").innerText(),lang==="es"?/Fuera del acuerdo/:/agreement/i);
+      await topic("fees").locator("button").last().click();
+      await page.locator("#guided-tour").waitFor();
+      await page.keyboard.press("Escape");
+      await page.locator("#fees > summary").click();
       await search.fill("xxxxxxxxxxxx");
       assert.equal((await visible()).length,0);
       await help.locator(":scope > summary").click();
       await page.waitForFunction(()=>!document.querySelector("#help-search input").value);
       await page.locator("#companion-toggle").click();
+      assert.ok(await faq.locator('[data-companion-topic="fees"]').count()>=6);
       for(const id of ["invite","team","inbox","shortcuts"]) assert.equal(await faq.locator('[data-companion-topic="'+id+'"]').count(),1);
       await page.keyboard.press("Escape");
       await page.evaluate(()=>window.choose("cashier"));
       await page.locator("#help-start").click();
       assert.equal((await visible())[0],"entry");
       assert.match(await topic("entry").innerText(),lang==="es"?/Registrar un ingreso/:/Record income/);
+      assert.equal(await topic("fees").count(),0);
+      assert.equal(await page.locator("[data-context-guide=fees]").count(),0);
+      for(const key of ["offline","sync","telegram"])assert.ok((await visible()).includes(key));
+      assert.doesNotMatch(await topic("telegram").textContent(),/\/(pagos|payments)/);
       await search.fill("csv");
       assert.equal((await visible()).length,0);
       await page.locator("#companion-toggle").click();
@@ -89,6 +104,8 @@ try{
       await page.evaluate(()=>window.choose("reader"));
       assert.equal(await search.inputValue(),"");
       assert.equal((await visible())[0],"small");
+      for(const key of ["offline","sync","fees","supervisors","entry"])assert.equal(await topic(key).count(),0);
+      assert.doesNotMatch(await topic("telegram").textContent(),/\/(turno|shift)/);
       await page.evaluate(()=>window.choose(null));
       assert.ok(await help.isHidden());
       assert.ok(await page.locator("#help-start").isHidden());

@@ -43,13 +43,23 @@ export async function booksRoute(request: Request, db: Database, headers: Header
       WHERE grant.user_id = ? AND grant.revoked_at IS NULL AND books.archived_at IS NULL
         AND NOT EXISTS (SELECT 1 FROM family_memberships members WHERE members.family_id = books.family_id
           AND members.user_id = grant.user_id AND members.revoked_at IS NULL)
+      UNION ALL
+      SELECT b.family_id,b.id,b.name,b.kind,'supervisor',b.currency,b.time_zone,NULL,g.grant_id
+      FROM (SELECT DISTINCT family_id,book_id,grant_id FROM active_supervisor_accounts WHERE user_id=?) g
+      JOIN books b ON b.family_id=g.family_id AND b.id=g.book_id
     )
     SELECT family_id AS familyId, id, name, kind, role, currency, time_zone AS timeZone,
       legal_entity_id AS legalEntityId, permission,
-      CASE WHEN role <> 'cashier' THEN (SELECT name FROM families WHERE id=accessible.family_id) END AS familyName,
+      CASE WHEN role NOT IN ('cashier','supervisor') THEN (SELECT name FROM families WHERE id=accessible.family_id) END AS familyName,
+      CASE WHEN role='supervisor' THEN (
+        SELECT json_group_array(json_object('id',a.id,'name',a.name) ORDER BY a.name,a.id)
+        FROM active_supervisor_accounts scope JOIN ledger_accounts a ON a.family_id=scope.family_id
+          AND a.book_id=scope.book_id AND a.id=scope.account_id
+        WHERE scope.grant_id=accessible.permission AND scope.user_id=?
+      ) END AS supervision,
       family_id || ':' || id AS cursor
-      FROM accessible WHERE family_id || ':' || id > ? ORDER BY family_id || ':' || id LIMIT 51`).bind(user.id, user.id, after)
-      .all<{ cursor:string; permission:string|null; role:string; id:string; name:string }>();
+      FROM accessible WHERE family_id || ':' || id > ? ORDER BY family_id || ':' || id LIMIT 51`).bind(user.id, user.id, user.id, user.id, after)
+      .all<{ cursor:string; supervision:string|null; permission:string|null; role:string; id:string; name:string }>();
     const page = results.slice(0, 50);
     // A revised cashier grant may retain exactly the same book, role and account count.
     // Emit opaque in-memory validators only to clients asking to recheck access.
@@ -57,10 +67,11 @@ export async function booksRoute(request: Request, db: Database, headers: Header
       const session=await authenticatedSessionHash(request);
       headers.set("x-finansas-session-view",await tokenHash("view:session:"+session));
       headers.set("x-finansas-scope-view",await tokenHash(JSON.stringify(
-        page.map(row=>[row.cursor,row.role,row.permission]))));
+        page.map(row=>[row.cursor,row.role,row.permission,row.supervision]))));
     }
     return json({
-      books: page.map(({ cursor: _, permission, ...book }) => book),
+      books: page.map(({ cursor: _, permission, supervision, ...book }) => supervision ?
+        {...book,supervision:{grantId:permission,accounts:JSON.parse(supervision)}} : book),
       nextCursor: results.length > 50 ? page.at(-1)?.cursor : null,
     });
   }

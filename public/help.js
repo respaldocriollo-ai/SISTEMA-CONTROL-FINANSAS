@@ -1,6 +1,20 @@
+import {extendAccess} from "./help-access.js";
+import {extendFees} from "./help-fees.js";
+import {extendCash} from "./help-cash.js";
 import {companion} from "./companion.js";
 const topics = {
   es: {
+    supervision:["Supervisar una caja sin modificarla",[
+      "Selecciona un proyecto asignado, una caja y la fecha local del proyecto. Pulsa Consultar corte. Si cambia tu acceso, vuelve a abrir el espacio.",
+      "Distingue cobros de efectivo esperado. Por ejemplo, con 50 de apertura, 35 cobrados (15 en efectivo y 20 por transferencia) y 5 de gastos en efectivo, sin traslados, se esperan 60 en efectivo.",
+      "Compara lo contado con lo esperado en el cierre. Si faltan 2, la diferencia es −2. Avisa al titular cuando falte un cierre, haya una alerta o notes una diferencia. No sumes los turnos al cierre diario.",
+      "Descarga PDF o Excel para esa caja y fecha. Cada descarga comprueba de nuevo tu acceso. Este perfil no registra recepciones, no cierra cajas ni modifica movimientos.",
+    ]],
+    supervisors:["Asignar supervisión de cajas",[
+      "Como titular, abre el proyecto y selecciona las cajas en Supervisión. Crea una invitación individual de ocho días. Compártela en privado para que la persona configure su usuario y autenticador.",
+      "Para otro proyecto de la misma familia, selecciona ese proyecto y asigna el usuario de supervisión existente. No uses el perfil de administrador familiar ni de caja para este fin.",
+      "Edita las cajas o retira el acceso. El nuevo permiso se comprueba al consultar, descargar o regresar. Los archivos descargados previamente permanecen en el dispositivo.",
+    ]],
     shortcuts:["Personalizar los accesos rápidos",[
       "En Inicio, debajo de los totales, pulsa Personalizar. Elige hasta tres módulos distintos en el orden en que los usas. Deja en blanco los que no necesites.",
       "Pulsa Guardar. La selección se comparte en este navegador. Solo aparecen los accesos permitidos en cada espacio.",
@@ -170,6 +184,17 @@ const topics = {
     ]],
   },
   en: {
+    supervision:["Review a cash account without changing it",[
+      "Choose an assigned project, account and date in the project time zone, then view the report. Reopen the workspace if your access changes.",
+      "Separate collections from expected cash. Opening 50 plus 15 cash on a 35 payment, with 20 transferred and 5 spent in cash, leaves 60 in cash if there are no internal transfers.",
+      "Compare counted and expected cash. A shortage of 2 means a difference of −2. Tell the owner about missing closes, warnings or discrepancies. Do not add shifts to the daily close.",
+      "Download PDF or Excel for that account and date. Each download rechecks access. This role cannot accept funds, close accounts or change entries.",
+    ]],
+    supervisors:["Assign cash supervision",[
+      "As owner, select a project and choose accounts under supervision. Share a personal eight-day invitation privately. The recipient sets up their username and authenticator.",
+      "For another project in the same household, select that project and assign the existing supervisor username. Use a dedicated supervisor profile.",
+      "Edit assignments or revoke access. Access is checked on view, download and return. Previously downloaded files remain on the device.",
+    ]],
     shortcuts:["Customize quick links",[
       "On Home, select Customize below the totals. Choose up to three different modules in the order you use them. Leave unwanted positions empty.",
       "Select Save. This browser shares the selection across sessions. You only see links available in each workspace.",
@@ -343,6 +368,8 @@ const topics = {
 const fiscalTopics=["fiscalProfile","fiscalPeriod","filings"];
 const invoiceTopics=["deliveries","matches"];
 const destinations = {
+  fees:"#fees", offline:"#install-panel", sync:"#install-panel",
+  supervision:"#supervision", supervisors:"#supervisor-management",
   shortcuts:"#dashboard-shortcuts",
   fiscalProfile:"#fiscal-profile", fiscalPeriod:"#fiscal-period", filings:"#fiscal-filings",
   deliveries:"#invoice-deliveries", matches:"#invoice-matches",
@@ -503,7 +530,7 @@ export function createHelp(locale) {
       ])];
     }
     const shortcuts=manager && visible("shortcuts");
-    const nextKey = [locale(), role, kind, shortcuts, fiscal, ...localTax, ...billing, transactions,words.canPostFinance].join(":");
+    const nextKey = [locale(), role, kind, visible("fees"), rights?.income,rights?.expense,rights?.cash, shortcuts, fiscal, ...localTax, ...billing, transactions,words.canPostFinance].join(":");
     if (renderedKey === nextKey) return;
     // Opening the inbox loads its subpanels. Keep the introductory tour alive
     // while their availability changes, but never across profile or locale changes.
@@ -520,15 +547,28 @@ export function createHelp(locale) {
     intro.textContent=instruction+" "+(es?"Abre un tema para iniciar su recorrido. El personaje también te orienta en cada pantalla.":"Open a topic for a guided tour. Your guide also offers help on each screen.");
     panel.querySelector("summary").textContent = words.title;
     status.textContent = "";
-    const keys = role === "cashier" ? (rights?.cash ?
+    if(role==="supervisor") words.install=[words.install[0],es?
+      ["Abre Instalar acceso rápido. Guarda el icono estable en el navegador de tu dispositivo. Necesitas conexión para verificar tus permisos al consultar."]:
+      ["Open Install quick access and save the stable shortcut in your device browser. You need a connection to verify access."]];
+    const context={role,kind,es,rights,visible:selector=>{
+      const node=document.querySelector(selector);
+      return !!node && !node.closest("[hidden]");
+    }};
+    extendAccess(words,context);
+    extendFees(words,context);
+    extendCash(words,context);
+    const keys = role==="supervisor" ? ["supervision"] : role === "cashier" ? (rights?.cash ?
       [...(rights.income||rights.expense?["entry"]:[]),"activity","close","cut"] : []) :
       ["owner", "administrator"].includes(role) ?
         [...(role==="owner"?["family"]:[]), "project", "entry", "activity", "close", "cut", ...(kind === "project" ? ["invite","team"] : []), "budgets", "savings", "obligations", "outlook", "contracts", "finance", "inventory", "calendar", "suppliers", "small", "consolidated"] :
         ["budgets", "savings", "obligations", "outlook", "contracts", "finance", "inventory", "calendar", "small", "consolidated"];
+    if(words.fees) keys.push("fees");
+    if(words.offline) keys.push("offline","sync");
     if(fiscal) keys.unshift("fiscal",...localTax);
     if(transactions) keys.unshift("transactions");
-    if (role && role!=="cashier") keys.push("balance","statement","schedule");
-    if (role) keys.push("trusted","install","telegram");
+    if (role && role!=="cashier" && role!=="supervisor") keys.push("balance","statement","schedule");
+    if(role==="owner" && kind==="project")keys.push("supervisors");
+    if (role) keys.push("trusted","install",...(role==="supervisor"?[]:["telegram"]));
     if (["owner","administrator"].includes(role)) keys.unshift("inbox",...billing,"catalog","transfers","reconcile","csv");
     if (manager) {
       keys.push("recover");
@@ -538,11 +578,33 @@ export function createHelp(locale) {
       words.recover=[words.recover[0],[hint,...words.recover[1]]];
     }
     if(shortcuts) keys.push("shortcuts");
-    const order=manager?["catalog","project","invite","team","shortcuts","entry","install"]:
+    const order=role==="supervisor"?["supervision","install","trusted"]:manager?["catalog","project","invite","team","shortcuts","entry","install"]:
       role==="cashier"?["entry","activity","close","cut","install"]:["small","statement","calendar","install"];
     const rank=key=>order.includes(key)?order.indexOf(key):order.length;
     keys.sort((a,b)=>rank(a)-rank(b));
     updateCompanion(words,keys,role);
+    for(const a of document.querySelectorAll("[data-context-guide]"))a.remove();
+    if(role) for(const key of keys){
+      if(!["fees","install","trusted","recover","telegram","entry","activity","close","cut","team","invite","supervisors","offline","sync"].includes(key))continue;
+      const target=document.querySelector(destinations[key]);
+      if(!target)continue;
+      const link=document.createElement("a");
+      link.dataset.contextGuide=key;
+      link.href="#workspace-help";
+      link.textContent=(es?"Guía · ":"Guide · ")+words[key][0];
+      link.onclick=event=>{
+        event.preventDefault();
+        const item=list.querySelector('[data-help-topic="'+key+'"]');
+        if(!item || panel.hidden)return;
+        resetSearch();
+        panel.open=item.open=true;
+        item.querySelector("summary").focus();
+        item.scrollIntoView({block:"start"});
+      };
+      const summary=target.querySelector(":scope > summary");
+      if(summary)summary.after(link);
+      else target.prepend(link);
+    }
     list.replaceChildren(...keys.map(key => {
       const [title, steps] = words[key];
       const section = document.createElement("details");
@@ -584,7 +646,7 @@ export function createHelp(locale) {
   // These panels are created after help and change asynchronously within a workspace.
   queueMicrotask(()=>{
     const observer=new MutationObserver(()=>{if(role) render();});
-    const conditional=["shortcuts","fiscal",...fiscalTopics,"inbox",...invoiceTopics].map(key=>destinations[key]);
+    const conditional=["fees","shortcuts","fiscal",...fiscalTopics,"inbox",...invoiceTopics].map(key=>destinations[key]);
     for(const selector of [...conditional,"#manage-panel","#finance-contracts","#journal"]) {
       const section=document.querySelector(selector);
       if(section) observer.observe(section,{attributes:true,attributeFilter:["hidden"]});

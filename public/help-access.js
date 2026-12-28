@@ -1,0 +1,117 @@
+// The help renderer supplies a fresh dictionary for each workspace.
+export function extendAccess(words, {role, es, rights}) {
+  const manager = role === "owner" || role === "administrator";
+  const local = manager || (role === "cashier" && rights?.cash && (rights.income || rights.expense));
+  const put = (key, spanish, english) => { words[key] = es ? spanish : english; };
+
+  put("trusted", ["Proteger mis dispositivos y recuperar el acceso", [
+    "Al ingresar en un equipo personal, marca Confiar en este dispositivo y dale un nombre reconocible. Repite la verificación en cada navegador que uses.",
+    "La confianza dura hasta seis meses. Si pierdes un equipo, abre tu lista de dispositivos desde otro y bloquea el que falta.",
+    "Si perdiste el autenticador, elige Recuperar acceso al ingresar. Usa un código de respaldo, registra el nuevo QR en el autenticador y guarda los nuevos códigos fuera del teléfono.",
+    "Sin respaldo, pide un enlace de reemplazo a quien administra tu acceso. Necesitarás tu contraseña actual. Nunca compartas tus códigos."
+  ]], ["Protect my devices and recover access", [
+    "When signing in on a personal device, select Trust this device and give it a recognizable name. Verify each browser you use separately.",
+    "Trust lasts up to six months. If you lose a device, open your device list from another one and block the missing device.",
+    "If you lose your authenticator, choose Recover access at sign-in. Use a backup code, scan the new QR code with your authenticator and keep your new codes somewhere other than your phone.",
+    "Without a backup code, ask the person managing your access for a replacement link. You will need your current password. Never share your codes."
+  ]]);
+
+  put("install", ["Guardar Finansas en mi pantalla", [
+    "Abre la página de ingreso en el navegador del equipo. Si llegaste desde un chat, copia el enlace de ingreso. La invitación es de un solo uso.",
+    "Pulsa Instalar aplicación si aparece. En Android busca Añadir a pantalla de inicio en el menú de Chrome. En iPhone o iPad usa Compartir en Safari y elige Añadir a pantalla de inicio.",
+    "En una computadora usa el icono de instalación de Chrome o Edge. Si no aparece, guarda la página de ingreso en Favoritos.",
+    ...(local ? ["Para trabajar sin internet, abre la aplicación instalada y prepara la caja con conexión en cada equipo."] : [])
+  ]], ["Add Finansas to my screen", [
+    "Open the sign-in page in your device browser. If you arrived from a chat, copy the sign-in link. Invitations are single-use.",
+    "Select Install app if available. On Android, look for Add to Home screen in Chrome’s menu. On iPhone or iPad, use Share in Safari and choose Add to Home Screen.",
+    "On a computer, use the install icon in Chrome or Edge. If unavailable, bookmark the sign-in page.",
+    ...(local ? ["To work offline, open the installed app and prepare the register online on each device."] : [])
+  ]]);
+
+  if (manager) put("recover", ["Ayudar a otra persona a recuperar el acceso", [
+    "Verifica su identidad por un medio conocido. Revisa sus dispositivos y bloquea el equipo perdido.",
+    "Selecciona el usuario correcto y genera el enlace de reemplazo. Entrégalo en privado. Caduca en 24 horas.",
+    "La persona debe introducir su contraseña actual y vincular su nuevo autenticador. Nunca le pidas que te envíe la contraseña ni el QR."
+  ]], ["Help someone recover access", [
+    "Verify their identity through a known channel. Check their devices and block the lost one.",
+    "Select the correct user and generate a replacement link. Deliver it privately. It expires in 24 hours.",
+    "They must enter their current password and set up their new authenticator. Never ask them to send you the password or QR code."
+  ]]);
+
+  if (manager || role === "reader" || role === "cashier") put("telegram", ["Conectar mi chat privado de Telegram", [
+    "En Mi Telegram pulsa Vincular Telegram. Escanea el QR o abre el enlace y pulsa Iniciar en el chat privado.",
+    "En cinco minutos, escribe en Finansas los ocho dígitos que envió el bot y pulsa Confirmar vínculo. Si venció la solicitud, actualiza el estado y genera otra.",
+    "Asigna un alias a cada espacio y activa solo los permisos necesarios. Escribe /ayuda en el chat para consultar las acciones disponibles.",
+    ...(role === "reader" ? ["Habilita los reportes del espacio para consultar su resumen."] :
+      ["Antes de confirmar un movimiento revisa el espacio, la caja, el importe y el método de pago. Si hay un error, usa /cancelar."]),
+    "Nunca envíes datos personales o clínicos ni claves al bot. Si pierdes el teléfono, desvincula Telegram y protege tu cuenta antes de volver a conectarla."
+  ]], ["Connect my private Telegram chat", [
+    "In My Telegram, select Link Telegram. Scan the QR code or open the link and press Start in the private chat.",
+    "Within five minutes, enter the eight digits sent by the bot in Finansas and confirm the link. If it expires, refresh the status and start again.",
+    "Assign an alias to each workspace and enable only the permissions you need. Send /help in the chat to see available actions.",
+    ...(role === "reader" ? ["Enable reports for the workspace to view its summary."] :
+      ["Check the workspace, register, amount and payment method before confirming an entry. If something is wrong, use /cancel."]),
+    "Never send personal or medical data or passwords to the bot. If you lose your phone, unlink Telegram and secure your account before linking again."
+  ]]);
+
+  if (words.telegram && (manager || role==="cashier")) {
+    const steps=words.telegram[1];
+    steps.push(...(es ? [
+      "Activa Ingresos y atenciones y Mi turno por separado si tienes permiso. En /ayuda selecciona espacio, caja y rubro. Elige atención para contar una visita o ingreso para cobrar sin sumar visitas.",
+      "Ejemplo de un solo cobro mixto de 35. Escribe 35 efectivo 15 transferencia 20. Verifica el borrador y confirma una sola vez. Para cambiarlo, cancela y vuelve a empezar.",
+      "Consulta /turno tienda c1 con tus alias. Solo incluye tu actividad de hoy en esa caja. El cierre definitivo y las fechas anteriores se gestionan en la aplicación.",
+      ...(manager?["Para revisar todo el equipo por método, habilita gastos y resúmenes y usa /pagos tienda c1 hoy. Para el mes usa /resumen tienda mes."]:[])
+    ] : [
+      "Enable income and visits and your shift separately if authorized. In /help choose the workspace, account and category. Choose visit to count one visit or income for a collection without a visit.",
+      "Example of one split payment of 35. Enter 35 cash 15 transfer 20. Review the draft and confirm once. To correct it, cancel and start over.",
+      "Use /shift tienda c1 with your aliases. It only shows your own activity today at that register. Use the app for the final close and earlier dates.",
+      ...(manager?["For team totals by method, enable expenses and summaries and use /payments tienda c1 today. For the month use /summary tienda month."]:[])
+    ]));
+  }
+  if (!local) return;
+  put("offline", ["Preparar la caja sin conexión", [
+    "Con internet y tu sesión abierta, entra en Funcionamiento sin conexión. El espacio necesita una caja y al menos un rubro de ingreso o egreso autorizado.",
+    "Crea y repite una clave local de al menos diez caracteres, distinta de tu contraseña. Elige el plazo sin red y pulsa Preparar este dispositivo.",
+    "Guarda la clave aunque actives el desbloqueo del equipo. Al perder conexión, abre la caja local, desbloquéala y selecciona espacio, caja y fecha.",
+    "Guarda cada actividad una sola vez. Si divides un pago, indica el total y la segunda parte. Bloquea la caja al salir."
+  ]], ["Prepare the offline register", [
+    "While online and signed in, open Offline mode. The workspace needs a register and at least one permitted income or expense category.",
+    "Create and repeat a local key of at least ten characters, different from your password. Choose the offline access period and press Prepare device.",
+    "Keep your key even if you enable device unlock. When the connection drops, open the local register, unlock it and select the workspace, register and date.",
+    "Save each activity once. For split payments, enter the total and the second share. Lock the register when you leave."
+  ]]);
+
+  put("sync", ["Enviar pendientes y verificar el cierre", [
+    "Al volver internet, mantén abierta y desbloqueada la caja local del equipo donde registraste los pagos. Si la sesión venció, ingresa con el mismo usuario y vuelve a abrir la caja.",
+    "El envío se reintenta automáticamente. Pulsa Sincronizar para reintentarlo manualmente. Si quedan pendientes, revisa permisos y rubros sin volver a registrar los pagos.",
+    "Comprueba que no queden pendientes y revisa los últimos registros en línea. Haz el cierre definitivo con conexión. El conteo local solo sirve para la descarga."
+  ]], ["Sync pending entries and check the closing balance", [
+    "When back online, keep the local register open and unlocked on the device where you recorded the payments. If the session expired, sign in as the same user and reopen the register.",
+    "Sync retries automatically. Select Sync to retry manually. If entries remain pending, check permissions and categories without entering payments again.",
+    "Check that no entries remain pending and review recent online entries. Complete the final close online. The local count only appears in the download."
+  ]]);
+}
+
+export const accessQuestions = [
+  {key:"trusted",
+    es:["¿Puedo usar el mismo autenticador en varios equipos?", "Sí. Usa el código del teléfono para verificar cada navegador y asigna un nombre distinto a cada equipo de confianza. Bloquear uno permite conservar los demás."],
+    en:["Can I use one authenticator for several devices?", "Yes. Use the phone code to verify each browser and name each trusted device separately. Blocking one lets you keep the others."]},
+  {key:"install",
+    es:["¿Qué guardo si ya usé la invitación?", "Guarda la página de ingreso de Finansas. Puedes volver desde el icono o desde Favoritos aunque la invitación haya caducado."],
+    en:["What should I save after accepting an invitation?", "Save the Finansas sign-in page. You can return from the icon or bookmarks even after the invitation expires."]},
+  {key:"recover", roles:["owner","administrator"],
+    es:["¿Puedo pedirle el código a la persona que perdió su teléfono?", "Nunca. Verifica su identidad, bloquea el equipo perdido y comparte el enlace de reemplazo en privado. La persona completa el proceso en su navegador."],
+    en:["Should I ask someone who lost their phone for a code?", "Never. Verify their identity, block the lost device and share the replacement link privately. They complete the process in their own browser."]},
+  {key:"telegram",roles:["owner","administrator","cashier"],
+    es:["¿Mi turno sustituye al cierre de la caja?", "No. /turno muestra tu actividad del día en una caja. No suma a tus compañeros. Un pago mixto cuenta una sola vez. Cierra desde Finansas."],
+    en:["Does my shift replace the register close?", "No. /shift shows your own activity today at one register. It excludes coworkers. A split payment counts once. Close in Finansas."]},
+  {key:"telegram", roles:["owner","administrator","reader","cashier"],
+    es:["¿Por qué el bot está vinculado pero no aparecen mis opciones?", "En Mi Telegram revisa el alias y los permisos de cada espacio. Guarda la selección y envía /ayuda en tu chat privado. El bot respeta los permisos de tu usuario."],
+    en:["Why is the bot linked but my options are missing?", "In My Telegram, check each workspace alias and its permissions. Save your selection and send /help in your private chat. The bot respects your account permissions."]},
+  {key:"offline", roles:["owner","administrator","cashier"],
+    es:["¿El icono instalado basta para registrar sin internet?", "Prepara la caja con internet en cada dispositivo y navegador que utilizarás. Conserva tu clave local. Borrar los datos del navegador elimina los registros sin enviar."],
+    en:["Is installing the icon enough to record entries offline?", "Prepare the register online in each device and browser you will use. Keep your local key. Clearing browser data removes unsent entries."]},
+  {key:"sync", roles:["owner","administrator","cashier"],
+    es:["¿Por qué mi tablet no muestra un cobro registrado en el teléfono?", "Abre la caja local del teléfono con conexión y pulsa Sincronizar. Confirma que ya no haya pendientes antes de actualizar la tablet. Evita registrar el mismo cobro dos veces."],
+    en:["Why is a payment recorded on my phone missing from my tablet?", "Open the phone’s local register online and select Sync. Check that nothing is pending before refreshing the tablet. Avoid entering the same payment twice."]}
+];

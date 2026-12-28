@@ -1,5 +1,6 @@
 import type { Database } from "./database.ts";
-import { authenticatedUser } from "./identity/routes.ts";
+import { supervisorReport } from "./supervisor-report.ts";
+import { authenticatedUser, authenticatedSessionHash } from "./identity/routes.ts";
 
 const id = /^[a-zA-Z0-9_-]{1,128}$/;
 
@@ -25,7 +26,8 @@ interface CutRow {
   project: string;
   timeZone: string;
   account: string;
-  isManager: number;
+  // 1 = manager, 0 = operational cashier, text = read-only grant ID.
+  reportAccess: number | string;
   currency: string;
   date: string | null;
   attentions: number | null;
@@ -163,16 +165,20 @@ export async function cashCutReportRoute(request: Request, db: Database, headers
   const actor = await authenticatedUser(request, db);
   if (!actor) return error("AUTH_REQUIRED", 401);
   const [familyId, accountId, from, to] = ["familyId", "accountId", "from", "to"].map(key => url.searchParams.get(key) ?? "");
+  if (["familyId","accountId","from","to"].some(key=>url.searchParams.getAll(key).length!==1)) return error("INVALID_INPUT", 400);
   if (!id.test(familyId) || !id.test(accountId) || !day(from) || !day(to) || from > to ||
       Date.parse(to) - Date.parse(from) >= 366 * 86_400_000) return error("INVALID_INPUT", 400);
   const { results } = await db.prepare(`WITH permitted AS MATERIALIZED (
     SELECT b.family_id, b.id AS book_id, b.name AS project, b.currency, b.time_zone AS timeZone, a.id AS account_id, a.name AS account,
-      EXISTS (SELECT 1 FROM family_memberships manager WHERE manager.family_id = b.family_id
-        AND manager.user_id = ? AND manager.revoked_at IS NULL AND manager.role IN ('owner','administrator')) AS isManager
+      COALESCE(sg.grant_id, EXISTS (SELECT 1 FROM family_memberships manager WHERE manager.family_id = b.family_id
+        AND manager.user_id = actor.user_id AND manager.revoked_at IS NULL AND manager.role IN ('owner','administrator'))) AS reportAccess
     FROM books b JOIN ledger_accounts a ON a.family_id = b.family_id AND a.book_id = b.id
+    CROSS JOIN (SELECT ? AS user_id) actor
+    LEFT JOIN active_supervisor_accounts sg ON sg.family_id=b.family_id AND sg.book_id=b.id
+      AND sg.account_id=a.id AND sg.user_id=actor.user_id
     WHERE b.family_id = ? AND b.id = ? AND a.id = ? AND a.kind = 'cash'
       AND b.archived_at IS NULL AND a.archived_at IS NULL
-      AND (EXISTS (SELECT 1 FROM family_memberships m WHERE m.family_id = b.family_id
+      AND (sg.grant_id IS NOT NULL OR EXISTS (SELECT 1 FROM family_memberships m WHERE m.family_id = b.family_id
         AND m.user_id = ? AND m.revoked_at IS NULL AND m.role IN ('owner','administrator'))
       OR EXISTS (SELECT 1 FROM cashier_grants g JOIN cashier_accounts s
         ON s.grant_id = g.id AND s.family_id = g.family_id AND s.book_id = g.book_id
@@ -203,7 +209,7 @@ export async function cashCutReportRoute(request: Request, db: Database, headers
       ON p.family_id = event.family_id AND p.book_id = event.book_id AND p.account_id = event.cash_account_id
       WHERE event.effective_date BETWEEN ? AND ?
   )
-  SELECT p.project, p.account, p.timeZone, p.isManager, COALESCE(c.currency,p.currency) AS currency, d.effective_date AS date,
+  SELECT p.project, p.account, p.timeZone, p.reportAccess, COALESCE(c.currency,p.currency) AS currency, d.effective_date AS date,
     a.attention_count AS attentions, a.revision AS attentionRevision,
     CASE WHEN c.id IS NOT NULL AND a.recorded_at > c.closed_at THEN 1 ELSE 0 END AS attentionAfterClose,
     c.id AS closureId, c.closed_at AS closedAt, c.unspecified_count AS incomplete,
@@ -242,7 +248,7 @@ export async function cashCutReportRoute(request: Request, db: Database, headers
   const first = results[0];
   if (!first) return error("NOT_FOUND", 404);
   const days = results.filter(row => row.date !== null).map(({project: _project, account: _account,
-    timeZone: _timeZone, isManager: _isManager, ...row}) => {
+    timeZone: _timeZone, reportAccess: _access, ...row}) => {
     const expected = row.closureId ? BigInt(row.opening!) + BigInt(row.cash!) + BigInt(row.internal!) : null;
     return {
       ...row,
@@ -268,7 +274,16 @@ export async function cashCutReportRoute(request: Request, db: Database, headers
   if (financeRows.length > 5000) return error("FINANCE_REPORT_LIMIT", 422);
   if (financeRows.some(event => BigInt(event.signedMinor) !== BigInt(event.principalMinor) +
       BigInt(event.interestMinor) + BigInt(event.feeMinor))) return error("FINANCE_TOTAL_MISMATCH", 500);
-  const isManager = results[0].isManager === 1;
+  const isManager = first.reportAccess === 1;
+  let supervision;
+  if(typeof first.reportAccess==="string"){
+    const session=await authenticatedSessionHash(request);
+    if(!session)return error("AUTH_REQUIRED",401);
+    supervision=await supervisorReport(db,{session,grantId:first.reportAccess,userId:actor.id,
+      familyId,bookId:match[1],accountId,from,to,currency:first.currency});
+    if(!supervision)return error("NOT_FOUND",404);
+    if("overflow" in supervision)return error("SHIFT_REPORT_LIMIT",422);
+  }
   const financeMovements = financeRows.map(({ reversalOf: _reversal, isReversed, isReversal, ...event }) => {
     const common = { id: event.id, date: event.date, recordedAt: event.recordedAt, currency: event.currency,
       operation: event.operation, method: event.method, signedMinor: event.signedMinor, originalId: event.originalId,
@@ -279,7 +294,7 @@ export async function cashCutReportRoute(request: Request, db: Database, headers
   const now = new Date();
   const today = localDay(now, first.timeZone);
   const prefix = JSON.stringify({ project: first.project, account: first.account, timeZone: first.timeZone,
-    from, to, today, days });
+    from, to, today, days, supervision });
   const suffix = JSON.stringify({ financeMovements, generatedAt: now.toISOString() });
   headers.set("content-type", "application/json");
   return new Response(prefix.slice(0, -1) + ',"attendances":' + attendanceJson + "," + suffix.slice(1), { headers });

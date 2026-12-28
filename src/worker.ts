@@ -32,6 +32,7 @@ import type { PasswordExecutorBinding } from "./identity/password-executor.ts";
 export { PasswordExecutor } from "./identity/password-executor.ts";
 import { deviceManagement } from "./identity/device-management.ts";
 import { catalogRoute } from "./catalog.ts";
+import { supervisorsRoute } from "./supervisors.ts";
 import { cashiersRoute } from "./cashiers.ts";
 import { categoryTemplatesRoute } from "./category-templates.ts";
 import { bookLegalEntityHistoryRoute, legalEntitiesRoute } from "./legal-entities.ts";
@@ -243,6 +244,8 @@ export default {
         if (activity) return activity;
         const closure = await cashClosuresRoute(request, env.DB, new Headers(headers));
         if (closure) return closure;
+        const supervision = await supervisorsRoute(request,env.DB,new Headers(headers));
+        if (supervision) return supervision;
         const cashiers = await cashiersRoute(request, env.DB, new Headers(headers));
         if (cashiers) return cashiers;
       } catch (error) {

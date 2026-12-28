@@ -64,6 +64,7 @@ jobs:
         run: |
           npm run smoke:team-race
           npm run smoke:scope
+          npm run smoke:supervisors
           npm run smoke:resume
           npm run smoke:devices
           npm run smoke:recovery

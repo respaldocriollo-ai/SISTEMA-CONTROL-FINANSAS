@@ -30,6 +30,8 @@
   <link rel="stylesheet" href="/category-charts.css">
   <link rel="stylesheet" href="/spending-pattern.css">
   <link rel="stylesheet" href="/trend.css">
+  <link rel="stylesheet" href="/supervisor-management.css">
+  <link rel="stylesheet" href="/supervision.css">
   <script src="/app.js" type="module"></script>
 </head>
 <body>
@@ -153,6 +155,7 @@
         <label><span id="book-label">Espacio</span> <select id="books"></select></label>
         <button id="quick-entry" data-nav-label="shortcut" type="button" hidden>+ Registrar</button>
       </div>
+      <section id="supervision" hidden aria-labelledby="supervision-title"></section>
       <details id="sync-receipts" hidden><summary>Mis últimos registros confirmados</summary><ul></ul></details>
       <section id="overview" hidden>
         <div class="overview-heading">
@@ -211,6 +214,7 @@
         <p role="status"></p>
       </details>
       <details id="cashier-access" hidden><summary></summary></details>
+      <details id="supervisor-management" hidden><summary></summary></details>
       <details id="invite-panel" hidden>
         <summary id="invite-title">Invitar a la familia</summary>
         <form id="invite-form">

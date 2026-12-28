@@ -3,6 +3,8 @@ import { buildTablePdf, buildTableXlsx, decimalAmount, save } from "./report-exp
 
 const strings = {
   es: {
+    collections: "Cobros y gastos del diario con sus reversos", shift: "Cierre de turno de una sola caja",
+    receipts: "Cobros", expenses: "Gastos", unknownMethod: "Sin método", genericCard: "Tarjeta sin tipo",
     explanation: "Los importes vienen del cierre guardado. El conteo muestra su última revisión.",
     title: "Reportes de cortes por caja", account: "Caja o profesional", period: "Período",
     daily: "Un día", week: "Esta semana", month: "Este mes", lastMonth: "Mes anterior",
@@ -47,6 +49,8 @@ const strings = {
     financeLimit: "Un solo día supera 5.000 movimientos financieros. No se generó un corte parcial.",
   },
   en: {
+    collections: "Journal receipts and expenses after reversals", shift: "Single-account shift close",
+    receipts: "Receipts", expenses: "Expenses", unknownMethod: "Unspecified", genericCard: "Card (unspecified type)",
     explanation: "Amounts come from the saved close. Visit counts show their latest revision.",
     title: "Cash close reports", account: "Cash account or professional", period: "Period",
     daily: "One day", week: "This week", month: "This month", lastMonth: "Last month",
@@ -174,6 +178,29 @@ function netFlows(days, words, numeric) {
   return rows;
 }
 
+// These are live journal totals, not a substitute for the original closure.
+// Keep them separate from the immutable count and never include grant identifiers.
+function supervisionGroups(scope, words, selectedDates, numeric) {
+  if (!scope) return [];
+  const include = row => !selectedDates || selectedDates.has(row.date);
+  const money = value => numeric(amount(value, scope.currency));
+  const methodLabel = key => key === "unspecified" ? words.unknownMethod :
+    key === "card" ? words.genericCard : paymentName(key, words);
+  const groups = scope.days.filter(include).map(row => [
+    [words.collections, row.date, scope.currency],
+    [words.methodsLabel, words.receipts, words.expenses],
+    ...row.methods.map(line => [methodLabel(line.method), money(line.incomeMinor), money(line.expenseMinor)]),
+    ["Total", money(row.incomeMinor), money(row.expenseMinor)],
+  ]);
+  for (const shift of scope.shifts.filter(include)) {
+    groups.push([[words.shift, shift.date, scope.currency], [words.closedAt, new Date(shift.closedAt).toISOString()],
+      ...amounts.filter(key => key !== "internal").map(key => [words[key], money(shift[key])]),
+      ...(shift.incomplete ? [[words.incomplete, String(shift.incomplete)]] : []),
+      ...(shift.changed ? [[words.changed]] : [])]);
+  }
+  return groups;
+}
+
 export function buildCashCutFile(report, language, format, selectedDates) {
   const words = strings[language];
   const calendar = withCalendar(report);
@@ -218,14 +245,16 @@ export function buildCashCutFile(report, language, format, selectedDates) {
       new Date(movement.recordedAt).toISOString()]);
     return buildTableXlsx([header, ...daily], {
       columns: header.length, widths: [14, 14, 14, 16, 38, 40, 28, 12, ...Array(amounts.length).fill(18)], name: words.sheetDaily, freeze: true,
-      summary: { name: words.sheetSummary, rows: [[words.title], ...rows, ...netFlows(days, words, numeric)] },
+      summary: { name: words.sheetSummary, rows: [[words.title], ...rows, ...netFlows(days, words, numeric),
+        ...supervisionGroups(report.supervision, words, selectedDates, numeric).flatMap(group => [[], ...group])] },
       details: { name: words.sheetCashDetails, rows: [visitHeader, ...visitRows, ...financeRows],
         widths: [14, 22, 40, 40, 18, 18, 18, 18, 18, 18, 18, 16, 28] },
     });
   }
 
   rows.push(...netFlows(days, words, value => value));
-  if (!pdfDays.length) rows.push([words.empty]);
+  const supervision = supervisionGroups(report.supervision, words, selectedDates, value => value);
+  if (!pdfDays.length && !supervision.length) rows.push([words.empty]);
   const singleDay = days.length === 1;
   const groups = pdfDays.map(row => {
     const line = [row.date, words.attentions + ": " + (row.attentions ?? words.missingAttention),
@@ -248,6 +277,7 @@ export function buildCashCutFile(report, language, format, selectedDates) {
     }
     return group;
   });
+  groups.push(...supervision);
   if (attendances.length) {
     const reversals = attendances.filter(visit => visit.isReversal).length;
     groups.push([[words.attendanceDetails + " (" + (attendances.length - reversals) + ")",
@@ -326,6 +356,11 @@ export function validateCashCutPart(part, range) {
   const inRange = row => row && typeof row.date === "string" &&
     /^\d{4}-\d{2}-\d{2}$/.test(row.date) && row.date >= range.from && row.date <= range.to;
   if (part?.from !== range.from || part.to !== range.to ||
+      (part.supervision !== undefined && (!part.supervision ||
+        !["grantId", "familyId", "bookId", "accountId", "currency"].every(key =>
+          typeof part.supervision[key] === "string" && part.supervision[key]) ||
+        !Array.isArray(part.supervision.days) || !part.supervision.days.every(row => inRange(row) && Array.isArray(row.methods)) ||
+        !Array.isArray(part.supervision.shifts) || !part.supervision.shifts.every(inRange))) ||
       !Array.isArray(part.days) || !part.days.every(inRange) ||
       !Array.isArray(part.attendances) || !part.attendances.every(row => inRange(row) && Array.isArray(row.payments)) ||
       !Array.isArray(part.financeMovements) || !part.financeMovements.every(row => inRange(row) &&
@@ -352,7 +387,7 @@ export async function loadCashCutRange(from, to, readRange, signal) {
     try {
       return [validateCashCutPart(await readRange(range), range)];
     } catch (error) {
-      if (!new Set(["ATTENDANCE_REPORT_LIMIT", "FINANCE_REPORT_LIMIT"]).has(error.code) || start === end) throw error;
+      if (!new Set(["ATTENDANCE_REPORT_LIMIT", "FINANCE_REPORT_LIMIT", "SHIFT_REPORT_LIMIT"]).has(error.code) || start === end) throw error;
       const middle = start + Math.floor((end - start) / (2 * dayMs)) * dayMs;
       const left = await read(start, middle);
       return left.concat(await read(middle + dayMs, end));
@@ -368,7 +403,9 @@ export async function loadCashCutRange(from, to, readRange, signal) {
   signal.throwIfAborted();
   const base = parts[0];
   if (parts.some(part => part.account !== base.account || part.project !== base.project ||
-      part.timeZone !== base.timeZone || part.today !== base.today)) {
+      part.timeZone !== base.timeZone || part.today !== base.today ||
+      ["grantId", "familyId", "bookId", "accountId", "currency"].some(key =>
+        part.supervision?.[key] !== base.supervision?.[key]))) {
     throw new Error("INVALID_REPORT_RESPONSE");
   }
   const days = parts.flatMap(part => part.days);
@@ -427,7 +464,10 @@ export async function loadCashCutRange(from, to, readRange, signal) {
           BigInt(movement.signedMinor) !== BigInt(movement.principalMinor) + BigInt(movement.interestMinor) + BigInt(movement.feeMinor)) invalid();
     }
   }
-  return { ...base, from, to, days, attendances, financeMovements };
+  const merged = { ...base, from, to, days, attendances, financeMovements };
+  if (base.supervision) merged.supervision = { ...base.supervision,
+    days: parts.flatMap(part => part.supervision.days), shifts: parts.flatMap(part => part.supervision.shifts) };
+  return merged;
 }
 
 export function classifyCashCutDifference(value) {

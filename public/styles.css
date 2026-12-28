@@ -479,3 +479,14 @@ body.access-covered > :not(#resume-access) { visibility:hidden !important; }
 #sync-tools button,.release-notice button { width:auto;min-height:44px;padding:.55rem .85rem; }
 #sync-tools button { background:var(--panel);color:var(--accent);border:1px solid var(--outline); }
 .release-notice { padding:1rem;background:var(--raised);border-radius:.85rem;justify-content:flex-start; }
+
+[data-context-guide] {
+  display: block;
+  grid-column: 1 / -1;
+  line-height: 1.45;
+  padding-block: .6rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  text-underline-offset: .18em;
+  color: inherit;
+}

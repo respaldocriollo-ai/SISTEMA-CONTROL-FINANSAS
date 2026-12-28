@@ -52,6 +52,8 @@ export async function checkDeviceLabels(origin,session){
       await route.fulfill({response:result});
     });
     await page.goto(origin);
+    // Workspace initialization resets device panels after loading the book list.
+    await page.waitForFunction(()=>document.querySelector("#books")?.value==="home:one");
     const panel=page.locator("#devices-panel");
     const current=panel.locator("li").filter({hasText:"Esta sesión"});
     await panel.locator("summary").click();

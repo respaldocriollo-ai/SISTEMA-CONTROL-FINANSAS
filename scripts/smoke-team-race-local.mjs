@@ -24,7 +24,8 @@ const env={PATH:process.env.PATH,HOME:dir,XDG_CONFIG_HOME:dir,WRANGLER_SEND_METR
 let server;
 try {
   const members=process.argv.includes("--members");
-  const scopes=process.argv.includes("--scope");
+  const supervision=process.argv.includes("--supervisors");
+  const scopes=process.argv.includes("--scope")||supervision;
   const devices=process.argv.includes("--devices");
   const resume=process.argv.includes("--resume");
   if(resume && members)throw Error("Run --resume separately from --members");
@@ -59,6 +60,19 @@ try {
       ('home','one','income','Sales','income'),('home','one','expense','Bills','expense');
     INSERT INTO sessions(token_hash,user_id,created_at,expires_at) VALUES
       ${Object.values(sessions).map((token,i)=>"('"+createHash('sha256').update(token).digest('hex')+"','"+'abcd'[i]+"',"+now+","+(now+300000)+")").join(",")};
+  `);
+  if(supervision)write("migrations/9999_zsupervision.sql",`
+    INSERT INTO ledger_accounts(family_id,book_id,id,name,kind) VALUES
+      ('home','two','cash','Extra desk','cash'),('other','one','cash','Other family cash','cash');
+    INSERT INTO journal_entries(family_id,book_id,id,actor_id,effective_date,created_at,currency,amount_minor,kind,cash_account_id,
+      category_account_id,note,idempotency_key,request_hash,payment_lines,attendance_record)
+      VALUES ('home','one','visit','a','2025-01-01',10,'USD',3500,'income','cash','income','SECRET-NOTE','v','h',
+        '[{"accountId":"cash","method":"cash","amountMinor":1500},{"accountId":"cash","method":"transfer","amountMinor":2000}]',1);
+    INSERT INTO cash_account_closures(family_id,book_id,account_id,effective_date,id,closed_by,closed_at,currency,opening_cash_minor,
+      counted_cash_minor,cash_net_minor,internal_cash_net_minor,transfer_net_minor,card_net_minor,other_net_minor,
+      deposit_net_minor,credit_card_net_minor,debit_card_net_minor,unspecified_count,note)
+      VALUES ('home','one','cash','2025-01-01','dayA','a',30,'USD',1000,2500,1500,0,2000,0,0,0,0,0,0,'SECRET-NOTE'),
+      ('home','one','private','2025-01-01','dayB','a',31,'USD',9000,9000,0,0,0,0,0,0,0,0,0,'SECRET-NOTE');
   `);
   if(devices){
     const id=i=>i.toString(16).padStart(32,"0");
@@ -101,6 +115,10 @@ try {
   await run();
   async function run(){
   const {owner,manager,reader,outside}=sessions;
+  if(supervision){
+    const {checkSupervision}=await import("./check-supervision.mjs");
+    return checkSupervision(origin,owner);
+  }
   const scope={familyId:"home",role:"cashier",bookId:"one",accountIds:["cash","income"]};
   if(devices){
     const {checkDeviceLabels}=await import("./smoke-devices-local.mjs");

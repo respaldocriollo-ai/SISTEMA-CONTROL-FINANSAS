@@ -1,3 +1,4 @@
+import {createSupervision} from "./supervision.js";
 import {profile} from "./offline-store.js";
 import {watchRelease} from "./offline-package.js";
 import {observeConnection} from "./connection.js";
@@ -105,7 +106,7 @@ const activation = createActivation({
   locale: () => locale.value,
   enter: async (completedMode,relink=false) => {
     await refreshSession(completedMode === "invitation" || completedMode === "household");
-    if (relink && !workspace.hidden) telegramProfile.reconnect();
+    if (relink && !workspace.hidden && !document.querySelector("#telegram-profile").hidden) telegramProfile.reconnect();
   },
   back: async mode => {
     if(mode==="invitation" || mode==="household") await refreshSession();
@@ -163,15 +164,22 @@ const management = createManagement({
   locale: () => locale.value,
   refresh: book => showWorkspace(bookKey(book)),
 });
-function selectBook(book) {
+const supervision=createSupervision(()=>locale.value,()=>recheckSession());
+function selectBook(chosen) {
+  const supervisor=chosen?.role==="supervisor";
+  supervision.open(supervisor?chosen:null);
+  // Operational modules receive no book for read-only supervision.
+  const book=supervisor?undefined:chosen;
   selectedBook = book;
+  document.querySelector("#telegram-profile").hidden=supervisor;
+  document.querySelector("#offline-link").hidden=supervisor;
   connection.reset();
   installation.enableRegister(!!book&&book.role!=="reader");
   document.querySelector("#offline-settings").hidden=!book||book.role==="reader";
   offlineBanner();
   renderNavigation.selectBook(book);
   telegramProfile.selectBook(book);
-  help.open(book);
+  help.open(chosen);
   cashierAccess.open(book);
   familyPanel.open(invitationOnly?undefined:book);
   familyMembers.open(book);
@@ -225,6 +233,7 @@ function render() {
   offlineBanner();
   telegramProfile.render();
   consolidation.render();
+  supervision.render();
   help.render();
   showDiagnostics(locale.value);
   cashierAccess.render();

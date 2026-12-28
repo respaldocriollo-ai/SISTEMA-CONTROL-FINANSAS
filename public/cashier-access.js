@@ -1,3 +1,4 @@
+import { createSupervisorManagement } from "./supervisor-management.js";
 import { apiFetch as fetch } from "./diagnostic-log.js";
 import {loadAccountPages} from "./book-pages.js";
 const labels = {
@@ -44,6 +45,7 @@ function node(tag,text) {
 }
 
 export function createCashierAccess(locale) {
+  const supervisors=createSupervisorManagement(locale);
   const panel=document.querySelector("#cashier-access");
   const title=panel.querySelector("summary");
   const status=node("p");
@@ -285,6 +287,7 @@ export function createCashierAccess(locale) {
   panel.addEventListener("toggle",()=>{if(panel.open && !busy){if(history)void loadHistory();else if(!loaded)void reload();}});
   return {
     open(value) {
+      supervisors.open(value);
       ++version;
       book=value;
       panel.open=false;
@@ -297,6 +300,6 @@ export function createCashierAccess(locale) {
       busy=loaded=false;
       render();
     },
-    render(){if(language!==locale()) render();},
+    render(){supervisors.render();if(language!==locale()) render();},
   };
 }

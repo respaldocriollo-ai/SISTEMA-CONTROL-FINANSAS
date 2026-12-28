@@ -134,6 +134,7 @@ export async function cashiersRoute(request: Request, db: Database, headers: Hea
       JOIN users candidate ON candidate.username = ? AND candidate.disabled_at IS NULL
       WHERE books.family_id = ? AND books.id = ? AND books.archived_at IS NULL AND books.kind = 'project'
         AND managers.user_id = ? AND managers.role IN ('owner','administrator') AND managers.revoked_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM supervisor_grants WHERE user_id=candidate.id)
         AND NOT EXISTS (SELECT 1 FROM family_memberships members WHERE members.family_id = books.family_id
           AND members.user_id = candidate.id AND members.revoked_at IS NULL)
         AND (SELECT COUNT(*) FROM ledger_accounts WHERE family_id = ? AND book_id = ?

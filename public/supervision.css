@@ -1,0 +1,14 @@
+#supervision { margin-block:1rem; padding:clamp(.875rem,3vw,1.7rem); border-radius:1rem; border:1px solid var(--line); background:var(--panel); box-shadow:var(--shadow); min-width:0; overflow-wrap:anywhere; }
+#supervision h2 { color:var(--accent); margin-top:0; }
+#supervision h3 { border-top:1px solid var(--line); padding-block-start:1rem; margin-block:1.25rem .75rem; }
+#supervision form,.supervision-downloads:not([hidden]) { margin-top:1rem; display:flex; flex-wrap:wrap; gap:.8rem; align-items:end; }
+#supervision label { display:grid; flex:1 1 14rem; min-width:0; gap:.35rem; }
+#supervision :is(select,input,button) { width:100%; min-width:0; min-height:3rem; max-width:100%; box-sizing:border-box; }
+#supervision button { flex:1 1 10rem; }
+#supervision dl { display:grid; gap:.65rem; grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr)); margin-block:.7rem; }
+#supervision dl div { border-radius:.7rem; padding:.8rem; background:var(--bg); }
+#supervision dt { font-size:1rem; font-weight:600; }
+#supervision dd { font-size:1.18rem; line-height:1.4; font-weight:750; font-variant-numeric:tabular-nums; margin:.25rem 0 0; }
+#supervision dl div:first-child { color:var(--accent); background:var(--raised); }
+#supervision .supervision-alert { color:var(--warning); border-inline-start:4px solid currentColor; padding-inline-start:.75rem; }
+#supervision li { padding-block:.45rem; }

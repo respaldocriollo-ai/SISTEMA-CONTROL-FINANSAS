@@ -1,0 +1,17 @@
+#supervisor-management { overflow-wrap:anywhere; }
+#supervisor-management :is(form,fieldset,legend,label,input,button) { min-inline-size:0; max-inline-size:100%; box-sizing:border-box; }
+#supervisor-management form { grid-template-columns:minmax(0,1fr); gap:.85rem; margin-block:1rem; }
+#supervisor-management fieldset { padding:.65rem; border:1px solid var(--outline); border-radius:.75rem; }
+#supervisor-management legend { font-weight:700; }
+#supervisor-management .checkbox { display:grid; grid-template-columns:auto minmax(0,1fr); cursor:pointer; }
+#supervisor-management .checkbox input { inline-size:max(24px,1.2rem); block-size:max(24px,1.2rem); margin:0; }
+#supervisor-management ul { padding:0; list-style:none; }
+#supervisor-management li { border-top:1px solid var(--line); padding-block:.85rem; }
+#supervisor-management .supervisor-actions { display:flex; flex-wrap:wrap; gap:.55rem; }
+#supervisor-management .supervisor-actions button:not(:first-child),
+#supervisor-management button[data-task=refresh], #supervisor-invite-shortcut { background:var(--well); color:var(--accent); }
+#supervisor-management [data-task=revoke] { color:var(--warning) !important; border-color:var(--warning); }
+#supervisor-management [data-section=link] { display:grid; gap:.7rem; border-radius:.75rem; padding:1rem; background:var(--raised); }
+#supervisor-management [data-section=link] label { display:grid; gap:.4rem; font-weight:700; }
+#supervisor-management [data-section=link] p { margin:0; }
+#supervisor-invite-shortcut { margin-block-start:.6rem; }

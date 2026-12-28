@@ -1,3 +1,4 @@
+import { supervisorScope } from "../supervisors.ts";
 import { invitationExpiry } from "./business-days.ts";
 import { readJsonObject } from "../http.ts";
 import { authenticatedSessionHash, authenticatedUser, setCookie, type IdentityEnvironment } from "./routes.ts";
@@ -17,6 +18,7 @@ interface Enrollment {
   family_id: string;
   role: string;
   cashier_book_id: string | null;
+  supervisor_book_id: string | null;
 }
 
 export async function invitationsRoute(
@@ -55,9 +57,9 @@ export async function invitationsRoute(
         AND revoked_at IS NULL AND role IN ('owner','administrator')`).bind(familyId, actor.id).first();
       if (!manager) return error("NOT_FOUND", 404);
       const { results } = await env.DB.prepare(`SELECT i.management_id AS id,
-          CASE WHEN i.cashier_book_id IS NULL THEN i.role ELSE 'cashier' END AS role,
-          i.cashier_book_id AS bookId,b.name AS bookName,i.created_at AS createdAt,i.expires_at AS expiresAt
-        FROM invitations i LEFT JOIN books b ON b.family_id=i.family_id AND b.id=i.cashier_book_id
+          CASE WHEN i.supervisor_book_id IS NOT NULL THEN 'supervisor' WHEN i.cashier_book_id IS NULL THEN i.role ELSE 'cashier' END AS role,
+          COALESCE(i.supervisor_book_id,i.cashier_book_id) AS bookId,b.name AS bookName,i.created_at AS createdAt,i.expires_at AS expiresAt
+        FROM invitations i LEFT JOIN books b ON b.family_id=i.family_id AND b.id=COALESCE(i.supervisor_book_id,i.cashier_book_id)
         WHERE ${scope} AND (i.created_at,i.management_id)<(?,?)
         ORDER BY i.created_at DESC,i.management_id DESC LIMIT 21`)
         .bind(familyId, actor.id, before, id.slice(16)).all<{id:string;createdAt:number}>();
@@ -75,12 +77,32 @@ export async function invitationsRoute(
     if (!actor) return error("AUTH_REQUIRED", 401);
     const { familyId, role, bookId, accountIds } = await readJsonObject(request, 8192);
     if (typeof familyId !== "string" || familyId.length > 128 ||
-        (role !== "administrator" && role !== "reader" && role !== "cashier")) return error("INVALID_INPUT", 400);
+        (role !== "administrator" && role !== "reader" && role !== "cashier" && role !== "supervisor")) return error("INVALID_INPUT", 400);
     const managementId = crypto.randomUUID().replaceAll("-", "");
     const token = randomToken();
     const tokenDigest = await tokenHash(token);
     const expiresAt = invitationExpiry(now);
-    if (role === "cashier") {
+    if (role === "supervisor") {
+      const scope=supervisorScope(accountIds);
+      if (typeof bookId!=="string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(bookId) || !scope) return error("INVALID_INPUT",400);
+      const [issued]=await env.DB.batch([
+        env.DB.prepare(`INSERT INTO invitations
+          (management_id, token_hash, family_id, created_by, role, created_at, expires_at, supervisor_book_id)
+          SELECT ?,?,b.family_id,m.user_id,'reader',?,?,b.id FROM books b
+          JOIN family_memberships m ON m.family_id=b.family_id AND m.role='owner' AND m.revoked_at IS NULL
+          JOIN users u ON u.id=m.user_id AND u.disabled_at IS NULL
+          JOIN sessions s ON s.user_id=u.id AND s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>unixepoch('subsec')*1000
+          WHERE b.family_id=? AND b.id=? AND b.kind='project' AND b.archived_at IS NULL AND m.user_id=?
+          AND NOT EXISTS(SELECT 1 FROM platform_archives WHERE family_id=b.family_id)
+          AND (SELECT COUNT(*) FROM ledger_accounts a JOIN json_each(?) j ON j.value=a.id
+            WHERE a.family_id=b.family_id AND a.book_id=b.id AND a.kind='cash' AND a.archived_at IS NULL)=json_array_length(?)`)
+          .bind(managementId,tokenDigest,now,expiresAt,await authenticatedSessionHash(request),familyId,bookId,actor.id,scope,scope),
+        env.DB.prepare(`INSERT INTO invitation_accounts (invite_hash,family_id,book_id,account_id)
+          SELECT token_hash,family_id,supervisor_book_id,j.value FROM invitations,json_each(?) j WHERE token_hash=?`)
+          .bind(scope,tokenDigest),
+      ]);
+      if(issued.meta.changes!==1)return error("INVITATION_SCOPE_UNAVAILABLE",422);
+    } else if (role === "cashier") {
       const id = /^[a-zA-Z0-9_-]{1,128}$/;
       if (typeof bookId !== "string" || !id.test(bookId) || !Array.isArray(accountIds) ||
           accountIds.length < 2 || accountIds.length > 20 ||
@@ -126,7 +148,7 @@ export async function invitationsRoute(
         typeof password !== "string" || password.length < 12 || password.length > 256) return error("INVALID_INPUT", 400);
 
     const inviteHash = await tokenHash(token);
-    const active = await env.DB.prepare(`SELECT 1 FROM available_invitations WHERE token_hash = ?`).bind(inviteHash).first();
+    const active = await env.DB.prepare(`SELECT 1 FROM available_team_invitations WHERE token_hash = ?`).bind(inviteHash).first();
     if (!active) return error("INVITATION_UNAVAILABLE", 404);
     if (await env.DB.prepare("SELECT 1 FROM users WHERE username = ?").bind(username).first()) {
       return error("USERNAME_UNAVAILABLE", 409);
@@ -138,7 +160,7 @@ export async function invitationsRoute(
     const expiresAt = now + 10 * 60_000;
     const stored = await env.DB.prepare(`INSERT INTO enrollments
       (token_hash, invite_hash, user_id, username, password_verifier, encrypted_secret, expires_at)
-      SELECT ?, token_hash, ?, ?, ?, ?, ? FROM available_invitations invite
+      SELECT ?, token_hash, ?, ?, ?, ?, ? FROM available_team_invitations invite
       WHERE token_hash = ?
       AND (SELECT COUNT(*) FROM enrollments WHERE invite_hash = invite.token_hash AND expires_at > ?) < 3`)
       .bind(await tokenHash(enrollment), userId, username, await passwordVerifier(password, undefined, env.PASSWORD_EXECUTOR),
@@ -155,11 +177,12 @@ export async function invitationsRoute(
   const hash = await tokenHash(enrollment);
   const data = await env.DB.prepare(`UPDATE enrollments SET attempts = attempts + 1
     WHERE token_hash = ? AND expires_at > ? AND attempts < 5
-    AND invite_hash IN (SELECT token_hash FROM available_invitations)
+    AND invite_hash IN (SELECT token_hash FROM available_team_invitations)
     RETURNING invite_hash, user_id, username, password_verifier, encrypted_secret,
       (SELECT family_id FROM invitations WHERE token_hash = invite_hash) AS family_id,
       (SELECT role FROM invitations WHERE token_hash = invite_hash) AS role,
-      (SELECT cashier_book_id FROM invitations WHERE token_hash = invite_hash) AS cashier_book_id`)
+      (SELECT cashier_book_id FROM invitations WHERE token_hash = invite_hash) AS cashier_book_id,
+      (SELECT supervisor_book_id FROM invitations WHERE token_hash = invite_hash) AS supervisor_book_id`)
     .bind(hash, now).first<Enrollment>();
   if (!data) return error("INVITATION_UNAVAILABLE", 404);
 
@@ -172,7 +195,13 @@ export async function invitationsRoute(
   const backups = await createBackupCodes();
   const nonce = crypto.randomUUID();
   const grantId = crypto.randomUUID();
-  const access = data.cashier_book_id ? [
+  const access = data.supervisor_book_id ? [
+    env.DB.prepare(`INSERT INTO supervisor_grants (id,family_id,book_id,user_id,granted_by,created_at,account_ids)
+      SELECT ?,family_id,supervisor_book_id,?,created_by,?,
+        (SELECT json_group_array(account_id) FROM (SELECT account_id FROM invitation_accounts WHERE invite_hash=? ORDER BY account_id))
+      FROM invitations WHERE token_hash=? AND consumed_by=?`)
+      .bind(grantId,data.user_id,now,data.invite_hash,data.invite_hash,nonce),
+  ] : data.cashier_book_id ? [
     env.DB.prepare(`INSERT INTO cashier_grants (id, family_id, book_id, user_id, granted_by, created_at)
       SELECT ?, family_id, cashier_book_id, ?, created_by, ? FROM invitations WHERE token_hash = ? AND consumed_by = ?`)
       .bind(grantId, data.user_id, now, data.invite_hash, nonce),
@@ -186,7 +215,7 @@ export async function invitationsRoute(
   const previousSession=await authenticatedSessionHash(request);
   const result = await env.DB.batch([
     env.DB.prepare(`UPDATE invitations SET consumed_at = ?, consumed_by = ?
-      WHERE token_hash = ? AND token_hash IN (SELECT token_hash FROM available_invitations)
+      WHERE token_hash = ? AND token_hash IN (SELECT token_hash FROM available_team_invitations)
       AND NOT EXISTS (SELECT 1 FROM users WHERE username = ?)`)
       .bind(now, nonce, data.invite_hash, data.username),
     env.DB.prepare(`INSERT INTO users (id, username, password_verifier)

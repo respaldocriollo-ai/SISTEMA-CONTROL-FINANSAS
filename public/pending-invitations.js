@@ -4,12 +4,12 @@ import {apiFetch} from "./diagnostic-log.js";
 const copy={
   es:{title:"Enlaces pendientes",hint:"Puedes cancelar un enlace antes de que se use. Si la persona ya ingresó, revisa sus permisos en Equipo.",
     refresh:"Actualizar",next:"Siguientes",previous:"Anteriores",empty:"No hay invitaciones pendientes.",recent:"Enlace recién generado",
-    cashier:"Caja",reader:"Lectura familiar",administrator:"Administración familiar",created:"Creado",expires:"Vence",
+    supervisor:"Supervisión de cajas",cashier:"Caja",reader:"Lectura familiar",administrator:"Administración familiar",created:"Creado",expires:"Vence",
     cancel:"Cancelar enlace",confirm:"¿Cancelar este enlace? Quien lo recibió ya no podrá usarlo.",success:"Enlace cancelado.",
     missing:"El enlace ya no está pendiente. Revisa si la persona ya tiene acceso.",busy:"Consultando…",error:"No se pudo comprobar el estado. Actualiza la lista antes de repetir."},
   en:{title:"Pending links",hint:"You can cancel an unused link. If the person already joined, review their permissions in Team.",
     refresh:"Refresh",next:"Next",previous:"Previous",empty:"No pending invitations.",recent:"New link",
-    cashier:"Cash desk",reader:"Family reader",administrator:"Family administrator",created:"Created",expires:"Expires",
+    supervisor:"Cash supervision",cashier:"Cash desk",reader:"Family reader",administrator:"Family administrator",created:"Created",expires:"Expires",
     cancel:"Cancel link",confirm:"Cancel this link? The recipient will no longer be able to use it.",success:"Link cancelled.",
     missing:"This link is no longer pending. Check if the recipient has already joined.",busy:"Checking…",error:"Unable to confirm the status. Refresh the list before retrying."}
 };
@@ -81,6 +81,7 @@ export function pendingInvitations(locale,clear){
         else if(result.ok && data.revoked && data.id===revoke) message="success";
         else throw Error();
         if(revoke===shown) clear();
+        panel.dispatchEvent(new CustomEvent("invitation-retired",{detail:revoke}));
       }
       const query=new URLSearchParams({familyId:family});
       if(stack.length) query.set("after",stack.at(-1));
@@ -100,6 +101,7 @@ export function pendingInvitations(locale,clear){
       }
     }finally{if(task===request){request=null;render();}}
   }
+  panel.addEventListener("invitation-created",()=>{if(!request && panel.open)void load();});
   panel.ontoggle=()=>{if(panel.open) void load();};
   refresh.onclick=()=>load();
   next.onclick=()=>load([...cursors,after]);
