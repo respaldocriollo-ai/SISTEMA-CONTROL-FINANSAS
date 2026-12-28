@@ -287,16 +287,17 @@ export async function journalRoute(request: Request, db: Database, headers: Head
   return postJournalEntry(db,headers,user,familyId,bookId,book,key,body);
 }
 
-type LinkedExpense = {linkId:string;scopeVersion:number;stateRevision:number;expiresAt:number;chatId:number};
+type LinkedPosting = {linkId:string;scopeVersion:number;stateRevision:number;expiresAt:number;chatId:number};
 
 // Internal callers supply an authenticated actor, never a synthetic web session.
 // The channel guard is evaluated in the same SQLite statement as the posting.
 export async function postJournalEntry(db:Database,headers:Headers,user:{id:string},familyId:string,
-  bookId:string,book:Book,key:string,body:Record<string,unknown>,telegram?:LinkedExpense) {
+  bookId:string,book:Book,key:string,body:Record<string,unknown>,telegram?:LinkedPosting) {
   const json = (value: unknown, status = 200) => Response.json(value, { status, headers });
   const error = (code: string, status: number) => json({ code, requestId: headers.get("x-request-id") }, status);
-  if (telegram && (body.kind!=="expense" || body.attendanceRecord || body.supplierId || body.lateReason ||
-      !Array.isArray(body.payments) || body.payments.length!==1 || !idPattern.test(key))) return error("INVALID_INPUT",400);
+  if (telegram && (body.supplierId || body.lateReason || !Array.isArray(body.payments) ||
+      (body.kind==="income" ? body.note!=="" || body.payments.some(line=>line?.accountId!==body.cashAccountId || line.method==="card")
+       : body.kind!=="expense" || body.attendanceRecord || body.payments.length!==1) || !idPattern.test(key))) return error("INVALID_INPUT",400);
   const { kind, effectiveDate, currency, amountMinor, cashAccountId, categoryAccountId } = body;
   const supplierId = body.supplierId ?? null;
   if (supplierId !== null && (typeof supplierId !== "string" || !idPattern.test(supplierId) ||
@@ -376,8 +377,9 @@ export async function postJournalEntry(db:Database,headers:Headers,user:{id:stri
         JOIN telegram_book_permissions p ON p.link_id=t.id AND p.family_id=books.family_id AND p.book_id=books.id
         WHERE t.id=? AND t.user_id=? AND t.chat_id=? AND t.scope_version=? AND t.revoked_at IS NULL
           AND t.linked_at IS NOT NULL AND (t.expires_at IS NULL OR t.expires_at>unixepoch('subsec')*1000)
-          AND ? > unixepoch('subsec')*1000 AND p.expense=1 AND p.grant_id IS ? AND p.role=?
+          AND ? > unixepoch('subsec')*1000 AND p.${kind==="income"?"income":"expense"}=1 AND p.grant_id IS ? AND p.role=?
           AND json_extract(s.pending_json,'$.idempotencyKey')=?
+          AND json_extract(s.pending_json,'$.kind')='${kind==="income"?"income":"expense"}'
           AND (p.role='cashier' OR EXISTS(SELECT 1 FROM family_memberships m WHERE m.family_id=p.family_id
             AND m.user_id=t.user_id AND m.role=p.role AND m.revoked_at IS NULL))
       )` : ""}

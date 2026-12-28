@@ -69,7 +69,7 @@ test("an edited grant with identical project and role changes the access validat
       INSERT INTO ledger_accounts(family_id,book_id,id,name,kind) VALUES ('home','one','second','Replacement','cash');
       INSERT INTO telegram_links(id,user_id,language,chat_id,created_at,challenge_expires_at,start_update_id,linked_at)
         VALUES ('bot','c','es',88,1,300001,1,2);
-      INSERT INTO telegram_book_permissions VALUES ('bot','c','home','one','tienda','cashier','original',1,0,1);`);
+      INSERT INTO telegram_book_permissions(link_id,user_id,family_id,book_id,alias,role,grant_id,expense,report,updated_at) VALUES ('bot','c','home','one','tienda','cashier','original',1,0,1);`);
     const original=await readWorkspace(read("c"));
     const context=await telegramContext(db,88,Date.now());
     assert.ok(context);
@@ -100,7 +100,7 @@ test("family withdrawal invalidates a Telegram draft and reports only for withdr
       INSERT INTO family_memberships VALUES ('away','b','reader',NULL);
       INSERT INTO telegram_links(id,user_id,language,chat_id,created_at,challenge_expires_at,start_update_id,linked_at)
         VALUES ('bot','b','es',88,1,300001,1,2);
-      INSERT INTO telegram_book_permissions VALUES ('bot','b','home','one','tienda','administrator',NULL,1,1,1),
+      INSERT INTO telegram_book_permissions(link_id,user_id,family_id,book_id,alias,role,grant_id,expense,report,updated_at) VALUES ('bot','b','home','one','tienda','administrator',NULL,1,1,1),
         ('bot','b','away','one','otra','reader',NULL,0,1,1);`);
     const ctx=await telegramContext(db,88,Date.now());
     const [cash,category]=ctx!.books.find(b=>b.alias==="tienda")!.accounts;

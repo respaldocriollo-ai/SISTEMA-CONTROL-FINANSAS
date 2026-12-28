@@ -1,8 +1,18 @@
-# Telegram · motor local del hito 15
+# Telegram · uso privado por demanda
 
 [Propuesta de mejoras antes de la 1.0](telegram-antes-de-v1.md) · alcance, configuración y pruebas pendientes.
 
 El módulo `src/integrations/telegram.ts` interpreta comandos de un chat privado ya vinculado. Produce texto o una propuesta de trabajo. El motor está aislado de la red. El adaptador HTTP, la persistencia en D1 y Mi Telegram se prueban con mensajes sintéticos. No hay conexión real habilitada ni constancia de entregas a terceros.
+
+## Configuración nueva con 0058
+
+Esta guía describe la rama de desarrollo. El Worker publicado con 0057 sigue ofreciendo las funciones anteriores hasta un despliegue autorizado. Sin Mini App, IA, voz, fotos ni avisos programados. El bot responde a mensajes privados. No hay un proceso que revise saldos ni cronómetros en el Worker. Los teclados envían texto y el webhook existente admite message. No se requiere volver a registrar el bot en BotFather.
+
+1. En **Mi Telegram**, confirmar el vínculo personal y seleccionar el espacio. Las nuevas casillas están apagadas de inicio. Activar por separado ingresos y atenciones, y/o consulta del turno propio. Guardar. Las personas con rol lector no pueden activarlas. Las cajas y los rubros de una asistente dependen de su concesión vigente. Una casilla nunca asigna una caja.
+2. Enviar `/ayuda` o `/help`. Elegir actividad, espacio, caja y rubro. Cada lista muestra alias y nombre. Al llegar al importe, escribir por ejemplo `35 efectivo`. Para un cobro mixto, escribir `35 efectivo 15 transferencia 20`. El primer número es el total. Distinguir crédito y débito. No se admite tarjeta sin tipo, importes no positivos, sumas incorrectas ni métodos repetidos.
+3. Revisar fecha, importe, método, caja y actividad. Usar la selección del teclado para cambiar el importe o cancelar con `/cancelar`. Confirmar únicamente el borrador deseado. Caduca en cinco minutos como máximo. Tras el registro se ofrece repetir la selección, sin el importe anterior. La confirmación anterior no crea un segundo asiento.
+4. Usar `/turno` para revisar los movimientos propios de hoy en una caja. Un cobro mixto cuenta una sola vez. La consulta excluye anulados, otras personas, otros permisos de caja, traslados, financiación y apertura. Presenta el último movimiento vigente de esa caja y la variación en efectivo. Si faltan pagos clasificados, se advierte. El corte oficial, ajustes, jornadas anteriores, honorarios, PDF y Excel siguen en la web. Conciliar allí el saldo inicial y los pendientes offline. Si hay más de 1000 entradas propias elegibles del día en el espacio, consultar la web.
+5. Para propietarios y administradores, gastos y resúmenes juntos permiten el desglose global por caja con `/pagos`. Un resumen negativo muestra una advertencia al consultar. No se hace seguimiento en segundo plano.
 
 ## Estado en la rama de trabajo
 
@@ -25,6 +35,9 @@ Cada espacio, cuenta y rubro tiene un alias corto, estable, en minúsculas y sin
 | Preparar gasto | `/gasto tienda caja papel 12,34 transferencia Compra de hojas` | `/expense tienda caja papel 12.34 transfer Paper purchase` |
 | Confirmar con una sola caja | `/confirmar 100` | `/confirm 100` |
 | Confirmar como asistente con varias cajas | `/confirmar 100 c2` | `/confirm 100 c2` |
+| Una atención | `/atencion tienda c1 i3 35 efectivo 15 transferencia 20` | `/visit tienda c1 i3 35 cash 15 transfer 20` |
+| Solo un ingreso | `/ingreso tienda c1 i3 20 crédito` | `/income tienda c1 i3 20 credit_card` |
+| Actividad propia de hoy | `/turno tienda c1` | `/shift tienda c1` |
 | Descartar borrador | `/cancelar` | `/cancel` |
 | Resumen rápido | `/resumen tienda hoy` | `/summary tienda today` |
 | Caja por método, hoy | `/pagos tienda caja hoy` | `/payments tienda caja today` |
@@ -112,9 +125,13 @@ Desde una terminal privada ejecutar `python3 scripts/telegram-pilot.py NombreBot
 
 Cada persona abre Mi Telegram desde su sesión, pulsa Vincular Telegram y abre el chat en el mismo teléfono o escanea el QR desde otro dispositivo. El QR contiene el mismo enlace temporal privado. No compartirlo ni guardarlo en capturas. Pulsar Iniciar en Telegram y transcribir los ocho dígitos en la web. Verificar la desvinculación. Activar comandos y permisos del espacio solo tras comprobar la recepción. Probar /ayuda y un gasto ficticio confirmado una vez. Verificar que la retirada de permisos impide repetirlo.
 
-## Atenciones propuestas
+## Frases breves y privacidad
 
-El contrato actual cubre gastos y resúmenes. Para ingresos se requiere un permiso de ingreso específico, caja asignada, rubro autorizado, importe y método de cobro. El borrador debe indicar fecha, proyecto, caja, cantidad de atenciones y distribución de pagos. Confirmar con revisión de permisos y clave idempotente. Rechazar importes ambiguos o pagos que no cuadren. No pedir nombres de pacientes, diagnósticos ni texto clínico. Priorizar botones de selección sobre texto libre. Esta propuesta aún no registra ingresos.
+Se admiten patrones concretos, sin inferir datos ausentes. `Gasté 5 en Taxi con efectivo` requiere un único espacio con gastos, una única caja y rubro inequívoco. `Atención Consultas en Caja Norte por 35 efectivo` necesita que Consultas y Caja Norte coincidan con el nombre o alias de un rubro y caja autorizados. `Ingreso Laboratorio en Caja Norte por 10 transferencia` no suma una atención. `¿Cuánto gastamos este mes?` consulta el resumen completo si hay un solo espacio con acceso a informes. No usar el chat para nombres de pacientes, diagnósticos ni documentos. Las frases se procesan dentro del Worker. Telegram recibe lo que envíes al bot.
+
+## Publicación pendiente
+
+Respaldar y verificar D1 antes de aplicar 0058. La migración agrega permisos con valor cero y asigna alias estables a rubros de ingreso sin cambiar los alias existentes. Verificar el esquema y los registros anteriores. Publicar los archivos y el Worker juntos después de migrar. En una reversión dejar las columnas aditivas y desactivar permisos nuevos antes de volver al código antiguo. Evitar formularios antiguos para editar los nuevos permisos. Confirmar en chat privado con una consulta, sin movimientos ficticios remotos.
 
 ## Volver a vincular tras recuperar la cuenta
 

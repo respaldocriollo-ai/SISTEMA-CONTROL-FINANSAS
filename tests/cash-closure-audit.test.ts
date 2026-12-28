@@ -97,7 +97,7 @@ test("an employee shift is isolated by grant while managers can retrieve the exa
       assert.equal((await request(q)).status,400);
     sql.exec(`INSERT INTO telegram_links(id,user_id,chat_id,language,created_at,challenge_expires_at,linked_at,expires_at,start_update_id)
       VALUES('link','c',777,'es',1,300001,2,500000,1);
-      INSERT INTO telegram_book_permissions VALUES('link','c','home','one','alias','cashier','g',1,0,1);`);
+      INSERT INTO telegram_book_permissions(link_id,user_id,family_id,book_id,alias,role,grant_id,expense,report,updated_at) VALUES('link','c','home','one','alias','cashier','g',1,0,1);`);
     assert.equal((await request("",undefined,"a",day,"one","home","cashiers/g")).status,200);
     assert.equal(sql.prepare("SELECT expense FROM telegram_book_permissions").get()!.expense,0);
     assert.equal((await request("",undefined,"c")).status,404);

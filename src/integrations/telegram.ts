@@ -9,8 +9,8 @@ type Alias = { id:string; alias:string; name:string; archivedAt:number|null };
 export type TelegramBook = Alias & {
   familyId:string; userId:string; currency:string; timeZone:string;
   role:"owner"|"administrator"|"reader"|"cashier"; grantId:string|null;
-  canExpense:boolean; canReport:boolean;
-  accounts:readonly (Alias & {kind:"cash"|"expense"})[];
+  canIncome?:boolean; canShift?:boolean; canExpense:boolean; canReport:boolean;
+  accounts:readonly (Alias & {kind:"cash"|"expense"|"income"})[];
 };
 export interface TelegramLink {
   id:string; userId:string; chatId:number; linkedAt:number; expiresAt:number|null;
@@ -24,30 +24,32 @@ type Envelope = Identity & {
   familyId:string; bookId:string; project:string; currency:string; timeZone:string;
   issuedAt:number; expiresAt:number; sourceUpdateId:number; idempotencyKey:string;
 };
-type Expense = Envelope & {
-  kind:"expense"; grantId:string|null; account:string; category:string;
+type Posting = Envelope & {
+  kind:"expense"|"income"; grantId:string|null; account:string; category:string;
   projectAlias:string;accountAlias:string;categoryAlias:string;confirmAccount:boolean;
   body:{
-    kind:"expense"; effectiveDate:string; currency:string; amountMinor:string; note:string;
+    kind:"expense"|"income"; attendanceRecord?:boolean; effectiveDate:string; currency:string; amountMinor:string; note:string;
     cashAccountId:string; categoryAccountId:string;
-    payments:[{method:Method;accountId:string;amountMinor:string}];
+    payments:{method:Method;accountId:string;amountMinor:string}[];
   };
 };
-type Draft = Omit<Expense,"kind"> & {kind:"draft"};
+type Draft = Omit<Posting,"kind"> & {kind:"draft"};
 export type TelegramAction =
-  | (Expense & {confirmationUpdateId:number})
-  | (Envelope & {kind:"payments";accountId:string;accountAlias:string;date:string})
+  | (Posting & {confirmationUpdateId:number})
+  | (Envelope & {kind:"payments";own?:boolean;grantId?:string|null;accountId:string;accountAlias:string;date:string})
   | (Envelope & {kind:"summary";from:string;to:string});
 export interface TelegramState {
   identity:Identity;
   lastMessageId:number;
   recent:readonly {updateId:number;expiresAt:number}[];
   draft?:Draft;
+  prompt?:{path:string;expiresAt:number};
 }
 export interface TelegramStep {
   state:TelegramState|null;
   code:"ignored"|"duplicate"|"stale"|"busy"|"help"|"denied"|"invalid"|"list"|"draft"|"expired"|"cancelled"|"proposal";
   reply?:string;
+  buttons?:string[];
   action?:TelegramAction;
 }
 
@@ -143,10 +145,13 @@ function visible(item:Alias) {
     typeof item.name==="string" && item.name.length>0 && item.name.length<=160 &&
     !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(item.name);
 }
-function expenseAllowed(book:TelegramBook) {
-  return book.canExpense===true && (book.role==="cashier" ? !!book.grantId && key.test(book.grantId)
+function writer(book:TelegramBook) {
+  return (book.role==="cashier" ? !!book.grantId && key.test(book.grantId)
     : book.role==="owner" || book.role==="administrator");
 }
+function expenseAllowed(book:TelegramBook) { return book.canExpense===true && writer(book); }
+function incomeAllowed(book:TelegramBook) { return book.canIncome===true && writer(book); }
+function shiftAllowed(book:TelegramBook) { return book.canShift===true && writer(book); }
 function reportAllowed(book:TelegramBook) {
   return book.canReport===true && ["owner","administrator","reader"].includes(book.role);
 }
@@ -156,7 +161,7 @@ function paymentsAllowed(book:TelegramBook) {
 }
 function projects(ctx:TelegramContext,link:TelegramLink) {
   return ctx.books.filter(book=>book.userId===link.userId && visible(book) && key.test(book.familyId)
-    && currencyDigits(book.currency)!==undefined && (expenseAllowed(book) || reportAllowed(book)));
+    && currencyDigits(book.currency)!==undefined && (expenseAllowed(book) || reportAllowed(book) || incomeAllowed(book) || shiftAllowed(book)));
 }
 function unique<T>(items:readonly T[],test:(item:T)=>boolean) {
   const matches = items.filter(test);
@@ -239,20 +244,21 @@ export function telegramActionAllowed(ctx:TelegramContext,action:TelegramAction)
   if (action.kind==="summary") return reportAllowed(book) && !!range([action.from,action.to],today);
   if (action.kind==="payments") {
     const account=unique(book.accounts,a=>a.kind==="cash" && visible(a) && a.alias===action.accountAlias);
-    return ctx.webhookVerified && paymentsAllowed(book) && validDate(action.date) && action.date<=today &&
+    return ctx.webhookVerified && (action.own ? shiftAllowed(book) && book.grantId===action.grantId && action.date===today : paymentsAllowed(book)) && validDate(action.date) && action.date<=today &&
       !!account && account.id===action.accountId;
   }
   const entry = action.body;
-  const permitted = (kind:"cash"|"expense",id:string,name:string,selected:string)=>{
+  const permitted = (kind:"cash"|"expense"|"income",id:string,name:string,selected:string)=>{
     const item=unique(book.accounts,a=>a.kind===kind && visible(a) && a.alias===selected);
     return item?.id===id && item.name===name;
   };
-  return expenseAllowed(book) && book.grantId===action.grantId && entry.effectiveDate===today &&
-    entry.currency===book.currency && entry.kind==="expense" && entry.cashAccountId!==entry.categoryAccountId &&
+  return (action.kind==="income" ? incomeAllowed(book) : expenseAllowed(book)) && book.grantId===action.grantId && entry.effectiveDate===today &&
+    entry.currency===book.currency && entry.kind===action.kind && entry.cashAccountId!==entry.categoryAccountId &&
     book.alias===action.projectAlias && multipleCashDesks(book)===action.confirmAccount &&
     permitted("cash",entry.cashAccountId,action.account,action.accountAlias) &&
-    permitted("expense",entry.categoryAccountId,action.category,action.categoryAlias) &&
-    entry.payments.length===1 && !!paymentLines(entry.payments,entry.cashAccountId,entry.amountMinor);
+    permitted(entry.kind,entry.categoryAccountId,action.category,action.categoryAlias) &&
+    (entry.kind==="income" ? entry.note==="" && entry.payments.every(p=>p.accountId===entry.cashAccountId && [...methods.values()].includes(p.method)) :
+      entry.payments.length===1 && !entry.attendanceRecord) && !!paymentLines(entry.payments,entry.cashAccountId,entry.amountMinor);
 }
 
 /** Only authenticated, server-side summary results associated with this exact query are accepted. */
@@ -267,8 +273,9 @@ export function telegramSummaryReply(ctx:TelegramContext,action:TelegramAction,a
       BigInt(incomeMinor)-BigInt(expenseMinor)!==BigInt(netMinor)) return;
   const lang = ctx.link!.language, w = labels[lang];
   const amount = (s:string)=>display(s,action.currency,lang);
+  const warning=BigInt(netMinor)<0n ? (lang==="es"?"Aviso · Los gastos superan los ingresos del período.":"Warning · Expenses exceed income for this period.") : "";
   return [action.project,action.from+" – "+action.to,w.income+" · "+amount(incomeMinor),
-    w.expense+" · "+amount(expenseMinor),w.net+" · "+amount(netMinor)].join("\n");
+    w.expense+" · "+amount(expenseMinor),w.net+" · "+amount(netMinor),warning].filter(Boolean).join("\n");
 }
 
 const paymentLabels=["cash","transfer","deposit","credit_card","debit_card","card","other","unspecified"] as const;
@@ -280,7 +287,14 @@ export function telegramPaymentsReply(ctx:TelegramContext,action:TelegramAction,
   const lang=ctx.link!.language,w=labels[lang];
   if (answer.overflow===true) return w.limit;
   if (answer.overflow!==false) return;
-  const rows=[w.paymentTitle+" · "+action.project+" / "+action.accountAlias,action.date,w.excluded];
+  if (action.own && (!Number.isSafeInteger(answer.visits) || answer.own!==true)) return;
+  const desk=action.own ? ctx.books.find(b=>b.id===action.bookId && b.familyId===action.familyId)?.accounts.find(a=>a.id===action.accountId)?.name : "";
+  const rows=action.own ? [action.project+" / "+action.accountAlias+" · "+desk,action.date,
+    (lang==="es"?"Mis atenciones vigentes · ":"My active visits · ")+answer.visits,
+    lang==="es"?"Solo mis registros vigentes. Sin apertura, financiación ni traslados.":"Only my active entries. Excludes opening, financing and transfers."] : [w.paymentTitle+" · "+action.project+" / "+action.accountAlias,action.date,w.excluded];
+  if(action.own && typeof answer.latestMinor==="string" && /^-?\d{1,13}$/.test(answer.latestMinor)){
+    rows.push((lang==="es"?"Último movimiento vigente en esta caja":"Last active movement in this account")+" · "+display(answer.latestMinor,action.currency,lang));
+  }
   const seen=new Set<string>();
   let incoming=0n,outgoing=0n;
   const amount=(n:bigint)=>display(String(n),action.currency,lang);
@@ -294,8 +308,11 @@ export function telegramPaymentsReply(ctx:TelegramContext,action:TelegramAction,
     const plus=BigInt(line.inMinor),minus=BigInt(line.outMinor);
     incoming+=plus;
     outgoing+=minus;
+    if(action.own && method==="cash") rows.push((lang==="es"?"Cambio en efectivo":"Cash change")+" · "+amount(plus-minus));
+    if(method==="unspecified") rows.push(lang==="es"?"Aviso · Hay movimientos sin método.":"Warning · Missing payment method.");
     rows.push(w[method]+" · "+w.credit+": "+amount(plus)+" · "+w.debit+": "+amount(minus));
   }
+  if(action.own && !seen.has("cash"))rows.push((lang==="es"?"Cambio en efectivo":"Cash change")+" · "+amount(0n));
   rows.push(w.credit+" · "+amount(incoming),w.debit+" · "+amount(outgoing),w.flowNet+" · "+amount(incoming-outgoing));
   return rows.join("\n");
 }
@@ -324,22 +341,76 @@ export function telegramStep(ctx:TelegramContext,previous:TelegramState|null,upd
 
   const lang = link.language;
   const w = labels[lang];
-  const [verb,...args] = input.text.split(/ +/);
-  const command = verb.toLowerCase();
+  const es=lang==="es";
+  const books = projects(ctx,link);
+  const prompt=current?.identity.scopeVersion===link.scopeVersion && current.prompt && current.prompt.expiresAt>ctx.now ? current.prompt : undefined;
+  const text=prompt && /^\d/.test(input.text) ? prompt.path+" "+input.text : input.text;
+  const page=/^\/(?:mas|more) ([1-9]\d?) (\/(?:ingreso|income|visit|atenci[oó]n|expense|gasto|pagos|payments|summary|resumen|turno|shift)(?: [a-z0-9_-]{1,32}){0,2})$/.exec(text);
+  const [verb,...args] = (page?.[2]??text).split(/ +/);
+  let command = verb.toLowerCase();
   const reject = (code:"invalid"|"denied"|"expired"):TelegramStep=>({state,code,reply:w[code]});
   const proposal = (action:TelegramAction):TelegramStep=>({state,code:"proposal",action});
 
+  const question=/^¿?(?:cu[aá]nto gast[eé]|cu[aá]nto gastamos|how much did i spend) (hoy|esta semana|este mes|today|this week|this month)\??$/i.exec(text);
+  const quick=/^(?:gast[eé]|spent) (\d+(?:[.,]\d+)?) (?:en|on) (.{1,70}) (?:con|en|by) ([\p{L}_]+)$/iu.exec(text);
+  // A single named category and desk must match in exactly one authorized space.
+  // Never treat an unrecognized category or patient name as a journal note.
+  const collection=/^(atenci[oó]n|ingreso|visit|income) (.{1,70}?) (?:en|at) (.{1,70}?) (?:por|for) (\d+(?:[.,]\d+)?) ([\p{L}_]+)$/iu.exec(text);
+  if(collection){
+    delete state.draft;
+    const [,type,label,desk,amount,method]=collection;
+    const matches=books.filter(incomeAllowed).map(b=>{
+      const match=(kind:"cash"|"income",name:string)=>unique(b.accounts,a=>visible(a) && a.kind===kind &&
+        [a.alias,a.name.toLowerCase()].includes(name.toLowerCase()));
+      return {b,cash:match("cash",desk),category:match("income",label)};
+    }).filter(item=>item.cash && item.category);
+    const [selected]=matches;
+    if(matches.length!==1 || !selected.cash || !selected.category || !methods.has(method.toLowerCase()))
+      return {state,code:"invalid",reply:es?"Elige caja y rubro con /atencion o /ingreso. No escribas datos personales.":"Choose account and category with /visit or /income. Avoid personal data."};
+    command=/^(visit|atenci[oó]n)$/i.test(type)?(es?"/atencion":"/visit"):(es?"/ingreso":"/income");
+    args.splice(0,args.length,selected.b.alias,selected.cash.alias,selected.category.alias,amount,method);
+  }
+  if(question){
+    const b=unique(books,reportAllowed);
+    if(!b)return {state,code:"invalid",reply:es?"Consulta /ayuda para ver tus opciones.":"Check /help for available options."};
+    command="/summary";
+    args.splice(0,args.length,b.alias,question[1].toLowerCase().split(" ").at(-1)!);
+  }
+  if(quick){
+    delete state.draft;
+    const b=unique(books,expenseAllowed);
+    const cash=b && unique(b.accounts,a=>a.kind==="cash" && visible(a));
+    const category=b && unique(b.accounts,a=>a.kind==="expense" && visible(a) &&
+      [a.alias,a.name.toLowerCase()].includes(quick[2].toLowerCase()));
+    if(!b || !cash || !category || !methods.has(quick[3].toLowerCase()))
+      return {state,code:"invalid",reply:es?"Elige espacio, caja, rubro y método con /gasto. Distingue crédito y débito.":"Use /expense to choose workspace, account, category and method. Specify credit or debit."};
+    command=es?"/gasto":"/expense";
+    args.splice(0,args.length,b.alias,cash.alias,category.alias,quick[1],quick[3]);
+  }
   if (["/ayuda","/help","/start"].includes(command)) {
-    const visibleBooks=projects(ctx,link);
     const help=[w.help];
-    if (visibleBooks.some(expenseAllowed)) {
-      help.push(w.expenses,w.web);
-      if(visibleBooks.some(b=>expenseAllowed(b) && multipleCashDesks(b)))help.push(w.confirmBox);
+    if (books.some(expenseAllowed)) {
+      help.push(w.expenses,es?"Gasto rápido · Gasté 5 en Taxi con efectivo":"Quick expense · Spent 5 on Taxi by cash");
+      if(!books.some(incomeAllowed)) help.push(w.web);
+      if(books.some(b=>expenseAllowed(b) && multipleCashDesks(b)))help.push(w.confirmBox);
     }
-    if (visibleBooks.some(reportAllowed)) help.push(w.reports);
-    if (visibleBooks.some(paymentsAllowed)) help.push(w.payments);
-    if(!visibleBooks.length) help.push(w.empty);
-    return {state,code:"help",reply:help.join("\n")};
+    if (books.some(reportAllowed)) help.push(w.reports);
+    if (books.some(paymentsAllowed)) help.push(w.payments);
+    const buttons=[es?"/proyectos":"/projects"];
+    if(books.some(expenseAllowed)) buttons.push(es?"/gasto":"/expense");
+    if(books.some(incomeAllowed)){
+      buttons.push(es?"/atencion":"/visit",es?"/ingreso":"/income");
+      help.push(es?"/atencion cuenta una visita. /ingreso solo registra el cobro. Sin datos personales.":"/visit counts one visit. /income records only the collection. No personal details.");
+    }
+    if(books.some(shiftAllowed)){
+      buttons.push(es?"/turno":"/shift");
+      help.push(es?"/turno · Mis registros de hoy por caja":"/shift · My entries today by account");
+    }
+    if(books.some(reportAllowed))buttons.push(es?"/resumen":"/summary");
+    if(books.some(paymentsAllowed))buttons.push(es?"/pagos":"/payments");
+    if(!books.length) help.push(es?"Guarda los permisos del espacio en Mi Telegram.":"Save workspace permissions in My Telegram.");
+    buttons.push(w.cancel);
+    return {state,code:"help",buttons,reply:help.join("\n")};
   }
   if (["/cancelar","/cancel"].includes(command)) {
     if (args.length) return reject("invalid");
@@ -350,11 +421,12 @@ export function telegramStep(ctx:TelegramContext,previous:TelegramState|null,upd
     if (!args.length || args.length>2) return reject("invalid");
     const draft = state.draft;
     if (!draft || args[0]!==String(draft.sourceUpdateId)) return reject("expired");
-    const action = {...draft,kind:"expense" as const,confirmationUpdateId:input.id};
+    const action = {...draft,kind:draft.body.kind,confirmationUpdateId:input.id};
     if (input.sentAt<draft.issuedAt || !telegramActionAllowed(ctx,action)){
       delete state.draft;
       return reject("expired");
     }
+    if(action.kind==="income" && draft.confirmAccount && args[1]?.toLowerCase()!==draft.accountAlias) return reject("invalid");
     if((draft.confirmAccount || args.length===2) && args[1]?.toLowerCase()!==draft.accountAlias)
       return {state,code:"invalid",reply:w.wrongBox};
     delete state.draft;
@@ -369,20 +441,42 @@ export function telegramStep(ctx:TelegramContext,previous:TelegramState|null,upd
     return {state,code:"list",reply:lines.join("\n") || w.empty};
   }
 
-  const books = projects(ctx,link);
   if (["/proyectos","/projects"].includes(command)) {
     if (args.length>1) return reject("invalid");
     return list(books,args[0],command);
   }
   const expense = command==="/gasto" || command==="/expense";
   const report = command==="/resumen" || command==="/summary";
-  const payments = command==="/pagos" || command==="/payments";
+  const own=command==="/turno" || command==="/shift";
+  const payments = own || command==="/pagos" || command==="/payments";
+  const visit=["/atencion","/atención","/visit"].includes(command);
+  const income=visit || command==="/ingreso" || command==="/income";
   const cash = command==="/cuentas" || command==="/accounts";
   const categories = command==="/rubros" || command==="/categories";
-  if (expense) delete state.draft;
-  if (!(expense || report || payments || cash || categories) || !args.length) return reject("invalid");
+  if (expense || income) delete state.draft;
+  if (!(expense || income || report || payments || cash || categories)) return reject("invalid");
+  const allowed=own?shiftAllowed:payments?paymentsAllowed:report?reportAllowed:income?incomeAllowed:expenseAllowed;
+  const path=[command,...args.slice(0,3)].join(" ");
+  const chooseAmount=es?"Vuelve a pulsar la selección para cambiar el importe.":"Tap the selection again to change the amount.";
+  function choices(rows:readonly Alias[],label:string):TelegramStep {
+    const offset=Number(page?.[1]??0)*12;
+    const options=rows.slice(offset,offset+12);
+    if(!options.length)return reject("denied");
+    const hint=rows.length>offset+12 ? (es?"/mas ":"/more ")+(offset/12+1)+" "+path:"";
+    return {state,code:"list",reply:[label,...options.map(a=>a.alias+" · "+a.name),hint].filter(Boolean).join("\n"),
+      buttons:[...options.map(a=>path+" "+a.alias),...(hint?[hint]:[]),w.cancel]};
+  }
+  if(!args.length)return choices(books.filter(allowed),w.project);
   const book = unique(books,b=>b.alias===args[0].toLowerCase());
-  if (!book || !(payments ? paymentsAllowed(book) : report ? reportAllowed(book) : expenseAllowed(book))) return reject("denied");
+  if (!book || !allowed(book)) return reject("denied");
+  if(report && args.length===1)return {state,code:"list",reply:book.name+" · "+w.date,
+    buttons:(es?["hoy","semana","mes"]:["today","week","month"]).map(p=>path+" "+p)};
+  if((payments || expense || income) && args.length===1)
+    return choices(book.accounts.filter(a=>visible(a)&&a.kind==="cash"),w.account);
+  if((expense || income) && args.length===2){
+    if(!unique(book.accounts,a=>visible(a)&&a.kind==="cash"&&a.alias===args[1]))return reject("denied");
+    return choices(book.accounts.filter(a=>visible(a)&&a.kind===(income?"income":"expense")),w.category);
+  }
   if (cash || categories) {
     if (args.length>2) return reject("invalid");
     return list(book.accounts.filter(a=>visible(a) && a.kind===(cash ? "cash" : "expense")),
@@ -393,26 +487,57 @@ export function telegramStep(ctx:TelegramContext,previous:TelegramState|null,upd
   if (!validDate(today)) return reject("denied");
   const base = {...identity,familyId:book.familyId,bookId:book.id,currency:book.currency,project:book.name,
     timeZone:book.timeZone,sourceUpdateId:input.id,issuedAt:input.sentAt,expiresAt,
-    idempotencyKey:actionKey(link,input.id,payments ? "payments" : report ? "summary" : "expense")};
+    idempotencyKey:actionKey(link,input.id,payments ? "payments" : report ? "summary" : income ? "income" : "expense")};
   if (payments) {
+    if(args.length===2 && !own)return {state,code:"list",reply:w.date,buttons:[path+(es?" hoy":" today"),w.cancel]};
+    if(args.length===2)args.push("today");
     if(args.length!==3) return reject("invalid");
     const date=["hoy","today"].includes(args[2].toLowerCase())?today:args[2];
     if(!validDate(date) || date>today) return reject("invalid");
     const account=unique(book.accounts,a=>visible(a) && a.kind==="cash" && a.alias===args[1].toLowerCase());
     if(!account) return reject("denied");
-    return proposal({...base,kind:"payments",project:book.alias,accountId:account.id,accountAlias:account.alias,date});
+    return proposal({...base,kind:"payments",...(own?{own:true,grantId:book.grantId}:{}),project:book.alias,accountId:account.id,accountAlias:account.alias,date});
   }
   if (report) {
     const period = range(args.slice(1),today);
     return period ? proposal({...base,kind:"summary",...period}) : reject("invalid");
   }
-  if (args.length<5 || civilDate(book,input.sentAt)!==today) return reject("invalid");
+  if (civilDate(book,input.sentAt)!==today) return reject("invalid");
   const account = unique(book.accounts,a=>visible(a) && a.kind==="cash" && a.alias===args[1].toLowerCase());
-  const category = unique(book.accounts,a=>visible(a) && a.kind==="expense" && a.alias===args[2].toLowerCase());
+  const category = unique(book.accounts,a=>visible(a) && a.kind===(income?"income":"expense") && a.alias===args[2]?.toLowerCase());
   if (!account || !category || account.id===category.id) return reject("denied");
+  if(args.length===3){
+    state.prompt={path,expiresAt};
+    return {state,code:"list",buttons:[w.cancel],reply:[book.name,account.name,category.name,book.currency,
+      es?"Escribe importe y método, por ejemplo 35 efectivo. Sin datos personales.":"Enter amount and method, e.g. 35 cash. No personal details.",
+      income?(es?"Mixto · 35 efectivo 15 transferencia 20":"Split · 35 cash 15 transfer 20"):""].filter(Boolean).join("\n")};
+  }
+  if(args.length<5)return reject("invalid");
   const amountMinor = parseAmount(args[3],book.currency);
   const methodToken=args[4].toLowerCase();
   const method = methods.get(methodToken);
+  if(income){
+    const lines:Posting["body"]["payments"]=[];
+    if(!amountMinor || !method || args.length>16)return reject("invalid");
+    if(args.length===5)lines.push({accountId:account.id,amountMinor,method});
+    else for(let i=4;i<args.length;i+=2){
+      const part=parseAmount(args[i+1]??"",book.currency),way=methods.get(args[i].toLowerCase());
+      if(!part || !way)return reject("invalid");
+      lines.push({accountId:account.id,amountMinor:part,method:way});
+    }
+    if(!paymentLines(lines,account.id,amountMinor))
+      return {state,code:"invalid",reply:es?"Revisa la suma y evita métodos repetidos. Vuelve a elegir la caja.":"Check total and duplicate methods. Select the account again."};
+    const confirmAccount=multipleCashDesks(book);
+    state.draft={...base,kind:"draft",account:account.name,category:category.name,grantId:book.grantId,
+      projectAlias:book.alias,accountAlias:account.alias,categoryAlias:category.alias,confirmAccount,
+      body:{kind:"income",attendanceRecord:visit,effectiveDate:today,currency:book.currency,amountMinor,note:"",
+        cashAccountId:account.id,categoryAccountId:category.id,payments:lines}};
+    const confirm=w.confirm+" "+input.id+(confirmAccount?" "+account.alias:"");
+    return {state,code:"draft",buttons:[confirm,path,w.cancel],
+      reply:[visit?(es?"Una atención":"One visit"):w.income,book.name,account.alias+" · "+account.name,category.name,today,
+        ...lines.map(l=>w[l.method]+" · "+display(l.amountMinor,book.currency,lang)),
+        "Total · "+display(amountMinor,book.currency,lang),chooseAmount,confirm,w.cancel].join("\n")};
+  }
   const note = args.slice(5).join(" ");
   if (mixedPayment(methodToken,note))return {state,code:"invalid",reply:w.mixed};
   if (!amountMinor || !method || note.length>500) return reject("invalid");
@@ -425,7 +550,7 @@ export function telegramStep(ctx:TelegramContext,previous:TelegramState|null,upd
   const reply = [w.draft,w.project+" · "+book.alias+" · "+book.name,
     w.account+" · "+account.alias+" · "+account.name,w.category+" · "+category.alias+" · "+category.name,
     w.date+" · "+today,w.amount+" · "+display(amountMinor,book.currency,lang),w.method+" · "+w[method],
-    note ? w.note+" · «"+note+"»" : "",w.review,
+    note ? w.note+" · «"+note+"»" : "",w.review,chooseAmount,
     w.confirm+" "+input.id+(confirmAccount?" "+account.alias:""),w.cancel].filter(Boolean).join("\n");
-  return {state,code:"draft",reply};
+  return {state,code:"draft",reply,buttons:[w.confirm+" "+input.id+(confirmAccount?" "+account.alias:""),path,w.cancel]};
 }

@@ -4,7 +4,7 @@ import {apiFetch} from "./diagnostic-log.js";
 const copy = {
   es: {
     title:"Mi Telegram", scope:"El vínculo es personal. Solo puedes conectar tu propio chat privado con el bot de Finansas.",
-    pilot:"Este panel gestiona la conexión. Los gastos y los informes dependen de la activación del bot y de tus permisos.",
+    pilot:"Este panel gestiona la conexión. Elige las acciones para cada espacio. Usa /ayuda en tu chat privado. No envíes datos personales.",
     disabled:"La integración con Telegram está desactivada en este entorno.",
     loading:"Consultando el vínculo…", saving:"Procesando…", unlinked:"Sin vincular.", linked:"Chat privado vinculado.",
     pending:"Pendiente de confirmación.", expired:"El enlace caducó. Actualiza el estado para empezar de nuevo.",
@@ -18,14 +18,14 @@ const copy = {
     signIn:"Vuelve a iniciar sesión para gestionar Telegram.",
     permissions:"Permisos para este espacio", access:"Acciones permitidas", alias:"Alias del espacio",
     format:"De 1 a 32 caracteres con letras a–z, números, guion o guion bajo. El alias es único y queda fijo al guardar.",
-    methods:"Con ambos permisos, el bot también podrá mostrar las entradas y salidas por método de pago de una caja y fecha.",
-    expense:"Registrar gastos", report:"Consultar resúmenes", save:"Guardar permisos", saved:"Permisos guardados.",
+    methods:"Gastos y resúmenes juntos permiten consultar el desglose por método de pago. El turno solo incluye tus propios registros vigentes de hoy.",
+    income:"Registrar ingresos y atenciones", shift:"Consultar mis movimientos del día por caja", expense:"Registrar gastos", report:"Consultar resúmenes", save:"Guardar permisos", saved:"Permisos guardados.",
     conflict:"El alias ya está en uso o cambió el acceso. Actualiza el estado y revisa el alias.",
     scopeError:"No se pudieron verificar los permisos de este espacio. Pulsa Actualizar estado.",
   },
   en: {
     title:"My Telegram", scope:"Your connection is personal. Only link your own private chat with the Finansas bot.",
-    pilot:"Manage your connection here. Expenses and reports depend on bot settings and your permissions.",
+    pilot:"Manage your connection here. Choose actions for each workspace. Use /help in private chat. Avoid personal data.",
     disabled:"Telegram integration is disabled in this environment.",
     loading:"Checking connection…", saving:"Processing…", unlinked:"Not linked.", linked:"Private chat linked.",
     pending:"Awaiting confirmation.", expired:"The link expired. Refresh the status to start again.",
@@ -39,8 +39,8 @@ const copy = {
     signIn:"Sign in again to manage Telegram.",
     permissions:"Permissions for this workspace", access:"Allowed actions", alias:"Workspace alias",
     format:"Use 1–32 characters from a–z, digits, hyphens or underscores. The alias is unique and cannot be changed once saved.",
-    methods:"With both permissions, the bot will also be able to show inflows and outflows by payment method for one account and day.",
-    expense:"Record expenses", report:"View summaries", save:"Save permissions", saved:"Permissions saved.",
+    methods:"Expenses and summaries together enable the payment breakdown. Shift only includes your own active entries today.",
+    income:"Record income and visits", shift:"See my daily activity per account", expense:"Record expenses", report:"View summaries", save:"Save permissions", saved:"Permissions saved.",
     conflict:"The alias is in use or access changed. Refresh the status and check the alias.",
     scopeError:"Unable to verify permissions for this workspace. Select Refresh status.",
   },
@@ -267,11 +267,13 @@ function createPermissions(panel,locale) {
     methods.hidden = !scope || !["owner","administrator"].includes(scope.book.role);
     methods.textContent = methods.hidden ? "" : copy[locale()].methods;
     examples.replaceChildren();
-    if (!scope?.alias || !(scope.expense || scope.report)) return;
+    if (!scope?.alias || !(scope.expense || scope.report || scope.income || scope.shift)) return;
     const es = locale()==="es";
     const alias = scope.alias;
     const commands = es ? ["/ayuda","/proyectos"] : ["/help","/projects"];
     if (scope.expense) commands.push(...(es ? ["/cuentas "+alias,"/rubros "+alias] : ["/accounts "+alias,"/categories "+alias]));
+    if (scope.income) commands.push(es ? "/atencion "+alias : "/visit "+alias,es ? "/ingreso "+alias : "/income "+alias);
+    if (scope.shift) commands.push(es ? "/turno "+alias : "/shift "+alias);
     if (scope.report) commands.push(es ? "/resumen "+alias+" hoy" : "/summary "+alias+" today");
     const label = document.createElement("strong");
     label.textContent = es ? "Prueba en tu chat privado según los permisos guardados" : "Try in your private chat with saved permissions";
@@ -326,6 +328,11 @@ function createPermissions(panel,locale) {
       scope = {book,linkId,revision:result.revision,alias:result.alias};
       fields.alias.value = result.alias ?? "";
       fields.alias.readOnly = !!result.alias;
+      for (const key of ["income","shift"]) {
+        if (![0,1].includes(result[key] ?? 0)) throw Error();
+        fields[key].disabled = book.role==="reader";
+        scope[key] = fields[key].checked = !fields[key].disabled && result[key]===1;
+      }
       fields.expense.disabled = book.role==="reader";
       fields.report.disabled = book.role==="cashier";
       fields.expense.checked = !fields.expense.disabled && result.expense===1;
@@ -355,6 +362,7 @@ function createPermissions(panel,locale) {
     const alias = scope.alias ?? fields.alias.value;
     if (!allowedAlias.test(alias)) return;
     void load(book,linkId,{alias,linkId,revision,
+      income:book.role!=="reader" && fields.income.checked,shift:book.role!=="reader" && fields.shift.checked,
       expense:book.role!=="reader" && fields.expense.checked,
       report:book.role!=="cashier" && fields.report.checked});
   });

@@ -52,7 +52,7 @@ test("loopback HTTP retries an interrupted receipt, 429 and 503 without duplicat
   try{
     sql.prepare(`INSERT INTO telegram_links(id,user_id,language,chat_id,created_at,challenge_expires_at,start_update_id,linked_at)
       VALUES('local','a','es',?,?,?,1,?)`).run(chat,now-5000,now+295000,now-2000);
-    sql.prepare(`INSERT INTO telegram_book_permissions VALUES
+    sql.prepare(`INSERT INTO telegram_book_permissions(link_id,user_id,family_id,book_id,alias,role,grant_id,expense,report,updated_at) VALUES
       ('local','a','home','one','tienda','owner',NULL,1,0,?)`).run(now-1000);
     const ctx=await telegramContext(DB,chat,now);
     assert.ok(ctx);

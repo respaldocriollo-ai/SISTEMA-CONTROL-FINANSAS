@@ -443,3 +443,61 @@ test("a delayed financial response expires with the message even when its state 
     assert.equal(state()?.pending_json,null);
   }finally{clock.mock.restore();sql.close();}
 });
+
+test("guided private visit, mixed collection, shift isolation, repeat delivery and withdrawal",async()=>{
+  const {sql,db,call}=await setup();
+  const config={TELEGRAM_ENABLED:"true",TELEGRAM_COMMANDS_ENABLED:"true",TELEGRAM_WEBHOOK_SECRET:"s".repeat(48),TELEGRAM_BOT_USERNAME:"testingbot"};
+  async function send(id:number,text:string){
+    const request=new Request("https://app.test/api/v1/telegram/webhook",{
+      method:"POST",headers:{"content-type":"application/json","x-telegram-bot-api-secret-token":config.TELEGRAM_WEBHOOK_SECRET},
+      body:JSON.stringify({update_id:id,message:{message_id:id,text,date:Math.floor(Date.now()/1000),
+        from:{id:13,is_bot:false},chat:{id:13,type:"private"}}})});
+    const res=await telegramLinkRoute(request,db,new Headers(),config);
+    assert.equal(res?.status,200);
+    return res!.json();
+  }
+  try{
+    sql.exec(`INSERT INTO cashier_grants VALUES ('desk','home','one','c','a',1,NULL);
+      INSERT INTO ledger_accounts(family_id,book_id,id,name,kind) VALUES
+        ('home','one','income','Consultas','income'),('home','one','secret','Other','income'),('home','one','cash2','Other desk','cash');
+      INSERT INTO cashier_accounts VALUES ('desk','home','one','cash'),('desk','home','one','cash2'),('desk','home','one','income');`);
+    const grant={...save,linkId:"link_c",expense:false,report:false,income:true,shift:true};
+    assert.equal((await call("b",{...grant,linkId:"link_b"})).status,409);
+    assert.equal((await call("c",grant)).status,200);
+    const menu=await send(1,"/ayuda");
+    assert.match(menu.text,/atencion/);
+    assert.doesNotMatch(JSON.stringify(menu),/resumen|pagos|gasto/);
+    const projects=await send(2,"/atencion");
+    const boxes=await send(3,projects.reply_markup.keyboard[0][0].text);
+    const path=boxes.reply_markup.keyboard[0][0].text;
+    const cash=path.split(" ")[2];
+    const categories=await send(4,path);
+    assert.doesNotMatch(categories.text,/Other/);
+    const selected=categories.reply_markup.keyboard[0][0].text;
+    assert.match((await send(5,selected)).text,/Mixto/);
+    assert.match((await send(6,"35 efectivo 15 transferencia 21")).text,/suma/);
+    assert.match((await send(7,selected+" 35 efectivo 15 efectivo 20")).text,/suma/);
+    await send(8,selected);
+    const preview=await send(9,"35 efectivo 15 transferencia 20");
+    assert.match(preview.text,/Una atención/);
+    assert.match(preview.text,/15,00 USD/);
+    const confirm=preview.reply_markup.keyboard[0][0].text;
+    assert.equal(confirm,"/confirmar 9 "+cash);
+    assert.equal((await send(10,confirm)).text,"Ingreso registrado.");
+    assert.deepEqual(await send(10,confirm),{ok:true});
+    const extra=await send(11,"Ingreso Consultas en Cash por 5 crédito");
+    assert.equal((await send(12,extra.reply_markup.keyboard[0][0].text)).text,"Ingreso registrado.");
+    const shift=await send(13,"/turno tienda "+cash);
+    assert.match(shift.text,/vigentes · 1/);
+    assert.match(shift.text,/Cambio en efectivo · 15,00 USD/);
+    assert.match(shift.text,/40,00 USD/);
+    assert.match(shift.text,/Último movimiento vigente en esta caja · 5,00 USD/);
+    assert.doesNotMatch((await send(14,boxes.reply_markup.keyboard[1][0].text.replace("/atencion","/turno"))).text,/40,00/);
+    assert.match((await send(15,"/resumen tienda hoy")).text,/no disponible/);
+    await send(16,selected+" 50 efectivo");
+    sql.exec("UPDATE cashier_grants SET revoked_at=1 WHERE id='desk'");
+    await send(17,"/confirmar 16 "+cash);
+    assert.equal(sql.prepare("SELECT COUNT(*) n FROM journal_entries").get()?.n,2);
+    assert.equal((await telegramContext(db,13,Date.now()))?.books.length,0);
+  }finally{sql.close();}
+});

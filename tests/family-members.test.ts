@@ -26,7 +26,7 @@ async function setup(){
       VALUES ('pending','home-link','future','future','unused','unused',9000000000000);
     INSERT INTO telegram_links(id,user_id,chat_id,language,created_at,challenge_expires_at,start_update_id,linked_at)
       VALUES ('bot','b',42,'es',1,300001,1,2);
-    INSERT INTO telegram_book_permissions VALUES
+    INSERT INTO telegram_book_permissions(link_id,user_id,family_id,book_id,alias,role,grant_id,expense,report,updated_at) VALUES
       ('bot','b','home','one','local','administrator',NULL,1,1,1),
       ('bot','b','away','one','remote','administrator',NULL,1,1,1);
   `);

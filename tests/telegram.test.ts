@@ -385,3 +385,36 @@ test("ambiguous split methods and sensitive note patterns leave no draft, comman
   }
   assert.equal(step("/gasto tienda caja papel 15 efectivo Compra de 5 carpetas").code,"draft");
 });
+
+test("short phrases require an unambiguous scope and never post directly",()=>{
+  const entry=step("Gasté 4,50 en Papelería con efectivo");
+  assert.equal(entry.state?.draft?.body.amountMinor,"450");
+  assert.equal(entry.action,undefined);
+  assert.equal(step("Spent 5 on papel by cash").code,"draft");
+  assert.equal(step("Gasté 5 en papel con tarjeta").state?.draft,undefined);
+  assert.equal(step("Cuánto gasté este mes?").action?.kind,"summary");
+  assert.equal(step("Gasté 5 en papel con efectivo",null,102,{...ctx,books:[book,{...book,id:"b",alias:"b"}]}).state?.draft,undefined);
+  assert.equal(step("How much did I spend today?",null,104,access({role:"cashier",grantId:"g"})).action,undefined);
+});
+
+test("new menus page through allowed aliases and keep reader and cashier roles separate",()=>{
+  const accounts:TelegramBook["accounts"]=[book.accounts[0],...Array.from({length:14},(_,i)=>({
+    id:"income"+i,kind:"income" as const,name:"Service "+i,alias:"i"+i,archivedAt:null}))];
+  const enabled=access({canIncome:true,canShift:true,accounts});
+  const first=step("/atencion tienda caja",null,100,enabled);
+  const next=first.buttons?.find(t=>t.startsWith("/mas "));
+  assert.ok(next);
+  assert.doesNotMatch(first.reply!,/Service 13/);
+  assert.match(step(next,null,101,enabled).reply!,/Service 13/);
+  const denied=access({canIncome:true,canShift:true,role:"reader",accounts});
+  assert.equal(step(next,null,102,denied).code,"denied");
+  assert.equal(step("/turno tienda caja",null,103,denied).action,undefined);
+  const english={...enabled,link:{...link,language:"en" as const}};
+  const draft=step("Visit Service 13 at Caja principal for 4 cash",null,104,english);
+  assert.equal(draft.state?.draft?.body.attendanceRecord,true);
+  assert.ok(draft.buttons?.includes("/confirm 104"));
+  assert.equal(step("/confirm 104",draft.state,105,denied).action,undefined);
+  assert.equal(step("/visit tienda caja i1 30 cash 15 transfer 14",null,106,english).state?.draft,undefined);
+  assert.equal(step("/income tienda caja i1 30 cash note",null,107,english).state?.draft,undefined);
+  assert.equal(step("/income tienda caja i1 30 cash",null,108,english).state?.draft?.body.attendanceRecord,false);
+});

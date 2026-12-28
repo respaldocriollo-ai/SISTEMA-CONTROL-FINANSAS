@@ -14,7 +14,7 @@ function privateSender(update:Record<string,unknown>) {
   if (!m || chat?.type!=="private" || !from || chat.id!==from.id || from.is_bot!==false ||
       typeof chat.id!=="number" || !Number.isSafeInteger(chat.id) || chat.id<=0 ||
       typeof m.date!=="number" || !Number.isSafeInteger(m.date) || m.date<1 ||
-      typeof m.text!=="string" || !m.text.startsWith("/") || m.text.startsWith("/start ") ||
+      typeof m.text!=="string" || !/^([/0-9]|atenci[oó]n |ingreso |visit |income |gast[eé] |spent |¿?cu[aá]nto |how much )/i.test(m.text) || m.text.startsWith("/start ") ||
       Object.keys(m).some(k=>k.startsWith("forward_") || ["sender_chat","via_bot","edit_date",
         "business_connection_id","sender_business_bot","is_automatic_forward"].includes(k))) return;
   return chat.id;
@@ -29,7 +29,7 @@ type Snapshot={revision:number;state:string;pending:string|null;expires:number};
 
 export function navigation(spanish:boolean) {
   const commands=spanish?["/ayuda","/proyectos"]:["/help","/projects"];
-  return {reply_markup:{keyboard:[commands.map(text=>({text}))],resize_keyboard:true}};
+  return {reply_markup:{keyboard:[commands.map(text=>({text}))],resize_keyboard:true,one_time_keyboard:true}};
 }
 
 function reply(chat_id:number,text:string,menu?:boolean) {
@@ -64,7 +64,7 @@ async function transition(db:Database,update:Record<string,unknown>,headers:Head
     previous && saved?.pending ? JSON.parse(saved.pending) : null;
   if (pending && pending.expiresAt>now) {
     // Replay only the original confirmation, not a later unrelated command.
-    const event=pending.kind==="expense"?pending.confirmationUpdateId:pending.sourceUpdateId;
+    const event="confirmationUpdateId" in pending?pending.confirmationUpdateId:pending.sourceUpdateId;
     if(event!==update.update_id) return reply(chat,link.language==="es"?
       "Procesando la operación anterior. Revisa el diario antes de volver a intentarlo.":
       "Previous request is processing. Check the journal before retrying.");
@@ -90,7 +90,12 @@ async function transition(db:Database,update:Record<string,unknown>,headers:Head
     if(!result.meta.changes)return retry?undefined:transition(db,update,headers,chat,transport,link);
     revision++;
   }
-  if(!action) return step.reply ? reply(chat,step.reply,step.code==="help"?link.language==="es":undefined) : undefined;
+  if(!action) {
+    if(!step.reply)return;
+    const menu=step.buttons?.map(text=>[{text}]);
+    return menu ? {...reply(chat,step.reply),reply_markup:{keyboard:menu,resize_keyboard:true,one_time_keyboard:true}}
+      : reply(chat,step.reply,link.language==="es");
+  }
   const fresh=await telegramContext(db,chat,Date.now());
   let text:string|undefined;
   if(fresh && telegramActionAllowed(fresh,action)) {
@@ -107,7 +112,9 @@ async function transition(db:Database,update:Record<string,unknown>,headers:Head
       const book=fresh.books.find(b=>b.familyId===familyId && b.id===bookId)!;
       const posted=await postJournalEntry(db,headers,{id:link.userId},familyId,bookId,
         {...book,archivedAt:null},action.idempotencyKey,action.body,{...action,stateRevision:revision});
-      if(posted.status===201) text=link.language==="es"?"Gasto registrado.":"Expense recorded.";
+      if(posted.status===201) text=action.kind==="income"
+        ? (link.language==="es"?"Ingreso registrado.":"Income recorded.")
+        : (link.language==="es"?"Gasto registrado.":"Expense recorded.");
     }
   }
   const external=!!transport && action.kind==="expense" && !!text;
@@ -118,5 +125,13 @@ async function transition(db:Database,update:Record<string,unknown>,headers:Head
   const done=await db.prepare(`UPDATE telegram_state SET pending_json=NULL,revision=revision+1 WHERE ${livePending}`)
     .bind(link.id,revision,action.expiresAt,link.id,link.scopeVersion,chat).run();
   if(!done.meta.changes || external) return;
+  if(text && (action.kind==="income" || action.kind==="expense")){
+    // Repeat only the selection. A new amount and a new confirmation are mandatory.
+    const es=link.language==="es";
+    const verb=action.kind==="expense" ? (es?"/gasto":"/expense") :
+      action.body.attendanceRecord ? (es?"/atencion":"/visit") : (es?"/ingreso":"/income");
+    const repeat=[verb,action.projectAlias,action.accountAlias,action.categoryAlias].join(" ");
+    return {...reply(chat,text),reply_markup:{keyboard:[[{text:repeat}],[{text:es?"/ayuda":"/help"}]],resize_keyboard:true,one_time_keyboard:true}};
+  }
   return reply(chat,text??(link.language==="es"?"No se pudo confirmar la operación. Revisa el diario.":"Could not confirm the operation. Check the journal."));
 }

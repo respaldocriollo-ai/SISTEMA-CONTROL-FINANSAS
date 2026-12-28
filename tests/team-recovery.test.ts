@@ -31,7 +31,7 @@ async function setup(){
     INSERT INTO recovery_codes(code_hash,user_id) VALUES ('personal','c');
     INSERT INTO telegram_links(id,user_id,chat_id,language,created_at,challenge_expires_at,start_update_id,linked_at)
       VALUES ('cashbot','c',88,'es',1,300001,1,2),('ownerbot','a',89,'es',1,300001,2,2);
-    INSERT INTO telegram_book_permissions VALUES ('cashbot','c','home','one','shop','cashier','old',1,0,2);
+    INSERT INTO telegram_book_permissions(link_id,user_id,family_id,book_id,alias,role,grant_id,expense,report,updated_at) VALUES ('cashbot','c','home','one','shop','cashier','old',1,0,2);
     INSERT INTO telegram_state VALUES ('cashbot',1,'{}',NULL,9000000000000);
   `);
   sql.prepare("UPDATE users SET password_verifier=?").run(await passwordVerifier(password));

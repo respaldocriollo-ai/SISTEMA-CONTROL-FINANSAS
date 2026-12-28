@@ -50,15 +50,15 @@ export async function checkTelegramProfile(page) {
     assert.equal(state.enabled,true);
     if (location.pathname.includes("/synthetic-shop/")) {
       assert.equal(req.method(),"GET");
-      return route.fulfill({json:{...permission,alias:null,expense:0,report:0}});
+      return route.fulfill({json:{...permission,alias:null,income:0,shift:0,expense:0,report:0}});
     }
     assert.equal(location.pathname,"/api/v1/books/synthetic-home/telegram");
     if (req.method()==="GET") return route.fulfill({json:permission});
     assert.equal(req.method(),"PUT");
     const body = req.postDataJSON();
     if (body.alias==="duplicado") return route.fulfill({status:409,json:{code:"SCOPE_CONFLICT"}});
-    assert.deepEqual(body,{linkId:id,revision:permission.revision,alias:"hogar-1",expense:permission.revision===1,report:false});
-    permission = {...permission,revision:permission.revision+1,alias:body.alias,expense:Number(body.expense)};
+    assert.deepEqual(body,{linkId:id,revision:permission.revision,alias:"hogar-1",income:permission.revision===1,shift:permission.revision===1,expense:permission.revision===1,report:false});
+    permission = {...permission,revision:permission.revision+1,alias:body.alias,income:Number(body.income),shift:Number(body.shift),expense:Number(body.expense)};
     return route.fulfill({json:{alias:body.alias}});
   };
   await page.route(pattern,fixture);
@@ -112,13 +112,17 @@ export async function checkTelegramProfile(page) {
     await part("save").click();
     await scopeMessage("alias ya está en uso");
     await alias.fill("hogar-1");
+    const income=panel.locator("[name=income]"),shift=panel.locator("[name=shift]");
+    assert.ok(!(await income.isChecked()) && !(await shift.isChecked()));
+    await income.check();
+    await shift.check();
     await expense.check();
     await part("save").click();
     await scopeMessage("Permisos guardados");
     assert.ok(await alias.evaluate(el=>el.readOnly));
     assert.ok(await expense.isChecked());
     const examples = panel.locator(".telegram-examples code");
-    assert.deepEqual(await examples.allTextContents(),["/ayuda","/proyectos","/cuentas hogar-1","/rubros hogar-1"]);
+    assert.deepEqual(await examples.allTextContents(),["/ayuda","/proyectos","/cuentas hogar-1","/rubros hogar-1","/atencion hogar-1","/ingreso hogar-1","/turno hogar-1"]);
     await page.setViewportSize({width:320,height:740});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     await page.setViewportSize({width:390,height:844});
@@ -130,6 +134,8 @@ export async function checkTelegramProfile(page) {
     await page.selectOption("#books",book);
     await alias.waitFor();
     assert.equal(await alias.inputValue(),"hogar-1");
+    await income.uncheck();
+    await shift.uncheck();
     await expense.uncheck();
     await part("save").click();
     await scopeMessage("Permisos guardados");

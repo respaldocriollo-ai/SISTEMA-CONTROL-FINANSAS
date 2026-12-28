@@ -1,6 +1,8 @@
 # Telegram antes de la 1.0 · propuesta de producto
 
-Revisión de la versión 738c55a. Este documento propone cambios. No activa permisos, servicios ni comandos. Ver [contrato actual](telegram.md) y [recuperación](telegram-resiliencia.md).
+**Decisión posterior del titular.** Solo chat privado por demanda, botones de texto y reglas locales. Fuera del alcance quedan Mini App, IA, voz, fotografías, OCR, sondeos y alertas programadas. Se permiten advertencias dentro de una respuesta. El tiempo se mide exclusivamente en simulaciones. Ver [uso actualizado](telegram.md).
+
+Revisión histórica de la versión 738c55a. Este documento propone cambios. No activa permisos, servicios ni comandos. Ver [contrato actual](telegram.md) y [recuperación](telegram-resiliencia.md).
 
 ## Qué resolver primero
 
@@ -14,7 +16,7 @@ Una asistente con dos profesionales necesita elegir dónde cobrar, confirmar el 
 | Atenciones y cobros por web | Registro individual guiado y pago mixto | Requiere ampliar diario, permisos y pruebas |
 | Respuesta directa al webhook | Comprobante consultable y estado de la última operación | La respuesta directa no confirma recepción en Telegram |
 
-## Conversación objetivo, todavía no disponible
+## Objetivo original de la conversación
 
 1. La asistente pulsa **Cobrar**. Si tiene varias cajas, elige entre las asignadas. Se presenta proyecto y nombre completo de caja incluso si ya hay una favorita.
 2. Selecciona **Profesional A → Consulta → 35,00 USD → Mixto**. Introduce 15 en efectivo y 20 por transferencia. La moneda procede del espacio. Un depósito o una tarjeta no incrementan el efectivo físico.
@@ -50,16 +52,13 @@ cancelar - Descartar un borrador
 - Fecha anterior con motivo, fecha real de registro y aviso al propietario. Ante un cierre consolidado, conducir al flujo autorizado de ajuste. Un reintento después de medianoche no cambia la fecha original.
 - Verificar con dos profesionales, seis y siete atenciones, una operación mixta y una anulación. Comparar contra web, corte, PDF y Excel por método y profesional. Probar revocación entre vista previa y confirmación, usuario de otra familia, cambio de caja, dos dispositivos y reintentos. Solo datos ficticios locales.
 
-### C · Botones integrados, alertas y formularios
+### C · Avisos dentro de la conversación
 
-- scripts/telegram-pilot.py registra únicamente message. Los botones inline que emiten callback_query requieren admitir ese tipo y procesarlo por separado, responder answerCallbackQuery y conservar la cola. Usar referencia opaca corta (1 a 64 bytes), vinculada a chat, persona, borrador, revisión y vencimiento. Revalidar en servidor y rechazar menús antiguos. No incrustar importes ni secretos en botones.
-- El secreto de webhook comprueba el origen entrante. Para envíos iniciados por Finansas hace falta un canal saliente con el token del bot protegido. Revisar custodia antes de habilitarlo. No copiar el token al cliente, Git, informes ni registros de URL. Ofrecer avisos voluntarios de cierre pendiente, descuadre o vencimiento sin importes en la notificación. Horario local, silencio nocturno, baja y deduplicación por evento. Controlar 429 y retry_after. Sin sondeo continuo.
-- Evaluar Mini App para formularios complejos solo tras probar el recorrido web normal. Validar initData en servidor, vigencia y vínculo. No confiar en initDataUnsafe ni asumir que el navegador integrado comparte la sesión instalada. Mantener autenticación propia para acciones sensibles.
-- Aplazar voz, OCR y análisis externo. Los chats con bots no son chats secretos. Nunca solicitar nombres de pacientes, diagnósticos, cédulas, tarjetas completas ni claves. Un filtro en el Worker no evita que Telegram haya recibido el mensaje.
+Usar el teclado normal sobre mensajes del webhook. Mantener las consultas, la advertencia de saldo del período negativo y los errores de distribución dentro de la conversación iniciada por el usuario. No se necesita un token saliente adicional. Se mantienen los cierres y los informes completos en la aplicación web.
 
 ## Operación y criterio de salida
 
-Usar el webhook actual. El plan gratuito comparte 100 000 solicitudes de Workers, 5 millones de filas leídas y 100 000 escritas por día. El límite de CPU de Workers Free es 10 ms por invocación HTTP. Medir la ruta completa, incluidos reintentos, accesos D1 y confirmaciones. No contar un clic como una sola fila. Ejemplo de planificación, 100 cobros de seis mensajes entrantes serían 600 solicitudes antes de reintentos y tráfico web. Comparar con un flujo abreviado. Medir CPU, latencia, errores y consultas por operación sin almacenar texto libre.
+Usar el webhook actual. El plan gratuito comparte 100 000 solicitudes de Workers, 5 millones de filas leídas y 100 000 escritas por día. El límite de CPU de Workers Free es 10 ms por invocación HTTP. Medir la ruta completa, incluidos reintentos, accesos D1 y confirmaciones. No contar un clic como una sola fila. Ejemplo de planificación, 100 cobros de seis mensajes entrantes serían 600 solicitudes antes de reintentos y tráfico web. Comparar con un flujo abreviado. Medir solo en simulación. El tiempo de respuesta local no acredita CPU, latencia de red real ni capacidad del plan.
 
 Antes de etiquetar, probar el bot real con el titular en privado mediante /start, /ayuda, /proyectos y una consulta autorizada sin escrituras. Si no responde, comprobar vínculo, permisos del espacio y getWebhookInfo con salida reducida a estado, cola y fecha de error. No divulgar URL con token ni respuestas completas. Separar esa prueba de los ensayos de escritura locales. Si se anuncia cobro por Telegram en 1.0, completar B primero.
 

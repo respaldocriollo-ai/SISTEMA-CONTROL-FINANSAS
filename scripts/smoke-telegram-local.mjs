@@ -41,11 +41,11 @@ try {
     INSERT INTO books(family_id,id,kind,name,currency,time_zone) VALUES
       ('home','one','project','Local shop','USD','UTC'),('home','two','project','Hidden shop','USD','UTC');
     INSERT INTO ledger_accounts(family_id,book_id,id,name,kind) VALUES
-      ('home','one','cash','Money','cash'),('home','one','expense','Goods','expense');
+      ('home','one','cash','Money','cash'),('home','one','expense','Goods','expense'),('home','one','visits','Consultas','income');
     INSERT INTO ledger_accounts(family_id,book_id,id,name,kind) VALUES
       ('home','one','cash2','Second desk','cash'),('home','one','private','Hidden desk','cash');
     INSERT INTO cashier_grants VALUES('desk','home','one','c','a',1,NULL);
-    INSERT INTO cashier_accounts VALUES('desk','home','one','cash'),('desk','home','one','cash2'),('desk','home','one','expense');
+    INSERT INTO cashier_accounts VALUES('desk','home','one','cash'),('desk','home','one','cash2'),('desk','home','one','expense'),('desk','home','one','visits');
     INSERT INTO sessions(token_hash,user_id,created_at,expires_at)
       VALUES ('${createHash("sha256").update(cashierSession).digest("hex")}','c',${now},${now+300000});
     INSERT INTO sessions(token_hash,user_id,created_at,expires_at)
@@ -137,7 +137,7 @@ try {
   assert.ok(pin);
   assert.equal((await cashier(link+"/confirm","POST",{id:invitation.id,code:pin})).status,"linked");
   const {linkId,revision}=await cashier(permissions);
-  await cashier(permissions,"PUT",{linkId,revision,alias:"puesto",expense:true,report:false});
+  await cashier(permissions,"PUT",{linkId,revision,alias:"puesto",expense:true,report:false,income:true,shift:true});
   await wait(1010-Date.now()%1000);
   const list=(await chat(102,"/cuentas puesto")).text;
   assert.doesNotMatch(list,/Hidden desk/);
@@ -165,11 +165,31 @@ try {
   assert.match(breakdown.text,/Efectivo.*9,50 USD/);
   assert.doesNotMatch(breakdown.text,/5,25/);
   assert.doesNotMatch((await hook(21,"/pagos tienda "+cash+" hoy")).text,/9,50/);
-  assert.match((await chat(110,spend)).text,/confirmar 110/);
+  // Local wall time only. No telemetry or timing in the deployed bot.
+  const measure=async (name,id,text)=>{
+    const begin=performance.now();
+    const result=await chat(id,text);
+    console.log(name,Math.round(performance.now()-begin),"ms");
+    return result;
+  };
+  const categories=await measure("Rubros",110,"/atencion puesto "+second);
+  const selected=categories.reply_markup.keyboard[0][0].text;
+  assert.match(categories.text,/Consultas/);
+  await measure("Selección",111,selected);
+  const visit=await measure("Borrador",112,"35 efectivo 15 transferencia 20");
+  const commit=visit.reply_markup.keyboard[0][0].text;
+  assert.equal(commit,"/confirmar 112 "+second);
+  assert.equal((await measure("Confirmación",113,commit)).text,"Ingreso registrado.");
+  assert.deepEqual(await measure("Reintento",113,commit),{ok:true});
+  const shift=await measure("Turno",114,"/turno puesto "+second);
+  assert.match(shift.text,/vigentes · 1/);
+  assert.match(shift.text,/Cambio en efectivo · 5,50 USD/);
+  assert.doesNotMatch(shift.text,/5,25 USD/);
+  assert.match((await chat(115,spend)).text,/confirmar 115/);
   assert.equal((await web("books/one/cashiers/desk?familyId=home","DELETE")).status,"revoked");
-  await chat(111,"/confirmar 110 "+second);
-  assert.deepEqual(await chat(111,"/confirmar 110 "+second),{ok:true});
-  assert.doesNotMatch((await chat(112,"/cuentas puesto")).text??"",/Second desk|Money/);
+  await chat(116,"/confirmar 115 "+second);
+  assert.deepEqual(await chat(116,"/confirmar 115 "+second),{ok:true});
+  assert.doesNotMatch((await chat(117,"/cuentas puesto")).text??"",/Second desk|Money/);
   assert.equal(await total(),"1475");
 
   assert.match((await hook(22,draft)).text,/confirmar 22/);
