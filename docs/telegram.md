@@ -6,7 +6,7 @@ El módulo `src/integrations/telegram.ts` interpreta comandos de un chat privado
 
 ## Configuración nueva con 0058
 
-Esta guía describe la rama de desarrollo. El Worker publicado con 0057 sigue ofreciendo las funciones anteriores hasta un despliegue autorizado. Sin Mini App, IA, voz, fotos ni avisos programados. El bot responde a mensajes privados. No hay un proceso que revise saldos ni cronómetros en el Worker. Los teclados envían texto y el webhook existente admite message. No se requiere volver a registrar el bot en BotFather.
+Disponible en el piloto desde 0d10d51 con las migraciones 0058 y 0059. Sin Mini App, IA, voz, fotos ni avisos programados. El bot responde a mensajes privados. No hay un proceso que revise saldos ni cronómetros en el Worker. Los teclados envían texto y el webhook existente admite message. No se requiere volver a registrar el bot en BotFather.
 
 1. En **Mi Telegram**, confirmar el vínculo personal y seleccionar el espacio. Las nuevas casillas están apagadas de inicio. Activar por separado ingresos y atenciones, y/o consulta del turno propio. Guardar. Las personas con rol lector no pueden activarlas. Las cajas y los rubros de una asistente dependen de su concesión vigente. Una casilla nunca asigna una caja.
 2. Enviar `/ayuda` o `/help`. Elegir actividad, espacio, caja y rubro. Cada lista muestra alias y nombre. Al llegar al importe, escribir por ejemplo `35 efectivo`. Para un cobro mixto, escribir `35 efectivo 15 transferencia 20`. El primer número es el total. Distinguir crédito y débito. No se admite tarjeta sin tipo, importes no positivos, sumas incorrectas ni métodos repetidos.
@@ -129,9 +129,9 @@ Cada persona abre Mi Telegram desde su sesión, pulsa Vincular Telegram y abre e
 
 Se admiten patrones concretos, sin inferir datos ausentes. `Gasté 5 en Taxi con efectivo` requiere un único espacio con gastos, una única caja y rubro inequívoco. `Atención Consultas en Caja Norte por 35 efectivo` necesita que Consultas y Caja Norte coincidan con el nombre o alias de un rubro y caja autorizados. `Ingreso Laboratorio en Caja Norte por 10 transferencia` no suma una atención. `¿Cuánto gastamos este mes?` consulta el resumen completo si hay un solo espacio con acceso a informes. No usar el chat para nombres de pacientes, diagnósticos ni documentos. Las frases se procesan dentro del Worker. Telegram recibe lo que envíes al bot.
 
-## Publicación pendiente
+## Publicación y verificación personal
 
-Respaldar y verificar D1 antes de aplicar 0058. La migración agrega permisos con valor cero y asigna alias estables a rubros de ingreso sin cambiar los alias existentes. Verificar el esquema y los registros anteriores. Publicar los archivos y el Worker juntos después de migrar. En una reversión dejar las columnas aditivas y desactivar permisos nuevos antes de volver al código antiguo. Evitar formularios antiguos para editar los nuevos permisos. Confirmar en chat privado con una consulta, sin movimientos ficticios remotos.
+El respaldo, la restauración y el despliegue quedaron registrados en [avance](avance.md). Los permisos nuevos empiezan desactivados y los rubros de ingreso recibieron alias sin cambiar los existentes. En una reversión dejar las columnas aditivas y desactivar permisos nuevos antes de volver al código antiguo. Evitar formularios antiguos para editar los nuevos permisos. Confirmar en chat privado con una consulta, sin movimientos ficticios remotos.
 
 ## Volver a vincular tras recuperar la cuenta
 
