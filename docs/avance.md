@@ -658,3 +658,9 @@ Telegram confirmó el registro del webhook del piloto con setWebhook y se verifi
 - Botón Instalar aplicación junto a Tus espacios en todos los perfiles. Abre el instalador cuando está disponible o la guía específica del dispositivo con URL estable. Se oculta al detectar la aplicación instalada en modo independiente.
 - Git 05755daa121881e9f2aaab9607fd1ef33ecd4967, cuatro trabajos correctos en Actions 52210178580. El ensayo de caja comprueba la oferta inicial, reapertura, URL raíz y aislamiento del administrador. Chromium simuló plataformas y tamaños de pantalla. Pendiente validación de instalación física por el usuario.
 - Worker piloto 2b04e064-8384-4035-b82a-5ea7420768de, sin cambios de esquema. Se verificaron SHA, 91 archivos, PWA móvil y tablet, rechazo anónimo y autenticación sintética con TOTP sin escritura financiera.
+
+#### Sesiones de confianza para familias y colaboradores
+
+- Hasta seis meses naturales desde el alta del equipo, sin renovación deslizante. Sesiones vigentes anteriores de 12 horas se actualizan al consultar /auth/me con ambas cookies válidas. Una sesión caducada o cerrada no se recupera automáticamente. La administración de plataforma y equipos sin confianza conservan el límite de 12 horas.
+- Las 32 pruebas locales de dispositivos y recuperación pasaron, incluidos el bloqueo de caja y el reemplazo asistido. Con reloj simulado se comprobó el vencimiento del 31 de agosto de 2027 al 29 de febrero de 2028. Pasaron los cuatro trabajos de GitHub Actions 52211242157.
+- Piloto 73a46ec958613a10d2fdb5ab3724c7c8a9fea9b8, Worker dc527e3b-01a6-47e0-8d32-578ad17a0377 sin migraciones. Salud D1, 91 archivos, bloqueo anónimo e ingreso sintético con contraseña y TOTP verificados sin crear movimientos.
