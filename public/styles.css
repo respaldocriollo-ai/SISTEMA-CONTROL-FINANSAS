@@ -460,3 +460,7 @@ body.access-covered > :not(#resume-access) { visibility:hidden !important; }
 #fees input[type=checkbox] { width:1.3rem; height:1.3rem; }
 #fees article p { margin:0; font-variant-numeric:tabular-nums; }
 @media(min-width:55rem) { #fees > div > form { grid-template-columns:repeat(3,minmax(0,1fr)); align-items:end; } }
+
+/* Closed details can retain the help paragraph's previous layout after a resize. */
+#devices-panel:not([open]) > #authenticator-help { display:none; }
+#authenticator-help { min-width:0; max-width:100%; overflow-wrap:anywhere; }
