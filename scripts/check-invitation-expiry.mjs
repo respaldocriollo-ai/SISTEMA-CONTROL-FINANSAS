@@ -64,7 +64,7 @@ try{
   await setPreference(page,"#locale","en");
   assert.match(await label.innerText(),/Expires.*GMT-5/);
   const platform=page.locator("#platform-panel");
-  await platform.locator("summary").click();
+  await platform.locator(":scope > summary").click();
   await platform.locator("[name=code]").fill("123456");
   await platform.locator("form button").click();
   const second=platform.locator("[name=invite]");

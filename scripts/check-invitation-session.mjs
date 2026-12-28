@@ -63,7 +63,7 @@ try{
   await page.goto(origin);
   await ready(page,"Second");
   const platform=page.locator("#platform-panel");
-  await platform.locator("summary").click();
+  await platform.locator(":scope > summary").click();
   await platform.locator("[name=code]").fill("123456");
   page.once("dialog",dialog=>dialog.accept());
   await platform.locator("li button").first().click();
