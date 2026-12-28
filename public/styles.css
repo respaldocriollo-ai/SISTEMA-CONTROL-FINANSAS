@@ -441,3 +441,14 @@ body.access-covered > :not(#resume-access) { visibility:hidden !important; }
 #platform-panel article button { width:auto; max-width:100%; margin:0; }
 #platform-panel button.withdraw { background:var(--well); color:var(--warning); border:1px solid currentColor; }
 @media(max-width:540px){ #platform-panel article button { width:100%; } }
+
+.workspace-heading {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
+  gap:.4rem 1rem; margin-bottom:.6rem;
+}
+#quick-install:not([hidden]) {
+  display:inline-flex; align-items:center; justify-content:center; gap:.5rem;
+  width:auto; max-width:100%; min-height:44px; padding:.55rem .9rem;
+  color:var(--accent); background:var(--raised); border:1px solid var(--accent);
+}
+#quick-install svg { flex:none; }

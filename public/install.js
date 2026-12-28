@@ -55,6 +55,7 @@ export function createInstallation(locale){
   const get=id=>document.getElementById(id);
   const panel=get("install-panel"),welcome=get("install-welcome"),install=get("install-button");
   const status=get("install-status"),link=get("stable-login-link"),help=get("install-help");
+  const quick=get("quick-install");
   const mode=matchMedia("(display-mode: standalone)");
   const standalone=()=>mode.matches||navigator.standalone===true;
   const copy=document.createElement("button"),manual=document.createElement("input");
@@ -88,6 +89,9 @@ export function createInstallation(locale){
     external.hidden=installed||!["ios","android"].includes(os);
     privacy.textContent=w.privacy;
     help.textContent=installed?w.standalone:w[os];
+    quick.hidden=installed;
+    quick.disabled=busy;
+    quick.querySelector("span").textContent=w.install;
     install.textContent=w.install;
     install.disabled=busy;
     install.hidden=installed||(!busy&&!prompt);
@@ -125,6 +129,13 @@ export function createInstallation(locale){
     if(focused)status.focus();
   }
   mode.addEventListener?.("change",render);
+  quick.onclick=()=>{
+    panel.open=true;
+    panel.querySelector("summary").focus();
+    panel.scrollIntoView({block:"nearest"});
+    // Keep the native prompt in the same user gesture. Other browsers show their own instructions.
+    if(prompt && !busy)install.click();
+  };
   install.onclick=async()=>{
     if(!prompt||busy||standalone())return;
     const current=prompt,turn=generation,wasFocused=document.activeElement===install;

@@ -140,6 +140,13 @@ export async function checkProjectInvitation(page,fixture,loginStep) {
       assert.ok(await employee.isHidden("#overview"));
       assert.equal(await employee.locator("#recent-entries li").count(),0);
       assert.ok(await employee.isHidden("#cashier-access"));
+      await employee.locator("#install-welcome").waitFor();
+      await employee.click("#install-title");
+      await employee.click("#quick-install");
+      await employee.locator("#install-help").waitFor();
+      assert.equal(await employee.getAttribute("#stable-login-link","href"),"/");
+      assert.ok(await employee.isHidden("#platform-panel"));
+      await employee.click("#install-title");
       await employee.locator("#entry").waitFor();
       assert.equal(await employee.inputValue("#entry [name=kind]"),"income");
       assert.equal(await employee.locator("#entry [name=kind] option:enabled").count(),1);

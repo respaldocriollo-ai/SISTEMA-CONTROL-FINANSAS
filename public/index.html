@@ -128,7 +128,21 @@
       <button id="activation-back" type="button">Volver al ingreso</button>
     </section>
     <section id="workspace" hidden>
-      <h2 id="workspace-title">Tus espacios</h2>
+      <div class="workspace-heading">
+        <h2 id="workspace-title">Tus espacios</h2>
+        <button type="button" id="quick-install" aria-controls="install-panel" hidden>
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+          <span>Instalar aplicación</span>
+        </button>
+      </div>
+      <details id="install-panel">
+        <summary id="install-title">Instalar acceso rápido</summary>
+        <p id="install-welcome" hidden>Tu cuenta ya está lista. Guarda el acceso de Finansas para volver a entrar.</p>
+        <p><a id="stable-login-link" href="/">Página de ingreso de Finansas</a></p>
+        <p id="install-help">Instala este acceso en tu dispositivo. Los datos financieros requieren conexión y no se guardan sin conexión.</p>
+        <button id="install-button" type="button" hidden>Instalar aplicación</button>
+        <p id="install-status" role="status" aria-live="polite"></p>
+      </details>
       <details id="platform-panel" hidden><summary></summary></details>
       <button type="button" id="retry-books" hidden>Volver a cargar espacios</button>
       <div class="book-actions">
@@ -154,14 +168,6 @@
           <ol id="recent-entries"></ol>
         </section>
       </section>
-      <details id="install-panel">
-        <summary id="install-title">Instalar acceso rápido</summary>
-        <p id="install-welcome" hidden>Tu cuenta ya está lista. Guarda el acceso de Finansas para volver a entrar.</p>
-        <p><a id="stable-login-link" href="/">Página de ingreso de Finansas</a></p>
-        <p id="install-help">Instala este acceso en tu dispositivo. Los datos financieros requieren conexión y no se guardan sin conexión.</p>
-        <button id="install-button" type="button" hidden>Instalar aplicación</button>
-        <p id="install-status" role="status" aria-live="polite"></p>
-      </details>
       <details id="workspace-help" hidden>
         <summary id="workspace-help-title">Ayuda</summary>
         <div id="workspace-help-topics"></div>

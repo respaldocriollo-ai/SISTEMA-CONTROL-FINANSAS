@@ -23,9 +23,11 @@ export async function checkInstall(page) {
       event.userChoice=Promise.resolve({outcome:choice});
       window.dispatchEvent(event);
     },outcome);
-    await button.click();
+    if(outcome==="dismissed")await page.click("#quick-install");
+    else await button.click();
     await button.waitFor({state:"hidden"});
     assert.match(await page.locator("#install-status").innerText(),outcome==="accepted"? /ya está instalada/:/cancelada/);
   }
+  assert.ok(await page.isHidden("#quick-install"));
   await page.click("#install-panel > summary");
 }
