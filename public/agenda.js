@@ -1,3 +1,4 @@
+import {renderTrend} from "./calendar-trend.js";
 import {createCalendarExport} from "./calendar-export.js";
 import { apiFetch as fetch } from "./diagnostic-log.js";
 const labels = {
@@ -107,7 +108,10 @@ export function createAgenda(locale, formatAmount, route, openReport) {
   keys.id = "calendar-keys";
   grid.setAttribute("role","group");
   grid.setAttribute("aria-describedby",keys.id);
-  grid.before(large,keys);
+  const trend = element("section","");
+  trend.id = "calendar-trend";
+  trend.hidden = true;
+  grid.before(trend,large,keys);
   // One tab stop for the month. Browsing dates must not change the report or a draft note.
   grid.addEventListener("keydown",event=>{
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -169,6 +173,8 @@ export function createAgenda(locale, formatAmount, route, openReport) {
     if (noteStatus === "error") status.append(button(w.retry,()=>loadMonth()));
     get("calendar-content").hidden = !data;
     if (!data) {
+      trend.hidden = true;
+      trend.replaceChildren();
       exportMonth();
       showFinance([]);
       for (const control of [month,get("previous-month"),get("next-month"),get("calendar-today")]) control.disabled = false;
@@ -195,6 +201,7 @@ export function createAgenda(locale, formatAmount, route, openReport) {
     const week = new Intl.DateTimeFormat(locale(),{weekday:"short",timeZone:"UTC"});
     for (let i=0;i<7;i++) grid.append(element("span",week.format(new Date(Date.UTC(2024,0,1+i)))));
     const {dates,offset} = calendarDates(data.month);
+    renderTrend(trend,data,book,dates,today,locale(),formatAmount);
     const byDay = new Map(data.days.map(row=>[row.date,row]));
     const byDue = new Map((data.dues ?? []).map(row=>[row.date,row]));
     const byCash=new Map();

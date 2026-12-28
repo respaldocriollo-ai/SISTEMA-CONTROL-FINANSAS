@@ -146,3 +146,9 @@ Los documentos fiscales son internos. Consultar [declaraciones](declaraciones-in
 | Revalidar papel de trabajo mensual o período | public/fiscal-workpaper.js y fiscal-period.js | src/fiscal-workpaper.ts | scripts/check-fiscal-download.ts y check-report-isolation.mjs |
 | Revalidar cartera PDF o Excel | public/invoice-portfolio.js | src/integrations/invoice-portfolio.ts | scripts/check-portfolio-pdf.mjs y tests/report-isolation.test.ts |
 | Estimar cuota restante en un escenario | scripts/estimate-capacity.py | docs/medicion-fbc7904.md con --latest | tests/test_estimate_capacity.py |
+
+### Análisis visual
+
+- `public/journal.js` entrega el informe validado a `public/category-charts.js`. La ventana usa `public/spending-pattern.js` para el promedio diario y la frecuencia. Al cambiar de informe se destruye el contenido anterior.
+- `public/agenda.js` llama a `public/calendar-trend.js` con el mes y la fecha del espacio. Los estilos son category-charts.css, spending-pattern.css y trend.css.
+- Pruebas en tests/financial-visuals.test.ts, scripts/check-financial-visuals.mjs y scripts/smoke-agenda.mjs. La recuperación personal se verifica en tests/recovery-personal-qr.test.ts.

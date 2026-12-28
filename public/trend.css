@@ -1,0 +1,20 @@
+#calendar-trend {
+  margin-block:1rem; padding:clamp(.7rem,2vw,1.1rem);
+  background:var(--panel); border:1px solid var(--line); border-radius:1rem;
+  box-shadow:var(--shadow); overflow-wrap:anywhere;
+}
+#calendar-trend h3 { margin:0; font-size:1.14rem; }
+.trend-values { display:flex; flex-wrap:wrap; gap:.35rem 1.3rem; font-variant-numeric:tabular-nums; margin:.45rem 0; }
+.trend-values strong { flex-basis:100%; color:var(--muted); }
+.trend-values span { min-width:0; font-weight:650; }
+.trend-values span::before { content:""; display:inline-block; width:1.4rem; margin-right:.45rem; vertical-align:middle; border-top:4px solid var(--accent); }
+.trend-values span:last-child::before { border-top:4px dashed var(--warning); }
+#calendar-trend svg { overflow:visible; display:block; width:100%; height:clamp(7rem,18vw,11rem); cursor:crosshair; }
+#calendar-trend small,.trend-ticks { font-size:1rem; color:var(--muted); }
+#calendar-trend label { display:block; font-weight:600; margin-top:.5rem; }
+#calendar-trend #trend-day { margin:0; width:100%; min-height:44px; padding:0; cursor:pointer; display:block; }
+.trend-ticks { display:flex; justify-content:space-between; }
+@media(prefers-reduced-motion:no-preference) {
+ #calendar-trend svg {animation:trace-trend .65s ease-out}
+ @keyframes trace-trend {from {clip-path:inset(0 100% 0 0)} to {clip-path:inset(0)}}
+}

@@ -1,0 +1,16 @@
+#spending-pattern {
+  padding:.55rem 1rem; margin-block:1rem; border:1px solid var(--line);
+  border-radius:1rem; background:var(--panel); overflow-wrap:anywhere;
+}
+#spending-pattern svg {display:block; background:var(--well); margin-top:.6rem}
+#spending-pattern circle {fill:var(--accent); stroke:var(--panel); stroke-width:1.5; cursor:pointer}
+#spending-pattern circle:is(.selected,:hover) {fill:var(--warning); stroke:var(--text); stroke-width:3; r:7px}
+#spending-pattern label {display:flex; align-items:center; flex-wrap:wrap; gap:.65rem; margin-block:.9rem}
+#spending-pattern output {display:block; background:var(--raised); padding:.8rem; border-radius:.7rem; font-weight:650; font-variant-numeric:tabular-nums}
+.analysis-content #spending-pattern {border:0;box-shadow:none;padding:0}
+@media(prefers-reduced-motion:no-preference) {
+ #spending-pattern circle {transform-origin:center;transform-box:fill-box;animation:point-enter .38s ease-out backwards;transition:r .16s}
+ #spending-pattern circle:nth-child(3n) {animation-delay:.08s}
+ #spending-pattern circle:nth-child(3n+1) {animation-delay:.16s}
+ @keyframes point-enter {from {opacity:0;transform:scale(.3)}}
+}

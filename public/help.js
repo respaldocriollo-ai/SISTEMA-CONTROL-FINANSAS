@@ -67,7 +67,7 @@ const topics = {
       "Identifica cada contrato por su nombre y contraparte. Evita anotar números completos de tarjeta o códigos de seguridad.",
       "El capital o cupo pactado no es el saldo actual. Crear o archivar el contrato no mueve dinero ni registra vencimientos.",
     ]],
-    trusted: ["Revisar mis dispositivos", ["Identifica cada dispositivo por su nombre. Si ya no lo controlas, retira su acceso.", "Comprueba el listado después del cambio. Si perdiste el autenticador, pide ayuda al titular familiar."]],
+    trusted: ["Revisar mis dispositivos", ["Identifica cada dispositivo por su nombre. Si ya no lo controlas, retira su acceso.", "Si perdiste el autenticador, usa Recuperar acceso al ingresar con tu código de respaldo. Configura el nuevo QR y guarda los códigos nuevos. Si no tienes respaldo, un titular o un administrador autorizado puede ayudarte con un enlace que exige tu contraseña actual. Protege Telegram antes de volver a vincularlo."]],
     install: ["Instalar el acceso directo", ["Instala Finansas desde el navegador compatible o añade la página de inicio a la pantalla principal.", "Guarda el acceso estable para volver a entrar. El enlace de invitación se usa una sola vez."]],
     transfers: ["Mover dinero entre cuentas", ["Elige cuentas distintas de origen y destino dentro del mismo espacio.", "Verifica fecha e importe. Una transferencia interna no es una venta ni un gasto."]],
     reconcile: ["Conciliar con el estado de cuenta", ["Elige la cuenta e indica las fechas del estado bancario. Copia los saldos inicial y final.", "Compara la diferencia con el diario antes de registrar correcciones. Evita duplicar movimientos."]],
@@ -149,7 +149,7 @@ const topics = {
       "Quitar el límite conserva las revisiones y no modifica ningún movimiento.",
     ]],
     calendar: ["Consultar el calendario financiero", [
-      "Elige un mes y pulsa una fecha para revisar su flujo. Ver movimientos del día abre el informe de esa fecha.",
+      "Explora el acumulado con el deslizador. Elige un mes y pulsa una fecha para revisar su flujo. Ver movimientos del día abre el informe de esa fecha.",
       "Con permiso de edición puedes guardar una nota, recordatorio o vencimiento. Los pendientes más antiguos aparecen al principio.",
       "El rombo indica vencimientos abiertos, el punto indica movimientos y el lápiz cuenta anotaciones. Marcar un recordatorio como atendido no registra un pago.",
     ]],
@@ -158,7 +158,7 @@ const topics = {
       "Para dejar de usarlo, archívalo. El historial y los informes guardan el nombre que tenía al registrar la compra.",
     ]],
     small: ["Identificar gastos hormiga", [
-      "En Informe por rubro, selecciona las fechas y genera el informe.",
+      "En Informe por rubro, selecciona las fechas, genera el informe y pulsa Ver gráficos. Elige un rubro en el gráfico para consultar sus movimientos. Frecuencia y gasto medio compara días de compra.",
       "Abre Gastos hormiga e indica el máximo por compra en la moneda del proyecto. Revisa el neto y la lista por rubro.",
       "Elige un rubro y mueve el porcentaje para simular cuánto ahorrarías en esas fechas. La simulación no modifica los gastos guardados.",
       "El análisis usa las fechas de los reversos. El límite es temporal y se borra al cambiar de informe.",
@@ -236,7 +236,7 @@ const topics = {
       "Check each contract by name and counterparty. Avoid full card numbers and security codes.",
       "The agreed principal or credit limit is not the current balance. Creating or archiving a contract does not move money or schedule payments.",
     ]],
-    trusted: ["Review my devices", ["Identify each device by name. Revoke access for devices you no longer control.", "Check the list afterwards. If you lost your authenticator, ask the family owner for help."]],
+    trusted: ["Review my devices", ["Identify each device by name. Revoke access for devices you no longer control.", "If you lose your authenticator, use Recover access at sign-in with your backup code. Set up the new QR and save the new codes. Without a backup code, ask an owner or delegated administrator for a link requiring your current password. Secure Telegram before linking it again."]],
     install: ["Install the shortcut", ["Install Finansas in a supported browser or add the home page to your home screen.", "Use the permanent shortcut for future visits. Invitation links are single use."]],
     transfers: ["Move funds between accounts", ["Choose distinct source and destination accounts in the same workspace.", "Check date and amount. Internal transfers are neither sales nor expenses."]],
     reconcile: ["Reconcile a bank statement", ["Select the account and statement dates. Enter the opening and closing balances.", "Compare differences against the journal before correcting entries. Avoid duplicates."]],
@@ -318,7 +318,7 @@ const topics = {
       "Removing a limit preserves revisions and does not change any transactions.",
     ]],
     calendar: ["Review the financial calendar", [
-      "Choose a month and a date. View daily transactions opens that day's report.",
+      "Use the slider to explore cumulative amounts. Choose a month and a date. View daily transactions opens that day's report.",
       "With edit access you can add a note, reminder or due date. The earliest pending dates appear first.",
       "The diamond marks open due dates, the dot marks transactions and the pencil counts notes. Completing a reminder does not post a payment.",
     ]],
@@ -327,7 +327,7 @@ const topics = {
       "Archive suppliers you no longer use. Journal entries and reports retain their names at the time of purchase.",
     ]],
     small: ["Identify small expenses", [
-      "Choose dates in the category report and run it.",
+      "Choose dates in the category report, run it and choose View charts. Select a chart category to see its entries. Frequency and average spending compares shopping days.",
       "Open Small expenses and enter a maximum per purchase in the project currency. Review the net total and breakdown by category.",
       "Choose a category and adjust the percentage to simulate savings for those dates. Your recorded spending stays unchanged.",
       "Reversals use their recorded effective dates. The temporary limit resets when you change reports.",

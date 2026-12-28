@@ -164,6 +164,11 @@ try {
   await page.getByText("Informe actualizado.",{exact:true}).waitFor();
   assert.equal(await page.inputValue("#report-form [name=from]"),today);
   assert.match(await page.locator("#report-transaction-rows").textContent(),/Papel y tinta/);
+  await page.click(".chart-launch");
+  await page.locator("#category-charts .category-group summary").first().press("Enter");
+  await page.locator("#category-charts .category-group li").first().waitFor();
+  assert.equal(await page.locator("#category-charts").getByText("Papel y tinta",{exact:true}).count(),0);
+  await page.click(".chart-close");
   await page.click("#report-suppliers summary");
   assert.match(await page.innerText("#report-suppliers ul"),/Papel y tinta.*Compras 1.*12,34/);
   await page.locator("#report-form [name=from]").fill(today);

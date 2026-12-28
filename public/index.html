@@ -27,6 +27,9 @@
   <link rel="stylesheet" href="/loan-schedule.css">
   <link rel="stylesheet" href="/finish.css">
   <link rel="stylesheet" href="/dashboard.css">
+  <link rel="stylesheet" href="/category-charts.css">
+  <link rel="stylesheet" href="/spending-pattern.css">
+  <link rel="stylesheet" href="/trend.css">
   <script src="/app.js" type="module"></script>
 </head>
 <body>
@@ -337,6 +340,7 @@
       </details>
       <details id="devices-panel">
         <summary id="devices-title">Dispositivos de confianza</summary>
+        <p id="authenticator-help"></p>
         <ul id="devices"></ul>
         <p id="devices-status" role="status"></p>
       </details>
@@ -354,6 +358,7 @@
           <p id="report-note">Incluye ingresos y gastos netos de reversos; no incluye transferencias internas.</p>
           <p id="report-status" role="status" aria-live="polite"></p>
           <dl id="report-summary"></dl>
+          <div id="category-charts" hidden></div>
           <details id="report-suppliers" hidden><summary>Gastos por proveedor</summary><ul></ul></details>
           <details id="small-expenses" hidden>
             <summary>Gastos hormiga</summary>

@@ -1,3 +1,4 @@
+import {renderCategoryCharts} from "./category-charts.js";
 import {closureActions} from "./closure-export.js";
 import {createShifts,closeMetadata} from "./shift-history.js";
 import {createLoanSchedule} from "./loan-schedule.js";
@@ -760,6 +761,9 @@ export function createJournal(locale) {
       definition.textContent = display(value);
       return [term, definition];
     }) : []));
+    const visibleReport = reportPanel.hidden ? null : report;
+    renderCategoryCharts(document.querySelector("#category-charts"),visibleReport,locale(),display);
+
     const supplierPanel = document.querySelector("#report-suppliers");
     const suppliers = supplierTotals(report?.transactions,words.missingSupplier);
     supplierPanel.hidden = !suppliers.length;
