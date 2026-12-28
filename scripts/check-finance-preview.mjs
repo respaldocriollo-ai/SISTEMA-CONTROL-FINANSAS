@@ -1,3 +1,4 @@
+import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
 
 export async function checkFinancePreview(page,today) {
@@ -94,7 +95,7 @@ export async function checkFinancePreview(page,today) {
     await check("expense","85,00");
     await field("kind").selectOption("reverse");
     await field("reference").selectOption("4");
-    await page.selectOption("#locale","en");
+    await setPreference(page,"#locale","en");
     assert.equal(await field("reference").inputValue(),"4");
     await submit();
     assert.match(await metric("availableCredit").innerText(),/25\.00/);
@@ -105,7 +106,7 @@ export async function checkFinancePreview(page,today) {
       await page.setViewportSize({width,height:844});
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Finance preview overflow at "+width);
     }
-    await page.selectOption("#locale","es");
+    await setPreference(page,"#locale","es");
     await panel.getByText("Quitar último añadido",{exact:true}).click();
     await check("balance","65,00");
     await reset();

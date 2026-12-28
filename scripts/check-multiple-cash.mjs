@@ -1,4 +1,5 @@
 // Synthetic cashier accounts. Run with node scripts/check-multiple-cash.mjs.
+import {setPreference} from "./preference-control.mjs";
 import {createRequire} from "node:module";
 import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
@@ -41,7 +42,7 @@ try{
   const form=page.locator("#entry"),cash=form.locator("[name=cash]"),review=form.locator("#cashier-review");
   for(const [lang,width] of [["es",320],["en",1366]]){
     await page.setViewportSize({width,height:740});
-    await page.selectOption("#locale",lang);
+    await setPreference(page,"#locale",lang);
     await page.evaluate(()=>window.openBook("multi"));
     await form.waitFor();
     assert.equal(await cash.inputValue(),"");

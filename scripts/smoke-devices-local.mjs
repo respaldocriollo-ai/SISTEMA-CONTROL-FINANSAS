@@ -1,4 +1,5 @@
 // Run only through node scripts/smoke-team-race-local.mjs --devices
+import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 
@@ -77,7 +78,7 @@ export async function checkDeviceLabels(origin,session){
     await panel.getByText(/Nombre actualizado/).waitFor();
     assert.equal(await current.locator("div").innerText(),date);
     assert.equal(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
-    await page.selectOption("#locale","en");
+    await setPreference(page,"#locale","en");
     const own=panel.locator("li").filter({hasText:"This session"});
     await own.getByRole("button",{name:"Rename"}).click();
     await panel.locator("input").fill("Office tablet");
@@ -99,14 +100,14 @@ export async function checkDeviceLabels(origin,session){
     await phone.getByText("No valid sessions",{exact:true}).waitFor();
     assert.match(await phone.innerText(),/Trust revoked/);
     assert.equal(await phone.locator("button").count(),0);
-    await page.selectOption("#locale","es");
+    await setPreference(page,"#locale","es");
     await phone.getByText("Sin sesiones vigentes",{exact:true}).waitFor();
     assert.match(await phone.innerText(),/Confianza retirada/);
     assert.equal(await others.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
     await others.getByRole("button",{name:"Ver equipos activos"}).click();
     await others.getByText("Sin dispositivos de confianza activos.",{exact:true}).waitFor();
     assert.equal(await phone.count(),0);
-    await page.selectOption("#locale","en");
+    await setPreference(page,"#locale","en");
     if(!await own.isVisible())await panel.locator("summary").click();
     page.once("dialog",d=>d.accept());
     await own.getByRole("button",{name:"Block"}).click();

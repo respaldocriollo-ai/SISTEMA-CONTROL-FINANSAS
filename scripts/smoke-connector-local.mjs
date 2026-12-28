@@ -1,4 +1,5 @@
 // Disposable D1 + workerd. No developer .dev.vars, seed, pilot config, cookies or network calls beyond loopback.
+import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
 import {checkProvider} from "./check-connector-provider.mjs";
 import {randomBytes,createHash,createHmac} from "node:crypto";
@@ -186,7 +187,7 @@ try {
   // Reload after new external input to exercise a fresh read of the queue.
   await page.reload();
   await page.locator("#books").selectOption("home:one");
-  await page.selectOption("#locale","en");
+  await setPreference(page,"#locale","en");
   await page.setViewportSize({width:320,height:740});
   await panel.locator(":scope > summary").click();
   await expand();

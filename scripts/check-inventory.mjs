@@ -1,3 +1,4 @@
+import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {execFileSync} from "node:child_process";
@@ -124,14 +125,14 @@ export async function checkInventory(page,today) {
   await page.route("**/inventory/*?*",r=>r.fulfill({status:409,json:{code:"INVENTORY_CONFLICT"}}),{times:1});
   await edit.locator("button").click();
   await status.filter({hasText:"El producto cambió."}).waitFor();
-  await page.selectOption("#locale","en");
+  await setPreference(page,"#locale","en");
   await exact(card,"Record movement").click();
   await exact(card,"Edit product").click();
   for (const width of [320,390,768,1440,390]) {
     await page.setViewportSize({width,height:844});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Inventory overflow at "+width);
   }
-  await page.selectOption("#locale","es");
+  await setPreference(page,"#locale","es");
   await toggle.click();
   console.log("Inventory thousandths, adjustments, low stock, history, safe CSV, Excel, PDF, export limit, archive and layout verified.");
 }

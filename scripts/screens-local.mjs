@@ -1,4 +1,5 @@
 // Run only alongside a private local synthetic D1 instance.
+import {setPreference} from "./preference-control.mjs";
 import {createRequire} from "node:module";
 import {readFileSync, mkdirSync} from "node:fs";
 import {totpAt} from "../src/identity/crypto.ts";
@@ -25,7 +26,7 @@ try {
   mkdirSync(dir,{recursive:true});
   const snap=name=>page.screenshot({path:dir+"/"+name+".png",animations:"disabled"});
   for(const theme of ["forest","porcelain"]){
-    await page.selectOption("#appearance",theme);
+    await setPreference(page,"#appearance",theme);
     await page.mouse.move(2,2);
     await snap(theme);
   }

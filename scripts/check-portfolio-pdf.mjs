@@ -1,3 +1,4 @@
+import {setPreference} from "./preference-control.mjs";
 import {createRequire} from "node:module";
 import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
@@ -46,7 +47,7 @@ try{
   const pdf=panel.getByRole("button",{name:/PDF/});
   for(const language of ["es","en"]){
     const es=language==="es";
-    await page.selectOption("#locale",language);
+    await setPreference(page,"#locale",language);
     await panel.locator("select").selectOption("overdue");
     await panel.locator("form button").click();
     await panel.getByRole("button",{name:es?"Siguiente":"Next"}).click();

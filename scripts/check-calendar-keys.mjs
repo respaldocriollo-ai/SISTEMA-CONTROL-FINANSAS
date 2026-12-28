@@ -1,3 +1,4 @@
+import {setPreference} from "./preference-control.mjs";
 import {createRequire} from "node:module";
 import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
@@ -45,7 +46,7 @@ try{
   };
   for(const [language,width] of [["es",320],["en",320],["en",1280]]){
     await page.setViewportSize({width,height:640});
-    await page.selectOption("#locale",language);
+    await setPreference(page,"#locale",language);
     await toggle.waitFor();
     assert.equal(await cells.count(),29);
     assert.match(await toggle.innerText(),language==="es"?/texto grande/:/Large-text/);

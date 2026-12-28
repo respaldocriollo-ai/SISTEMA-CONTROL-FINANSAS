@@ -535,6 +535,68 @@ export function createJournal(locale) {
     }
   }
 
+  // The summary already covers the entire filtered period. Do not derive a
+  // trend from the (partial) journal page or request extra rows for this chart.
+  function renderFlowChart(summary) {
+    const cards = document.querySelector("#overview > .totals");
+    let chart = document.getElementById("flow-comparison");
+    if (!summary) {
+      chart?.remove();
+      return;
+    }
+    if (!chart) {
+      chart = document.createElement("section");
+      chart.id = "flow-comparison";
+      chart.setAttribute("aria-labelledby", "flow-title");
+      cards.after(chart);
+    }
+    const es = locale() === "es";
+    const income = BigInt(summary.incomeMinor);
+    const expense = BigInt(summary.expenseMinor);
+    const title = document.createElement("h3");
+    title.id = "flow-title";
+    title.textContent = es ? "Ingresos y egresos" : "Income and expenses";
+    const note = document.createElement("p");
+    const empty = !income && !expense;
+    if (income < 0n || expense < 0n) {
+      // Negative category totals can arise from reversals in another period.
+      note.textContent = es ? "Hay importes negativos. Revisa los ajustes del período en el diario." :
+        "Negative totals detected. Check period adjustments in the journal.";
+      chart.replaceChildren(title,note);
+      return;
+    }
+    if (empty) {
+      note.textContent = es ? "Sin importes que comparar en este período." : "No amounts to compare this period.";
+    } else if (!income) {
+      note.textContent = es ? "Hay egresos sin ingresos en este período." : "Expenses with no income this period.";
+    } else {
+      const tenths = (expense * 1000n + income / 2n) / income;
+      const ratio = new Intl.NumberFormat(locale(), {style:"percent", maximumFractionDigits:1})
+        .format(Number(tenths) / 1000);
+      note.textContent = es ? "Egresos sobre ingresos · "+ratio : "Expenses as a share of income · "+ratio;
+    }
+    const max = income > expense ? income : expense;
+    const bars = [income,expense].map((value,index)=>{
+      const row = document.createElement("div");
+      row.className = index ? "flow-expense" : "flow-income";
+      row.setAttribute("aria-hidden","true"); // Exact amounts are in the cards above.
+      const label = document.createElement("span");
+      label.textContent = es ? ["Ingresos","Egresos"][index] : ["Income","Expenses"][index];
+      const track = document.createElementNS("http://www.w3.org/2000/svg","svg");
+      track.setAttribute("width","100%");
+      track.setAttribute("height","12");
+      const bar = document.createElementNS(track.namespaceURI,"rect");
+      bar.setAttribute("width",(max ? Number(value * 10000n / max) / 100 : 0)+"%");
+      bar.setAttribute("height","12");
+      bar.setAttribute("rx","6");
+      bar.setAttribute("fill","currentColor");
+      track.append(bar);
+      row.append(label,track);
+      return row;
+    });
+    chart.replaceChildren(title,note,...bars);
+  }
+
   function render() {
     budgets.render();
     savings.render();
@@ -625,6 +687,7 @@ export function createJournal(locale) {
     renderCashChoice();
     const cashier = book?.role === "cashier";
     document.querySelector("#overview").hidden = !book || cashier || !totals;
+    renderFlowChart(!book || cashier ? null : totals);
     document.querySelector("#net-label").textContent = words.reportTotalNet;
     document.querySelector("#net-total").textContent = display(totals?.netMinor);
     document.querySelector("#overview-period").textContent = totals ? new Intl.DateTimeFormat(locale(), {

@@ -1,3 +1,4 @@
+import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
 
 export async function checkCompanion(page) {
@@ -122,14 +123,14 @@ export async function checkCompanion(page) {
   assert.match(await box.innerText(),/Teo/);
   await page.keyboard.press("Escape");
   await page.click("#workspace-help > summary");
-  await page.selectOption("#locale","en");
+  await setPreference(page,"#locale","en");
   await trigger.click();
   assert.match(await box.innerText(),/Available tours/);
   await box.getByText("Frequently asked questions").click();
   await box.getByRole("searchbox",{name:"Search questions and answers"}).fill("payment");
   assert.match(await box.innerText(),/Matches: [1-9]/);
   await page.keyboard.press("Escape");
-  await page.selectOption("#locale","es");
+  await setPreference(page,"#locale","es");
   console.log("Companion avatars, positions, tours, validation, restoration and locale verified.");
 }
 
@@ -145,7 +146,7 @@ export async function checkFinanceGuide(page,{ecuador,enabled}) {
     await trigger.click();
     await box.getByText("Preguntas frecuentes",{exact:true}).click();
   };
-  await page.selectOption("#locale","es");
+  await setPreference(page,"#locale","es");
   if(ecuador) await fiscal.locator("select[name=holder] option").first().waitFor({state:"attached"});
   await open();
   assert.equal(await topic("fiscal").count(),ecuador?1:0);
@@ -182,12 +183,12 @@ export async function checkFinanceGuide(page,{ecuador,enabled}) {
     assert.match(await fiscal.locator("#tour-description").innerText(),/no calcula impuestos/);
   }
   await page.keyboard.press("Escape");
-  await page.selectOption("#locale","en");
+  await setPreference(page,"#locale","en");
   await trigger.click();
   assert.equal(await topic("fiscal").count(),ecuador?1:0);
   assert.match(await topic("obligations").locator("summary").textContent(),/left to pay/);
   await page.keyboard.press("Escape");
-  await page.selectOption("#locale","es");
+  await setPreference(page,"#locale","es");
   console.log("Contextual finance, calendar and Ecuador tours verified.");
 }
 
@@ -204,7 +205,7 @@ export async function checkBillingGuide(page,manager=true){
   const trigger=page.locator("#companion-toggle"),box=page.locator("#companion-panel");
   const list=page.locator("#workspace-help-topics");
   for(const lang of ["es","en"]){
-    await page.selectOption("#locale",lang);
+    await setPreference(page,"#locale",lang);
     const titles=topics.map(row=>row[lang==="es"?2:3]);
     const inbox=page.locator("#invoice-inbox");
     if(manager && !await inbox.evaluate(el=>el.open)){
@@ -246,6 +247,6 @@ export async function checkBillingGuide(page,manager=true){
     await inbox.locator(":scope > summary").click();
     await list.locator("summary").filter({hasText:titles[3]}).waitFor({state:"detached"});
   }
-  await page.selectOption("#locale","es");
+  await setPreference(page,"#locale","es");
   console.log("Ecuador and billing guide scope checked",manager?"manager":"reader");
 }

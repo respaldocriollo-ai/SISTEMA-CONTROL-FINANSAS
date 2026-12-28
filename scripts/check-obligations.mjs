@@ -1,3 +1,4 @@
+import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
 
 // Requires the synthetic "Efectivo" expense of USD 12.34 from smoke-agenda.
@@ -61,7 +62,7 @@ export async function checkObligations(page,today) {
   await filters.locator("[name=state]").selectOption("closed");
   await row.waitFor();
   assert.match(await row.innerText(),/Prueba terminada/);
-  await page.selectOption("#locale","en");
+  await setPreference(page,"#locale","en");
   await exact(row,"Payment history").click();
   assert.match(await row.innerText(),/Unlinked.*Corregir el vínculo/);
   await exact(panel,"Record obligation").click();
@@ -69,7 +70,7 @@ export async function checkObligations(page,today) {
     await page.setViewportSize({width,height:844});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Obligations overflow at "+width);
   }
-  await page.selectOption("#locale","es");
+  await setPreference(page,"#locale","es");
   await toggle.click();
   console.log("Payables, due dates, journal matching, partial amount, unlink, cancellation, filters and responsive layout verified.");
 }

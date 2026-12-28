@@ -1,3 +1,4 @@
+import {setPreference} from "./preference-control.mjs";
 import {createRequire} from "node:module";
 import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
@@ -60,7 +61,7 @@ try{
   for(const lang of ["es","en"]){
     const es=lang==="es";
     state="off";
-    await page.selectOption("#locale",lang);
+    await setPreference(page,"#locale",lang);
     await panel.locator(":scope > summary").click();
     await status(es?/conector activo/:/active connector/);
     assert.ok(await panel.locator("details").isHidden());

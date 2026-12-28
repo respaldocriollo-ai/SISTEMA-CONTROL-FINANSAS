@@ -172,3 +172,20 @@
 #workspace-help-topics > details { border-top: 1px solid var(--line); }
 #workspace-help-topics > details[open] { background: var(--raised); border-radius: .45rem; padding: 0 .65rem .55rem; }
 #workspace-help-topics button { margin-inline-end: .4rem; }
+
+#companion-panel .characters button { border-radius: 1rem; }
+#companion-panel .characters button svg { width:min(100%,4rem); height:auto; margin-bottom:.35rem; }
+#companion svg { box-shadow: inset 0 0 0 1px var(--line), 0 2px 5px #12233720; }
+@media(prefers-reduced-motion:no-preference) {
+  #companion button:is(:hover,:focus-visible) .guide-face {
+    transform-origin:48px 72px;
+    animation:guide-nod .55s ease-out;
+  }
+  #companion button:is(:hover,:focus-visible) .guide-eye {
+    transform-origin:center;
+    transform-box:fill-box;
+    animation:guide-blink .55s ease;
+  }
+  @keyframes guide-nod { 45% {transform:translateY(-1px) rotate(-6deg)} }
+  @keyframes guide-blink { 0%,30%,65%,100% {transform:scaleY(1)} 47% {transform:scaleY(.09)} }
+}

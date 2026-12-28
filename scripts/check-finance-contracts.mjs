@@ -1,3 +1,4 @@
+import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
 
 // Run on the isolated synthetic USD household. No changes to balances are expected.
@@ -61,7 +62,7 @@ export async function checkFinanceContracts(page,today) {
   await field("principal").fill("100.50");
   await save.click();
   await panel.getByText("Préstamo de prueba",{exact:true}).waitFor();
-  await page.selectOption("#locale","en");
+  await setPreference(page,"#locale","en");
   assert.match(await panel.innerText(),/Agreed principal.*100\.50/);
   await card.getByText("Archive contract",{exact:true}).click();
   for (const width of [320,390,768,1440,390]) {
@@ -73,7 +74,7 @@ export async function checkFinanceContracts(page,today) {
   await status.filter({hasText:"Contract archived."}).waitFor();
   assert.match(await card.innerText(),/Prueba de archivo/);
   assert.equal(await card.locator("form").count(),0);
-  await page.selectOption("#locale","es");
+  await setPreference(page,"#locale","es");
   await filters.selectOption("active");
   const loan = panel.locator("article").filter({hasText:"Préstamo de prueba"});
   await loan.waitFor();

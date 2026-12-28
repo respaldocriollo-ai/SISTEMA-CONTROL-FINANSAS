@@ -1,3 +1,4 @@
+import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 const {chromium} = createRequire(import.meta.url)("playwright-core");
@@ -49,7 +50,7 @@ try {
     const locale = process.env.FINANSAS_MATRIX_LANG ?? ((i+Number(extended))%2?"en":"es");
     const width = Number(process.env.FINANSAS_MATRIX_WIDTH ?? (extended?[320,720,1280]:[375,1024,1440])[i%3]);
     await page.setViewportSize({width,height:width===1024?768:844});
-    await page.selectOption("#locale",locale);
+    await setPreference(page,"#locale",locale);
     const name="Proyecto "+code;
     console.log(new Date().toISOString(),i+1,code,locale,width);
     await open("#manage-panel");

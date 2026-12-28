@@ -1,4 +1,5 @@
 // Real local controls. The single authorized cash close is synthetic.
+import {setPreference} from "./preference-control.mjs";
 import {createRequire} from "node:module";
 import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
@@ -59,7 +60,7 @@ try{
   for(const [lang,width] of [["es",320],["en",1440]]){
     const es=lang==="es";
     await page.setViewportSize({width,height:760});
-    await page.selectOption("#locale",lang);
+    await setPreference(page,"#locale",lang);
     await page.evaluate(()=>window.selectRole("cashier"));
     await cash.locator(":scope > summary").click();
     await trigger.click();

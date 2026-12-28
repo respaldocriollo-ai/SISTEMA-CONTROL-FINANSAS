@@ -1,4 +1,5 @@
 // Real Chromium downloads from a local, intercepted synthetic budget. No live sessions.
+import {setPreference} from "./preference-control.mjs";
 import {createRequire} from "node:module";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
@@ -56,7 +57,7 @@ try{
   await input.fill("7.500");
   await nextInput.fill("4.123");
   assert.match(await draft.innerText(),/sin guardar/);
-  await page.selectOption("#locale","en");
+  await setPreference(page,"#locale","en");
   assert.equal(await input.inputValue(),"7.500");
   assert.match(await draft.innerText(),/unsaved/);
   assert.equal(await button("xlsx").getAttribute("aria-describedby"),"budget-drafts");
@@ -71,7 +72,7 @@ try{
   assert.equal(await button("xlsx").getAttribute("aria-describedby"),null);
   assert.deepEqual(requests,["GET 2024-02","POST","GET 2024-02"]);
   for(const language of ["es","en"]){
-    await page.selectOption("#locale",language);
+    await setPreference(page,"#locale",language);
     for(const [width,height] of [[320,640],[390,844],[780,360],[1024,768],[1440,900]]){
       await page.setViewportSize({width,height});
       for(const size of ["normal","large","larger"]){

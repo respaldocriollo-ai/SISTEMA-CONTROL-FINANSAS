@@ -1,3 +1,4 @@
+import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 
@@ -6,7 +7,7 @@ export async function checkFiscal(page){
   const open=async selector=>{
     if(!await page.locator(selector).evaluate(el=>el.open)) await page.click(selector+" > summary");
   };
-  await page.selectOption("#locale","es");
+  await setPreference(page,"#locale","es");
   await open("#manage-panel");
   await open("#legal-entity-panel");
   const form=page.locator("#legal-entity-create");
@@ -25,7 +26,7 @@ export async function checkFiscal(page){
   await page.waitForFunction(()=>document.querySelector("#books option:checked")?.textContent==="Proyecto fiscal · USD");
   for(const [lang,width] of [["es",320],["en",1024]]){
     await page.setViewportSize({width,height:768});
-    await page.selectOption("#locale",lang);
+    await setPreference(page,"#locale",lang);
     await open("#manage-panel");
     await open("#fiscal-workpaper");
     await open("#fiscal-profile");
@@ -83,7 +84,7 @@ export async function checkFiscal(page){
 
 export async function checkPortfolio(page){
   assert.equal(new URL(page.url()).hostname,"127.0.0.1");
-  await page.selectOption("#locale","es");
+  await setPreference(page,"#locale","es");
   const inbox=page.locator("#invoice-inbox");
   await inbox.locator(":scope > summary").click();
   const field=name=>inbox.locator('[name="'+name+'"]');

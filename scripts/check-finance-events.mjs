@@ -1,3 +1,4 @@
+import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
 
 // Run last in an isolated local household with FINANCE_EVENTS_ENABLED=true.
@@ -115,14 +116,14 @@ export async function checkFinanceEvents(page,today) {
     await download.delete();
   }
   console.log("Verified own card statement, zero balance, cash impact, differences, mobile and both exports.");
-  await page.selectOption("#locale","en");
+  await setPreference(page,"#locale","en");
   await events.getByText("Purchase",{exact:true}).waitFor();
   for(const width of [320,768,1440,390]) {
     await page.setViewportSize({width,height:844});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Finance overflow at "+width);
   }
   await click("Close transactions");
-  await page.selectOption("#locale","es");
+  await setPreference(page,"#locale","es");
   await panel.locator(":scope > summary").click();
   console.log("Verified loan disbursement, partial payment, schedule reversal, card purchase, refund, charges, payoff and layouts.");
 }

@@ -1,3 +1,4 @@
+import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {projectInvoiceBatch} from "../src/integrations/invoice.ts";
@@ -86,14 +87,14 @@ export async function checkInvoiceInbox(page,today,{isolatedProject=false}={}) {
     const issues=panel.locator(".invoice-issues");
     assert.equal(await issues.locator("li").count(),2);
     assert.doesNotMatch(await issues.innerText(),/PRIVATE|DEMO|TEST-001/);
-    await page.selectOption("#locale","en");
+    await setPreference(page,"#locale","en");
     await status("Rows to correct");
     const downloadIssues=page.waitForEvent("download");
     await issues.locator("button").click();
     const report=readFileSync(await (await downloadIssues).path(),"utf8");
     assert.match(report,/"3","eventId","value"/);
     assert.doesNotMatch(report,/PRIVATE|DEMO|TEST-001/);
-    await page.selectOption("#locale","es");
+    await setPreference(page,"#locale","es");
     await upload([{...events[0],customer:"No enviar"}]);
     await action("preview").click();
     await status("Hay campos");
@@ -113,14 +114,14 @@ export async function checkInvoiceInbox(page,today,{isolatedProject=false}={}) {
     await field("pointOfSale").fill("002");
     await review();
     assert.ok(calls.every(req=>req.url().includes("/preview?")));
-    await page.selectOption("#locale","en");
+    await setPreference(page,"#locale","en");
     await preview.locator("summary").click();
     assert.match(await preview.innerText(),/Net tax\s+USD\s+7\.50/);
     for (const width of [320,390,768,1440,390]) {
       await page.setViewportSize({width,height:844});
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Inbox overflow at "+width);
     }
-    await page.selectOption("#locale","es");
+    await setPreference(page,"#locale","es");
     if (!isolatedProject) {
       await submit();
       await status("Hay datos en conflicto");

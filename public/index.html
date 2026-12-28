@@ -25,6 +25,8 @@
   <link rel="stylesheet" href="/finance-events.css">
   <link rel="stylesheet" href="/finance-preview.css">
   <link rel="stylesheet" href="/loan-schedule.css">
+  <link rel="stylesheet" href="/finish.css">
+  <link rel="stylesheet" href="/dashboard.css">
   <script src="/app.js" type="module"></script>
 </head>
 <body>
@@ -32,6 +34,9 @@
     <button type="button" id="nav-toggle" aria-controls="navigation" aria-expanded="false" hidden><span aria-hidden="true">☰</span> <span data-nav-label="menu">Menú</span></button>
     <img src="/icon.png" width="48" height="48" alt="">
     <strong>Sistema Control Finansas</strong>
+    <details id="preferences">
+      <summary><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg><span data-nav-label="settings">Configuración</span></summary>
+      <div>
     <label id="theme-setting"><span data-nav-label="theme">Tema</span>
       <select id="appearance"><option value="porcelain" data-nav-label="porcelain">Porcelana</option><option value="forest" data-nav-label="forest">Bosque</option><option value="ocean" data-nav-label="ocean">Azul noche</option><option value="ink" data-nav-label="ink">Negro intenso</option></select>
     </label>
@@ -45,12 +50,15 @@
     <label><span id="locale-label">Idioma</span>
       <select id="locale"><option value="es">Español</option><option value="en">English</option></select>
     </label>
+      </div>
+    </details>
   </header>
   <dialog id="navigation">
     <div class="nav-heading"><strong data-nav-label="nav">Navegación</strong><button type="button" id="nav-close">×</button></div>
     <nav></nav>
   </dialog>
   <main>
+    <div class="welcome-art" aria-hidden="true"></div>
     <h1 id="title">Finanzas del hogar y de tus proyectos</h1>
     <p id="description">Versión de desarrollo. Usa únicamente tu cuenta de pruebas.</p>
     <section id="access" hidden>

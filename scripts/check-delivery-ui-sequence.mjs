@@ -1,3 +1,4 @@
+import {setPreference} from "./preference-control.mjs";
 import {createRequire} from "node:module";
 import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
@@ -67,7 +68,7 @@ try{
   const action=key=>delivery.locator('[data-delivery="'+key+'"]');
   for(const language of ["es","en"]){
     const es=language==="es";
-    await page.selectOption("#locale",language);
+    await setPreference(page,"#locale",language);
     await page.evaluate(()=>window.setBook("owner"));
     await inbox.locator(":scope > summary").click();
     for(const repeated of [false,true]){

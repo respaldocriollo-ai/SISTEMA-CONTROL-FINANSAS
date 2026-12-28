@@ -1,4 +1,5 @@
 // Chromium, synthetic invites and local assets only. No network or real account.
+import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 import {readFileSync} from "node:fs";
@@ -60,7 +61,7 @@ try{
   team={invitations:[entry]};
   await page.click("#invite-button");
   await pending.locator("li b").waitFor();
-  await page.selectOption("#locale","en");
+  await setPreference(page,"#locale","en");
   assert.match(await label.innerText(),/Expires.*GMT-5/);
   const platform=page.locator("#platform-panel");
   await platform.locator("summary").click();

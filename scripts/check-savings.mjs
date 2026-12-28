@@ -1,3 +1,4 @@
+import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
 
 // Run after the USD 12.34 expense on the isolated local "Efectivo" account.
@@ -37,7 +38,7 @@ export async function checkSavings(page,today) {
   await form.locator("button").click();
   await card.locator("aside").filter({hasText:"175,85"}).waitFor();
   assert.match(await card.innerText(),/Falta.*112,59/);
-  await page.selectOption("#locale","en");
+  await setPreference(page,"#locale","en");
   await card.getByText("Edit goal",{exact:true}).click();
   assert.equal(await field("value").inputValue(),"175.85");
   assert.equal(await field("valuedOn").inputValue(),today);
@@ -45,7 +46,7 @@ export async function checkSavings(page,today) {
     await page.setViewportSize({width,height:844});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Goals overflow at "+width);
   }
-  await page.selectOption("#locale","es");
+  await setPreference(page,"#locale","es");
   page.once("dialog",dialog=>dialog.accept());
   await card.getByText("Quitar meta",{exact:true}).click();
   await status.filter({hasText:"Meta retirada."}).waitFor();

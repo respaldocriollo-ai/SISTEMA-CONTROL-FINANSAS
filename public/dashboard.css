@@ -1,0 +1,98 @@
+/* Account summary. Preserve the configured palette and text size. */
+#overview > .totals {
+  gap:clamp(.55rem,1.2vw,1rem);
+  margin-block:.7rem;
+}
+#overview > .totals > p {
+  --tone:var(--accent);
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  border-radius:1rem;
+  background:linear-gradient(125deg,var(--panel) 60%,color-mix(in srgb,var(--tone) 7%,var(--panel)));
+  box-shadow:0 2px 3px rgb(14 50 60 / .04),0 8px 24px rgb(14 50 60 / .055);
+  padding:1rem 1.15rem;
+  gap:.6rem;
+}
+#overview > .totals > p:nth-child(2) { --tone:var(--warning); }
+#overview > .totals > p:last-child {
+  background:linear-gradient(115deg,var(--raised),color-mix(in srgb,var(--accent) 8%,var(--raised)));
+  border-color:color-mix(in srgb,var(--accent) 40%,var(--line));
+}
+#overview > .totals > p::after {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  width:6rem; height:6rem;
+  right:-3.6rem; bottom:-3.2rem;
+  border:1px solid;
+  border-radius:50%;
+  color:color-mix(in srgb,var(--tone) 12%,transparent);
+  box-shadow:0 0 0 .55rem currentColor, 0 0 0 1.35rem color-mix(in srgb,var(--tone) 5%,transparent);
+}
+#overview > .totals > p > span {
+  display:flex;
+  align-items:center;
+  gap:.5rem;
+  color:var(--text);
+  font-weight:650;
+  line-height:1.3;
+}
+#overview > .totals > p > span::before {
+  content:"+" / "";
+  display:grid;
+  place-items:center;
+  flex:none;
+  width:1.85rem;
+  height:1.85rem;
+  border-radius:.65rem;
+  font:700 1.22rem/1 Arial,sans-serif;
+  background:color-mix(in srgb,var(--tone) 11%,var(--panel));
+  color:var(--tone);
+}
+#overview #expense-label::before { content:"−" / ""; }
+#overview #net-label::before { content:"=" / ""; }
+#overview > .totals > p strong {
+  font-size:clamp(1.35rem,2.15vw,1.85rem);
+  line-height:1.25;
+  letter-spacing:-.025em;
+  overflow-wrap:anywhere;
+}
+#flow-comparison {
+  border-radius:1rem;
+  background:var(--panel);
+  border:1px solid var(--line);
+  box-shadow:var(--shadow);
+  padding:.95rem 1.15rem;
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr);
+  gap:.45rem .9rem;
+  align-items:baseline;
+  overflow-wrap:anywhere;
+}
+#flow-comparison h3 { margin:0; font-size:1.1rem; }
+#flow-comparison p { margin:0; text-align:end; color:var(--muted); font-weight:600; }
+#flow-comparison div {
+  grid-column:1 / -1;
+  display:grid;
+  grid-template-columns:5.5rem minmax(0,1fr);
+  gap:.5rem;
+  align-items:center;
+  font-weight:600;
+}
+#flow-comparison svg { display:block; border-radius:6px; background:color-mix(in srgb,var(--text) 9%,var(--panel)); }
+.flow-income svg { color:var(--accent); }
+.flow-expense svg { color:var(--warning); }
+@media (max-width:52rem) {
+  #flow-comparison { grid-template-columns:minmax(0,1fr); gap:.25rem; padding:.75rem; }
+  #flow-comparison p { text-align:start; }
+  #overview > .totals > p { padding:.7rem; }
+}
+@media (max-width:42rem) {
+  #overview > .totals > p strong { font-size:1.2rem; }
+  #overview > .totals > p > span::before { width:1.5rem; height:1.5rem; }
+}
+@media (prefers-reduced-motion:no-preference) and (hover:hover) {
+  #overview > .totals > p { transition:transform .2s ease,box-shadow .2s ease; }
+  #overview > .totals > p:hover { transform:translateY(-2px); box-shadow:0 7px 25px rgb(14 50 60 / .12); }
+}

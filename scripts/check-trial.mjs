@@ -1,3 +1,4 @@
+import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 
@@ -20,12 +21,12 @@ export async function checkTrialBalance(page,today) {
     const download=await pending;
     assert.equal(readFileSync(await download.path()).subarray(0,magic.length).toString(),magic);
   }
-  await page.selectOption("#locale","en");
+  await setPreference(page,"#locale","en");
   await panel.getByText("Debits and credits match.",{exact:true}).waitFor();
   await panel.locator("[name=from]").fill("2000-01-01");
   assert.ok(await panel.locator("table").isHidden());
   assert.ok(await panel.locator(".trial-actions").isHidden());
-  await page.selectOption("#locale","es");
+  await setPreference(page,"#locale","es");
   await panel.locator("summary").click();
   console.log("Trial balance totals, exports, languages, small screens and stale results verified.");
 }
@@ -39,7 +40,7 @@ export async function checkAccountStatement(page,today){
   await panel.locator("form button").click();
   await panel.locator("table").waitFor();
   for(const [lang,width] of [["es",320],["en",768],["es",1440]]){
-    await page.selectOption("#locale",lang);
+    await setPreference(page,"#locale",lang);
     await page.setViewportSize({width,height:768});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     assert.ok(await panel.locator("tbody tr").count()>=1);

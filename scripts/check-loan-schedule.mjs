@@ -1,3 +1,4 @@
+import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 
@@ -48,7 +49,7 @@ export async function checkLoanSchedule(page,today) {
     const excel=await download("xlsx","Descargar Excel");
     assert.equal(excel.subarray(0,2).toString(),"PK");
     assert.ok(excel.includes("2028-02-29") && excel.includes("<v>307.50</v>") && excel.includes("<v>103.50</v>"));
-    await page.selectOption("#locale","en");
+    await setPreference(page,"#locale","en");
     assert.equal(await metric("totalPaymentMinor"),"USD 307.50");
     await field("months").fill("600");
     await field("annualRate").fill("0");
@@ -77,7 +78,7 @@ export async function checkLoanSchedule(page,today) {
     await button("Clear").click();
     assert.equal(await field("principal").inputValue(),"");
     assert.equal(await field("firstDueDate").inputValue(),today);
-    await page.selectOption("#locale","es");
+    await setPreference(page,"#locale","es");
     await toggle.click();
     assert.deepEqual(writes,[]);
   } finally {page.off("request",track);}

@@ -1,5 +1,6 @@
 // Run with node scripts/check-dashboard-shortcuts.mjs. Exercise the real shell
 // with a synthetic workspace, no login, live credentials, database or network.
+import {setPreference} from "./preference-control.mjs";
 import {createRequire} from "node:module";
 import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
@@ -43,7 +44,7 @@ try{
   const defaults=["money-calendar","cash-cut","budgets"];
   assert.deepEqual(await ids(),defaults);
   await checkNavigation(page);
-  await page.selectOption("#appearance","porcelain");
+  await setPreference(page,"#appearance","porcelain");
   await page.emulateMedia({reducedMotion:"reduce"});
   await toggle.focus();
   await page.keyboard.press("Enter");
@@ -58,15 +59,15 @@ try{
   await toggle.click();
   await slots.nth(0).selectOption("invite-panel");
   await slots.nth(1).selectOption("");
-  await page.selectOption("#locale","en");
+  await setPreference(page,"#locale","en");
   assert.equal(await slots.nth(0).inputValue(),"invite-panel");
   assert.match(await editor.innerText(),/Choose up to three/);
   for(const [width,height] of [[320,640],[390,844],[780,360],[1024,768],[1440,900]]){
     await page.setViewportSize({width,height});
-    await page.selectOption("#text-size","larger");
+    await setPreference(page,"#text-size","larger");
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"editor overflow "+width);
   }
-  await page.selectOption("#text-size","normal");
+  await setPreference(page,"#text-size","normal");
   await buttons.first().click();
   await page.reload();
   assert.deepEqual(await ids(),["invite-panel","budgets"]);

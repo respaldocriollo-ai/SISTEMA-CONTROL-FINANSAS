@@ -1,4 +1,5 @@
 // Real Chromium downloads from a local, intercepted synthetic budget. No live sessions.
+import {setPreference} from "./preference-control.mjs";
 import {createRequire} from "node:module";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
@@ -50,7 +51,7 @@ try{
   await button("pdf").waitFor();
   assert.equal(await panel.locator("form").count(),0);
   for(const lang of ["es","en"]){
-    await page.selectOption("#locale",lang);
+    await setPreference(page,"#locale",lang);
     for(const format of ["pdf","xlsx"]){
       const control=button(format);
       assert.match(await control.innerText(),lang==="es"?/Descargar/:/Download/);

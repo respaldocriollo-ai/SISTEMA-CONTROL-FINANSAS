@@ -1,4 +1,5 @@
 // Run only through node scripts/smoke-team-race-local.mjs --members
+import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 import {totpAt} from "../src/identity/crypto.ts";
@@ -25,7 +26,7 @@ export async function checkMembers(origin,session,secret){
     await panel.locator("summary").click();
     await panel.getByRole("button",{name:/Retirar acceso.*manager/}).click();
     assert.equal(await panel.locator("input").evaluate(el=>document.activeElement===el),true);
-    await page.selectOption("#locale","en");
+    await setPreference(page,"#locale","en");
     await panel.getByRole("button",{name:"Cancel"}).click();
     await panel.getByRole("button",{name:/Remove access.*manager/}).click();
     assert.equal(await panel.locator("input").inputValue(),"");
@@ -43,7 +44,7 @@ export async function checkMembers(origin,session,secret){
     await panel.getByRole("button",{name:"Removal history"}).click();
     await panel.getByText(/Removed by owner/).waitFor();
     assert.match(await panel.innerText(),/manager/);
-    await page.selectOption("#locale","es");
+    await setPreference(page,"#locale","es");
     await panel.getByText(/Retirado por owner/).waitFor();
     await panel.getByRole("button",{name:"Volver a miembros"}).click();
     await panel.getByRole("button",{name:/Retirar acceso.*reader/}).waitFor();

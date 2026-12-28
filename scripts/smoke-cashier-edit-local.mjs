@@ -1,4 +1,5 @@
 // Run only through node scripts/smoke-team-race-local.mjs --scope
+import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 
@@ -26,7 +27,7 @@ export async function checkCashierEdit(origin,session,username){
     await panel.getByText("La selección coincide con el permiso actual.").waitFor();
     await panel.getByRole("button",{name:"Cancelar"}).click();
     await panel.getByRole("button",{name:"Editar permisos"}).click();
-    await page.selectOption("#locale","en");
+    await setPreference(page,"#locale","en");
     assert.ok((await panel.locator("h3").innerText()).includes(username));
     await panel.locator('[value="cash"]').uncheck();
     await panel.locator('[value="income"]').uncheck();
@@ -51,7 +52,7 @@ export async function checkCashierEdit(origin,session,username){
     assert.match(text,/Changed by owner/);
     assert.match(text,/Before[\s\S]*Money · Removed[\s\S]*After[\s\S]*Bank · Added/);
     assert.match(text,/Bills/);
-    await page.selectOption("#locale","es");
+    await setPreference(page,"#locale","es");
     await record.locator("summary").click();
     assert.match(await record.innerText(),/Modificó owner[\s\S]*Antes[\s\S]*Después/);
     await panel.getByRole("button",{name:"Volver a accesos"}).click();

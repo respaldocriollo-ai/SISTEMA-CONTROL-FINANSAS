@@ -1,0 +1,64 @@
+:root { --shadow:0 6px 20px rgb(17 55 61 / .055),0 1px 3px rgb(17 55 61 / .04) }
+:root:not([data-theme]),:root[data-theme=porcelain] {
+  --bg:#f3f7f6; --accent:#07665a; --raised:#e2f3ed; --line:#d5e3e0; --text:#142f39;
+}
+body>header {padding-block:.8rem; box-shadow:0 2px 16px #03292708}
+body>header>strong {letter-spacing:-.035em}
+#preferences {position:relative; margin-left:auto; z-index:20; min-width:0}
+#preferences summary {display:flex; align-items:center; gap:.55rem; color:var(--accent); padding:.45rem .75rem; border:1px solid var(--line); border-radius:.75rem; background:var(--panel)}
+#preferences summary::-webkit-details-marker {display:none}
+#preferences[open] summary,#preferences summary:hover {background:var(--raised)}
+#preferences>div {position:absolute; inset:calc(100% + .45rem) 0 auto auto; width:min(18rem,88vw); padding:1rem; box-sizing:border-box; background:var(--panel); border:1px solid var(--line); border-radius:1rem; box-shadow:0 14px 45px #05262c26; max-height:65vh; overflow:auto}
+header #preferences label {display:grid; grid-template-columns:minmax(0,1fr); gap:.25rem; margin:0; font-weight:650}
+#preferences label+label {margin-top:.6rem}
+#preferences select {width:100%; font-weight:500}
+button, select, input:not([type=checkbox]) {border-radius:.65rem}
+button:enabled:hover {box-shadow:0 4px 12px #0c463519}
+#login-button,#quick-entry {background-image:linear-gradient(160deg,#ffffff12,transparent);box-shadow:0 4px 10px #07554a24}
+#login-button {min-height:52px}
+#login {margin:1rem auto .6rem;gap:.8rem;max-width:none}
+#login input:not([type=checkbox]) {width:100%;min-height:49px}
+#login input:focus {background:var(--panel)}
+#login .checkbox input {flex-shrink:0}
+#access #show-recovery {width:100%;background:transparent;color:var(--accent);border-color:transparent}
+#access #show-recovery:hover {background:var(--raised)}
+#access #access-title {font-size:1.65rem;letter-spacing:-.035em}
+#navigation .nav-heading {padding-bottom:.7rem}
+#navigation nav button {border-radius:.6rem}
+#navigation nav details {padding-block:.22rem}
+body.signed-in #workspace>details,body.signed-in #journal>details {border-radius:.8rem;box-shadow:var(--shadow)}
+.welcome-art {display:none}
+main:has(>#access:not([hidden])) .welcome-art {display:block;background: #13493f url('/familia.webp') center 41% / cover; height:clamp(7rem,33vw,12rem);border-radius:1.2rem;margin-bottom:1rem}
+@media(min-width:960px) {
+ body:not(.signed-in) main:has(>#access:not([hidden])) {
+  display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); max-width:63rem; padding:0;
+  width:92%; margin:clamp(1.3rem,5vh,4rem) auto; border-radius:1.6rem;
+  background:var(--panel);box-shadow:0 18px 65px #173c3915; border:1px solid var(--line);
+ }
+ main:has(>#access:not([hidden]))>* {grid-column:2; min-width:0}
+ main:has(>#access:not([hidden])) .welcome-art {grid-column:1;grid-row:1/7; height:auto; margin:0; border-radius:1.6rem 0 0 1.6rem; background-position:50% 50%}
+ body:not(.signed-in) main:has(>#access:not([hidden])) #title {grid-column:1;grid-row:1/7;align-self:end; margin:0; color:white; padding:6rem 2rem 2rem; background:linear-gradient(transparent,#061f1de8); border-radius:0 0 0 1.6rem; font-size:clamp(2rem,3vw,2.5rem); text-wrap:balance;z-index:1}
+ main:has(>#access:not([hidden])) #description {grid-row:2; margin:0 10% 1.6rem; font-size:.9rem; border-top:1px solid var(--line); padding-top:.9rem}
+ main:has(>#access:not([hidden])) #access {grid-row:1; border:0; background:none; padding:2rem 10% .7rem; box-shadow:none; max-width:none}
+ main:has(>#access:not([hidden])) #status:not(:empty){grid-row:3;margin:0 10% 1rem}
+}
+@media(max-width:720px) {
+ body>header>strong {flex:1 1 6rem}
+ #preferences summary span {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ #preferences summary {padding:.5rem .6rem}
+ body:not(.signed-in) main:has(>#access:not([hidden])) #title {font-size:1.45rem}
+ body:not(.signed-in) #description {font-size:.9rem}
+}
+@media(prefers-reduced-motion:no-preference) {
+ button,summary {transition:box-shadow .18s,transform .18s,background-color .18s,color .18s}
+ button:enabled:active {transform:scale(.98)}
+ #preferences[open]>div,#access:not([hidden]) {animation:reveal-panel .22s ease-out}
+ @keyframes reveal-panel {from{opacity:0;transform:translateY(5px)}}
+}
+@media(min-width:960px) {
+ main:has(>#access:not([hidden])) :is(#diagnostic-log,#access-status,#retry) {margin:0 10% .7rem;min-width:0}
+ main:has(>#access:not([hidden])) #retry {margin-bottom:1.3rem}
+ main:has(>#access:not([hidden])) #access-status:empty {display:none}
+ main:has(>#access:not([hidden])) #status:not(:empty) {margin-bottom:.25rem}
+ main:has(>#access:not([hidden])) #description {margin-bottom:.6rem}
+}

@@ -1,3 +1,4 @@
+import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {decimalAmount} from "../public/report-export.js";
@@ -140,9 +141,9 @@ async function browserReports(page,{id,currency,cashId,minor},date) {
   const methods=await finance.innerText();
   assert.match(methods,/Transferencia/);
   assert.match(methods,/Efectivo/);
-  await page.selectOption("#locale","en");
+  await setPreference(page,"#locale","en");
   await finance.getByText("Financing in cash and bank accounts",{exact:true}).waitFor();
-  await page.selectOption("#locale","es");
+  await setPreference(page,"#locale","es");
   await calendar.locator(":scope > summary").click();
   const trial=await open("#trial-balance");
   for(const name of ["from","to"]) await trial.locator("[name="+name+"]").fill(date);
@@ -183,7 +184,7 @@ export async function checkFinanceCycle(page) {
   const cycles=[];
   for(const currency of ["USD","JPY","KWD"]) cycles.push(await prepare(page,currency,date));
   await page.reload();
-  await page.selectOption("#locale","es");
+  await setPreference(page,"#locale","es");
   for(const cycle of cycles) {
     await browserReports(page,cycle,date);
     await cycle.reverse();

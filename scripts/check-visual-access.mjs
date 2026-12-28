@@ -1,5 +1,6 @@
 // Run with node scripts/check-visual-access.mjs. Exercise the real shell
 // with a synthetic workspace, no login, live credentials, database or network.
+import {setPreference} from "./preference-control.mjs";
 import {createRequire} from "node:module";
 import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
@@ -60,7 +61,7 @@ try{
   await cashier.locator("li button").first().waitFor();
   await page.emulateMedia({reducedMotion:"reduce"});
   for(const theme of ["porcelain","forest","ocean","ink"]){
-    await page.selectOption("#appearance",theme);
+    await setPreference(page,"#appearance",theme);
     const measurements=await page.evaluate(()=>{
       const lum=rgb=>{
         const [r,g,b]=rgb.match(/\d+/g).slice(0,3).map(n=>Number(n)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
@@ -94,7 +95,7 @@ try{
     assert.equal(measurements.reduced,true);
   }
   for(const size of ["normal","large","larger"]){
-    await page.selectOption("#text-size",size);
+    await setPreference(page,"#text-size",size);
     for(const [width,height] of [[320,640],[390,844],[780,360],[1024,768],[1440,900]]){
       await page.setViewportSize({width,height});
       const wide=await page.evaluate(()=>({
@@ -116,7 +117,7 @@ try{
   }
   const focused=locator=>locator.evaluate(el=>el===document.activeElement);
   for(const lang of ["es","en"]){
-    await page.selectOption("#locale",lang);
+    await setPreference(page,"#locale",lang);
     const row=cashier.locator("li button");
     await row.last().focus();
     await page.keyboard.press("Enter");
@@ -144,7 +145,7 @@ try{
     for(const [width,height] of [[320,640],[390,844],[780,360],[1024,768],[1440,900]]){
       await page.setViewportSize({width,height});
       for(const size of ["normal","larger"]){
-        await page.selectOption("#text-size",size);
+        await setPreference(page,"#text-size",size);
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0,lang+" history "+width+" "+size);
       }
     }

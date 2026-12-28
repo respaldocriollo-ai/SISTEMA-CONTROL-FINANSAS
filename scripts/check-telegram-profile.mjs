@@ -1,3 +1,4 @@
+import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
 
 // Browser fixtures only. Never call a real bot or change a real Telegram link.
@@ -134,7 +135,7 @@ export async function checkTelegramProfile(page) {
     state.enabled = false;
     await part("reload").click();
     await part("disabled").waitFor();
-    await page.selectOption("#locale","en");
+    await setPreference(page,"#locale","en");
     await message("Private chat linked");
     page.once("dialog",d=>d.dismiss());
     await part("revoke").click();
@@ -143,7 +144,7 @@ export async function checkTelegramProfile(page) {
     await part("revoke").click();
     await message("Chat unlinked.");
     assert.ok(await part("start").isHidden());
-    await page.selectOption("#locale","es");
+    await setPreference(page,"#locale","es");
     state.enabled = true;
     await part("reload").click();
     await part("start").click();

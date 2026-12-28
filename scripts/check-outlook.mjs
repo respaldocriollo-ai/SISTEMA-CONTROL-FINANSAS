@@ -1,3 +1,4 @@
+import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
 import {analyzeOutlook} from "../public/outlook.js";
 
@@ -53,14 +54,14 @@ export async function checkOutlook(page,today) {
   assert.doesNotMatch(await panel.locator(".outlook-payable").innerText(),/Tarjetas/);
   await select.selectOption("90");
   await state("short").waitFor();
-  await page.selectOption("#locale","en");
+  await setPreference(page,"#locale","en");
   await panel.getByText("Payment shortfall",{exact:true}).waitFor();
   await panel.locator("details summary").click();
   for (const width of [320,390,768,1440,390]) {
     await page.setViewportSize({width,height:844});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Outlook overflow at "+width);
   }
-  await page.selectOption("#locale","es");
+  await setPreference(page,"#locale","es");
   const card = obligations.locator("article").filter({hasText:"Tarjeta de prueba"});
   await card.getByText("Cancelar obligación",{exact:true}).click();
   await card.locator("textarea:visible").fill("Fin de la prueba");
@@ -86,7 +87,7 @@ export async function checkOutlook(page,today) {
   assert.match(await simulation.innerText(),/Faltante para pagos y reserva\s+5,00/);
   await share.press("End");
   assert.match(await simulation.innerText(),/Margen tras pagos y reserva\s+2,00/);
-  await page.selectOption("#locale","en");
+  await setPreference(page,"#locale","en");
   assert.equal(await reserve.inputValue(),"15,00");
   assert.equal(await share.inputValue(),"100");
   await reserve.fill("2.001");
@@ -95,7 +96,7 @@ export async function checkOutlook(page,today) {
   await simulation.locator("button").click();
   assert.equal(await share.inputValue(),"0");
   assert.ok(await active(reserve));
-  await page.selectOption("#locale","es");
+  await setPreference(page,"#locale","es");
   await page.route(pattern,r=>r.fulfill({status:503,body:""}),{times:1});
   await reload.click();
   await panel.getByText("Reintentar",{exact:true}).waitFor();

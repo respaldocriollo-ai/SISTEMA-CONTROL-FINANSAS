@@ -1,3 +1,4 @@
+import {setPreference} from "./preference-control.mjs";
 import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
 import { enrollmentCode } from "./check-enrollment.ts";
@@ -95,7 +96,7 @@ async function cancelPendingLink(page) {
   const recent=panel.locator("li").filter({has:page.locator("b")});
   await recent.waitFor();
   assert.ok(!(await panel.innerText()).includes("#invitation="));
-  await page.selectOption("#locale","en");
+  await setPreference(page,"#locale","en");
   await recent.getByRole("button",{name:/Cancel link/}).waitFor();
   page.once("dialog",dialog=>dialog.dismiss());
   await recent.locator("button").click();
@@ -107,7 +108,7 @@ async function cancelPendingLink(page) {
   assert.equal(await link.isHidden(),true);
   await panel.getByRole("button",{name:"Refresh"}).click();
   await panel.getByText("No pending invitations.",{exact:true}).waitFor();
-  await page.selectOption("#locale","es");
+  await setPreference(page,"#locale","es");
   await panel.locator("summary").click();
   console.log("Pending team invitation, cancel confirmation, link erasure and refresh verified.");
 }

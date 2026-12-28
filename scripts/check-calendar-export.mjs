@@ -1,3 +1,4 @@
+import {setPreference} from "./preference-control.mjs";
 import {createRequire} from "node:module";
 import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
@@ -40,7 +41,7 @@ try{
   const choice=key=>box.locator('[data-ics="'+key+'"]');
   await panel.locator(":scope > summary").click();
   for(const lang of ["es","en"]){
-    await page.selectOption("#locale",lang);
+    await setPreference(page,"#locale",lang);
     await toggle.click();
     assert.ok(!await choice("note").isChecked());
     assert.ok(!await choice("alarm").isChecked());

@@ -1,4 +1,5 @@
 // Local Chromium test for client-side installation guidance. No real OS prompts, network or clipboard.
+import {setPreference} from "./preference-control.mjs";
 import {createRequire} from "node:module";
 import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
@@ -68,7 +69,7 @@ try{
     await page.evaluate(([ua,touch])=>window.installMode(ua,touch),[agent,tablet]);
     assert.ok(await page.locator("#install-title").evaluate(el=>el===document.activeElement));
     for(const [lang,pattern] of [["es",es],["en",en]]){
-      await page.selectOption("#locale",lang);
+      await setPreference(page,"#locale",lang);
       assert.match(await page.innerText("#install-help"),pattern);
       assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
       assert.ok(await install.isHidden());

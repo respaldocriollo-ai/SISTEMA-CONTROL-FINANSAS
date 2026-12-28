@@ -1,4 +1,5 @@
 // Local Chromium, real app and manifest, intercepted synthetic responses only.
+import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 import {readFileSync} from "node:fs";
@@ -87,11 +88,11 @@ try{
     await start.waitFor({state:"hidden"});
     assert.match(await page.locator("#activation-status").innerText(),/No se puede usar/);
     assert.ok(await back.evaluate(el=>el===document.activeElement));
-    await page.selectOption("#locale","en");
+    await setPreference(page,"#locale","en");
     assert.equal(await back.textContent(),"Go to sign in");
     assert.match(await page.locator("#activation-status").innerText(),/invitation is unavailable/);
     await login();
-    await page.selectOption("#locale","es");
+    await setPreference(page,"#locale","es");
   }
   await open("device-recovery");
   await submit();
@@ -127,8 +128,8 @@ try{
   await page.click("#install-panel > summary");
   for(const [agent,match] of [["iPhone",/Compartir/],["Android",/pantalla de inicio/],["Macintosh Safari",/Dock/],["Firefox",/Marcadores/],["Chrome",/Chrome o Edge/]]){
     await page.evaluate(value=>Object.defineProperty(navigator,"userAgent",{value,configurable:true}),agent);
-    await page.selectOption("#locale","en");
-    await page.selectOption("#locale","es");
+    await setPreference(page,"#locale","en");
+    await setPreference(page,"#locale","es");
     assert.match(await page.locator("#install-help").textContent(),match);
   }
   await checkInstall(page);

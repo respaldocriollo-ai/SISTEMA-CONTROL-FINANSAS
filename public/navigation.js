@@ -33,7 +33,7 @@ const text = {
   es: {
     textSize:"Letra",normalText:"Normal",largeText:"Grande",largerText:"Muy grande",
     menu:"Menú", close:"Cerrar menú", nav:"Navegación", "diagnostic-log":"Diagnóstico", home:"Inicio", records:"Registros",
-    analysis:"Análisis", manage:"Gestión", support:"Ayuda y acceso", theme:"Tema", porcelain:"Porcelana", forest:"Bosque",
+    analysis:"Análisis", manage:"Gestión", support:"Ayuda y acceso", settings:"Configuración", theme:"Tema", porcelain:"Porcelana", forest:"Bosque",
     ocean:"Azul noche", ink:"Negro intenso", shortcut:"+ Registrar", "workspace-title":"Mis espacios",
     entry:"Registrar movimiento", entries:"Últimos movimientos", "money-calendar":"Calendario",
     "cash-activity":"Atenciones", "transfer-panel":"Transferencias", "closure-panel":"Cierre de caja",
@@ -47,7 +47,7 @@ const text = {
   en: {
     textSize:"Text",normalText:"Standard",largeText:"Large",largerText:"Extra large",
     menu:"Menu", close:"Close menu", nav:"Navigation", "diagnostic-log":"Diagnostics", home:"Home", records:"Records", analysis:"Analysis",
-    manage:"Management", support:"Help and access", theme:"Theme", porcelain:"Porcelain", forest:"Forest", ocean:"Midnight blue",
+    manage:"Management", support:"Help and access", settings:"Settings", theme:"Theme", porcelain:"Porcelain", forest:"Forest", ocean:"Midnight blue",
     ink:"Deep black", shortcut:"+ Record", "workspace-title":"My spaces", entry:"Record transaction",
     entries:"Recent transactions", "money-calendar":"Calendar", "cash-activity":"Visits", "transfer-panel":"Transfers",
     "closure-panel":"Cash close", "reconciliation-panel":"Reconciliation", "suppliers-panel":"Suppliers",
@@ -74,6 +74,19 @@ export function createNavigation() {
   const close = get("nav-close");
   const nav = menu.querySelector("nav");
   const platform = matchMedia("(min-width: 72rem)");
+  const prefs=get("preferences");
+  const dismiss=event=>{
+    if(prefs?.open && !prefs.contains(event.target)) prefs.open=false;
+  };
+  document.addEventListener("pointerdown",dismiss);
+  document.addEventListener("focusin",dismiss);
+  prefs?.addEventListener("keydown",event=>{
+    if(event.key==="Escape"){
+      prefs.open=false;
+      prefs.querySelector("summary").focus();
+      event.stopPropagation();
+    }
+  });
   const theme = get("appearance");
   const rows = [];
   let desktopOpen = preference("desktop") !== "false";

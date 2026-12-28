@@ -1,5 +1,6 @@
 // Run with node scripts/check-first-steps.mjs. Exercise the real shell
 // with a synthetic workspace, no login, live credentials, database or network.
+import {setPreference} from "./preference-control.mjs";
 import {createRequire} from "node:module";
 import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
@@ -53,7 +54,7 @@ try{
   for(const [width,height] of [[320,640],[390,844],[780,360],[1024,768],[1440,900]]){
     await page.setViewportSize({width,height});
     for(const lang of ["es","en"]){
-      await page.selectOption("#locale",lang);
+      await setPreference(page,"#locale",lang);
       await page.evaluate(()=>window.choose("owner"));
       await page.locator("#help-start").click();
       assert.ok(await help.evaluate(el=>el.open));
