@@ -14,13 +14,19 @@ export async function checkResume(origin,session,secret,withdraw){
     const errors=[];
     page.on("pageerror",()=>errors.push("unhandled page error"));
     let offline=false;
-    await page.route("**/*",async route=>{
+    const pending=new Set();
+    async function handle(route){
       const url=new URL(route.request().url());
       if(url.origin!==origin) return route.abort();
       if(!url.pathname.startsWith("/api/"))return route.continue();
       if(offline && url.pathname==="/api/v1/books")return route.abort();
       const result=await route.fetch({headers:{...await route.request().allHeaders(),cookie:"__Host-finansas_session="+session},maxRedirects:0});
       await route.fulfill({response:result});
+    }
+    await page.route("**/*",route=>{
+      const work=handle(route);
+      pending.add(work);
+      return work.finally(()=>pending.delete(work));
     });
     await page.goto(origin);
     await page.locator('#books option[value="home:one"]').waitFor({state:"attached"});
@@ -53,6 +59,7 @@ export async function checkResume(origin,session,secret,withdraw){
     assert.equal(await draft.inputValue(),"");
     assert.doesNotMatch(await page.locator("#workspace").textContent(),/Local shop|Hidden shop|Private unfinished entry/);
     assert.ok(await page.locator("#invite-panel").isHidden());
+    while(pending.size)await Promise.all([...pending]);
     assert.deepEqual(errors,[]);
     console.log("OK Chromium · retorno sin red, conservación de borrador y retirada de una sola familia");
   }finally{
