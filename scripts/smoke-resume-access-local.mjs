@@ -7,8 +7,9 @@ export async function checkResume(origin,session,secret,withdraw){
   assert.match(origin,/^http:\/\/127\.0\.0\.1:\d+$/);
   const {chromium}=createRequire(import.meta.url)("playwright-core");
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH??"/usr/bin/chromium"});
+  let page;
   try{
-    const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:"reduce",serviceWorkers:"block"});
+    page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:"reduce",serviceWorkers:"block"});
     page.setDefaultTimeout(15000);
     const errors=[];
     page.on("pageerror",()=>errors.push("unhandled page error"));
@@ -54,5 +55,8 @@ export async function checkResume(origin,session,secret,withdraw){
     assert.ok(await page.locator("#invite-panel").isHidden());
     assert.deepEqual(errors,[]);
     console.log("OK Chromium · retorno sin red, conservación de borrador y retirada de una sola familia");
-  }finally{await browser.close();}
+  }finally{
+    try { await page?.unrouteAll({behavior:"wait"}); }
+    finally { await browser.close(); }
+  }
 }
