@@ -74,7 +74,7 @@ export async function platformInvitationsRoute(request:Request,env:PlatformInvit
         ) SELECT u.id,u.username,max(p.role) AS role,sum(p.projects) AS projects,u.disabled_at IS NOT NULL AS disabled
           FROM people p JOIN users u ON u.id=p.user_id WHERE EXISTS(SELECT 1 FROM (${authorized}))
           GROUP BY u.id ORDER BY u.id LIMIT 26`).bind(family,after,family,after,session,admin).all();
-        return json({members:results.slice(0,25),more:results.length>25});
+        return json({self:admin,members:results.slice(0,25),more:results.length>25});
       }
       const {results}=await db.prepare(`SELECT f.id,f.name,a.family_id IS NOT NULL AS archived,
         (SELECT count(*) FROM family_memberships m WHERE m.family_id=f.id AND m.revoked_at IS NULL) AS members,

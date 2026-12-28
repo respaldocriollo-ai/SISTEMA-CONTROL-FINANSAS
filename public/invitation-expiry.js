@@ -15,7 +15,7 @@ export function invitationExpiryNotice(anchor,hideLink,render){
   notice.setAttribute("role","status");
   notice.hidden=true;
   anchor.after(notice);
-  let until,message,timer,next;
+  let until,message,timer,next,recovery;
   function clear(){
     until=message=null;
     notice.hidden=true;
@@ -39,7 +39,7 @@ export function invitationExpiryNotice(anchor,hideLink,render){
     fresh();
     const w=words[language];
     notice.hidden=!until&&!message;
-    notice.textContent=until ? w.expires+" "+invitationFormat(language).format(until)+". "+w.rule : w[message]||"";
+    notice.textContent=until ? w.expires+" "+invitationFormat(language).format(until)+". "+(recovery?"":w.rule) : w[message]||"";
     next=until;
     const now=Date.now();
     const pending=rows.filter(row=>row.expiresAt>now);
@@ -47,5 +47,5 @@ export function invitationExpiryNotice(anchor,hideLink,render){
     if(next) timer=setTimeout(render,Math.min(2147483647,Math.max(1,next-now)));
     return pending;
   }
-  return {clear,update,unavailable,fresh,start(t){until=t;message=null;}};
+  return {clear,update,unavailable,fresh,start(t,isRecovery=false){recovery=isRecovery;until=t;message=null;}};
 }

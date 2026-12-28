@@ -67,6 +67,7 @@ jobs:
           npm run smoke:devices
           npm run smoke:recovery
           npm run smoke:platform
+          node scripts/check-platform-recovery.mjs
       - name: Responsive dashboard, help and accessibility
         if: matrix.suite == 'interface'
         run: |

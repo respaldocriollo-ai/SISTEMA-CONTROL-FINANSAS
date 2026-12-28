@@ -78,7 +78,7 @@ export function createPlatform(locale){
           const details=[roles[row.role],row.projects?(es?"Colaborador · proyectos ":"Collaborator · projects ")+row.projects:"",
             row.disabled?(es?"Deshabilitado":"Disabled"):""].filter(Boolean);
           info.append(node("p",details.join(" · ")));
-          if(!row.disabled && !family.archived)card.append(button(es?"Recuperar dispositivo":"Recover device",()=>
+          if(!row.disabled && row.id!==data.self && !family.archived)card.append(button(es?"Recuperar dispositivo":"Recover device",()=>
             change("recover",family.id,row.id,(es?"Verifica la identidad de ":"Verify the identity of ")+row.username+
               (es?". El enlace reemplaza al anterior y requiere su contraseña actual.":". The link replaces the previous one and requires their current password."),family,row.username)));
           if(row.role!=="owner") card.append(button(es?"Retirar acceso":"Remove access",()=>
@@ -125,7 +125,7 @@ export function createPlatform(locale){
       if(action==="recover"){
         if(!/^\/#device-recovery=[a-f0-9]{64}$/.test(data.path) || !Number.isSafeInteger(data.expiresAt))throw Error();
         share.replaceChildren((language==="es"?"Recuperación privada · ":"Private recovery · ")+username+" · 24 h",link);
-        deadline.start(data.expiresAt);
+        deadline.start(data.expiresAt,true);
         link.value=location.origin+data.path;
         share.hidden=copy.hidden=false;
         status.textContent=language==="es"?"Un solo uso. Envía el enlace únicamente a la persona indicada.":"Single use. Share only with the named user.";

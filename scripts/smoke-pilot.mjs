@@ -45,6 +45,8 @@ assert.match(html, /id="workspace-help"/);
 const workspaceHelp = await get("/help.js");
 assert.equal(workspaceHelp.status, 200);
 assert.match(await workspaceHelp.text(), /createHelp/);
+assert.match(html, /id="fees"/);
+assert.equal((await get("/api/v1/books/synthetic/fees?familyId=example&cashId=test&month=2026-02")).status,401);
 assert.match(html, /id="cash-cut-form"/);
 assert.match(html, /data-cut-format="pdf"/);
 assert.match(html, /data-cut-format="xlsx"/);
