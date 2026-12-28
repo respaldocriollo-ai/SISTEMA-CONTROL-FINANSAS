@@ -706,3 +706,8 @@ Telegram confirmó el registro del webhook del piloto con setWebhook y se verifi
 - El panel administrativo muestra una categoría predefinida y segundos hasta el próximo intento ante una medición fallida. Los demás usuarios conservan el comportamiento anterior. Las respuestas externas y los valores de configuración quedan fuera del diagnóstico.
 - Verificados localmente npm run check, 396 pruebas sin fallos y scripts/check-platform-recovery.mjs en Chromium. Casos sintéticos de respuestas fallidas, acceso denegado, expiración de caché, configuración cambiada, credenciales ficticias en mensajes y códigos desconocidos. Guía en docs/operacion-cloudflare.md.
 - Sigue pendiente conocer el código del incidente real en el Worker. No se cambió la configuración ni se desplegó esta revisión.
+
+#### Diagnóstico de Analytics publicado en el piloto
+
+- Despliegue autorizado de 0b10d0f8a5a67c6e14c953151c74f2c0b7b44c64 en sistema-control-finansas-piloto, Worker d9aca895-9b5d-4040-835d-308f0d960032. Actions 52221799802 superó los cuatro grupos. Sin migraciones. Se confirmó la presencia de CF_ANALYTICS antes y después, sin consultar su valor.
+- Verificados SHA, manifiesto, 100 archivos y rechazo anónimo. La cuenta de caja sintética entró con contraseña y TOTP, comprobó que no recibe diagnósticos ni métricas y cerró sesión. Las tres lecturas de sincronización funcionaron sin devolver nivel de consumo. Esto no identifica la causa. El código exacto requiere una sesión de administración en Consumo de Cloudflare o GET /api/v1/platform/invitations/usage. Compartir solo diagnostic.code.
