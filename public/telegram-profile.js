@@ -1,15 +1,16 @@
+import qrcode from "./vendor/qrcode.mjs";
 import {apiFetch} from "./diagnostic-log.js";
 
 const copy = {
   es: {
     title:"Mi Telegram", scope:"El vínculo es personal. Solo puedes conectar tu propio chat privado con el bot de Finansas.",
-    pilot:"Este panel gestiona la conexión. Los gastos y los informes por chat todavía no están disponibles.",
+    pilot:"Este panel gestiona la conexión. Los gastos y los informes dependen de la activación del bot y de tus permisos.",
     disabled:"La integración con Telegram está desactivada en este entorno.",
     loading:"Consultando el vínculo…", saving:"Procesando…", unlinked:"Sin vincular.", linked:"Chat privado vinculado.",
     pending:"Pendiente de confirmación.", expired:"El enlace caducó. Actualiza el estado para empezar de nuevo.",
     start:"Vincular Telegram", chat:"Abrir chat privado en Telegram ↗", cancel:"Cancelar solicitud", revoke:"Desvincular Telegram",
     reload:"Actualizar estado", confirm:"Confirmar vínculo", code:"Código de ocho dígitos del bot", until:"Válido hasta",
-    private:"Abre el bot en Telegram y pulsa Iniciar. Escribe aquí el código que recibas en tu chat privado. No compartas el enlace ni el código.",
+    private:"Escanea el QR o abre el chat en este dispositivo. Pulsa Iniciar. Escribe aquí el código que recibas en tu chat privado. No compartas el QR, el enlace ni el código.",
     resume:"Si no abriste el chat antes de cerrar el panel, cancela la solicitud y crea otra.",
     remove:"¿Desvincular el chat de tu usuario de Finansas?", cancelled:"Solicitud cancelada.", revoked:"Chat desvinculado.",
     invalid:"Código incorrecto o caducado. Revisa el mensaje del bot.", limit:"Demasiados intentos. Espera antes de volver a intentarlo.",
@@ -24,13 +25,13 @@ const copy = {
   },
   en: {
     title:"My Telegram", scope:"Your connection is personal. Only link your own private chat with the Finansas bot.",
-    pilot:"Manage your connection here. Expenses and reports in chat are not yet available.",
+    pilot:"Manage your connection here. Expenses and reports depend on bot settings and your permissions.",
     disabled:"Telegram integration is disabled in this environment.",
     loading:"Checking connection…", saving:"Processing…", unlinked:"Not linked.", linked:"Private chat linked.",
     pending:"Awaiting confirmation.", expired:"The link expired. Refresh the status to start again.",
     start:"Link Telegram", chat:"Open private chat in Telegram ↗", cancel:"Cancel request", revoke:"Unlink Telegram",
     reload:"Refresh status", confirm:"Confirm link", code:"Eight-digit code from the bot", until:"Valid until",
-    private:"Open the bot in Telegram and press Start. Enter the code from your private chat here. Do not share the link or code.",
+    private:"Scan the QR code or open the chat on this device. Press Start. Enter the code from your private chat here. Keep the QR code, link and private code secret.",
     resume:"If you closed this panel without opening the chat, cancel the request and create a new one.",
     remove:"Unlink this chat from your Finansas account?", cancelled:"Request cancelled.", revoked:"Chat unlinked.",
     invalid:"Incorrect or expired code. Check the bot message.", limit:"Too many attempts. Wait before trying again.",
@@ -62,6 +63,28 @@ export function createTelegramProfile(locale,onSessionChange) {
   const part = name => panel.querySelector('[data-tg="'+name+'"]');
   const status = panel.querySelector(":scope > [role=status]");
   const steps = panel.querySelector(".telegram-steps");
+  const qr = document.createElement("canvas");
+  qr.className = "telegram-qr";
+  qr.setAttribute("role","img");
+  part("chat").after(qr);
+  function drawLink(url) {
+    qr.hidden = !url;
+    qr.width = qr.height = 0;
+    if (!url) return;
+    qr.setAttribute("aria-label",locale()==="es" ? "Escanea con tu teléfono para abrir el bot privado" : "Scan with your phone to open the private bot");
+    const image = qrcode(0,"M");
+    image.addData(url);
+    image.make();
+    const n = image.getModuleCount();
+    qr.width = qr.height = (n+8)*4;
+    const ctx = qr.getContext("2d");
+    if (!ctx) { qr.hidden=true; return; }
+    ctx.fillStyle="#fff";
+    ctx.fillRect(0,0,qr.width,qr.height);
+    ctx.fillStyle="#000";
+    for(let y=0;y<n;y++) for(let x=0;x<n;x++)
+      if(image.isDark(y,x)) ctx.fillRect((x+4)*4,(y+4)*4,4,4);
+  }
   const expiry = document.getElementById("telegram-expiry");
   const form = steps.querySelector("form"), code = form.elements.code;
   const permissions = createPermissions(panel,locale);
@@ -86,6 +109,7 @@ export function createTelegramProfile(locale,onSessionChange) {
     part("revoke").hidden = !linked;
     steps.hidden = !pending || !link.enabled;
     part("chat").hidden = !link?.url;
+    drawLink(steps.hidden ? null : link.url);
     part("resume").hidden = !!link?.url;
     expiry.textContent = steps.hidden ? "" : w.until+" "+new Intl.DateTimeFormat(locale(),{
       dateStyle:"medium",timeStyle:"medium",
@@ -99,6 +123,7 @@ export function createTelegramProfile(locale,onSessionChange) {
   // The one-time URL is held in memory only. Do not put it in an anchor, storage, diagnostics or page history.
   function clear() {
     clearTimeout(timer);
+    drawLink(null);
     permissions.reset();
     request?.abort();
     link = message = request = undefined;

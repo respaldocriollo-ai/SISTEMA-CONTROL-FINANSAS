@@ -70,6 +70,9 @@ export async function checkTelegramProfile(page) {
     await part("reload").click();
     await part("start").click();
     await part("chat").waitFor();
+    const qr=panel.locator(".telegram-qr");
+    await qr.waitFor();
+    assert.ok(await qr.evaluate(el=>el.width>150 && el.width===el.height && el.getContext("2d").getImageData(16,16,1,1).data[0]===0));
     assert.ok(!(await panel.innerHTML()).includes(token));
     // Stub the only external action inside the browser before dispatching the click.
     assert.ok(await page.evaluate(known=>{
@@ -96,6 +99,7 @@ export async function checkTelegramProfile(page) {
     await message("Chat privado vinculado");
     assert.equal(await code.inputValue(),"");
     assert.ok(await part("chat").isHidden());
+    assert.ok(await qr.evaluate(el=>el.hidden && el.width===0));
     const alias = panel.locator("[name=alias]");
     const expense = panel.locator("[name=expense]"), report = panel.locator("[name=report]");
     const scopeMessage = text=>panel.locator("#telegram-space-status").filter({hasText:text}).waitFor();
@@ -154,12 +158,14 @@ export async function checkTelegramProfile(page) {
     await toggle.click();
     await part("resume").waitFor();
     assert.ok(await part("chat").isHidden());
+    assert.ok(await qr.evaluate(el=>el.hidden && el.width===0));
     await part("cancel").click();
     await message("Solicitud cancelada.");
     badLink = true;
     await part("start").click();
     await message("No se pudo verificar");
     assert.ok(await part("chat").isHidden());
+    assert.ok(await qr.evaluate(el=>el.hidden && el.width===0));
     state = {enabled:true,status:"unlinked"};
     badLink = false;
     expired = true;
