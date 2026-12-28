@@ -640,3 +640,7 @@ Se añadió un acceso opcional desde los nuevos códigos de respaldo. La prueba 
 - Worker sistema-control-finansas-piloto. Versión anterior 602df766-ff28-4c1c-bf75-f77bb7f5675c, publicación 9d234edb-baf7-4b7c-88f0-f0fabf993e27 y configuración de vínculo de Telegram d9437e8e-70ad-43f6-90d6-b81fa6a1b1c3.
 - Verificados SHA, D1, 91 archivos, imagen de portada, rechazo de acceso anónimo, PWA en móvil y tablet simulados, recuperación de conexión e inicio con contraseña y autenticador sintéticos con consulta de un día sin movimientos nuevos.
 - El webhook rechazó la petición sin secreto y aceptó el evento vacío autenticado. Falta confirmar el registro en Telegram y probar un vínculo personal antes de activar comandos. La cuenta administradora de plataforma requiere completar el alta privada y verificar TOTP antes de otorgar permisos. Mantener la cuenta sintética sin privilegios adicionales.
+
+#### Confirmación de Telegram
+
+Telegram confirmó el registro del webhook del piloto con setWebhook y se verificó el destino con getWebhookInfo. Dos intentos previos devolvieron HTTP 400. En el reintento diagnosticado Telegram indicó un fallo temporal al resolver el dominio. Se comprobaron los registros A con dos resolutores y el siguiente registro por nombre funcionó sin fijar direcciones IP. No rotar el token por un error DNS. Quedan pendientes el vínculo individual de un chat y el ensayo de comandos con permisos explícitos. El alta de administrador se inició sin confiar en el equipo de la nube.
