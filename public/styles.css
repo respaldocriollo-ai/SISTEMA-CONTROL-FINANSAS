@@ -452,3 +452,11 @@ body.access-covered > :not(#resume-access) { visibility:hidden !important; }
   color:var(--accent); background:var(--raised); border:1px solid var(--accent);
 }
 #quick-install svg { flex:none; }
+
+#fees :is(form,fieldset,article) { display:grid; gap:.85rem; min-width:0; margin-block:1rem; }
+#fees :is(article,fieldset) { border:1px solid currentColor; border-radius:1rem; padding:1rem; overflow-wrap:anywhere; }
+#fees :is(input,select,button,label) { min-width:0; max-width:100%; }
+#fees label:has(input[type=checkbox]) { display:flex; flex-direction:row-reverse; justify-content:flex-end; align-items:center; gap:.75rem; min-height:44px; }
+#fees input[type=checkbox] { width:1.3rem; height:1.3rem; }
+#fees article p { margin:0; font-variant-numeric:tabular-nums; }
+@media(min-width:55rem) { #fees > div > form { grid-template-columns:repeat(3,minmax(0,1fr)); align-items:end; } }

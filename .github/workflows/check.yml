@@ -76,6 +76,7 @@ jobs:
           npm run smoke:legibility
           npm run smoke:invite-return
           npm run smoke:budget-files
+          node scripts/check-fees.mjs
           npm run smoke:calendar
           node scripts/check-financial-visuals.mjs
       - name: Inspect shared and internal cash reports with independent readers

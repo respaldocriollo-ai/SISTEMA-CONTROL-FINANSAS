@@ -1,3 +1,4 @@
+import {feesRoute} from "../src/professional-fees.ts";
 import {trialBalanceRoute} from "../src/trial-balance.ts";
 import { financeContractsRoute } from "../src/finance-contracts.ts";
 import { inventoryRoute } from "../src/inventory.ts";
@@ -75,7 +76,7 @@ export async function fixture() {
       resource==="plans" ? plansRoute :
       resource==="transfers" ? ledgerOperationsRoute :
       resource.startsWith("entries") || resource==="report" || resource==="summary" || resource==="notifications" ? journalRoute :
-      resource==="budgets" ? budgetRoute : agendaRoute;
+      resource==="fees" ? feesRoute : resource==="budgets" ? budgetRoute : agendaRoute;
     const response = await route(req,db,new Headers());
     assert.ok(response);
     return {status:response.status,body:await response.json()};

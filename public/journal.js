@@ -1,3 +1,4 @@
+import {createFees} from "./fees.js";
 import {renderCategoryCharts} from "./category-charts.js";
 import {closureActions} from "./closure-export.js";
 import {createShifts,closeMetadata} from "./shift-history.js";
@@ -311,6 +312,7 @@ export function formatAmount(minor, locale, currency) {
 
 export function createJournal(locale) {
   const cashActivity = createCashActivity(locale);
+  const fees = createFees(locale);
   const cashCut = createCashCut(locale);
   const pane = document.querySelector("#journal");
   document.querySelector("#recent-open").addEventListener("click", () => {
@@ -613,6 +615,7 @@ export function createJournal(locale) {
     agenda.render();
     cashActivity.render();
     cashCut.render();
+    fees.render();
     const words = copy[locale()];
     for (const [id, label] of Object.entries(words)) {
       const element = document.getElementById(id);
@@ -936,6 +939,7 @@ export function createJournal(locale) {
     statement.open(book,localDate);
     cashActivity.open();
     cashCut.open();
+    fees.open();
     message = undefined;
     importMessage = undefined;
     importErrors = [];
@@ -991,6 +995,7 @@ export function createJournal(locale) {
       const cash = accounts.filter(account => account.kind === "cash");
       cashActivity.open(opened, cash, to);
       cashCut.open(opened, cash, to);
+      fees.open(opened,cash,to);
       selectItems(closureForm.elements.account, [{ id: "", name: "" }, ...cash]);
       if (cash.length === 1) closureForm.elements.account.value = cash[0].id;
       multipleCash = opened.role === "cashier" && cash.length > 1;

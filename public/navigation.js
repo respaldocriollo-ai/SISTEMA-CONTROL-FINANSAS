@@ -2,7 +2,7 @@ import { createDashboardShortcuts } from "./dashboard-shortcuts.js";
 const groups = [
   ["home", ["workspace-title","entry","entries"]],
   ["records", ["money-calendar","cash-activity","transfer-panel","closure-panel","reconciliation-panel","suppliers-panel","invoice-inbox","inventory"]],
-  ["analysis", ["report-panel","account-statement","trial-balance","cash-cut","consolidation","budgets","savings","obligations","finance-contracts","loan-schedule","finance-preview","outlook","notice-panel"]],
+  ["analysis", ["report-panel","account-statement","trial-balance","cash-cut","fees","consolidation","budgets","savings","obligations","finance-contracts","loan-schedule","finance-preview","outlook","notice-panel"]],
   ["manage", ["manage-panel","catalog-panel","invite-panel","cashier-access","new-family","platform-panel","history-import-panel","family-devices","devices-panel"]],
   ["support", ["workspace-help","telegram-profile","install-panel","diagnostic-log","logout-button"]],
 ];
@@ -38,7 +38,7 @@ const text = {
     entry:"Registrar movimiento", entries:"Últimos movimientos", "money-calendar":"Calendario",
     "cash-activity":"Atenciones", "transfer-panel":"Transferencias", "closure-panel":"Cierre de caja",
     "reconciliation-panel":"Conciliación", "suppliers-panel":"Proveedores", "account-statement":"Estado de cuenta", "trial-balance":"Balance de comprobación", "report-panel":"Informe por rubro",
-    "cash-cut":"Cortes por caja", consolidation:"Resumen y monitor", budgets:"Presupuesto mensual", savings:"Metas e inversiones", obligations:"Por cobrar y pagar", outlook:"Capacidad de pago", "loan-schedule":"Simular cuotas", "finance-contracts":"Contratos de financiación", "finance-preview":"Simular préstamos y tarjetas", "invoice-inbox":"Bandeja de comprobantes", inventory:"Inventario", "cashier-access":"Accesos de caja", "platform-panel":"Administración de plataforma","new-family":"Crear otra familia",
+    "cash-cut":"Cortes por caja", fees:"Honorarios por profesional", consolidation:"Resumen y monitor", budgets:"Presupuesto mensual", savings:"Metas e inversiones", obligations:"Por cobrar y pagar", outlook:"Capacidad de pago", "loan-schedule":"Simular cuotas", "finance-contracts":"Contratos de financiación", "finance-preview":"Simular préstamos y tarjetas", "invoice-inbox":"Bandeja de comprobantes", inventory:"Inventario", "cashier-access":"Accesos de caja", "platform-panel":"Administración de plataforma","new-family":"Crear otra familia",
     "notice-panel":"Avisos", "manage-panel":"Administrar espacio", "catalog-panel":"Cuentas y rubros",
     "invite-panel":"Invitar", "history-import-panel":"Importar historial", "family-devices":"Dispositivos familiares",
     "devices-panel":"Mis dispositivos", "workspace-help":"Ayuda", "telegram-profile":"Mi Telegram", "install-panel":"Instalar acceso",
@@ -51,7 +51,7 @@ const text = {
     ink:"Deep black", shortcut:"+ Record", "workspace-title":"My spaces", entry:"Record transaction",
     entries:"Recent transactions", "money-calendar":"Calendar", "cash-activity":"Visits", "transfer-panel":"Transfers",
     "closure-panel":"Cash close", "reconciliation-panel":"Reconciliation", "suppliers-panel":"Suppliers",
-    "account-statement":"Account statement", "trial-balance":"Trial balance", "report-panel":"Category report", "cash-cut":"Cash reports", consolidation:"Summary and monitor",
+    "account-statement":"Account statement", "trial-balance":"Trial balance", "report-panel":"Category report", "cash-cut":"Cash reports", fees:"Professional fees", consolidation:"Summary and monitor",
     budgets:"Monthly budget", savings:"Goals and investments", obligations:"Receivables and payables", outlook:"Payment capacity", "loan-schedule":"Loan calculator", "finance-contracts":"Financing contracts", "finance-preview":"Simulate loans and cards", "invoice-inbox":"Invoice inbox", inventory:"Inventory", "cashier-access":"Cashier access", "platform-panel":"Platform administration","new-family":"Create another family", "notice-panel":"Notices", "manage-panel":"Manage space", "catalog-panel":"Accounts and categories",
     "invite-panel":"Invite", "history-import-panel":"Import history", "family-devices":"Family devices",
     "devices-panel":"My devices", "workspace-help":"Help", "telegram-profile":"My Telegram", "install-panel":"Install shortcut", "logout-button":"Go to sign out",

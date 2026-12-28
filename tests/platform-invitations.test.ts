@@ -252,3 +252,39 @@ test("expired links can be dismissed without reviving or erasing their audit rec
     assert.equal(sql.prepare("SELECT revoked_reason FROM platform_invitations").get()!.revoked_reason,"admin");
   }finally{sql.close();}
 });
+
+import {identityRoute} from "../src/identity/routes.ts";
+import {passwordVerifier} from "../src/identity/crypto.ts";
+
+for(const cashier of [false,true])test("platform recovery for "+(cashier?"cashier":"owner")+" requires existing password and fresh QR",async()=>{
+  const {sql,key,code,call}=await setup();
+  try{
+    if(cashier)sql.exec("DELETE FROM family_memberships WHERE user_id='c'; INSERT INTO cashier_grants VALUES ('grant','away','one','c','a',1,NULL)");
+    const password=randomToken();
+    sql.prepare("UPDATE users SET username='other', password_verifier=? WHERE id='c'").run(await passwordVerifier(password));
+    sql.prepare("INSERT INTO totp_credentials VALUES ('c',?,'1',1,NULL)").run(await encryptTotp(crypto.getRandomValues(new Uint8Array(20)),key,"c"));
+    const input={id:"away",userId:"c",code:await code()};
+    assert.equal((await call("/recover",input,"b")).status,404);
+    assert.equal((await call("/recover",{...input,id:"home"})).status,409);
+    const link=await call("/recover",input);
+    assert.equal(link.status,201);
+    assert.equal((await call("/recover",input)).status,401);
+    const post=async(path:string,body:unknown,epoch="v1")=>{
+      const res=await identityRoute(new Request(origin+"/api/v1/auth/recovery"+path,{
+        method:"POST",headers:{origin,"content-type":"application/json"},body:JSON.stringify(body)
+      }),{DB:adapter(sql),TOTP_KEY:key,PLATFORM_ADMIN_ID:"a",PLATFORM_INVITATION_EPOCH:epoch},new Headers());
+      assert.ok(res);
+      return {status:res.status,body:await res.json()};
+    };
+    const data={username:"other",backupCode:link.body.path.split("=")[1],currentPassword:password};
+    assert.equal((await post("",{...data,currentPassword:"wrong"})).status,401);
+    assert.equal((await post("",data,"changed")).status,401);
+    const start=await post("",data);
+    assert.equal(start.status,201);
+    const confirm={recovery:start.body.recovery,code:await enrollmentCode(start.body.setupKey),deviceName:"New phone"};
+    assert.equal((await post("/confirm",confirm,"changed")).status,401);
+    assert.equal((await post("/confirm",confirm)).status,200);
+    assert.equal((await post("",data)).status,401);
+    assert.equal(sql.prepare("SELECT label FROM trusted_devices WHERE user_id='c'").get()?.label,"New phone");
+  }finally{sql.close();}
+});

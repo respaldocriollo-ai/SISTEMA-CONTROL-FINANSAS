@@ -8,6 +8,7 @@ import { trustExpiresAt } from "./device-trust.ts";
 export interface IdentityEnvironment {
   DB: Database;
   PLATFORM_ADMIN_ID?: string;
+  PLATFORM_INVITATION_EPOCH?: string;
   TOTP_KEY?: string;
   PASSWORD_EXECUTOR?: PasswordExecutorBinding;
 }
@@ -172,6 +173,8 @@ export async function identityRoute(request: Request, env: IdentityEnvironment, 
     const now = Date.now();
     const ip = request.headers.get("cf-connecting-ip") ?? "local";
 
+    const scope = env.PLATFORM_ADMIN_ID
+      ? await tokenHash(JSON.stringify(["platform:1",env.PLATFORM_ADMIN_ID,env.PLATFORM_INVITATION_EPOCH??null])) : null;
     if (path === "/api/v1/auth/recovery") {
       const username = typeof body.username === "string" ? body.username.trim().toLowerCase() : "";
       const assisted = typeof body.currentPassword === "string";
@@ -183,8 +186,8 @@ export async function identityRoute(request: Request, env: IdentityEnvironment, 
 
       const codeHash = await tokenHash(body.backupCode);
       const account = await env.DB.prepare(`SELECT users.id, users.password_verifier FROM users JOIN available_recovery_codes codes ON users.id = codes.user_id
-        WHERE username = ? AND disabled_at IS NULL AND code_hash = ? AND (codes.issued_by IS NOT NULL) = ?`)
-        .bind(username, codeHash, Number(assisted)).first<{ id: string; password_verifier: string }>();
+        WHERE username = ? AND disabled_at IS NULL AND code_hash = ? AND (codes.issued_by IS NOT NULL) = ? AND (codes.platform_scope IS NULL OR codes.platform_scope=?)`)
+        .bind(username, codeHash, Number(assisted),scope).first<{ id: string; password_verifier: string }>();
       if (!account) return error("INVALID_CREDENTIALS", 401);
       if (!await allowAttempt(env.DB, "recovery-user:" + account.id, now, 5)) return error("RATE_LIMIT", 429);
 
@@ -206,10 +209,10 @@ export async function identityRoute(request: Request, env: IdentityEnvironment, 
         typeof body.code !== "string" || !/^\d{6}$/.test(body.code)) return error("INVALID_INPUT", 400);
     const data = await env.DB.prepare(`UPDATE recovery_enrollments SET attempts = attempts + 1
       WHERE token_hash = ? AND expires_at > ? AND attempts < 5
-      AND code_hash IN (SELECT code_hash FROM available_recovery_codes)
+      AND code_hash IN (SELECT code_hash FROM available_recovery_codes WHERE platform_scope IS NULL OR platform_scope=?)
       RETURNING user_id, code_hash, password_verifier, encrypted_secret,
         (SELECT issued_by FROM recovery_codes WHERE code_hash = recovery_enrollments.code_hash) AS issued_by`)
-      .bind(await tokenHash(body.recovery), now)
+      .bind(await tokenHash(body.recovery), now,scope)
       .first<{ user_id: string; code_hash: string; password_verifier: string; encrypted_secret: string; issued_by: string | null }>();
     if (!data) return error("INVALID_CREDENTIALS", 401);
     const secret = await decryptTotp(data.encrypted_secret, env.TOTP_KEY, data.user_id);
@@ -231,8 +234,8 @@ export async function identityRoute(request: Request, env: IdentityEnvironment, 
       env.DB.prepare(`UPDATE recovery_codes SET consumed_at = ?, consumed_by = ?
         WHERE code_hash = ? AND user_id = ? AND consumed_at IS NULL
         AND EXISTS (SELECT 1 FROM users WHERE id = ? AND disabled_at IS NULL)
-        AND code_hash IN (SELECT code_hash FROM available_recovery_codes)`)
-        .bind(now, operation, data.code_hash, data.user_id, data.user_id),
+        AND code_hash IN (SELECT code_hash FROM available_recovery_codes WHERE platform_scope IS NULL OR platform_scope=?)`)
+        .bind(now, operation, data.code_hash, data.user_id, data.user_id,scope),
       env.DB.prepare(`UPDATE users SET password_verifier = ? WHERE id = ? AND ${applied}`)
         .bind(data.password_verifier, data.user_id, data.code_hash, operation),
       env.DB.prepare(`UPDATE totp_credentials SET encrypted_secret = ?, key_version = '1',

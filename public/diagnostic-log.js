@@ -1,6 +1,6 @@
 // Allow only fixed operation labels. Never read a body, query, session cookie or error message.
 const resources = new Set(["telegram","health","auth","platform","invitations","device-management","device-delegations","books","families","reports"]);
-const operations = new Set(["invoice-deliveries","invoice-matches","invoice-portfolio","invoice-inbox","trial-balance","telegram","inventory","finance","outlook","obligations","plans","budgets","calendar","notes","suppliers",
+const operations = new Set(["invoice-deliveries","invoice-matches","invoice-portfolio","invoice-inbox","trial-balance","telegram","inventory","finance","outlook","obligations","plans","fees","budgets","calendar","notes","suppliers",
   "cash-closure","cash-cut-report","entries","imports","report","summary","transfers","cashiers","accounts",
   "notifications","category-templates","cash-activity","legal-entity-history","legal-entity-events"]);
 const labels={
@@ -40,7 +40,7 @@ function appendEvent(event){
 }
 
 // Never persist stacks, error messages, arbitrary paths, form values or promise payloads.
-const modules=new Set(["account-statement","activation","agenda","app","book-pages","budgets","cash-activity","cash-cut","cashier-access","closure-export","shift-history",
+const modules=new Set(["account-statement","activation","agenda","app","book-pages","fees","budgets","cash-activity","cash-cut","cashier-access","closure-export","shift-history",
   "contract-statement","device-delegation","companion","consolidation-finance","consolidation-export","consolidation","currency-catalog","diagnostic-log","expense-analysis","family",
   "finance-contracts","finance-events","finance-model","finance-preview","fiscal-profile","fiscal-workpaper","fiscal-filings","fiscal-period","help","imports","inventory",
   "invoice-inbox","invoice-deliveries","invoice-matches","invoice-portfolio","invoice-csv","match-export","journal","loan-schedule","loan-schedule-model","management","monitor","navigation","obligations","outlook","portraits",

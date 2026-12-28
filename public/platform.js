@@ -78,6 +78,9 @@ export function createPlatform(locale){
           const details=[roles[row.role],row.projects?(es?"Colaborador · proyectos ":"Collaborator · projects ")+row.projects:"",
             row.disabled?(es?"Deshabilitado":"Disabled"):""].filter(Boolean);
           info.append(node("p",details.join(" · ")));
+          if(!row.disabled && !family.archived)card.append(button(es?"Recuperar dispositivo":"Recover device",()=>
+            change("recover",family.id,row.id,(es?"Verifica la identidad de ":"Verify the identity of ")+row.username+
+              (es?". El enlace reemplaza al anterior y requiere su contraseña actual.":". The link replaces the previous one and requires their current password."),family,row.username)));
           if(row.role!=="owner") card.append(button(es?"Retirar acceso":"Remove access",()=>
             change("remove",family.id,row.id,es?"Retirar todos los accesos de "+row.username+" en "+family.name+" únicamente.":"Remove all access for "+row.username+" in "+family.name+" only.",family),true));
         }else{
@@ -104,8 +107,9 @@ export function createPlatform(locale){
       }
     }catch{if(task===reading)note.textContent=w.error;}
   }
-  async function change(action,id,userId,question,family=null){
+  async function change(action,id,userId,question,family=null,username=""){
     if(current || !window.confirm(question))return;
+    hideLink();
     const pin=window.prompt(w.code);
     if(pin===null)return;
     if(!/^\d{6}$/.test(pin)){status.textContent=w.INVALID_TOTP;status.scrollIntoView();return;}
@@ -118,6 +122,17 @@ export function createPlatform(locale){
       const data=await response.json();
       if(current!==task)return;
       if(!response.ok)throw Error(data.code);
+      if(action==="recover"){
+        if(!/^\/#device-recovery=[a-f0-9]{64}$/.test(data.path) || !Number.isSafeInteger(data.expiresAt))throw Error();
+        share.replaceChildren((language==="es"?"Recuperación privada · ":"Private recovery · ")+username+" · 24 h",link);
+        deadline.start(data.expiresAt);
+        link.value=location.origin+data.path;
+        share.hidden=copy.hidden=false;
+        status.textContent=language==="es"?"Un solo uso. Envía el enlace únicamente a la persona indicada.":"Single use. Share only with the named user.";
+        link.focus();
+        link.select();
+        return;
+      }
       status.textContent=language==="es"?"Cambio guardado.":"Change saved.";
       await loadDirectory(family);
     }catch(e){
@@ -148,6 +163,7 @@ export function createPlatform(locale){
   }
   function render(){
     if(language!==locale()){
+      hideLink();
       language=locale();
       w=words[language];
       if(panel.open)void loadDirectory();
@@ -217,6 +233,7 @@ export function createPlatform(locale){
         status.textContent=w.revoked;
       }else{
         if(!/^\/#family-invitation=[a-f0-9]{64}$/.test(data.path) || !data.id || !Number.isSafeInteger(data.expiresAt)) throw Error();
+        share.replaceChildren(w.share,link);
         active=data.id;
         deadline.start(data.expiresAt);
         link.value=location.origin+data.path;

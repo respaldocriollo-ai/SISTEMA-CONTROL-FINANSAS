@@ -37,7 +37,7 @@ const authorized=`SELECT u.id,t.encrypted_secret FROM users u
 
 export async function platformInvitationsRoute(request:Request,env:PlatformInvitationEnvironment,headers:Headers) {
   const url=new URL(request.url);
-  const route=/^\/api\/v1\/platform\/invitations(?:\/(enroll|confirm|revoke|directory|archive|restore|remove))?$/.exec(url.pathname);
+  const route=/^\/api\/v1\/platform\/invitations(?:\/(enroll|confirm|revoke|directory|archive|restore|remove|recover))?$/.exec(url.pathname);
   if (!route) return;
   const operation=route[1];
   const db=env.DB;
@@ -94,14 +94,23 @@ export async function platformInvitationsRoute(request:Request,env:PlatformInvit
     }
     const input=await readJsonObject(request,512);
     const {code,id:target,userId}=input;
-    if (!validCode(code) || Object.keys(input).length!==(operation==="remove"?3:operation?2:1) ||
-        (operation==="remove" && (typeof userId!=="string" || !id.test(userId))) ||
+    if (!validCode(code) || Object.keys(input).length!==((operation==="remove" || operation==="recover")?3:operation?2:1) ||
+        ((operation==="remove" || operation==="recover") && (typeof userId!=="string" || !id.test(userId))) ||
         (operation && (typeof target!=="string" || !id.test(target)))) return error("INVALID_INPUT");
     if (!await allowAttempt(db,"platform:"+admin,now,5)) return error("RATE_LIMIT",429);
     const secret=await decryptTotp(credential.encrypted_secret,env.TOTP_KEY,admin);
     const step=await matchingStep(secret,code,now);
     if (step===null) return error("INVALID_TOTP",401);
     try {
+      if(operation==="recover" && typeof target==="string" && typeof userId==="string"){
+        const token=randomToken(),expiresAt=now+86400000;
+        const issued=await db.prepare(`INSERT INTO recovery_codes
+          (code_hash,user_id,issued_by,family_id,expires_at,platform_scope,platform_step)
+          SELECT ?,u.id,a.id,?,?,?,? FROM users u JOIN (${authorized}) a ON a.encrypted_secret=?
+          WHERE u.id=? AND u.disabled_at IS NULL RETURNING expires_at`)
+          .bind(await tokenHash(token),target,expiresAt,scope,step,session,admin,credential.encrypted_secret,userId).first();
+        return issued?json({path:"/#device-recovery="+token,expiresAt},201):error("NOT_FOUND",404);
+      }
       if((operation==="archive" || operation==="restore" || operation==="remove") && typeof target==="string"){
         const event=await db.prepare(`INSERT INTO platform_actions(id,actor,family_id,target,action,at_ms,step)
           SELECT ?,a.id,f.id,?,?,?,? FROM families f JOIN (${authorized}) a ON a.encrypted_secret=?

@@ -1,3 +1,4 @@
+import {feesRoute} from "./professional-fees.ts";
 import {familyMembersRoute} from "./identity/family-members.ts";
 import {invoiceConnectorRoute,type InvoiceConnectorEnvironment} from "./integrations/invoice-connector.ts";
 import {fiscalFilingsRoute} from "./fiscal-filings.ts";
@@ -165,11 +166,15 @@ export default {
           const plans = await plansRoute(request, env.DB, new Headers(headers));
           if (plans) return plans;
         }
+        if (path.endsWith("/fees")) {
+          const fees=await feesRoute(request,env.DB,new Headers(headers));
+          if (fees) return fees;
+        }
         if (path.endsWith("/budgets")) {
           const budget = await budgetRoute(request, env.DB, new Headers(headers));
           if (budget) return budget;
         }
-        const response = await identityRoute(request, { DB: env.DB, PLATFORM_ADMIN_ID:env.PLATFORM_ADMIN_ID, TOTP_KEY: env.TOTP_KEY, PASSWORD_EXECUTOR: env.PASSWORD_EXECUTOR }, new Headers(headers));
+        const response = await identityRoute(request, { DB: env.DB, PLATFORM_ADMIN_ID:env.PLATFORM_ADMIN_ID, PLATFORM_INVITATION_EPOCH:env.PLATFORM_INVITATION_EPOCH, TOTP_KEY: env.TOTP_KEY, PASSWORD_EXECUTOR: env.PASSWORD_EXECUTOR }, new Headers(headers));
         if (response) return response;
         if (path === "/api/v1/device-delegations") return (await deviceDelegationRoute(request, { DB: env.DB, TOTP_KEY: env.TOTP_KEY }, new Headers(headers)))!;
         const device = await deviceManagement(request, env.DB, new Headers(headers));
