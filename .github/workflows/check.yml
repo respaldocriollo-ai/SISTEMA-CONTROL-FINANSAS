@@ -72,6 +72,7 @@ jobs:
         if: matrix.suite == 'interface'
         run: |
           npm run smoke:browser
+          FINANSAS_OFFLINE_TEST=1 bash scripts/smoke-agenda-local.sh
           npm run smoke:shortcuts
           npm run smoke:welcome
           npm run smoke:legibility

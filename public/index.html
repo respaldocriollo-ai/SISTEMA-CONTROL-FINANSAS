@@ -40,6 +40,7 @@
     <details id="preferences">
       <summary><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg><span data-nav-label="settings">Configuración</span></summary>
       <div>
+    <a href="/offline" id="offline-settings" hidden>Funcionamiento sin conexión</a>
     <label id="theme-setting"><span data-nav-label="theme">Tema</span>
       <select id="appearance"><option value="porcelain" data-nav-label="porcelain">Porcelana</option><option value="forest" data-nav-label="forest">Bosque</option><option value="ocean" data-nav-label="ocean">Azul noche</option><option value="ink" data-nav-label="ink">Negro intenso</option></select>
     </label>
@@ -140,12 +141,14 @@
         <summary id="install-title">Instalar acceso rápido</summary>
         <p id="install-welcome" hidden>Tu cuenta ya está lista. Guarda el acceso de Finansas para volver a entrar.</p>
         <p><a id="stable-login-link" href="/">Página de ingreso de Finansas</a></p>
-        <p id="install-help">Instala este acceso en tu dispositivo. Los datos financieros requieren conexión y no se guardan sin conexión.</p>
+        <p><a href="/offline" id="offline-link">Preparar caja sin conexión</a></p>
+        <p id="install-help">Instala este acceso en tu dispositivo. Prepara la caja antes de trabajar sin internet.</p>
         <button id="install-button" type="button" hidden>Instalar aplicación</button>
         <p id="install-status" role="status" aria-live="polite"></p>
       </details>
       <details id="platform-panel" hidden><summary></summary></details>
       <button type="button" id="retry-books" hidden>Volver a cargar espacios</button>
+      <a id="offline-banner" href="/offline" hidden>Sin internet · Abrir caja local</a>
       <div class="book-actions">
         <label><span id="book-label">Espacio</span> <select id="books"></select></label>
         <button id="quick-entry" data-nav-label="shortcut" type="button" hidden>+ Registrar</button>

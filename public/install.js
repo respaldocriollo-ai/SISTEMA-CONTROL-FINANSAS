@@ -11,7 +11,7 @@ const words={
     mac:"En Safari para Mac, abre Archivo y elige Añadir al Dock si está disponible. También puedes guardar la página de ingreso en Favoritos.",
     desktop:"En Chrome o Edge, usa el icono Instalar de la barra de direcciones o la opción de aplicaciones del menú del navegador. Si no aparece, guarda la página de ingreso en Favoritos.",
     other:"Si no aparece Instalar, guarda la página de ingreso en Marcadores para volver sin usar la invitación.",
-    standalone:"Abre Finansas desde su icono. Necesitas conexión para consultar los datos.",
+    standalone:"Abre Finansas desde su icono. Prepara la caja local antes de trabajar sin conexión.",
     install:"Instalar aplicación",accepted:"Solicitud aceptada. Busca el icono de Finansas en tu dispositivo.",
     dismissed:"Instalación cancelada.",failed:"No se pudo abrir el instalador. Sigue las instrucciones del navegador.",
     installed:"Esta aplicación ya está instalada."

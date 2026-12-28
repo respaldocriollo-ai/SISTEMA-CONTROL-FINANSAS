@@ -464,3 +464,5 @@ body.access-covered > :not(#resume-access) { visibility:hidden !important; }
 /* Closed details can retain the help paragraph's previous layout after a resize. */
 #devices-panel:not([open]) > #authenticator-help { display:none; }
 #authenticator-help { min-width:0; max-width:100%; overflow-wrap:anywhere; }
+#offline-banner:not([hidden]) { display:block; padding:.85rem 1rem; border-radius:.75rem; margin-block:.75rem; background:#ffedc6; color:#663600; font-weight:700; }
+#offline-settings:not([hidden]) { display:block; padding-block:.65rem; }

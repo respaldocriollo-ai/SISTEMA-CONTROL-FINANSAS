@@ -24,7 +24,10 @@ trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
 for attempt in {1..40}; do
   kill -0 "$pid" || break
   if curl --noproxy '*' --silent --fail "$url" >/dev/null; then
-    if [[ "${FINANSAS_AUTH_TEST:-}" == 1 ]]; then
+    if [[ "${FINANSAS_OFFLINE_TEST:-}" == 1 ]]; then
+      node scripts/check-offline.mjs
+      node scripts/check-offline-device.mjs
+    elif [[ "${FINANSAS_AUTH_TEST:-}" == 1 ]]; then
       npm run smoke:auth
     elif [[ "${FINANSAS_CURRENCIES:-}" ]]; then
       node scripts/smoke-currencies.mjs

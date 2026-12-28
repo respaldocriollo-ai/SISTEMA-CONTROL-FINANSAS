@@ -1,3 +1,4 @@
+import {offlineAccess} from "./identity/offline.ts";
 import {feesRoute} from "./professional-fees.ts";
 import {familyMembersRoute} from "./identity/family-members.ts";
 import {invoiceConnectorRoute,type InvoiceConnectorEnvironment} from "./integrations/invoice-connector.ts";
@@ -89,6 +90,13 @@ export default {
 
     if (env.DB) {
       try {
+        if(path==="/api/v1/offline" || request.headers.has("x-finansas-offline")){
+          const identity=await offlineAccess(request,env.DB,env.PLATFORM_ADMIN_ID);
+          if(!identity)return Response.json({code:"TRUST_REQUIRED",requestId},{status:403,headers});
+          if(path==="/api/v1/offline" && request.method==="GET")return Response.json(identity,{headers});
+          if(request.headers.get("x-finansas-offline")!==identity.binding)
+            return Response.json({code:"DEVICE_CHANGED",requestId},{status:403,headers});
+        }
         if (request.method==="GET" && (path.endsWith("/summary") || path.endsWith("/report")) && journalPath.test(path)) {
           const journal = await journalRoute(request, env.DB, new Headers(headers));
           if (journal) return journal;

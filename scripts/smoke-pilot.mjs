@@ -148,7 +148,7 @@ const pending = new Map(files.map(asset=>[asset,execFileSync("git",["show",expec
 for (let attempt=0; pending.size && attempt<5; attempt++) {
   if (attempt) await new Promise(resolve=>setTimeout(resolve,3000*attempt));
   for (const [asset,expected] of pending) {
-    const response = await get(asset==="index.html"?"/":"/"+asset);
+    const response = await get(asset==="index.html"?"/":asset==="offline.html"?"/offline":"/"+asset);
     if (response.status===404) continue;
     assert.equal(response.status,200,asset);
     if (expected.equals(Buffer.from(await response.arrayBuffer()))) pending.delete(asset);

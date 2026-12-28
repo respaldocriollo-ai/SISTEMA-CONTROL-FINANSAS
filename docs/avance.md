@@ -674,3 +674,8 @@ Telegram confirmó el registro del webhook del piloto con setWebhook y se verifi
 
 - Publicación del piloto en Cloudflare, SHA b66b62c0b3e171f71f01bc53a292855eb4fb96fa, Worker 287905cb-60d8-4cb1-a263-6b10b2373032. Cuatro trabajos correctos en Actions 52213758373. Respaldo restaurado antes y después de 0056 y 0057, sin diferencias en las 4.562 filas originales de 73 tablas. Verificados SHA, 92 archivos, D1, rechazo anónimo y acceso sintético con contraseña y TOTP sin registrar movimientos. Durante la propagación /fees dio 404 inicialmente y luego 401 como se esperaba. QR y honorarios ensayados con datos sintéticos locales.
 - El ensayo del Worker anterior 73a46ec con esquema 0057 detectó un ancho residual en la ayuda plegada del autenticador. Al volver al servidor anterior conservar la regla CSS de b0709ee. Ese ensayo combinado pasó, incluida la creación de un hogar. También se corrigió el cierre prematuro de las solicitudes interceptadas en la prueba de reanudación. Sin cambios en la autenticación por ese ajuste de pruebas.
+
+#### Caja local cifrada e instalación
+
+- Se añade preparación opcional desde configuración e instalación para usuarios de confianza con acceso de escritura. Procedimiento, límites y pruebas en docs/pwa-sesion-local.md. Sin migraciones nuevas. El modo local complementa el registro tardío y mantiene el cierre definitivo en línea.
+- Chromium local con D1 sintética superó el reinicio sin internet, rechazo de clave incorrecta, cobro mixto, PDF y Excel, reconexión, misma referencia tras reintento y denegación con dispositivo distinto. Una credencial de plataforma virtual verificó el descifrado WebAuthn PRF y el control de escritura entre pestañas. Queda verificar móviles físicos. No implica distribución en Play Store.

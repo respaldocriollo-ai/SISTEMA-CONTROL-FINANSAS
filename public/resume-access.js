@@ -36,7 +36,10 @@ export function observeAccess({locale,signedIn,current}){
   message.setAttribute("role","status");
   const retry=document.createElement("button");
   retry.type="button";
-  screen.append(message,retry);
+  const local=document.createElement("a");
+  local.href="/offline";
+  local.hidden=true;
+  screen.append(message,retry,local);
   document.body.append(screen);
   screen.addEventListener("cancel",event=>event.preventDefault());
   let task;
@@ -46,7 +49,7 @@ export function observeAccess({locale,signedIn,current}){
     if(!signedIn()&&!screen.open)return;
     const copy=words[locale()];
     message.textContent=copy.pending;
-    retry.hidden=true;
+    retry.hidden=local.hidden=true;
     retry.textContent=copy.retry;
     if(!screen.open){
       document.body.classList.add("access-covered");
@@ -58,7 +61,7 @@ export function observeAccess({locale,signedIn,current}){
     const controller=task=new AbortController();
     const timeout=setTimeout(()=>controller.abort(),12000);
     message.textContent=words[locale()].pending;
-    retry.hidden=true;
+    retry.hidden=local.hidden=true;
     try{
       const {view}=await readWorkspace(apiFetch,controller.signal);
       if(task!==controller)return;
@@ -71,7 +74,8 @@ export function observeAccess({locale,signedIn,current}){
       if(task!==controller)return;
       if(error.message==="SESSION_CHANGED")return location.reload();
       message.textContent=words[locale()].unavailable;
-      retry.hidden=false;
+      local.textContent=locale()==="es"?"Abrir caja sin conexión":"Open offline register";
+      local.hidden=retry.hidden=false;
       retry.focus();
     }finally{
       clearTimeout(timeout);

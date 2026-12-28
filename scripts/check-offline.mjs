@@ -1,0 +1,83 @@
+// Only synthetic credentials and an isolated local D1 instance.
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {createRequire} from "node:module";
+import {totpAt} from "../src/identity/crypto.ts";
+const {chromium}=createRequire(import.meta.url)("playwright-core");
+const fixture=JSON.parse(readFileSync(".wrangler/local-fixture/account.json","utf8"));
+const port=process.env.FINANSAS_SMOKE_PORT||"19485";
+assert.match(port,/^\d+$/);
+const origin="http://127.0.0.1:"+port;
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||"/usr/bin/chromium"});
+const context=await browser.newContext({viewport:{width:320,height:760},locale:"es"});
+context.setDefaultTimeout(12000);
+const errors=[];
+let page=await context.newPage();
+const observe=p=>p.on("pageerror",e=>errors.push(e.message));
+observe(page);
+const secret=crypto.randomUUID();
+try{
+  await page.goto(origin);
+  await page.locator("#login [name=username]").fill("piloto");
+  await page.locator("#login [name=password]").fill(fixture.password);
+  await page.locator("#login [name=trust]").check();
+  await page.locator("#login [name=deviceName]").fill("Offline test");
+  await page.locator("#login [name=code]").fill(await totpAt(Buffer.from(fixture.totpHex,"hex"),Math.floor(Date.now()/30000)));
+  await page.locator("#login-button").click();
+  await page.locator("#books option").first().waitFor({state:"attached"});
+  await page.goto(origin+"/offline");
+  const keys=page.locator("input[type=password]");
+  await keys.first().fill(secret);await keys.last().fill(secret);
+  await page.getByText("Preparar este dispositivo").click();
+  await page.locator("#desk").waitFor();
+  await page.getByText(/Sincronización completa/).waitFor();
+  assert.equal(await page.evaluate(async()=> (await (await caches.open("finansas-register-v1")).keys()).some(r=>r.url.includes("/api/"))),false);
+  await context.setOffline(true);
+  await page.locator("#desk form select").first().selectOption("synthetic-family:synthetic-shop");
+  await page.getByLabel("Contar como atención").check();
+  await page.getByLabel("Importe total").fill("42.50");
+  await page.getByLabel("Pago mixto").selectOption("transfer");
+  await page.getByLabel("Segundo importe").fill("12.50");
+  await page.locator("textarea").fill("Offline test");
+  await page.getByText("Guardar movimiento").click();
+  await page.getByText(/Pendientes de envío · 1/).waitFor();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  for(const name of ["PDF","Excel"]){
+    const [download]=await Promise.all([page.waitForEvent("download"),page.getByText(name,{exact:true}).click()]);
+    assert.equal(readFileSync(await download.path()).toString("ascii",0,2),name==="PDF"?"%P":"PK");
+  }
+  await page.close();
+  page=await context.newPage();observe(page);
+  await page.goto(origin);
+  await page.getByLabel("Usuario").fill("piloto");
+  await page.locator("input[type=password]").fill("invalid-local-test");
+  await page.getByText("Desbloquear",{exact:true}).click();
+  await page.getByText(/No se pudo confirmar/).waitFor();
+  assert.ok(await page.locator("#desk").isHidden());
+  await page.locator("input[type=password]").fill(secret);
+  await page.getByText("Desbloquear",{exact:true}).click();
+  await page.getByText(/Pendientes de envío · 1/).waitFor();
+  const posted=page.waitForResponse(r=>r.url().includes("/entries?")&&r.request().method()==="POST");
+  await context.setOffline(false);
+  const response=await posted;
+  assert.equal(response.status(),201);
+  const {entry}=await response.json();
+  assert.equal(entry.amountMinor,"4250");
+  assert.equal(entry.payments[1].amountMinor,"1250");
+  await page.getByText(/Pendientes de envío · 0.*Confirmados · 1/).waitFor();
+  const replay=await page.evaluate(async({url,key,body,binding})=>{
+    async function send(marker){
+      const r=await fetch(url,{method:"POST",headers:{"content-type":"application/json","idempotency-key":key,"x-finansas-offline":marker},body});
+      return [r.status,(await r.json()).entry?.id];
+    }
+    return [await send("wrong"),await send(binding)];
+  },{url:response.url(),key:response.request().headers()["idempotency-key"],body:response.request().postData(),
+    binding:response.request().headers()["x-finansas-offline"]});
+  assert.equal(replay[0][0],403);
+  assert.deepEqual(replay[1],[201,entry.id]);
+  assert.deepEqual(errors,[]);
+  console.log("Local register: encrypted cold restart, split payment, mobile exports, automatic sync, binding and replay OK");
+}catch(e){
+  console.error(errors,await page.locator("#status").allTextContents().catch(()=>[]),page.url().split("?")[0]);
+  throw e;
+}finally{await browser.close();}

@@ -32,6 +32,7 @@ Permisos se comprueban en el servidor. El mapa distingue rutas ya implementadas 
 | Monitor / Ver cálculo | GET /reports/risks | regla, periodo, umbral, evidencia y suficiencia |
 | Perfil / Vincular Telegram | POST /integrations/telegram/link, /integrations/telegram/webhook | vínculo, borrador, confirmación y deduplicación |
 | Administración / Miembros / Permisos | PATCH /memberships/:id | actor, rol, estado, alcance y auditoría |
+| Configuración / Funcionamiento sin conexión | /offline, offline-store.js, offline.js, pwa-service-worker.js, GET /api/v1/offline y POST /books/:id/entries | Caja cifrada, plazo, WebAuthn PRF, conflictos, cuadre provisional y reintento. Ver docs/pwa-sesion-local.md |
 | Ayuda / Instalar | manifest, botón `beforeinstallprompt` cuando el navegador lo ofrece y pasos para Safari/iOS, Android y Chrome/Edge | guía de proyecto, registro, reporte, alertas y glosario; instalación nativa comprobada en Chromium Linux; otras plataformas pendientes; sin caché financiera offline |
 | Perfil / País, idioma y zona horaria (propuesto) | PATCH /profile/preferences | Preferencias del usuario independientes de la moneda del proyecto |
 | Administrar espacio / Proyectos archivados / Reactivar | GET /books con `archived=true`, PATCH /books/:id con `archived:false` | Owner o administrator consulta la familia activa y confirma la reactivación. Conserva historial y accesos vigentes |

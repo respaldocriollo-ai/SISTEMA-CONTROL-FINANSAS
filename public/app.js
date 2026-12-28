@@ -162,6 +162,8 @@ const management = createManagement({
 });
 function selectBook(book) {
   selectedBook = book;
+  document.querySelector("#offline-settings").hidden=!book||book.role==="reader";
+  offlineBanner();
   renderNavigation.selectBook(book);
   telegramProfile.selectBook(book);
   help.open(book);
@@ -208,6 +210,12 @@ function render() {
   pendingLinks.render();
   familyMembers.render();
   renderNavigation(locale.value);
+  const offlineTitle=locale.value==="es"?"Funcionamiento sin conexión":"Offline mode";
+  for(const link of document.querySelectorAll("#offline-settings,#offline-link")){
+    link.textContent=offlineTitle;
+    link.href="/offline?lang="+locale.value;
+  }
+  offlineBanner();
   telegramProfile.render();
   consolidation.render();
   help.render();
@@ -387,12 +395,16 @@ login.addEventListener("submit", async event => {
 });
 
 logout.addEventListener("click", async () => {
+  if(offlinePending() && !confirm(locale.value==="es"?
+    "Hay registros locales pendientes. Tendrás que volver a iniciar sesión y desbloquear la caja para enviarlos. ¿Cerrar sesión?":
+    "Local entries are pending. Sign in again and unlock the offline register to sync. Sign out?"))return;
   logout.disabled = true;
   telegramProfile.reset();
   accessMessage = undefined;
   try {
     const response = await fetch("/api/v1/auth/logout", { method: "POST" });
     if (!response.ok) throw new Error();
+    try{localStorage.setItem("finansas.lock",crypto.randomUUID());}catch{}
     telegramProfile.sessionChanged();
     showSignedOut();
   } catch {
@@ -548,3 +560,18 @@ window.addEventListener("pageshow",event=>{
   if(event.persisted && !document.querySelector("#activation").hidden)location.reload();
 });
 openAccessLink();
+
+
+function offlineBanner(){
+  const link=document.querySelector("#offline-banner");
+  link.hidden=(navigator.onLine && !offlinePending()) || !selectedBook || selectedBook.role==="reader";
+  link.textContent=locale.value==="es"?"Sin internet · Abrir caja local":"Offline · Open local register";
+  if(navigator.onLine)link.textContent=locale.value==="es"?"Pendientes locales · Abrir para sincronizar":"Local entries pending · Open to sync";
+  link.href="/offline?lang="+locale.value;
+}
+window.addEventListener("offline",offlineBanner);
+window.addEventListener("online",offlineBanner);
+function offlinePending(){
+  try{return localStorage.getItem("finansas.pending")==="1";}catch{return false;}
+}
+window.addEventListener("storage",e=>{if(e.key==="finansas.pending")offlineBanner();});

@@ -1,0 +1,33 @@
+:root{font:112.5%/1.5 system-ui,sans-serif;color:#163247;background:#f1f6f6;--green:#05635c}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0}
+header,summary,.row{display:flex;align-items:center;flex-wrap:wrap;gap:.75rem}
+header{background:white;border-bottom:1px solid #cad9dd;padding:.85rem max(4vw,1rem)}
+header strong{margin-right:auto}
+main{width:min(94%,54rem);margin:1.5rem auto 5rem;overflow-wrap:anywhere}
+h1,h2,h3{line-height:1.22;margin:.7rem 0 1rem}
+h1{font-size:clamp(1.6rem,5vw,2.1rem)}
+h2{font-size:1.28rem}
+section,details{background:white;border:1px solid #c5d6dc;box-shadow:0 4px 14px #10344909;border-radius:1rem;padding:clamp(.85rem,3vw,1.5rem);margin:.9rem 0}
+#gate{max-width:34rem;margin-inline:auto}
+form,.grid{display:grid;gap:1rem}
+.grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr))}
+label,summary,button,a{font-weight:650}
+input,select,textarea,button{font:inherit;color:inherit;border-radius:.65rem;padding:.65rem .8rem;min-height:48px}
+input,select,textarea{display:block;width:100%;background:#fbfdfd;border:1px solid #698593;margin-top:.3rem}
+input[type=checkbox]{display:inline;vertical-align:middle;width:1.35rem;min-height:auto;height:1.35rem;margin:0 .65rem 0 0;accent-color:var(--green)}
+button{background:var(--green);color:white;cursor:pointer;border:1px solid var(--green);font-weight:650}
+button:disabled{opacity:.6;cursor:wait}
+button.secondary{background:white;color:var(--green)}
+button:hover{box-shadow:0 3px 10px #06352e38}
+a,summary{color:var(--green);cursor:pointer}
+summary::after{content:"+";margin-left:auto}
+details[open] summary::after{content:"−"}
+svg{width:3rem;height:3rem}
+#network,#status:not(:empty){padding:.7rem .95rem;background:#d5eee8;color:#08483e;border-radius:.75rem;font-weight:650}
+#network[data-off=true],#status[data-alert=true]:not(:empty){background:#ffedc6;color:#6c3900}
+article{border-top:1px solid #c5d6dc;padding-block:.85rem;font-variant-numeric:tabular-nums}
+p{margin:.6rem 0}
+:focus-visible{outline:3px solid #245be0;outline-offset:3px}
+@media(prefers-reduced-motion:no-preference){button{transition:box-shadow .16s,transform .16s}button:active{transform:translateY(1px)}}

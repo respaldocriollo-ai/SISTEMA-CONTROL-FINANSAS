@@ -1,4 +1,4 @@
-// This worker never stores pages, responses, credentials, requests or private data.
+// Only opted-in public register assets. Never cache API traffic or the authenticated workspace.
 // Only retire this PWA's own cache namespace. Never clear other origin storage.
 async function retireShells(){
   const keys=await caches.keys();
@@ -35,11 +35,21 @@ function unavailable(){
     });
 }
 
+const packageName="finansas-register-v1";
+const assets=new Set(["/offline","/offline.js","/offline-store.js","/offline.css","/currency-catalog.js",
+  "/book-pages.js","/diagnostic-log.js","/report-export.js","/expense-analysis.js","/portraits.js","/icon.png"]);
 self.addEventListener("fetch",event=>{
   const {request}=event;
-  if(request.method!=="GET"||request.mode!=="navigate")return;
+  if(request.method!=="GET")return;
   const url=new URL(request.url);
-  if(url.origin!==self.location.origin||!["/","/index.html"].includes(url.pathname))return;
-  // Propagate real server errors. A failed network hop gets a static retry link only.
-  event.respondWith(fetch(request,{cache:"no-store"}).catch(unavailable));
+  if(url.origin!==self.location.origin)return;
+  const home=request.mode==="navigate" && ["/","/index.html"].includes(url.pathname);
+  if(!home && !assets.has(url.pathname))return;
+  event.respondWith(fetch(request,{cache:"no-store"}).catch(async error=>{
+    const path=home?"/offline":url.pathname;
+    const asset=await caches.match(path,{cacheName:packageName});
+    if(asset)return asset;
+    if(request.mode==="navigate")return unavailable();
+    throw error;
+  }));
 });
