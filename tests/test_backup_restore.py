@@ -25,8 +25,8 @@ def export(count):
 class RestoreTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.before = export(52)
-        cls.after = export(53)
+        cls.before = export(53)
+        cls.after = export(len(list((ROOT/"migrations").glob("*.sql"))))
 
     def run_check(self,after,expected=None):
         with tempfile.TemporaryDirectory() as folder:
