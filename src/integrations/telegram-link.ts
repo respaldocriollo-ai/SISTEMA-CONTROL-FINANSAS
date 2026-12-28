@@ -1,5 +1,5 @@
 import {TelegramRetry,type ReceiptTransport} from "./telegram-receipt.ts";
-import {telegramCommand} from "./telegram-commands.ts";
+import {navigation,telegramCommand} from "./telegram-commands.ts";
 import type {Database} from "../database.ts";
 import {readJsonObject} from "../http.ts";
 import {randomToken,tokenHash} from "../identity/crypto.ts";
@@ -64,17 +64,24 @@ function privateStart(update:Record<string,unknown>,now:number) {
         "business_connection_id","sender_business_bot","is_automatic_forward"].includes(key))) return;
   const match=/^\/start ([a-f0-9]{64})$/.exec(m.text);
   const sentAt=m.date*1000;
-  if (!match || sentAt>now || sentAt<=now-ttl) return;
-  return {updateId:update.update_id,chatId:m.chat.id,token:match[1],sentAt};
+  if ((!match && m.text!=="/start") || sentAt>now || sentAt<=now-ttl) return;
+  return {updateId:update.update_id,chatId:m.chat.id,token:match?.[1],spanish:m.from.language_code!=="en",sentAt};
 }
 
 // The only bot response is a Telegram webhook reply. No outgoing requests,
 // session cookies, financial permissions or chat text are needed here.
-async function handleStart(db:Database,secret:string,update:Record<string,unknown>) {
+async function handleStart(db:Database,secret:string,update:Record<string,unknown>,commands:boolean) {
   const now=Date.now();
   const start=privateStart(update,now);
   if (!start) return;
   const {chatId,token,updateId,sentAt}=start;
+  if(!token){
+    if(!commands)return;
+    const text=start.spanish
+      ? "En Finansas, abre Mi Telegram → Vincular Telegram. Usa el QR o enlace, pulsa Iniciar y confirma los 8 dígitos solo en Finansas. Guarda los permisos de cada espacio. Si ya lo hiciste, pulsa /ayuda o /proyectos."
+      : "In Finansas, open My Telegram → Link Telegram. Use the QR or link, tap Start and confirm the 8 digits only in Finansas. Save permissions for each workspace. Already linked? Tap /help or /projects.";
+    return {method:"sendMessage",chat_id:chatId,text,protect_content:true,...navigation(start.spanish)};
+  }
   const scopeHash=await digest(secret,"rate:"+chatId);
   const allowed=await db.prepare(`INSERT INTO telegram_start_limits (scope_hash,reset_at,attempts) VALUES(?,?,1)
     ON CONFLICT(scope_hash) DO UPDATE SET
@@ -135,7 +142,7 @@ export async function telegramLinkRoute(request:Request,db:Database,headers:Head
         return error("TELEGRAM_RECEIPT_RETRY",503);
       }
     }
-    return json(await handleStart(db,config.secret,update)??{ok:true});
+    return json(await handleStart(db,config.secret,update,env.TELEGRAM_COMMANDS_ENABLED==="true")??{ok:true});
   }
 
   const session=await authenticatedSessionHash(request);

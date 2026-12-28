@@ -212,3 +212,26 @@ test("a web session revoked in flight cannot issue, approve or remove a Telegram
     }finally{sql.close();}
   }
 });
+
+test("private /start offers safe navigation without binding, disclosing data or consuming a challenge",async()=>{
+  const {sql,webhook,state,start}=await setup();
+  try{
+    const {token}=await start();
+    const enabled={...config,TELEGRAM_COMMANDS_ENABLED:"true"};
+    const data=message(token);
+    data.message.text="/start";
+    assert.deepEqual((await webhook(data)).body,{ok:true});
+    const before=state();
+    const menu=(await webhook(data,secret,enabled)).body;
+    assert.match(menu.text,/Mi Telegram/);
+    assert.equal(menu.protect_content,true);
+    assert.deepEqual(menu.reply_markup.keyboard,[[{text:"/ayuda"},{text:"/proyectos"}]]);
+    assert.deepEqual(state(),before);
+    Object.assign(data.message.from,{language_code:"en"});
+    assert.match((await webhook(data,secret,enabled)).body.text,/My Telegram/);
+    for(const patch of [{chat:{...data.message.chat,type:"group"}},{forward_date:1},{date:1},{text:"/start invalid"}]){
+      assert.deepEqual((await webhook({...data,message:{...data.message,...patch}},secret,enabled)).body,{ok:true});
+    }
+    assert.match((await webhook(message(token,124),secret,enabled)).body.text,/\d{8}/);
+  }finally{sql.close();}
+});

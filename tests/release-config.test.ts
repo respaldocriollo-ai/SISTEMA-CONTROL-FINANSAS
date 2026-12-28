@@ -53,6 +53,16 @@ test("pilot remains pinned to its own database and finance sandbox",()=>{
   const vars={...config.vars,FINANCE_EVENTS_ENABLED:"true"};
   assert.equal(review("pilot",{...candidate,vars},pilot),"UNSAFE_VARS");
   assert.equal(review("pilot",{...candidate,vars:{...vars,FINANCE_EVENTS_FAMILY:"synthetic-pilot-finansas"}},pilot),"D1_ENVIRONMENT");
+  const approval={...pilot,financeScope:"all-authorized",telegramCommands:true};
+  const live={EMAIL_ENABLED:"false",APP_VERSION:pilot.revision,FINANCE_EVENTS_ENABLED:"true",TELEGRAM_COMMANDS_ENABLED:"true"};
+  for(const invalid of [pilot,{...pilot,financeScope:"all-authorized"},{...pilot,telegramCommands:true}]){
+    assert.equal(review("pilot",{...candidate,vars:live},invalid),"UNSAFE_VARS");
+  }
+  assert.equal(review("pilot",{...candidate,vars:live},approval),"D1_ENVIRONMENT");
+  for(const extra of [{FINANCE_EVENTS_FAMILY:"home"},{EMAIL_ENABLED:"true"},{TELEGRAM_ENABLED:"false"},{TELEGRAM_COMMANDS_ENABLED:"false"}]){
+    assert.equal(review("pilot",{...candidate,vars:{...live,...extra}},approval),"UNSAFE_VARS");
+  }
+  assert.equal(review("production",{...candidate,vars:live},approval),"UNSAFE_VARS");
   assert.ok(review("production",candidate,pilot));
 });
 test("launch ignores neither extra bindings nor unknown vars, channels must be explicitly off",()=>{

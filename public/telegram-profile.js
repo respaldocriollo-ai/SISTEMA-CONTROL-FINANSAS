@@ -258,11 +258,30 @@ function createPermissions(panel,locale) {
   const allowedAlias = /^[a-z0-9_-]{1,32}$/;
   let scope,request,message;
   const methods = document.createElement("p");
-  form.querySelector("fieldset").append(methods);
+  const examples = document.createElement("div");
+  examples.className = "telegram-examples";
+  examples.style.overflowWrap = "anywhere";
+  form.querySelector("fieldset").append(methods,examples);
   function render() {
     status.textContent = copy[locale()][message] ?? "";
     methods.hidden = !scope || !["owner","administrator"].includes(scope.book.role);
     methods.textContent = methods.hidden ? "" : copy[locale()].methods;
+    examples.replaceChildren();
+    if (!scope?.alias || !(scope.expense || scope.report)) return;
+    const es = locale()==="es";
+    const alias = scope.alias;
+    const commands = es ? ["/ayuda","/proyectos"] : ["/help","/projects"];
+    if (scope.expense) commands.push(...(es ? ["/cuentas "+alias,"/rubros "+alias] : ["/accounts "+alias,"/categories "+alias]));
+    if (scope.report) commands.push(es ? "/resumen "+alias+" hoy" : "/summary "+alias+" today");
+    const label = document.createElement("strong");
+    label.textContent = es ? "Prueba en tu chat privado según los permisos guardados" : "Try in your private chat with saved permissions";
+    examples.append(label);
+    for (const command of commands) {
+      const line = document.createElement("code");
+      line.style.display = "block";
+      line.textContent = command;
+      examples.append(line);
+    }
   }
   function reset() {
     request?.abort();
@@ -311,6 +330,8 @@ function createPermissions(panel,locale) {
       fields.report.disabled = book.role==="cashier";
       fields.expense.checked = !fields.expense.disabled && result.expense===1;
       fields.report.checked = !fields.report.disabled && result.report===1;
+      scope.expense = fields.expense.checked;
+      scope.report = fields.report.checked;
       form.hidden = false;
       message = change ? "saved" : undefined;
     } catch {

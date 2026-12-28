@@ -181,6 +181,9 @@ test("pilot scope and read-only switch stop new postings and preserve history",a
     const target="/"+id+"/events";
     const base={FINANCE_EVENTS_ENABLED:"true",FINANCE_EVENTS_FAMILY:"home"};
     assert.equal((await get("",base)).body.financeEventsWritable,true);
+    const authorized={FINANCE_EVENTS_ENABLED:"true"};
+    assert.equal((await get("",authorized)).body.financeEventsWritable,true);
+    assert.equal((await get(target,authorized)).body.events.length,1);
     for(const scope of ["","away"]){
       const flags={...base,FINANCE_EVENTS_FAMILY:scope};
       assert.equal((await get("",flags)).body.financeEventsEnabled,false);

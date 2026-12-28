@@ -27,8 +27,13 @@ function deliveryHash(update:Record<string,unknown>,chat:number) {
 }
 type Snapshot={revision:number;state:string;pending:string|null;expires:number};
 
-function reply(chat_id:number,text:string) {
-  return {method:"sendMessage",chat_id,text,protect_content:true,link_preview_options:{is_disabled:true}};
+export function navigation(spanish:boolean) {
+  const commands=spanish?["/ayuda","/proyectos"]:["/help","/projects"];
+  return {reply_markup:{keyboard:[commands.map(text=>({text}))],resize_keyboard:true}};
+}
+
+function reply(chat_id:number,text:string,menu?:boolean) {
+  return {...(menu===undefined?{}:navigation(menu)),method:"sendMessage",chat_id,text,protect_content:true,link_preview_options:{is_disabled:true}};
 }
 
 // Only called after validation of Telegram's webhook secret. A single CAS selects
@@ -85,7 +90,7 @@ async function transition(db:Database,update:Record<string,unknown>,headers:Head
     if(!result.meta.changes)return retry?undefined:transition(db,update,headers,chat,transport,link);
     revision++;
   }
-  if(!action) return step.reply ? reply(chat,step.reply) : undefined;
+  if(!action) return step.reply ? reply(chat,step.reply,step.code==="help"?link.language==="es":undefined) : undefined;
   const fresh=await telegramContext(db,chat,Date.now());
   let text:string|undefined;
   if(fresh && telegramActionAllowed(fresh,action)) {

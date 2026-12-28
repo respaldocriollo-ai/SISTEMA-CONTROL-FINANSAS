@@ -117,12 +117,15 @@ export async function checkTelegramProfile(page) {
     await scopeMessage("Permisos guardados");
     assert.ok(await alias.evaluate(el=>el.readOnly));
     assert.ok(await expense.isChecked());
+    const examples = panel.locator(".telegram-examples code");
+    assert.deepEqual(await examples.allTextContents(),["/ayuda","/proyectos","/cuentas hogar-1","/rubros hogar-1"]);
     await page.setViewportSize({width:320,height:740});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     await page.setViewportSize({width:390,height:844});
     await page.selectOption("#books","synthetic-family:synthetic-shop");
     await alias.waitFor();
     assert.equal(await alias.inputValue(),"");
+    assert.equal(await examples.count(),0);
     assert.ok(!(await expense.isChecked()));
     await page.selectOption("#books",book);
     await alias.waitFor();

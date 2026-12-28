@@ -15,10 +15,17 @@ const matches=(v,re)=>typeof v==="string"&&re.test(v);
 const flagNames=["EMAIL_ENABLED","TELEGRAM_ENABLED","TELEGRAM_COMMANDS_ENABLED","INVOICE_CONNECTOR_ENABLED"];
 const finance=["FINANCE_EVENTS_ENABLED","FINANCE_EVENTS_READ_ONLY","FINANCE_EVENTS_FAMILY"];
 
-function disabled(vars,pilot,production){
+function allowedVars(vars,pilot,production,approval){
   if(!only(vars,["APP_VERSION",...flagNames,...finance]))return false;
-  if(!flagNames.every(k=>vars[k]==="false"||(!(k in vars)&&!production&&k!=="EMAIL_ENABLED")))return false;
+  const commands=pilot&&approval?.telegramCommands===true;
+  if(approval?.telegramCommands!==undefined&&!commands)return false;
+  if(commands&&(vars.TELEGRAM_COMMANDS_ENABLED!=="true"||"TELEGRAM_ENABLED" in vars))return false;
+  if(!flagNames.every(k=>(commands&&k==="TELEGRAM_COMMANDS_ENABLED")||vars[k]==="false"||(!(k in vars)&&!production&&k!=="EMAIL_ENABLED")))return false;
   if(!finance.slice(0,2).every(k=>!(k in vars)||vars[k]==="false"||(pilot&&vars[k]==="true")))return false;
+  if(approval?.financeScope!==undefined){
+    return pilot&&approval.financeScope==="all-authorized"&&!("FINANCE_EVENTS_FAMILY" in vars)&&
+      (vars.FINANCE_EVENTS_ENABLED==="true"||vars.FINANCE_EVENTS_READ_ONLY==="true");
+  }
   if("FINANCE_EVENTS_FAMILY" in vars)return pilot&&vars.FINANCE_EVENTS_FAMILY==="synthetic-pilot-finansas";
   return !finance.some(k=>vars[k]==="true");
 }
@@ -36,14 +43,14 @@ function validate(target,{config:c,approved:a}){
   if(!Array.isArray(c.d1_databases)||c.d1_databases.length!==1||
     !only(db,["binding","database_id","database_name","migrations_dir"])||
     db.binding!=="DB"||db.migrations_dir!=="migrations")return "D1_BINDING";
-  if(!disabled(c.vars,pilot,production))return "UNSAFE_VARS";
+  if(!allowedVars(c.vars,pilot,production,a))return "UNSAFE_VARS";
   if(local){
     if(a!==undefined||"account_id" in c||("workers_dev" in c&&c.workers_dev!==false)||
       ("preview_urls" in c&&c.preview_urls!==false)||c.name!==localName||db.database_name!=="finansas-local"||
       db.database_id!==zero||c.vars.APP_VERSION!=="local")return "LOCAL_ONLY";
     return null;
   }
-  if(!only(a,["accountId","workerName","databaseName","databaseId","revision","workersDev"]))return "APPROVAL_REQUIRED";
+  if(!only(a,["accountId","workerName","databaseName","databaseId","revision","workersDev","telegramCommands","financeScope"]))return "APPROVAL_REQUIRED";
   if(!matches(a.accountId,/^[0-9a-f]{32}$/)||/^0+$/.test(a.accountId)||a.accountId!==c.account_id||
      !matches(a.revision,/^[0-9a-f]{40}$/)||/^0+$/.test(a.revision)||a.revision!==c.vars.APP_VERSION)return "ACCOUNT_OR_REVISION";
   if(typeof a.workersDev!=="boolean"||c.workers_dev!==a.workersDev||c.preview_urls!==false||
