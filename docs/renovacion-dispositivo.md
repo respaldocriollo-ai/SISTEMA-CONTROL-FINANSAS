@@ -1,6 +1,8 @@
 # Bloqueo durante la renovación de confianza
 
-El inicio de sesión comprueba el dispositivo al validar las credenciales y otra vez dentro de la escritura de la sesión. No añade viajes a la base de datos. Se mantienen los seis meses naturales de confianza y la duración independiente de cada sesión.
+El inicio de sesión comprueba el dispositivo al validar las credenciales y otra vez dentro de la escritura de la sesión. No añade viajes a la base de datos. Para familias y colaboradores, la sesión de un dispositivo marcado como de confianza vence al terminar los seis meses naturales contados desde su alta. El plazo no se amplía al entrar. En un reemplazo asistido, el dispositivo nuevo recibe su propio plazo. Las sesiones sin confianza y las de administración de plataforma duran como máximo 12 horas.
+
+Al abrir la aplicación, una sesión antigua de 12 horas todavía válida puede adoptar el vencimiento de su dispositivo si se presentan ambas cookies correspondientes y el dispositivo sigue activo. No se reconstruyen sesiones caducadas ni cerradas. Al cerrar sesión manualmente se requiere la contraseña para volver. Las operaciones sensibles conservan sus verificaciones adicionales.
 
 | Situación | Resultado |
 |---|---|

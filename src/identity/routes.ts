@@ -7,11 +7,22 @@ import { trustExpiresAt } from "./device-trust.ts";
 
 export interface IdentityEnvironment {
   DB: Database;
+  PLATFORM_ADMIN_ID?: string;
   TOTP_KEY?: string;
   PASSWORD_EXECUTOR?: PasswordExecutorBinding;
 }
 
-const sessionLifetime = 12 * 60 * 60;
+const shortSessionMs = 12 * 60 * 60_000;
+
+// Trust is an absolute calendar deadline, never a sliding window.
+function sessionDeadline(now:number, userId:string, admin:string|undefined, trustUntil:number|null) {
+  if (trustUntil===null) return now + shortSessionMs;
+  return userId===admin ? Math.min(now + shortSessionMs,trustUntil) : trustUntil;
+}
+
+function sessionCookie(response:Response,token:string,expiresAt:number) {
+  setCookie(response,"__Host-finansas_session",token,Math.max(0,Math.ceil((expiresAt-Date.now())/1000)));
+}
 const limitWindow = 15 * 60_000;
 const dummyVerifier = "0".repeat(64) + ":" + "0".repeat(64);
 
@@ -72,8 +83,36 @@ export async function identityRoute(request: Request, env: IdentityEnvironment, 
   const error = (code: string, status: number) => json({ code, requestId: headers.get("x-request-id") }, status);
   if (path === "/api/v1/auth/me") {
     if (request.method !== "GET") return error("METHOD_NOT_ALLOWED", 405);
-    const user = await authenticatedUser(request, env.DB);
-    return user ? json({ user }) : error("AUTH_REQUIRED", 401);
+    const token=cookie(request,"__Host-finansas_session");
+    if(!token)return error("AUTH_REQUIRED",401);
+    const hash=await tokenHash(token);
+    const now=Date.now();
+    const row=await env.DB.prepare(`SELECT u.id,u.username,s.created_at,s.expires_at,
+      d.token_hash AS device,d.expires_at AS deadline
+      FROM sessions s JOIN users u ON u.id=s.user_id AND u.disabled_at IS NULL
+      LEFT JOIN trusted_devices d ON d.token_hash=s.device_hash AND d.user_id=u.id AND d.revoked_at IS NULL
+      WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>?`)
+      .bind(hash,now).first<{id:string;username:string;created_at:number;expires_at:number;device:string|null;deadline:number|null}>();
+    if(!row)return error("AUTH_REQUIRED",401);
+    const response=json({user:{id:row.id,username:row.username}});
+    // Upgrade only still-live legacy sessions that present BOTH original cookies.
+    // Never recreate a session from a device cookie after logout or expiration.
+    if(row.id!==env.PLATFORM_ADMIN_ID && row.device && row.deadline && row.deadline>row.expires_at &&
+        row.expires_at-row.created_at===shortSessionMs){
+      const device=cookie(request,"__Host-finansas_device");
+      if(device && await tokenHash(device)===row.device){
+        const changed=await env.DB.prepare(`UPDATE sessions SET expires_at=?
+          WHERE token_hash=? AND user_id=? AND device_hash=? AND revoked_at IS NULL
+          AND expires_at>unixepoch('subsec')*1000 AND expires_at IN (?,?)
+          AND EXISTS(SELECT 1 FROM trusted_devices d JOIN users u ON u.id=d.user_id
+            WHERE d.token_hash=sessions.device_hash AND d.user_id=sessions.user_id
+            AND d.revoked_at IS NULL AND d.expires_at=? AND u.disabled_at IS NULL)`)
+          .bind(row.deadline,hash,row.id,row.device,row.expires_at,row.deadline,row.deadline).run();
+        if(!changed.meta.changes)return error("AUTH_REQUIRED",401);
+        sessionCookie(response,token,row.deadline);
+      }
+    }
+    return response;
   }
 
   if (devices) {
@@ -185,6 +224,7 @@ export async function identityRoute(request: Request, env: IdentityEnvironment, 
     const replacementDevice = data.issued_by ? randomToken() : null;
     const replacementHash = replacementDevice ? await tokenHash(replacementDevice) : null;
     const replacementExpiry = trustExpiresAt(new Date(now)).getTime();
+    const sessionEnd=sessionDeadline(now,data.user_id,env.PLATFORM_ADMIN_ID,replacementDevice?replacementExpiry:null);
     const backups = await createBackupCodes();
     const applied = "EXISTS (SELECT 1 FROM recovery_codes WHERE code_hash = ? AND consumed_by = ?)";
     const results = await env.DB.batch([
@@ -213,7 +253,7 @@ export async function identityRoute(request: Request, env: IdentityEnvironment, 
         SELECT ?, ? WHERE ${applied}`).bind(backup.hash, data.user_id, data.code_hash, operation)),
       env.DB.prepare(`INSERT INTO sessions (token_hash, user_id, created_at, expires_at)
         SELECT ?, ?, ?, ? WHERE ${applied}`).bind(sessionHash, data.user_id, now,
-          now + sessionLifetime * 1000, data.code_hash, operation),
+          sessionEnd, data.code_hash, operation),
       ...(replacementHash ? [
         env.DB.prepare(`INSERT INTO trusted_devices (token_hash, user_id, created_at, expires_at, public_id, label)
           SELECT ?, user_id, ?, ?, ?, ? FROM sessions WHERE token_hash = ?`)
@@ -225,7 +265,7 @@ export async function identityRoute(request: Request, env: IdentityEnvironment, 
     ]);
     if (results[0].meta.changes !== 1) return error("INVALID_CREDENTIALS", 401);
     const response = json({ status: "password_reset", backupCodes: backups.map(backup => backup.value) });
-    setCookie(response, "__Host-finansas_session", session, sessionLifetime);
+    sessionCookie(response,session,sessionEnd);
     setCookie(response, "__Host-finansas_device", replacementDevice ?? "",
       replacementDevice ? Math.floor((replacementExpiry - now) / 1000) : 0);
     return response;
@@ -278,13 +318,17 @@ export async function identityRoute(request: Request, env: IdentityEnvironment, 
   // requires trust to remain valid at the instant the session is written.
   const knownHash = trusted ? deviceHash : null;
   const trustedHash = activeTrust ? knownHash : null;
+  const newDevice = !activeTrust && body.trust === true ? randomToken() : null;
+  const expires = trustExpiresAt(new Date(now)).getTime();
+  const sessionEnd=sessionDeadline(now,account.id,env.PLATFORM_ADMIN_ID,
+    activeTrust && trusted ? trusted.expires_at : newDevice ? expires : null);
   const writes = [
     env.DB.prepare(`INSERT INTO sessions (token_hash, user_id, created_at, expires_at)
       SELECT ?, id, ?, ? FROM users WHERE id = ? AND password_verifier = ? AND disabled_at IS NULL
       AND (? IS NULL OR EXISTS (SELECT 1 FROM trusted_devices WHERE token_hash = ?
         AND user_id = users.id AND revoked_at IS NULL
         AND (? = 0 OR expires_at > unixepoch('subsec')*1000)))`)
-      .bind(sessionHash, now, now + sessionLifetime * 1000, account.id, account.password_verifier,
+      .bind(sessionHash, now, sessionEnd, account.id, account.password_verifier,
         knownHash, knownHash, activeTrust ? 1 : 0),
   ];
   const previousSession = cookie(request, "__Host-finansas_session");
@@ -293,8 +337,6 @@ export async function identityRoute(request: Request, env: IdentityEnvironment, 
       AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?)`)
       .bind(now, await tokenHash(previousSession), sessionHash));
   }
-  const newDevice = !activeTrust && body.trust === true ? randomToken() : null;
-  const expires = trustExpiresAt(new Date(now)).getTime();
   if (newDevice) {
     writes.push(env.DB.prepare(`INSERT INTO trusted_devices (token_hash, user_id, created_at, expires_at, public_id, label)
       SELECT ?, user_id, ?, ?, ?, ? FROM sessions WHERE token_hash = ?`)
@@ -306,7 +348,7 @@ export async function identityRoute(request: Request, env: IdentityEnvironment, 
   const results = await env.DB.batch(writes);
   if (results[0].meta.changes !== 1) return error("INVALID_CREDENTIALS", 401);
   const response = json({ user: { id: account.id, username } });
-  setCookie(response, "__Host-finansas_session", session, sessionLifetime);
+  sessionCookie(response,session,sessionEnd);
   if (newDevice) setCookie(response, "__Host-finansas_device", newDevice, Math.floor((expires - now) / 1000));
   return response;
 }

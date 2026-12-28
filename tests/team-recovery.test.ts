@@ -93,6 +93,7 @@ test("lost phone: the replacement keeps updated cash scope and revokes old devic
     const replacement=await confirm();
     assert.equal(replacement.status,200);
     assert.ok(replacement.cookie?.includes("__Host-finansas_device="));
+    assert.equal(count("sessions","expires_at=(SELECT expires_at FROM trusted_devices WHERE token_hash=sessions.device_hash AND label='Replacement') AND revoked_at IS NULL"),1);
     assert.equal(replacement.body.backupCodes.length,8);
     assert.equal(count("sessions","device_hash='cash-old' AND revoked_at IS NULL"),0);
     assert.equal(count("trusted_devices","label='Replacement' AND user_id='c' AND revoked_at IS NULL"),1);

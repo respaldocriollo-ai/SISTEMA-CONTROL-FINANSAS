@@ -38,6 +38,7 @@ const messages = {
     deviceName: "Nombre del dispositivo de confianza",
     deviceNameRequired: "Ponle un nombre al dispositivo para marcarlo como de confianza.",
     revoked: "Este dispositivo está bloqueado. Usa otro dispositivo o pide un enlace de reemplazo.",
+    trustNote: "Solo en equipos personales protegidos. Tu sesión quedará abierta hasta seis meses. En administración de plataforma dura hasta 12 horas.",
     trust: "Confiar en este dispositivo durante seis meses",
     login: "Entrar",
     logout: "Cerrar sesión",
@@ -72,6 +73,7 @@ const messages = {
     deviceName: "Trusted device name",
     deviceNameRequired: "Enter a device name before marking it as trusted.",
     revoked: "This device is blocked. Use a different device or ask for a replacement link.",
+    trustNote: "Only on a protected personal device. You will stay signed in for up to six months. Platform administrator sessions last up to 12 hours.",
     trust: "Trust this device for six months",
     login: "Sign in",
     logout: "Sign out",
@@ -120,6 +122,7 @@ window.addEventListener("appinstalled",installation.installed);
 const login = document.querySelector("#login");
 function syncTrustedName() {
   const trust = login.elements.trust.checked;
+  document.querySelector("#trust-note").hidden = !trust;
   document.querySelector("#trusted-name").hidden = !trust;
   login.elements.deviceName.disabled = !trust;
   login.elements.deviceName.required = trust;
@@ -189,6 +192,7 @@ const labels = {
   "password-label": "password",
   "code-label": "code",
   "trust-label": "trust",
+  "trust-note": "trustNote",
   "device-name-label": "deviceName",
   "login-button": "login",
   "retry-books":"retryBooks",

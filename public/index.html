@@ -76,7 +76,8 @@
         <label><span id="code-label">Código del autenticador</span>
           <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}">
         </label>
-        <label class="checkbox"><input name="trust" type="checkbox"><span id="trust-label">Confiar en este dispositivo durante seis meses</span></label>
+        <label class="checkbox"><input name="trust" type="checkbox" aria-describedby="trust-note"><span id="trust-label">Confiar en este dispositivo durante seis meses</span></label>
+        <p id="trust-note" hidden>Usa esta opción solo en un equipo personal protegido.</p>
         <label id="trusted-name" hidden><span id="device-name-label">Nombre del dispositivo de confianza</span><input name="deviceName" disabled maxlength="80" placeholder="Mi teléfono"></label>
         <button id="login-button" type="submit">Entrar</button>
       </form>

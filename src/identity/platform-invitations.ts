@@ -31,6 +31,7 @@ function zone(input:unknown):input is string {
 
 const authorized=`SELECT u.id,t.encrypted_secret FROM users u
   JOIN sessions s ON s.user_id=u.id AND s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>unixepoch('subsec')*1000
+    AND s.created_at+43200000>unixepoch('subsec')*1000
   JOIN totp_credentials t ON t.user_id=u.id AND t.key_version='1' AND t.verified_at IS NOT NULL
   WHERE u.id=? AND u.disabled_at IS NULL`;
 

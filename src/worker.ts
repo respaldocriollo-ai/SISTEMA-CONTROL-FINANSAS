@@ -169,7 +169,7 @@ export default {
           const budget = await budgetRoute(request, env.DB, new Headers(headers));
           if (budget) return budget;
         }
-        const response = await identityRoute(request, { DB: env.DB, TOTP_KEY: env.TOTP_KEY, PASSWORD_EXECUTOR: env.PASSWORD_EXECUTOR }, new Headers(headers));
+        const response = await identityRoute(request, { DB: env.DB, PLATFORM_ADMIN_ID:env.PLATFORM_ADMIN_ID, TOTP_KEY: env.TOTP_KEY, PASSWORD_EXECUTOR: env.PASSWORD_EXECUTOR }, new Headers(headers));
         if (response) return response;
         if (path === "/api/v1/device-delegations") return (await deviceDelegationRoute(request, { DB: env.DB, TOTP_KEY: env.TOTP_KEY }, new Headers(headers)))!;
         const device = await deviceManagement(request, env.DB, new Headers(headers));
