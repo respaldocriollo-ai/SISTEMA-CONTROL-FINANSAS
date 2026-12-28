@@ -711,3 +711,7 @@ Telegram confirmó el registro del webhook del piloto con setWebhook y se verifi
 
 - Despliegue autorizado de 0b10d0f8a5a67c6e14c953151c74f2c0b7b44c64 en sistema-control-finansas-piloto, Worker d9aca895-9b5d-4040-835d-308f0d960032. Actions 52221799802 superó los cuatro grupos. Sin migraciones. Se confirmó la presencia de CF_ANALYTICS antes y después, sin consultar su valor.
 - Verificados SHA, manifiesto, 100 archivos y rechazo anónimo. La cuenta de caja sintética entró con contraseña y TOTP, comprobó que no recibe diagnósticos ni métricas y cerró sesión. Las tres lecturas de sincronización funcionaron sin devolver nivel de consumo. Esto no identifica la causa. El código exacto requiere una sesión de administración en Consumo de Cloudflare o GET /api/v1/platform/invitations/usage. Compartir solo diagnostic.code.
+
+#### Corrección del fallo NETWORK en Analytics
+
+La fecha de compatibilidad 2025-04-01 del piloto rechaza el modo de redirección error antes de emitir la petición. Se reprodujo NETWORK con el módulo real bajo workerd y datos simulados. El modo manual permite el envío al origen fijo y rechaza respuestas 3xx sin reenviar la credencial. La prueba tests/usage-worker.mjs comprueba medición y redirección 307 en cada ejecución de Checks.

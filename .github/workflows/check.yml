@@ -14,6 +14,7 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm test
+      - run: node tests/usage-worker.mjs
       - run: python3 tests/test_capacity.py
       - run: python3 tests/test_pilot_days.py
       - run: python3 tests/test_shared_usage.py

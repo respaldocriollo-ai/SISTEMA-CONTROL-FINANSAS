@@ -72,7 +72,9 @@ async function read(secret:string,now:number,scope:string):Promise<Result>{
   const signal=AbortSignal.timeout(4500);
   let body;
   try{
-    const res=await fetch("https://api.cloudflare.com/client/v4/graphql",{method:"POST",redirect:"error",
+    // This Workers compatibility date rejects redirect: "error" before I/O.
+    // Manual mode returns 3xx to the !res.ok guard without forwarding the bearer.
+    const res=await fetch("https://api.cloudflare.com/client/v4/graphql",{method:"POST",redirect:"manual",
       headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},signal,
       body:JSON.stringify({query,variables:{account,start:new Date(start).toISOString(),end}})});
     if(res.status===401)return fail("AUTHENTICATION");
