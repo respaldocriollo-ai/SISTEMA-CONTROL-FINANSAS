@@ -1,4 +1,4 @@
-import {usage} from "../usage.ts";
+import {adminUsage} from "../usage.ts";
 import {currencyInfo} from "../currency.ts";
 import {readJsonObject} from "../http.ts";
 import {invitationExpiry} from "./business-days.ts";
@@ -65,7 +65,7 @@ export async function platformInvitationsRoute(request:Request,env:PlatformInvit
     const session=await authenticatedSessionHash(request);
     const credential=await db.prepare(authorized).bind(session,admin).first<{encrypted_secret:string}>();
     if (!credential) return disabled();
-    if(operation==="usage")return json({configured:!!env.CF_ANALYTICS,snapshot:await usage(env.CF_ANALYTICS)});
+    if(operation==="usage")return json(await adminUsage(env.CF_ANALYTICS));
     if(directory){
       const family=url.searchParams.get("family");
       const after=url.searchParams.get("after")??"";

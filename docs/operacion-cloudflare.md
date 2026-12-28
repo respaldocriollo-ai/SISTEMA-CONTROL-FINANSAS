@@ -284,3 +284,20 @@ Después de modificar public/ ejecutar `node scripts/prepare-assets.mjs` y `node
 El administrador puede abrir «Consumo de Cloudflare». Para activar lectura automática, configurar exclusivamente en el Worker piloto un secreto CF_ANALYTICS con JSON de dos campos, account (ID de cuenta) y token (token dedicado de Analytics de solo lectura restringido a esa cuenta). Usar Wrangler secret put interactivo y la configuración local explícita. No reutilizar OAuth de despliegue. La vía manual existente es scripts/shared-usage.py con fecha UTC. Sin secreto o ante errores el panel informa que no tiene medición y continúa el ahorro normal.
 
 Métricas agregadas desde 00:00 UTC con 15 minutos de retraso, caché de hasta 15 minutos por ubicación, sin cron ni escritura en D1. Se aplica el mayor porcentaje de Workers, solicitudes Durable Objects y filas D1 leídas y escritas. El sondeo de diario en segundo plano pasa a un mínimo de 5, 10, 15 o 60 minutos desde 60, 75, 85 o 95 %. Los envíos y consultas explícitas siguen disponibles. Las cifras son orientativas y no garantizan que no se excedan cuotas.
+
+### Diagnóstico privado del monitor
+
+En Administración de plataforma, abrir Consumo de Cloudflare y pulsar Consultar consumo. Solo una sesión de administración autorizada puede leer `GET /api/v1/platform/invitations/usage`. Cuando hay configuración pero falta la medición, la respuesta incluye `diagnostic.code` y `diagnostic.retryAfterSeconds`. El contador indica cuánto puede permanecer el fallo en memoria, no la hora de recuperación del proveedor. Tras ese plazo se puede volver a consultar. Sin configuración se conserva `configured: false`. En caso de éxito se devuelve la medición sin diagnóstico.
+
+| Código | Qué revisar |
+|---|---|
+| CONFIG_JSON, ACCOUNT_FORMAT, TOKEN_FORMAT | Estructura y campos del secreto en el entorno del Worker. Un formato válido no prueba que las credenciales funcionen. |
+| DAY_START | Esperar a que termine la ventana inicial de 15 minutos UTC. |
+| AUTHENTICATION, ACCESS_DENIED | Autenticación rechazada o acceso denegado. Revisar vigencia, recursos autorizados, permisos y restricciones de red. |
+| RATE_LIMIT, UPSTREAM, HTTP_ERROR | Límite de consultas, error del servicio o respuesta HTTP no satisfactoria. |
+| TIMEOUT, NETWORK | Plazo agotado o conexión interrumpida. |
+| GRAPHQL, ACCOUNT_SCOPE, RESPONSE_FORMAT | Error de GraphQL sin categoría reconocida, selección de cuenta no única o formato de respuesta inesperado. |
+| NO_WORKERS_DATA, NO_DURABLE_DATA, NO_D1_DATA, INVALID_METRIC | Serie sin agregado o cifra inválida. No sustituir por cero. |
+| INTERNAL | Fallo interno sin clasificar. |
+
+Compartir únicamente el código. No copiar credenciales, cabeceras, capturas del secreto, respuestas externas ni trazas. El ahorro por actividad sigue funcionando. Las mediciones válidas en caché se aíslan por configuración y día UTC. El diagnóstico no se guarda en la caché compartida ni se entrega a usuarios de caja.

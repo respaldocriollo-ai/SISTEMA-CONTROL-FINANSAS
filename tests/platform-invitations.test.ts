@@ -296,6 +296,10 @@ test("usage snapshot requires active platform credentials and never substitutes 
     assert.deepEqual((await call("/usage",undefined,"b")).body,{enabled:false,invitations:[]});
     assert.equal((await call("/usage",{})).status,405);
     assert.deepEqual((await call("/usage")).body,{configured:false,snapshot:null});
-    assert.deepEqual((await call("/usage",undefined,"a",{CF_ANALYTICS:"bad"})).body,{configured:true,snapshot:null});
+    const invalid=await call("/usage",undefined,"a",{CF_ANALYTICS:"bad"});
+    assert.equal(invalid.body.diagnostic.code,"CONFIG_JSON");
+    assert.equal(invalid.body.snapshot,null);
+    assert.equal(invalid.body.configured,true);
+    assert.deepEqual((await call("/usage",undefined,"b",{CF_ANALYTICS:"bad"})).body,{enabled:false,invitations:[]});
   }finally{sql.close();}
 });

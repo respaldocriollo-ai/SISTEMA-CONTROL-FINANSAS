@@ -15,6 +15,39 @@ const words={
     question:"Revoke this invitation link?",share:"Private link for the new family",missing:"Enter your authenticator code to continue."}
 };
 const node=(tag,text="")=>Object.assign(document.createElement(tag),{textContent:text});
+// Never render free-form upstream error text, even from an unexpected response.
+const diagnostics=new Map(Object.entries({
+  CONFIG_JSON:["Revisa la estructura JSON del secreto.","Check the secret’s JSON structure."],
+  ACCOUNT_FORMAT:["El campo account debe tener 32 caracteres hexadecimales en minúsculas.","The account field requires 32 lowercase hexadecimal characters."],
+  TOKEN_FORMAT:["Revisa el campo token. Debe contener solo la clave, sin espacios ni prefijo Bearer.","Check the token field. Use only the key without spaces or a Bearer prefix."],
+  DAY_START:["La medición comienza después de las 00:15 UTC.","Measurements start after 00:15 UTC."],
+  AUTHENTICATION:["Cloudflare rechazó la autenticación. Revisa la vigencia de la credencial.","Cloudflare rejected authentication. Check credential validity."],
+  ACCESS_DENIED:["Acceso denegado. Revisa permisos, cuenta autorizada y restricciones de IP.","Access denied. Check permissions, account scope and IP restrictions."],
+  RATE_LIMIT:["Cloudflare limitó las consultas. Espera antes de reintentar.","Cloudflare rate-limited the request. Wait before retrying."],
+  UPSTREAM:["El servicio de Cloudflare devolvió un error de servidor.","Cloudflare returned a server error."],
+  HTTP_ERROR:["Cloudflare rechazó la solicitud HTTP.","Cloudflare rejected the HTTP request."],
+  NETWORK:["Se interrumpió la conexión del servidor con Analytics.","The server connection to Analytics failed."],
+  TIMEOUT:["Analytics superó el plazo de 4,5 segundos.","Analytics exceeded the 4.5-second timeout."],
+  RESPONSE_FORMAT:["Analytics devolvió una respuesta con formato inesperado.","Analytics returned an unexpected response format."],
+  GRAPHQL:["GraphQL informó un error. Revisa el acceso a los conjuntos de datos y la consulta.","GraphQL reported an error. Check dataset access and the query."],
+  ACCOUNT_SCOPE:["Revisa que la cuenta seleccionada esté incluida en el permiso de Analytics.","Check whether Analytics permissions cover the selected account."],
+  NO_WORKERS_DATA:["Faltan datos de Workers para el período.","Workers data is missing for the period."],
+  NO_DURABLE_DATA:["Faltan datos de Durable Objects para el período.","Durable Objects data is missing for the period."],
+  NO_D1_DATA:["Faltan datos de D1 para el período.","D1 data is missing for the period."],
+  INVALID_METRIC:["Hay cifras incompletas o inválidas en la medición.","The measurement contains missing or invalid counts."],
+  INTERNAL:["Error interno del monitor.","Internal monitor error."]
+}));
+function showUsageError(meter,diagnostic,es){
+  const messages=diagnostics.get(diagnostic?.code);
+  if(!messages)throw Error();
+  const seconds=diagnostic.retryAfterSeconds;
+  const retry=Number.isInteger(seconds)&&seconds>0&&seconds<=901?
+    (es?" Vuelve a consultar en ":" Check again in ")+seconds+" s.":"";
+  meter.replaceChildren(node("strong",diagnostic.code),node("p",messages[es?0:1]+retry),
+    node("p",es?"El ahorro por actividad sigue activo. Para solicitar ayuda, comparte solo el código.":
+      "Activity-based savings remain active. Share only the code when requesting help."));
+}
+
 export function createPlatform(locale){
   const panel=document.getElementById("platform-panel");
   const summary=panel.querySelector("summary"),guide=node("p"),form=node("form"),label=node("label");
@@ -156,13 +189,13 @@ export function createPlatform(locale){
     try{
       const r=await apiFetch(path+"/usage",{cache:"no-store",signal:AbortSignal.timeout(8000)});
       if(!r.ok)throw Error();
-      const {configured,snapshot}=await r.json();
+      const {configured,snapshot,diagnostic}=await r.json();
       if(turn!==meterTurn||panel.hidden)return;
       if(configured===false){
         meter.textContent=es?"Falta conectar Analytics de solo lectura. Los intervalos de ahorro por actividad ya funcionan.":"Connect read-only Analytics. Activity-based savings are active.";
         return;
       }
-      if(!snapshot)throw Error();
+      if(!snapshot)return showUsageError(meter,diagnostic,es);
       const {level,counts,limits,end}=snapshot;
       const modes=es?["Normal","Ahorro","Ahorro reforzado","Prioridad a operaciones","Ahorro intensivo"]:
         ["Normal","Saving","Extra savings","Prioritize transactions","Maximum savings"];

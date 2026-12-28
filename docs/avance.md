@@ -700,3 +700,9 @@ Telegram confirmó el registro del webhook del piloto con setWebhook y se verifi
 
 - Publicado en el piloto desde 5e9a79e93bd8e8b2e6522230207e2bae88588900, Worker 7ada2026-6d08-4641-a01e-fea38ed935d4, sin migración. Pasaron las 394 pruebas locales y los cuatro grupos de Actions 52219725589. Las pruebas que confundían los dos desplegables administrativos quedaron corregidas en 1087db9 y 5e9a79e. Verificados SHA, manifiesto, 100 archivos, rechazo anónimo del monitor y acceso sintético por contraseña y TOTP sin escrituras financieras.
 - Ensayo de ocho horas simuladas por modo, 240 sondeos activos de caja, 96 de panel, 32 en reposo y cero con pantalla oculta o sin red. Ensayo de fallo de integridad y descarga de un solo archivo, borrador y marca de pendientes conservados. Analytics de cuenta consultado por CLI, sin credencial dedicada en el Worker. El monitor automático de cuotas queda pendiente de ese secreto. Pendiente validación en equipos físicos.
+
+#### Diagnóstico de Analytics · preparación local sin despliegue
+
+- El panel administrativo muestra una categoría predefinida y segundos hasta el próximo intento ante una medición fallida. Los demás usuarios conservan el comportamiento anterior. Las respuestas externas y los valores de configuración quedan fuera del diagnóstico.
+- Verificados localmente npm run check, 396 pruebas sin fallos y scripts/check-platform-recovery.mjs en Chromium. Casos sintéticos de respuestas fallidas, acceso denegado, expiración de caché, configuración cambiada, credenciales ficticias en mensajes y códigos desconocidos. Guía en docs/operacion-cloudflare.md.
+- Sigue pendiente conocer el código del incidente real en el Worker. No se cambió la configuración ni se desplegó esta revisión.
