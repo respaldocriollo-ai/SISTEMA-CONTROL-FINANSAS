@@ -5,7 +5,7 @@ Permisos se comprueban en el servidor. El mapa distingue rutas ya implementadas 
 | Pantalla / control | Acción y contrato | Datos y comprobación |
 |---|---|---|
 | Entrar / Verificar / Confiar | POST /auth/login, /auth/totp, /auth/devices | usuario, sesión, dispositivo; revocación y expiración |
-| Invitar / Aceptar | POST /invitations, /invitations/accept | titular para permisos familiares, titular o administrador familiar para caja de proyecto, caducidad cinco días hábiles; enlace de entrada estable tras alta |
+| Invitar / Aceptar | POST /invitations, /invitations/accept | titular para permisos familiares, titular o administrador familiar para caja de proyecto, caducidad ocho días naturales; enlace de entrada estable tras alta |
 | Seguridad / Restablecer / Revocar | POST /auth/recovery, DELETE /auth/devices/:id | TOTP como única prueba, uso único, revocación y auditoría |
 | Selector / Crear / Renombrar / Archivar proyecto | GET /books, POST /books, PATCH /books/:id | nombre editable, ID estable, familia, moneda, estado y miembros |
 | Titulares / Crear / Editar / Archivar / Reactivar | GET/POST/PATCH /families/:familyId/legal-entities; selector al crear o editar proyecto | código de país de dos letras e identificación por familia; todavía no contrasta códigos con ISO ni identifica RUC con SRI; historial inmutable, solo responsables; no asignar titulares archivados |

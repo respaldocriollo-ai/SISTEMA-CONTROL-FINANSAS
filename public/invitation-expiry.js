@@ -1,10 +1,10 @@
 // Only the server issues and validates a deadline. The UI displays the same
 // instant in local time and removes stale links without polling.
 const words={
-  es:{expires:"Vence",rule:"Cinco días hábiles desde el día siguiente, de lunes a viernes según UTC.",
+  es:{expires:"Vence",rule:"Ocho días completos (192 horas) desde la emisión.",
     expired:"El enlace venció. Si la persona aún necesita acceso, genera otro.",
     gone:"El enlace ya no está pendiente. Comprueba si la persona ya ingresó antes de generar otro."},
-  en:{expires:"Expires",rule:"Five business days starting the next day, Monday through Friday in UTC.",
+  en:{expires:"Expires",rule:"Eight full days (192 hours) from issue.",
     expired:"The link expired. Generate a new one if access is still needed.",
     gone:"This link is no longer pending. Check whether the recipient joined before creating another."}
 };

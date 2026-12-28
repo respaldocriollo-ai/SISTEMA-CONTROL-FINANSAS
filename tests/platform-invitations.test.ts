@@ -191,3 +191,64 @@ test("admin TOTP attempts are bounded",async()=>{
     assert.equal((await call("",{code:await code()})).status,429);
   }finally{sql.close();}
 });
+
+test("directory is restricted, archive restores only active access, never links or other families",async()=>{
+  const {sql,call,code,books}=await setup();
+  try{
+    sql.exec(`INSERT INTO cashier_grants VALUES ('grant','home','one','c','a',1,NULL),('old','home','two','c','a',1,7);
+      INSERT INTO invitations(token_hash,family_id,created_by,role,created_at,expires_at)
+      VALUES ('pending','home','a','reader',1,9999999999999)`);
+    assert.equal((await call("/directory",undefined,"")).status,401);
+    assert.equal((await call("/directory",undefined,"b")).body.enabled,false);
+    assert.equal((await call("/directory?family=home",undefined,"c")).body.members,undefined);
+    const list=await call("/directory");
+    assert.equal(list.body.families.length,2);
+    const people=await call("/directory?family=home");
+    assert.equal(people.body.members.length,3);
+    assert.equal(people.body.members[2].projects,1);
+    assert.doesNotMatch(JSON.stringify(people.body),/Shop|password|currency|cashier_grants/);
+    const input={id:"home",code:await code()};
+    assert.equal((await call("/archive",input,"b")).status,404);
+    assert.equal((await call("/archive",input,"a",{},"https://other.test")).status,403);
+    assert.equal((await call("/archive",input)).status,200);
+    assert.equal((await call("/directory?family=home")).body.members.length,0);
+    assert.equal((await books("__Host-finansas_session="+"b".repeat(64))).length,0);
+    assert.equal((await call("/restore",input)).body.code,"INVALID_TOTP");
+    assert.equal((await call("/restore",{id:"home",code:await code(1)})).status,200);
+    assert.equal((await call("/directory?family=home")).body.members.length,3);
+    assert.equal(sql.prepare("SELECT revoked_at FROM cashier_grants WHERE id='old'").get()!.revoked_at,7);
+    assert.equal(sql.prepare("SELECT COUNT(*) n FROM available_invitations").get()!.n,0);
+    assert.equal(sql.prepare("SELECT revoked_at FROM family_memberships WHERE family_id='away'").get()!.revoked_at,null);
+  }finally{sql.close();}
+});
+
+test("platform removes a collaborator only in the selected family and protects owners",async()=>{
+  const {sql,call,code}=await setup();
+  try{
+    sql.exec("INSERT INTO cashier_grants VALUES ('grant','home','one','c','a',1,NULL)");
+    const input={id:"home",userId:"c",code:await code()};
+    assert.equal((await call("/remove",{...input,id:"away"})).status,409);
+    assert.equal((await call("/remove",input)).status,200);
+    assert.equal((await call("/directory?family=home")).body.members.length,2);
+    assert.equal((await call("/directory?family=away")).body.members.length,1);
+  }finally{sql.close();}
+});
+
+test("expired links can be dismissed without reviving or erasing their audit record",async()=>{
+  const {sql,call,code}=await setup();
+  try{
+    const {id}=await (async()=>{
+      const result=await call("",{code:await code(-1)});
+      assert.equal(result.status,201);
+      return result.body;
+    })();
+    // Move only the fixture's timestamps back, retaining the production trigger.
+    const trigger=sql.prepare("SELECT sql FROM sqlite_schema WHERE name='platform_invitation_end'").get()!.sql;
+    sql.exec("DROP TRIGGER platform_invitation_end; UPDATE platform_invitations SET created_at=1,expires_at=2;");
+    sql.exec(String(trigger));
+    assert.deepEqual((await call("/directory")).body.expired,[{id,expiresAt:2}]);
+    assert.equal((await call("/revoke",{code:await code(),id})).status,200);
+    assert.deepEqual((await call("/directory")).body.expired,[]);
+    assert.equal(sql.prepare("SELECT revoked_reason FROM platform_invitations").get()!.revoked_reason,"admin");
+  }finally{sql.close();}
+});

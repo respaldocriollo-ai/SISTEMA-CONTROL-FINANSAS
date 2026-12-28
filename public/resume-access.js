@@ -9,12 +9,13 @@ const words={
 // Every page belongs to one session. Do not accept a partial result or mix
 // accounts if a second tab changes the shared cookie between requests.
 export async function readWorkspace(request=apiFetch,signal){
-  let session;
+  let session,invitationOnly=false;
   const pages=[];
   const books=await loadBookPages(async path=>{
     const result=await request(path,{signal,redirect:"error",cache:"no-store",headers:{"x-finansas-access":"1"}});
     if(result.status===401)throw Error("SESSION_CHANGED");
     if(!result.ok)return result;
+    if(result.headers.get("x-finansas-family-invitation")==="required")invitationOnly=true;
     const actor=result.headers.get("x-finansas-session-view");
     const scope=result.headers.get("x-finansas-scope-view");
     if(!/^[a-f0-9]{64}$/.test(actor)||!/^[a-f0-9]{64}$/.test(scope))throw Error("VIEW_UNAVAILABLE");
@@ -23,7 +24,7 @@ export async function readWorkspace(request=apiFetch,signal){
     pages.push(scope);
     return result;
   });
-  return {books,view:[session,...pages].join(".")};
+  return {books,...(invitationOnly?{invitationOnly}:{}),view:[session,...pages].join(".")};
 }
 
 export function observeAccess({locale,signedIn,current}){

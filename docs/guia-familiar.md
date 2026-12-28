@@ -7,7 +7,7 @@ El titular o un administrador de la familia pueden dar acceso de caja desde el p
 1. Selecciona el proyecto y prepara una caja por profesional en **Cuentas y rubros**.
 2. Si la colaboradora **ya tiene usuario**, abre **Gestión → Accesos de caja → Autorizar usuario existente**. Si aún no tiene cuenta, usa **Gestión → Invitar → Caja de este proyecto**.
 3. Marca las cajas y los rubros de ingreso o egreso que podrá usar. Hace falta al menos una caja y un rubro, con un máximo de 20 opciones en total. Si solo podrá registrar ingresos, selecciona únicamente rubros de ingreso.
-4. Para una cuenta existente, pulsa **Dar acceso**. Para crear una nueva, pulsa **Generar enlace de cinco días hábiles** y comparte el enlace en privado con una sola persona. Se cuentan los días de lunes a viernes posteriores a la emisión, sin descontar festivos. Consulta el vencimiento mostrado en la pantalla.
+4. Para una cuenta existente, pulsa **Dar acceso**. Para crear una nueva, pulsa **Generar enlace de ocho días naturales** y comparte el enlace en privado con una sola persona. Son 192 horas desde la emisión. Consulta el vencimiento mostrado en la pantalla.
 5. La invitada crea su usuario y contraseña, configura el autenticador y guarda los códigos de respaldo en privado. Si abre la invitación mientras otra persona tiene la sesión iniciada, confirmar el cambio sustituye la cuenta en todas las pestañas de ese navegador. Es preferible abrirla en su propio dispositivo.
 
 ### Cambiar o retirar permisos

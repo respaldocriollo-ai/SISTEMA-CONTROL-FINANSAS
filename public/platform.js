@@ -1,13 +1,13 @@
 import {invitationExpiryNotice,invitationFormat} from "./invitation-expiry.js";
 import {apiFetch} from "./diagnostic-log.js";
 const words={
-  es:{title:"Alta de familias independientes",guide:"Esta invitación crea un hogar independiente. Para añadir una persona a tu familia o proyecto usa Invitar. El enlace dura cinco días hábiles y solo se muestra al generarlo.",
+  es:{title:"Administración de plataforma",guide:"Esta invitación crea un hogar independiente. Para añadir una persona a tu familia o proyecto usa Invitar. El enlace dura ocho días naturales y solo se muestra al generarlo.",
     code:"Código nuevo del autenticador",create:"Generar enlace",copy:"Copiar enlace",copied:"Enlace copiado.",manual:"Selecciona el enlace y cópialo.",revoke:"Revocar",refresh:"Actualizar lista",
     current:"Invitaciones activas",created:"Creada",expires:"Vence",none:"No hay enlaces activos.",busy:"Verificando…",revoked:"Invitación revocada.",
     error:"No se pudo verificar la acción. Consulta la lista antes de repetirla.",INVALID_TOTP:"Usa un código nuevo del autenticador.",RATE_LIMIT:"Demasiados intentos. Espera antes de repetir.",INVITATION_CAPACITY:"Se alcanzó el límite de invitaciones activas.",
     stale:"Este enlace ya se utilizó, venció o se canceló. Actualiza la lista para revisar los demás.",
     question:"¿Revocar este enlace de invitación?",share:"Enlace privado para la nueva familia",missing:"Usa el código del autenticador para continuar."},
-  en:{title:"Onboard independent households",guide:"This invitation creates an independent household. To add someone to your family or project use Invite. The link lasts five business days and appears only when issued.",
+  en:{title:"Platform administration",guide:"This invitation creates an independent household. To add someone to your family or project use Invite. The link lasts eight calendar days and appears only when issued.",
     code:"Fresh authenticator code",create:"Generate link",copy:"Copy link",copied:"Link copied.",manual:"Select and copy the link.",revoke:"Revoke",refresh:"Refresh list",
     current:"Active invitations",created:"Created",expires:"Expires",none:"No active links.",busy:"Verifying…",revoked:"Invitation revoked.",
     error:"Could not verify the action. Check the list before repeating it.",INVALID_TOTP:"Use a new authenticator code.",RATE_LIMIT:"Too many attempts. Try again later.",INVITATION_CAPACITY:"Active invitation limit reached.",
@@ -28,7 +28,105 @@ export function createPlatform(locale){
   create.type="submit";
   status.setAttribute("role","status");
   form.append(label,create);
-  panel.append(guide,form,status,share,copy,heading,list,refresh);
+  const directory=node("section"),expired=node("section");
+  directory.className="platform-directory";
+  expired.className="platform-expired";
+  let reading;
+  function button(text,click,danger=false){
+    const el=node("button",text);
+    el.type="button";
+    el.onclick=click;
+    if(danger)el.className="withdraw";
+    return el;
+  }
+  function clearDirectory(){
+    reading?.abort();
+    reading=null;
+    directory.replaceChildren();
+    expired.replaceChildren();
+  }
+  async function loadDirectory(family=null,after=""){
+    if(panel.hidden || !panel.open)return;
+    clearDirectory();
+    const task=reading=new AbortController();
+    const es=language==="es";
+    const title=node("h3",family?.name??(es?"Familias registradas":"Registered families"));
+    const back=button(es?"Todas las familias":"All families",()=>loadDirectory());
+    directory.append(title);
+    if(family || after)directory.append(back);
+    const note=node("p",w.busy);
+    note.setAttribute("role","status");
+    directory.append(note);
+    const params=new URLSearchParams();
+    if(family)params.set("family",family.id);
+    if(after)params.set("after",after);
+    try{
+      const response=await apiFetch(path+"/directory?"+params,{cache:"no-store",signal:task.signal,redirect:"error"});
+      const data=await response.json();
+      if(task!==reading)return;
+      if(response.status===401 || data.enabled===false){reset();return;}
+      if(!response.ok)throw Error();
+      const rows=family?data.members:data.families;
+      note.textContent=rows.length?(es?"Solo se muestran identidades y permisos.":"Only identities and access are shown."):(es?"Sin registros.":"No records.");
+      const roles=es?{owner:"Titular",administrator:"Administración familiar",reader:"Lectura"}:
+        {owner:"Owner",administrator:"Family administrator",reader:"Reader"};
+      for(const row of rows){
+        const card=node("article"),info=node("div"),name=node("strong",family?row.username:row.name);
+        card.append(info);
+        info.append(name);
+        if(family){
+          const details=[roles[row.role],row.projects?(es?"Colaborador · proyectos ":"Collaborator · projects ")+row.projects:"",
+            row.disabled?(es?"Deshabilitado":"Disabled"):""].filter(Boolean);
+          info.append(node("p",details.join(" · ")));
+          if(row.role!=="owner") card.append(button(es?"Retirar acceso":"Remove access",()=>
+            change("remove",family.id,row.id,es?"Retirar todos los accesos de "+row.username+" en "+family.name+" únicamente.":"Remove all access for "+row.username+" in "+family.name+" only.",family),true));
+        }else{
+          info.append(node("p",row.archived?(es?"Eliminada · historial conservado":"Removed · history retained"):
+            (es?"Integrantes ":"Members ")+row.members+(es?" · Colaboradores ":" · Collaborators ")+row.collaborators));
+          if(!row.archived)card.append(button(es?"Ver personas":"View people",()=>loadDirectory(row)));
+          const question=row.archived?(es?"Restaurar los permisos anteriores de ":"Restore previous access to "):
+            (es?"Eliminar del servicio y retirar todos los accesos e invitaciones pendientes sin borrar la contabilidad de ":
+              "Remove all access and outstanding invitations while keeping the ledger of ");
+          card.append(button(row.archived?(es?"Restaurar":"Restore"):(es?"Eliminar familia":"Remove family"),()=>
+            change(row.archived?"restore":"archive",row.id,null,question+row.name+" ("+row.id+")"),!row.archived));
+        }
+        directory.append(card);
+      }
+      if(data.more)directory.append(button(es?"Siguientes":"Next",()=>loadDirectory(family,rows.at(-1).id)));
+      if(data.expired?.length){
+        expired.append(node("h4",es?"Invitaciones vencidas":"Expired invitations"),
+          node("p",es?"Retira el enlace vencido y genera uno nuevo arriba si aún hace falta.":"Dismiss the expired link and create a new one above if needed."));
+        for(const row of data.expired){
+          const line=node("article",invitationFormat(language).format(row.expiresAt)+" · "+row.id.slice(0,8));
+          line.append(button(es?"Quitar de la lista":"Dismiss",()=>change("revoke",row.id,null,w.question)));
+          expired.append(line);
+        }
+      }
+    }catch{if(task===reading)note.textContent=w.error;}
+  }
+  async function change(action,id,userId,question,family=null){
+    if(current || !window.confirm(question))return;
+    const pin=window.prompt(w.code);
+    if(pin===null)return;
+    if(!/^\d{6}$/.test(pin)){status.textContent=w.INVALID_TOTP;status.scrollIntoView();return;}
+    const task=current=new AbortController();
+    render();
+    status.textContent=w.busy;
+    try{
+      const response=await apiFetch(path+"/"+action,{method:"POST",headers:{"content-type":"application/json"},
+        body:JSON.stringify({code:pin,id,...(userId?{userId}:{})}),signal:task.signal,redirect:"error",cache:"no-store"});
+      const data=await response.json();
+      if(current!==task)return;
+      if(!response.ok)throw Error(data.code);
+      status.textContent=language==="es"?"Cambio guardado.":"Change saved.";
+      await loadDirectory(family);
+    }catch(e){
+      if(current===task)status.textContent=["INVALID_TOTP","RATE_LIMIT"].includes(e.message)?w[e.message]:w.error;
+    }finally{
+      if(current===task){current=null;render();status.scrollIntoView({block:"nearest"});}
+    }
+  }
+  panel.append(guide,form,status,share,copy,heading,list,refresh,expired,directory);
   const deadline=invitationExpiryNotice(copy,hideLink,render);
   function hideLink(){
     deadline.clear();
@@ -37,6 +135,7 @@ export function createPlatform(locale){
     link.value="";
   }
   function reset(){
+    clearDirectory();
     current?.abort();
     current=null;
     code.value="";
@@ -51,6 +150,7 @@ export function createPlatform(locale){
     if(language!==locale()){
       language=locale();
       w=words[language];
+      if(panel.open)void loadDirectory();
       summary.textContent=w.title;
       guide.textContent=w.guide;
       label.replaceChildren(w.code,code);
@@ -66,7 +166,7 @@ export function createPlatform(locale){
     list.replaceChildren();
     if(!entries.length) list.append(node("li",w.none));
     for(const row of entries){
-      const item=node("li",w.created+" "+format(row.createdAt)+" · "+w.expires+" "+format(row.expiresAt)+" ");
+      const item=node("li",row.id.slice(0,8)+" · "+w.created+" "+format(row.createdAt)+" · "+w.expires+" "+format(row.expiresAt)+" ");
       const revoke=node("button",w.revoke);
       revoke.type="button";
       revoke.disabled=!!current;
@@ -108,6 +208,8 @@ export function createPlatform(locale){
         entries=data.invitations;
         if(active && !entries.some(row=>row.id===active)) deadline.unavailable();
         panel.hidden=false;
+        if(!document.querySelector("#books option"))panel.open=true;
+        if(panel.open)void loadDirectory();
       }else if(id){
         if(!data.revoked || data.id!==id) throw Error();
         if(id===active) hideLink();
@@ -138,7 +240,7 @@ export function createPlatform(locale){
     try{await navigator.clipboard.writeText(value);if(value===link.value) status.textContent=w.copied;}
     catch{if(value===link.value){link.select();status.textContent=w.manual;}}
   };
-  panel.ontoggle=()=>{if(!panel.open){code.value="";hideLink();}};
+  panel.ontoggle=()=>{if(!panel.open){code.value="";hideLink();clearDirectory();}else void loadDirectory();};
   reset();
   return {render,reset,open(){reset();void call();}};
 }

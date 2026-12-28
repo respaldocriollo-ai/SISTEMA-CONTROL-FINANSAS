@@ -139,7 +139,7 @@ const topics = {
     invite: ["Dar acceso a una asistente", [
       "Si la persona ya tiene usuario, usa Accesos de caja para autorizarla sin crear otra identidad. Ese permiso no retira otros accesos familiares que ya tenga.",
       "En el proyecto, genera una invitación de caja. Marca las cajas y rubros que puede usar esa persona.",
-      "La invitación dura cinco días hábiles. Después del alta puede volver desde la página estable de Finansas.",
+      "La invitación dura ocho días naturales. Después del alta puede volver desde la página estable de Finansas.",
       "En Enlaces pendientes, compara el proyecto y la hora de creación antes de pulsar Cancelar enlace.",
       "Si eres propietario, abre Miembros de la familia para retirar a un lector o administrador con el autenticador. En el historial puedes ver quién retiró el acceso y cuándo.",
     ]],
@@ -308,7 +308,7 @@ const topics = {
     invite: ["Grant access to a cash desk", [
       "If the person already has an account, use Cashier access instead of creating another identity. Cashier permissions do not revoke existing household access.",
       "Create a cash desk invitation in the project and choose the accounts and categories the assistant can use.",
-      "The invitation lasts five business days. After signing up, the assistant can return from the permanent Finansas page.",
+      "The invitation lasts eight calendar days. After signing up, the assistant can return from the permanent Finansas page.",
       "In Pending links, check the project and creation time before selecting Cancel link.",
       "Owners can open Family members and use their authenticator to remove a reader or administrator. History shows who removed access and when.",
     ]],

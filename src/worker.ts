@@ -186,9 +186,12 @@ export default {
           const members = await familyMembersRoute(request, { DB: env.DB, TOTP_KEY: env.TOTP_KEY }, new Headers(headers));
           if (members) return members;
         }
-        if (path==="/api/v1/families") return (await familyRoute(request,env.DB,new Headers(headers)))!;
+        if (path==="/api/v1/families") return (await familyRoute(request,env.DB,new Headers(headers),!!env.PLATFORM_ADMIN_ID))!;
         const books = await booksRoute(request, env.DB, new Headers(headers));
-        if (books) return books;
+        if (books) {
+          if(env.PLATFORM_ADMIN_ID && books.ok)books.headers.set("x-finansas-family-invitation","required");
+          return books;
+        }
         const legalEntityHistory = await bookLegalEntityHistoryRoute(request, env.DB, new Headers(headers));
         if (legalEntityHistory) return legalEntityHistory;
         const templates = await categoryTemplatesRoute(request, env.DB, new Headers(headers));

@@ -426,3 +426,18 @@ body.access-covered > :not(#resume-access) { visibility:hidden !important; }
 #calendar-list-mode[aria-pressed="false"] { background: var(--well); color: var(--accent); }
 #calendar-date { scroll-margin-block: 4rem; }
 #calendar-keys { margin-block: .6rem; }
+
+#platform-panel :is(.platform-directory,.platform-expired):not(:empty) {
+  margin-top:1.4rem; padding-top:1rem; border-top:1px solid var(--line);
+}
+#platform-panel article {
+  display:flex; flex-wrap:wrap; align-items:center; gap:.75rem;
+  margin-block:.8rem; padding:1rem; background:var(--well); color:var(--text);
+  border:1px solid var(--line); border-radius:1rem; box-shadow:var(--shadow);
+  overflow-wrap:anywhere;
+}
+#platform-panel article > div { flex:1 1 14rem; min-width:0; }
+#platform-panel article p { margin:.35rem 0 0; color:var(--muted); }
+#platform-panel article button { width:auto; max-width:100%; margin:0; }
+#platform-panel button.withdraw { background:var(--well); color:var(--warning); border:1px solid currentColor; }
+@media(max-width:540px){ #platform-panel article button { width:100%; } }

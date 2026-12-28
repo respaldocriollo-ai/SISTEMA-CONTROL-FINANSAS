@@ -5,7 +5,7 @@ import {authenticatedUser} from "./identity/routes.ts";
 import {tokenHash} from "./identity/crypto.ts";
 
 // Only an existing owner can start an independent household. No membership is inherited.
-export async function familyRoute(request:Request, db:Database, headers:Headers) {
+export async function familyRoute(request:Request, db:Database, headers:Headers, invitationOnly=false) {
   const url=new URL(request.url);
   if(url.pathname!=="/api/v1/families") return;
   const error=(code:string,status:number)=>Response.json({code,requestId:headers.get("x-request-id")},{status,headers});
@@ -13,6 +13,7 @@ export async function familyRoute(request:Request, db:Database, headers:Headers)
   if(!actor) return error("AUTH_REQUIRED",401);
   if(request.method!=="POST") return error("METHOD_NOT_ALLOWED",405);
   if(request.headers.get("origin")!==url.origin) return error("ORIGIN_REQUIRED",403);
+  if(invitationOnly)return error("PLATFORM_INVITATION_REQUIRED",403);
   const key=request.headers.get("idempotency-key");
   if(!key || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(key)) {
     return error("IDEMPOTENCY_KEY_REQUIRED",400);

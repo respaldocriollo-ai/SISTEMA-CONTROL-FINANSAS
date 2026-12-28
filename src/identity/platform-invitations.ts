@@ -36,7 +36,7 @@ const authorized=`SELECT u.id,t.encrypted_secret FROM users u
 
 export async function platformInvitationsRoute(request:Request,env:PlatformInvitationEnvironment,headers:Headers) {
   const url=new URL(request.url);
-  const route=/^\/api\/v1\/platform\/invitations(?:\/(enroll|confirm|revoke))?$/.exec(url.pathname);
+  const route=/^\/api\/v1\/platform\/invitations(?:\/(enroll|confirm|revoke|directory|archive|restore|remove))?$/.exec(url.pathname);
   if (!route) return;
   const operation=route[1];
   const db=env.DB;
@@ -44,12 +44,13 @@ export async function platformInvitationsRoute(request:Request,env:PlatformInvit
   const error=(code:string,status=400)=>json({code,requestId:headers.get("x-request-id")},status);
   const unavailable=()=>error("INVITATION_UNAVAILABLE",404);
   const disabled=()=>request.method==="GET"?json({enabled:false,invitations:[]}):error("NOT_FOUND",404);
-  if (url.search) return error("INVALID_INPUT");
-  if (request.method!=="POST" && !(request.method==="GET" && !operation)) return error("METHOD_NOT_ALLOWED",405);
+  const directory=operation==="directory";
+  if (url.search && !directory) return error("INVALID_INPUT");
+  if (directory ? request.method!=="GET" : request.method!=="POST" && !(request.method==="GET" && !operation)) return error("METHOD_NOT_ALLOWED",405);
   if (request.method==="POST" && request.headers.get("origin")!==url.origin) return error("ORIGIN_REQUIRED",403);
   const admin=env.PLATFORM_ADMIN_ID;
   const epoch=env.PLATFORM_INVITATION_EPOCH;
-  const management=!operation || operation==="revoke";
+  const management=operation!=="enroll" && operation!=="confirm";
   const actor=management?await authenticatedUser(request,db):null;
   if (management && !actor) return error("AUTH_REQUIRED",401);
   if (typeof admin!=="string" || !id.test(admin) || (epoch!==undefined && (typeof epoch!=="string" || !id.test(epoch))) ||
@@ -61,6 +62,29 @@ export async function platformInvitationsRoute(request:Request,env:PlatformInvit
     const session=await authenticatedSessionHash(request);
     const credential=await db.prepare(authorized).bind(session,admin).first<{encrypted_secret:string}>();
     if (!credential) return disabled();
+    if(directory){
+      const family=url.searchParams.get("family");
+      const after=url.searchParams.get("after")??"";
+      if((family!==null && !id.test(family)) || (after && !id.test(after)))return error("INVALID_INPUT");
+      if(family){
+        const {results}=await db.prepare(`WITH people AS (
+          SELECT user_id,role,0 AS projects FROM family_memberships WHERE family_id=? AND revoked_at IS NULL AND user_id>?
+          UNION ALL SELECT user_id,NULL,count(*) FROM cashier_grants WHERE family_id=? AND revoked_at IS NULL AND user_id>? GROUP BY user_id
+        ) SELECT u.id,u.username,max(p.role) AS role,sum(p.projects) AS projects,u.disabled_at IS NOT NULL AS disabled
+          FROM people p JOIN users u ON u.id=p.user_id WHERE EXISTS(SELECT 1 FROM (${authorized}))
+          GROUP BY u.id ORDER BY u.id LIMIT 26`).bind(family,after,family,after,session,admin).all();
+        return json({members:results.slice(0,25),more:results.length>25});
+      }
+      const {results}=await db.prepare(`SELECT f.id,f.name,a.family_id IS NOT NULL AS archived,
+        (SELECT count(*) FROM family_memberships m WHERE m.family_id=f.id AND m.revoked_at IS NULL) AS members,
+        (SELECT count(DISTINCT user_id) FROM cashier_grants g WHERE g.family_id=f.id AND g.revoked_at IS NULL) AS collaborators
+        FROM families f LEFT JOIN platform_archives a ON a.family_id=f.id
+        WHERE f.id>? AND EXISTS(SELECT 1 FROM (${authorized})) ORDER BY f.id LIMIT 26`).bind(after,session,admin).all();
+      const expired=await db.prepare(`SELECT id,expires_at AS expiresAt FROM platform_invitations
+        WHERE issuer_id=? AND scope_hash=? AND revoked_at IS NULL AND consumed_at IS NULL AND expires_at<=?
+        AND EXISTS(SELECT 1 FROM (${authorized})) ORDER BY expires_at,id LIMIT 30`).bind(admin,scope,now,session,admin).all();
+      return json({families:results.slice(0,25),more:results.length>25,expired:expired.results});
+    }
     if (request.method==="GET") {
       const {results}=await db.prepare(`SELECT p.id,p.created_at AS createdAt,p.expires_at AS expiresAt
         FROM available_platform_invitations p JOIN (${authorized}) a ON a.id=p.issuer_id
@@ -68,19 +92,26 @@ export async function platformInvitationsRoute(request:Request,env:PlatformInvit
       return json({enabled:true,invitations:results});
     }
     const input=await readJsonObject(request,512);
-    const {code,id:target}=input;
-    if (!validCode(code) || Object.keys(input).length!==(operation?2:1) ||
+    const {code,id:target,userId}=input;
+    if (!validCode(code) || Object.keys(input).length!==(operation==="remove"?3:operation?2:1) ||
+        (operation==="remove" && (typeof userId!=="string" || !id.test(userId))) ||
         (operation && (typeof target!=="string" || !id.test(target)))) return error("INVALID_INPUT");
     if (!await allowAttempt(db,"platform:"+admin,now,5)) return error("RATE_LIMIT",429);
     const secret=await decryptTotp(credential.encrypted_secret,env.TOTP_KEY,admin);
     const step=await matchingStep(secret,code,now);
     if (step===null) return error("INVALID_TOTP",401);
     try {
+      if((operation==="archive" || operation==="restore" || operation==="remove") && typeof target==="string"){
+        const event=await db.prepare(`INSERT INTO platform_actions(id,actor,family_id,target,action,at_ms,step)
+          SELECT ?,a.id,f.id,?,?,?,? FROM families f JOIN (${authorized}) a ON a.encrypted_secret=?
+          WHERE f.id=? RETURNING id`).bind(crypto.randomUUID(),operation==="remove"?String(userId):null,
+            operation,now,step,session,admin,credential.encrypted_secret,target).first();
+        return event?json({changed:true}):error("NOT_FOUND",404);
+      }
       if (operation==="revoke" && typeof target==="string") {
         const revoked=await db.prepare(`UPDATE platform_invitations
           SET revoked_at=?,revoked_step=?,revoked_reason='admin'
           WHERE id=? AND scope_hash=? AND issuer_id=? AND revoked_at IS NULL AND consumed_at IS NULL
-            AND expires_at>unixepoch('subsec')*1000
             AND EXISTS(SELECT 1 FROM (${authorized}) WHERE encrypted_secret=?) RETURNING id`)
           .bind(now,step,target,scope,admin,session,admin,credential.encrypted_secret).first();
         return revoked?json({id:target,revoked:true}):unavailable();
@@ -92,6 +123,7 @@ export async function platformInvitationsRoute(request:Request,env:PlatformInvit
         .bind(invite,await tokenHash(token),scope,now,expiresAt,step,session,admin,credential.encrypted_secret).first();
       return saved?json({id:invite,path:"/#family-invitation="+token,expiresAt},201):error("NOT_FOUND",404);
     } catch (cause) {
+      if (cause instanceof Error && cause.message.includes("STALE_ACCESS")) return error("STALE_ACCESS",409);
       if (cause instanceof Error && cause.message.includes("INVALID_TOTP")) return error("INVALID_TOTP",401);
       if (cause instanceof Error && cause.message.includes("INVITATION_CAPACITY")) return error("INVITATION_CAPACITY",422);
       if (cause instanceof Error && cause.message.includes("INVITATION_UNAVAILABLE")) return unavailable();

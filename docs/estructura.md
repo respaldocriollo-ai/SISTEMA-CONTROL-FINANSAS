@@ -26,7 +26,7 @@ El diagrama incluye alcance futuro. El simulador de financiación no registra cu
 
 | Módulo | Funciones y destino de los datos |
 |---|---|
-| Identidad | Invitación de cinco días hábiles, ruta de ingreso estable, TOTP por QR, dispositivo confiable seis meses y códigos de respaldo de un uso. Sin correo ni preguntas personales para recuperar acceso. |
+| Identidad | Invitación de ocho días naturales, ruta de ingreso estable, TOTP por QR, dispositivo confiable seis meses y códigos de respaldo de un uso. Sin correo ni preguntas personales para recuperar acceso. |
 | Proyectos | Crear, editar, archivar, conceder permisos y elegir rubros opcionales de hogar o negocio. Los identificadores históricos permanecen estables. |
 | Caja, diario y auditoría | Registrar actividades, ingresos, gastos, notas y pagos mixtos. El cierre compara efectivo contado con esperado; transferencia y tarjeta se concilian por separado. Una fecha efectiva anterior exige motivo y queda junto a fecha real, actor y evento para informar a responsables. Un periodo cerrado requiere ajuste autorizado y auditable. |
 | Contabilidad general | Partida doble, conciliación, mayor y balances, inventario, documentos internos, cuentas por cobrar/pagar, préstamos, tarjetas, inversiones, presupuestos y calendario. |

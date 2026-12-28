@@ -44,6 +44,11 @@ export async function checkPlatform(owner,fixture,step){
     await owner.locator("#books option").first().waitFor({state:"attached"});
     assert.doesNotMatch(await owner.innerText("#books"),/Hogar independiente/);
     await panel.locator("summary").click();
+    const family=panel.locator(".platform-directory article").filter({hasText:"Familia nueva"});
+    await family.getByText("Ver personas").click();
+    await panel.locator(".platform-directory strong").filter({hasText:"newhousehold"}).waitFor();
+    assert.ok(await page.locator("#new-family").isHidden());
+    assert.equal(await page.evaluate(async()=> (await fetch("/api/v1/families",{method:"POST",headers:{"content-type":"application/json"},body:"{}"})).status),403);
     assert.equal(await panel.locator("li button").count(),0);
     await freshCode();
     await panel.locator("[type=submit]").click();

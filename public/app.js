@@ -30,7 +30,7 @@ const messages = {
     inviteFamilyWarning: "Este permiso incluye el hogar y los proyectos familiares. Para personal de caja, abre el proyecto y elige Caja de este proyecto.",
     inviteLoading: "Cargando cajas y rubros…", inviteMissing: "Crea al menos una caja y un rubro activo en Cuentas y rubros.",
     inviteAdmin: "Administración de toda la familia", inviteCashier: "Caja de este proyecto",
-    inviteAccounts: "Selecciona las cajas y los rubros permitidos", inviteButton: "Generar enlace de cinco días hábiles",
+    inviteAccounts: "Selecciona las cajas y los rubros permitidos", inviteButton: "Generar enlace de ocho días naturales",
     inviteLink: "Copia el enlace de invitación", inviteError: "No se pudo generar la invitación.",
     username: "Usuario",
     password: "Contraseña",
@@ -64,7 +64,7 @@ const messages = {
     inviteFamilyWarning: "This includes the household and family projects. For cashiers, open the project and choose Cash desk for this project.",
     inviteLoading: "Loading accounts and categories…", inviteMissing: "Create at least one active cash account and category in Accounts and categories.",
     inviteAdmin: "Family-wide administration", inviteCashier: "Cash desk for this project",
-    inviteAccounts: "Select the permitted cash accounts and categories", inviteButton: "Generate five-business-day link",
+    inviteAccounts: "Select the permitted cash accounts and categories", inviteButton: "Generate eight-day link",
     inviteLink: "Copy the invitation link", inviteError: "Could not generate the invitation.",
     username: "Username",
     password: "Password",
@@ -148,6 +148,7 @@ inviteInstructions.id = "invite-instructions";
 inviteForm.elements.role.setAttribute("aria-describedby", inviteInstructions.id);
 inviteScope.before(inviteInstructions);
 const consolidation = createConsolidation(() => locale.value);
+let invitationOnly=false;
 const familyPanel=createFamilyPanel(()=>locale.value,book=>showWorkspace(bookKey(book)));
 const cashierAccess = createCashierAccess(() => locale.value);
 const help = createHelp(() => locale.value);
@@ -162,7 +163,7 @@ function selectBook(book) {
   telegramProfile.selectBook(book);
   help.open(book);
   cashierAccess.open(book);
-  familyPanel.open(book);
+  familyPanel.open(invitationOnly?undefined:book);
   familyMembers.open(book);
   consolidation.open(book);
   const canInviteStaff = book?.kind === "project" && ["owner", "administrator"].includes(book.role);
@@ -286,8 +287,9 @@ async function showWorkspace(selectedKey) {
   workspace.hidden = false;
   books.replaceChildren();
   try {
-    const {books:data,view} = await readWorkspace();
+    const {books:data,view,invitationOnly:required} = await readWorkspace();
     if (version!==workspaceVersion) return;
+    invitationOnly=!!required;
     accessView=view;
     availableBooks = data;
     const groups = new Map();

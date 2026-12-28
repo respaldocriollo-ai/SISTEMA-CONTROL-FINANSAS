@@ -8,7 +8,7 @@ const {chromium}=createRequire(import.meta.url)("playwright-core");
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH??"/usr/bin/chromium"});
 const origin="http://127.0.0.1";
 const createdAt=Date.parse("2026-07-04T18:00:00Z"),expiresAt=invitationExpiry(createdAt);
-assert.equal(expiresAt,Date.parse("2026-07-10T18:00:00Z"));
+assert.equal(expiresAt,Date.parse("2026-07-12T18:00:00Z"));
 const entry={id:"a".repeat(32),role:"reader",createdAt,expiresAt};
 let team={invitations:[entry]},errors=[];
 try{
@@ -46,7 +46,7 @@ try{
   await page.click("#invite-button");
   const label=page.locator("#invite-link-row + p"),input=page.locator("#invite-link");
   await input.waitFor();
-  assert.match(await label.innerText(),/Vence.*10 jul 2026.*13:00:00 GMT-5/);
+  assert.match(await label.innerText(),/Vence.*12 jul 2026.*13:00:00 GMT-5/);
   const pending=page.locator("#pending-invitations");
   await pending.locator("summary").click();
   await pending.locator("li b").waitFor();
@@ -69,7 +69,7 @@ try{
   await platform.locator("form button").click();
   const second=platform.locator("[name=invite]");
   await second.waitFor();
-  await platform.getByText(/Expires.*Five business days/).waitFor();
+  await platform.getByText(/Expires.*Eight full days/).waitFor();
   await page.clock.fastForward(61000);
   for(const field of [input,second]){
     assert.equal(await field.inputValue(),"");

@@ -47,13 +47,13 @@ Una vez que responda `GET /api/v1/health`, ejecutar `npm run smoke:auth` en otra
 
 ### Dispositivo perdido
 
-Las invitaciones nuevas vencen a los cinco días hábiles, contando de lunes a viernes sin feriados. Un propietario puede consultar y bloquear dispositivos de otro miembro de su familia o de una cuenta de caja activa mediante `GET/DELETE /api/v1/device-management`, con `familyId`. El bloqueo corta las sesiones vinculadas al dispositivo y rechaza el token revocado. El sistema identifica el navegador por su credencial de confianza; no identifica físicamente un teléfono que borró sus datos.
+Las invitaciones nuevas vencen a los ocho días naturales (192 horas). Un propietario puede consultar y bloquear dispositivos de otro miembro de su familia o de una cuenta de caja activa mediante `GET/DELETE /api/v1/device-management`, con `familyId`. El bloqueo corta las sesiones vinculadas al dispositivo y rechaza el token revocado. El sistema identifica el navegador por su credencial de confianza; no identifica físicamente un teléfono que borró sus datos.
 
 `POST /api/v1/device-management?familyId=…` genera un enlace de reemplazo de un uso y 24 horas. Está ligado al usuario y al permiso vigente del propietario. El destinatario verifica la contraseña actual, configura y confirma el nuevo TOTP y nombra el dispositivo. La confirmación registra el nuevo dispositivo de confianza, invalida las sesiones, dispositivos y respaldos anteriores, y emite respaldos nuevos. Dos propietarios de la misma familia se pueden ayudar mutuamente. Conserva su contraseña; los respaldos personales siguen siendo el camino alternativo.
 
 ### Invitación directa a caja y cierre
 
-El dueño puede emitir una invitación de cinco días hábiles de tipo `cashier`, asociada a un proyecto y a cuentas y rubros explícitos. Al aceptarla se crean la cuenta y la concesión de caja, sin membresía familiar. Si se revoca al emisor, se archiva el proyecto o se archiva un rubro vinculado, la invitación deja de estar disponible.
+El dueño puede emitir una invitación de ocho días naturales de tipo `cashier`, asociada a un proyecto y a cuentas y rubros explícitos. Al aceptarla se crean la cuenta y la concesión de caja, sin membresía familiar. Si se revoca al emisor, se archiva el proyecto o se archiva un rubro vinculado, la invitación deja de estar disponible.
 
 `POST /entries` admite hasta diez pagos por API (dos en la pantalla inicial), cada uno con `accountId`, `method` y `amountMinor`. Deben cuadrar con el total y todos los destinos deben estar autorizados. `attendanceRecord` es opcional y por defecto falso; si es verdadero, el asiento debe ser un ingreso con pagos explícitos (sin `unspecified` ni `card`) y todas las líneas deben quedar en la misma caja profesional. La migración 0024 registra esa marca en el asiento inmutable. Los asientos antiguos conservan método sin clasificar; no se presupone efectivo. La deduplicación cubre el desglose de pagos y la marca de atención, y las partidas siguen equilibradas.
 
