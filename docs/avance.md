@@ -715,3 +715,6 @@ Telegram confirmó el registro del webhook del piloto con setWebhook y se verifi
 #### Corrección del fallo NETWORK en Analytics
 
 La fecha de compatibilidad 2025-04-01 del piloto rechaza el modo de redirección error antes de emitir la petición. Se reprodujo NETWORK con el módulo real bajo workerd y datos simulados. El modo manual permite el envío al origen fijo y rechaza respuestas 3xx sin reenviar la credencial. La prueba tests/usage-worker.mjs comprueba medición y redirección 307 en cada ejecución de Checks.
+
+- Piloto publicado desde ad3a8696c66a5df694f9ead52bf6c37c805e59ab, versión 89eec441-b371-4da5-8878-226a23445545. Sin migraciones ni cambios de secretos. Actions 52222746768 aprobó las cuatro suites, incluida la regresión de workerd. Se verificaron SHA, manifiesto, 100 archivos y rechazo anónimo.
+- Prueba real del piloto con la cuenta sintética de caja y TOTP. El monitor privado siguió restringido. La primera sincronización inició la medición y la segunda devolvió un nivel de consumo válido en x-finansas-pressure. Sesión cerrada, sin escribir movimientos. No se accedió a la pantalla privada del administrador.
