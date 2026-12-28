@@ -6,7 +6,11 @@ export async function checkPlatform(owner,fixture,step){
   const origin=new URL(owner.url()).origin;
   assert.equal(new URL(origin).hostname,"127.0.0.1");
   const panel=owner.locator("#platform-panel");
-  await panel.locator("summary").click();
+  await panel.locator(":scope > summary").click();
+  const usage=panel.getByText("Consumo de Cloudflare",{exact:true});
+  await usage.click();
+  await panel.getByText(/Falta conectar Analytics/).waitFor();
+  await usage.click();
   async function freshCode(){
     const delay=step*30000-Date.now();
     if(delay>=0) await new Promise(resolve=>setTimeout(resolve,delay+250));
@@ -43,7 +47,7 @@ export async function checkPlatform(owner,fixture,step){
     await owner.reload();
     await owner.locator("#books option").first().waitFor({state:"attached"});
     assert.doesNotMatch(await owner.innerText("#books"),/Hogar independiente/);
-    await panel.locator("summary").click();
+    await panel.locator(":scope > summary").click();
     const family=panel.locator(".platform-directory article").filter({hasText:"Familia nueva"});
     await family.getByText("Ver personas").click();
     await panel.locator(".platform-directory strong").filter({hasText:"newhousehold"}).waitFor();
@@ -67,7 +71,7 @@ export async function checkPlatform(owner,fixture,step){
     assert.equal(await field.inputValue(),"");
     assert.equal(await panel.locator("li button").count(),0);
     await owner.reload();
-    await panel.locator("summary").click();
+    await panel.locator(":scope > summary").click();
     assert.equal(await panel.locator("li button").count(),0);
     console.log("Fresh MFA, revocation, link cleanup and persistence verified.");
     console.log("Independent household activation, separate books and consumed invitation verified.");

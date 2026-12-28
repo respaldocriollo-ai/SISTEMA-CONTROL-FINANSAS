@@ -34,7 +34,7 @@ try{
   const text=await page.locator("body").innerText();
   assert.match(text,/sample · 24 h/);
   assert.doesNotMatch(text,/192 horas/);
-  await page.locator("summary").click();
+  await page.locator("#platform-panel > summary").click();
   await page.waitForFunction(()=>!document.querySelector("[name=invite]").value);
   console.log("Private device recovery link and expiry OK");
 }finally{await browser.close();}
