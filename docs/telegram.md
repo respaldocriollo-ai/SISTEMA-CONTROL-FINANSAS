@@ -2,15 +2,25 @@
 
 [Propuesta de mejoras antes de la 1.0](telegram-antes-de-v1.md) · alcance, configuración y pruebas pendientes.
 
-El módulo `src/integrations/telegram.ts` interpreta comandos de un chat privado ya vinculado. Produce texto o una propuesta de trabajo. El motor está aislado de la red. El adaptador HTTP, la persistencia en D1 y Mi Telegram se prueban con mensajes sintéticos. No hay conexión real habilitada ni constancia de entregas a terceros.
+El módulo `src/integrations/telegram.ts` interpreta mensajes de un chat privado ya vinculado. Produce texto o una propuesta de trabajo. El motor está aislado de la red. El adaptador HTTP, la persistencia en D1 y Mi Telegram se prueban con mensajes sintéticos. La conexión está habilitada en el piloto. La prueba local comprueba la respuesta del webhook. Solo la recepción en un chat real confirma la entrega de Telegram.
 
-## Configuración nueva con 0058
+## Menú de conversación
+
+Envía **Hola** o **Menú** para ver los botones de tu perfil. Si Telegram oculta el teclado, usa el icono de teclado del bot junto al campo de escritura. **Ayuda** ofrece ejemplos. Si no aparece una tarea, revisa los permisos del espacio. Los comandos de referencia siguen disponibles como atajos.
+
+- «Estoy haciendo una venta» abre un ingreso. «Atendí a alguien» permite registrar un cobro que también suma una atención. «Pagué la luz» abre un gasto. Revisa el espacio, la caja, el rubro y el método. El importe puede introducirse antes o después del método. Solo el botón **Confirmar** del borrador o su comando exacto autorizan el asiento. Comprueba el diario si dudas del resultado.
+- «¿Cuánto vendimos la semana pasada?» consulta ingresos, gastos y resultado en el calendario local del espacio. Si hay varios espacios, elige uno y después el período. También puedes tocar **Ver resumen**. Hay seis opciones de período, incluido ayer. La semana comienza el lunes.
+- Si el bot no entiende la solicitud, muestra las opciones habilitadas. La interpretación local admite variantes comunes y tiene límites. No aprende ni conserva un historial de frases para entrenamiento. Evita incluir datos personales, claves o información clínica.
+
+El clasificador de `telegram-intent.ts` solo propone navegación o consultas. `telegram-keyboard.ts` asocia el teclado contextual a la selección vigente en el estado temporal del vínculo. La entrega original se conserva como huella para reintentos de una operación pendiente. Se vuelven a validar permisos, caja y borrador antes de escribir. Después de una publicación, envía un mensaje nuevo. Los mensajes descartados anteriormente no se recuperan.
+
+## Configuración por permisos
 
 Disponible en el piloto desde 0d10d51 con las migraciones 0058 y 0059. Sin Mini App, IA, voz, fotos ni avisos programados. El bot responde a mensajes privados. No hay un proceso que revise saldos ni cronómetros en el Worker. Los teclados envían texto y el webhook existente admite message. No se requiere volver a registrar el bot en BotFather.
 
 1. En **Mi Telegram**, confirmar el vínculo personal y seleccionar el espacio. Las nuevas casillas están apagadas de inicio. Activar por separado ingresos y atenciones, y/o consulta del turno propio. Guardar. Las personas con rol lector no pueden activarlas. Las cajas y los rubros de una asistente dependen de su concesión vigente. Una casilla nunca asigna una caja.
-2. Enviar `/ayuda` o `/help`. Elegir actividad, espacio, caja y rubro. Cada lista muestra alias y nombre. Al llegar al importe, escribir por ejemplo `35 efectivo`. Para un cobro mixto, escribir `35 efectivo 15 transferencia 20`. El primer número es el total. Distinguir crédito y débito. No se admite tarjeta sin tipo, importes no positivos, sumas incorrectas ni métodos repetidos.
-3. Revisar fecha, importe, método, caja y actividad. Usar la selección del teclado para cambiar el importe o cancelar con `/cancelar`. Confirmar únicamente el borrador deseado. Caduca en cinco minutos como máximo. Tras el registro se ofrece repetir la selección, sin el importe anterior. La confirmación anterior no crea un segundo asiento.
+2. Enviar **Hola**. Elegir actividad, espacio, caja y rubro por nombre. Al llegar al importe, escribir por ejemplo `35 efectivo`. Para un cobro mixto, escribir `35 efectivo 15 transferencia 20`. El primer número es el total. Distinguir crédito y débito. No se admite tarjeta sin tipo, importes no positivos, sumas incorrectas ni métodos repetidos.
+3. Revisar fecha, importe, método, caja y actividad. Usar la selección del teclado para cambiar el importe o tocar **Cancelar**. Confirmar únicamente el borrador deseado. Caduca en cinco minutos como máximo. Tras el registro se ofrece repetir la selección, sin el importe anterior. La confirmación anterior no crea un segundo asiento.
 4. Usar `/turno` para revisar los movimientos propios de hoy en una caja. Un cobro mixto cuenta una sola vez. La consulta excluye anulados, otras personas, otros permisos de caja, traslados, financiación y apertura. Presenta el último movimiento vigente de esa caja y la variación en efectivo. Si faltan pagos clasificados, se advierte. El corte oficial, ajustes, jornadas anteriores, honorarios, PDF y Excel siguen en la web. Conciliar allí el saldo inicial y los pendientes offline. Si hay más de 1000 entradas propias elegibles del día en el espacio, consultar la web.
 5. Para propietarios y administradores, gastos y resúmenes juntos permiten el desglose global por caja con `/pagos`. Un resumen negativo muestra una advertencia al consultar. No se hace seguimiento en segundo plano.
 
@@ -123,7 +133,7 @@ Usar un bot dedicado al piloto. En @BotFather ejecutar /newbot. Solo hace falta 
 
 Desde una terminal privada ejecutar `python3 scripts/telegram-pilot.py NombreBot`. El programa pide ambos secretos sin eco. Comprueba getMe, rechaza otro destino, prueba el rechazo sin secreto y la aceptación de un evento vacío autenticado. Registra solo mensajes, conserva eventos pendientes y consulta getWebhookInfo. Un fallo después de setWebhook requiere verificar el destino antes de repetir. Probar sin red mediante `python3 tests/test_telegram_pilot.py`.
 
-Cada persona abre Mi Telegram desde su sesión, pulsa Vincular Telegram y abre el chat en el mismo teléfono o escanea el QR desde otro dispositivo. El QR contiene el mismo enlace temporal privado. No compartirlo ni guardarlo en capturas. Pulsar Iniciar en Telegram y transcribir los ocho dígitos en la web. Verificar la desvinculación. Activar comandos y permisos del espacio solo tras comprobar la recepción. Probar /ayuda y un gasto ficticio confirmado una vez. Verificar que la retirada de permisos impide repetirlo.
+Cada persona abre Mi Telegram desde su sesión, pulsa Vincular Telegram y abre el chat en el mismo teléfono o escanea el QR desde otro dispositivo. El QR contiene el mismo enlace temporal privado. No compartirlo ni guardarlo en capturas. Pulsar Iniciar en Telegram y transcribir los ocho dígitos en la web. Verificar la desvinculación. Activar comandos y permisos del espacio solo tras comprobar la recepción. En el piloto probar Hola y una consulta autorizada. Reservar los movimientos ficticios y la prueba de retirada de permisos para la base local aislada.
 
 ## Frases breves y privacidad
 

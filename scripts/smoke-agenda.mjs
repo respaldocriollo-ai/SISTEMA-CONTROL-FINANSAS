@@ -79,13 +79,17 @@ try {
   await walk.click();
   const tour = page.locator("#guided-tour");
   await tour.getByText("Siguiente",{exact:true}).click();
-  assert.ok((await tour.innerText()).includes("2 / 2"));
+  assert.ok((await tour.innerText()).includes("2 / 4"));
   await tour.getByText("Anterior",{exact:true}).click();
   await page.keyboard.press("Escape");
   assert.ok(await tour.isHidden());
   assert.ok(await walk.evaluate(el=>el===document.activeElement));
   await walk.click();
-  await tour.getByText("Siguiente",{exact:true}).click();
+  for(const [index,topic] of [[2,"35"],[3,"Dejar a favor"],[4,"Usar saldo anterior"]]){
+    await tour.getByText("Siguiente",{exact:true}).click();
+    const contents=await tour.innerText();
+    assert.ok(contents.includes(index+" / 4") && contents.includes(topic));
+  }
   await tour.getByText("Finalizar",{exact:true}).click();
   assert.ok(await tour.isHidden());
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Guayaquil" }).format(new Date());
