@@ -33,6 +33,10 @@ export async function checkFinanceOpening(page,today) {
     await click(loan?"Registrar préstamo en curso":"Añadir diferido anterior");
     await field("planName").fill(name);
     await field("principalMinor").fill(String(count*50));
+    await events.locator('label:has([name=principalMinor]) .field-hint').click();
+    assert.match(await page.innerText("#field-explanation"),/capital pendiente del préstamo/);
+    await page.keyboard.press("Escape");
+    assert.equal(await field("principalMinor").inputValue(),String(count*50));
     await field("remaining").fill(String(count));
     await field("installmentMinor").fill("50");
     await field("firstDue").fill(today);

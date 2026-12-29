@@ -15,6 +15,11 @@ const details=text=>{const el=node("details");el.append(node("summary",text));re
 const lang=new URLSearchParams(location.search).get("lang")||localStorage.getItem("finansas.localLang")||"es";
 const t=(es,en)=>lang==="en"?en:es;
 document.documentElement.lang=t("es","en");
+// An older installed package may not have cached field help yet. Keep the register usable.
+void import("./field-help.js").then(({fieldHelp})=>fieldHelp(()=>document.documentElement.lang)).catch(()=>{});
+function hints(fields){
+  for(const [key,control] of Object.entries(fields))control.dataset.helpKey=key;
+}
 localStorage.setItem("finansas.localLang",t("es","en"));
 $("title").textContent=t("Caja sin conexión","Offline register");
 $("home").textContent=t("Inicio","Home");
@@ -69,6 +74,7 @@ async function setup(){
   const confirmKey=input("password",{autocomplete:"off",maxLength:128});
   const duration=select([[1,t("1 día","1 day")],[3,t("3 días","3 days")],[7,t("7 días","7 days")]]);
   duration.value="3";
+  hints({username,localKey:pass,repeatKey:confirmKey,duration});
   const form=node("form"),open=node("button",t("Desbloquear","Unlock"));
   const native=button(t("Huella, rostro o PIN del dispositivo","Fingerprint, face or device PIN"),()=>enter(true));
   const id=identity?await profile(username.value):null;
@@ -285,6 +291,7 @@ function render(){
   check.append(attendance,t("Contar como atención","Count as visit"));
   const note=Object.assign(node("textarea"),{maxLength:380,rows:2});
   const send=node("button",t("Guardar movimiento","Save entry"));
+  hints({books:book,account:cash,kind,category,localDate:date,money:amount,method:first,localSplit:second,secondAmount:part,attendanceRecord:attendance,note});
   const selected=()=>v.books.find(b=>bookKey(b)===book.value);
   const categories=()=>{
     category.replaceChildren(...selected().items.filter(i=>i.kind===kind.value).map(i=>new Option(i.name,i.id)));
@@ -434,6 +441,7 @@ function report(panel,value,b,cash,date){
   }
   if(entries.length){
     const opening=moneyInput(),counted=moneyInput(),diff=node("p");
+    hints({opening,counted});
     const openingLabel=t("Efectivo al iniciar el registro local","Opening cash at start of local entry");
     const countedLabel=t("Efectivo contado","Cash counted");
     const receipt=()=>{
@@ -464,6 +472,7 @@ function report(panel,value,b,cash,date){
     const output=node("p");
     calc.append(node("p",t("Simulación manual. Los acuerdos mensuales se aplican en línea.","Manual estimate. Monthly agreements are applied online.")),
       group(field(t("Cobrado","Collected"),gross),field(t("Costos","Costs"),cost),field("%",rate)),output);
+    hints({gross,cost,rate});
     calc.oninput=()=>{
       try{
         const base=minor(gross.value,b.currency)-minor(cost.value,b.currency);

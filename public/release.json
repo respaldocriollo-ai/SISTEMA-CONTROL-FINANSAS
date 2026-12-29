@@ -1,11 +1,13 @@
 {
-  "version": "cc29d6877cad6ce5c799222a847258a5c10e9907d984e3b328501065ee68890c",
+  "version": "f75c89a17f17080d1c4975ae6860f00c2f3608c76f83b38ebfb066a50c27282b",
   "files": {
-    "/offline": "sha256-hCH5Dgu/uE5+gi3+hQdhOGryocpVuFVVrpxwvO1/QSU=",
-    "/offline.js": "sha256-lCYhZJf17KHJNmcaLlcBDmFogGj0+xsNhQA53UfDZiI=",
+    "/offline": "sha256-hO78+v94vbqH1THL//LjCwk8C40UvC9cGgV9dWvYfb0=",
+    "/offline.js": "sha256-V39RwtQZEIdHfwDA3RTNAKd6YOr8C4HG7Fpe93o/WX4=",
     "/offline-store.js": "sha256-dtjXr5jxZjq+e2yLyJI/h5n7sY2mhZAt1C6aOL3M9xg=",
-    "/offline-package.js": "sha256-YxKhLTV8quZdrd53P2xUB1JjogVLAxwKRxmvTW3n0U4=",
-    "/offline.css": "sha256-wMwod6zNTUXh1V8lmKmWLDVaBh3TaXOMsPwcznVAbpA=",
+    "/offline-package.js": "sha256-9bvdn1CgZoSYwcujVZm0aQhRZvBls4Soau/1qmN4nMI=",
+    "/offline.css": "sha256-y2IBeJlS2TiUgHl8FqZcHaBCdzp++ng5Tdex8tSWnRE=",
+    "/field-help.css": "sha256-L72LHbUyjcGGK3xJDfXveET6k+8diluUDTPfDzo2whE=",
+    "/field-help.js": "sha256-9f9lEAu0wRd1O6ebCR8u2FZgVtKA3LponyxvS4LGjDQ=",
     "/icon.png": "sha256-+yXV5WV9lCrRi4onzP2nen8ZeuVu0BbQ7oIFkBAc/YA=",
     "/book-pages.js": "sha256-x0Isim95nrVLiYhVQ6ZdKH/QNZcwqwVlSkGvDbZQGEw=",
     "/diagnostic-log.js": "sha256-M47JAT0PXK6p9PQKS9grB9IUu36i92D3eB5Yhd0bHAM=",

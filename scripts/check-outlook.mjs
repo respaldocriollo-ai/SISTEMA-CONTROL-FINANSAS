@@ -44,6 +44,8 @@ export async function checkOutlook(page,today) {
   await form.locator("[name=dueDate]").fill(new Date(Date.parse(today)+8*86400000).toISOString().slice(0,10));
   await form.locator(":scope > button").click();
   await obligations.getByText(/Saldo al corte después.*75,00/).waitFor();
+  assert.ok(await panel.evaluate(el=>!el.open));
+  await toggle.click();
   await state("short").waitFor();
   assert.match(await state("short").innerText(),/37,34/);
   assert.match(await panel.locator(".outlook-payable").innerText(),/Tarjetas\s+25,00/);
@@ -62,12 +64,14 @@ export async function checkOutlook(page,today) {
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Outlook overflow at "+width);
   }
   await setPreference(page,"#locale","es");
+  await panel.getByText("Revisar obligaciones",{exact:true}).click();
   const card = obligations.locator("article").filter({hasText:"Tarjeta de prueba"});
   await card.getByText("Cancelar obligación",{exact:true}).click();
   await card.locator("textarea:visible").fill("Fin de la prueba");
   await card.locator("button:visible").click();
+  await card.waitFor({state:"hidden"});
+  await toggle.click();
   await state("negative").waitFor();
-  await obligations.locator(":scope > summary").click();
 
   // Intercept only the next local read for each fallback, then restore real data.
   const pattern = "**/outlook?*";

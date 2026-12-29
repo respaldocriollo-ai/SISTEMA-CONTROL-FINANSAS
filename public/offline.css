@@ -1,4 +1,4 @@
-:root{font:112.5%/1.5 system-ui,sans-serif;color:#163247;background:#f1f6f6;--green:#05635c}
+:root{font:112.5%/1.5 system-ui,sans-serif;color:#163247;background:#f1f6f6;--green:#05635c;--accent:var(--green);--text:#163247;--panel:white;--line:#698593;--focus:#285bb4}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0}

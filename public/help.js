@@ -399,7 +399,7 @@ export function createHelp(locale) {
   begin.type="button";
   begin.hidden=true;
   begin.setAttribute("aria-controls",panel.id);
-  welcome.after(begin);
+  (document.getElementById("first-run")??welcome).after(begin);
   const intro=document.createElement("p");
   intro.id="help-intro";
   const label=document.createElement("label"), caption=document.createElement("span"),search=document.createElement("input");

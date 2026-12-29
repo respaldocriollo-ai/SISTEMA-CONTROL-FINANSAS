@@ -47,6 +47,7 @@ export function registerStep(panel,locale){
       const form=node("form");
       const password=()=>Object.assign(node("input"),{type:"password",minLength:10,maxLength:128,required:true,autocomplete:"new-password"});
       const first=password(),again=password(),days=node("select");
+      first.dataset.helpKey="localKey";again.dataset.helpKey="repeatKey";days.dataset.helpKey="duration";
       for(const n of [1,3,7])days.append(new Option(n+t(n===1?" día":" días",n===1?" day":" days"),String(n),false,n===3));
       const submit=node("button",t("Descargar y proteger la caja","Download and secure register"));
       form.append(field(t("Clave local · mínimo 10 caracteres","Local key · minimum 10 characters"),first),

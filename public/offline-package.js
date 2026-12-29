@@ -13,7 +13,7 @@ function request(binding,path,options={}){
     headers:{...options.headers,"x-finansas-offline":binding}});
 }
 const packageName="finansas-register-v1";
-const paths=["/offline","/offline.js","/offline-store.js","/offline-package.js","/offline.css","/icon.png","/book-pages.js",
+const paths=["/offline","/offline.js","/offline-store.js","/offline-package.js","/offline.css","/field-help.css","/field-help.js","/icon.png","/book-pages.js",
   "/diagnostic-log.js","/report-export.js","/expense-analysis.js","/portraits.js","/currency-catalog.js"];
 async function manifest(){
   const res=await fetch("/release.json",{cache:"no-cache",redirect:"error",signal:AbortSignal.timeout(12000)});

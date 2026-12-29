@@ -99,8 +99,8 @@ const moneyQuestions = [
   },
   {
     key:"contracts",
-    es:["¿Por qué el contrato no cambia mi caja?","El contrato guarda las condiciones pactadas. El capital y el cupo son límites. Un vencimiento solo programa lo pendiente."],
-    en:["Why didn’t the contract change cash?","The contract stores agreed terms. Principal and credit limit are ceilings. An installment only schedules an amount due."],
+    es:["¿Por qué el contrato no cambia mi caja?","El contrato guarda las condiciones pactadas. El capital y el cupo son límites. Si ya estás pagando, pide a quien administra el espacio que registre en Movimientos el saldo inicial de cada diferido o préstamo en curso. Esto reconoce la deuda sin duplicar los gastos."],
+    en:["Why didn’t the contract change cash?","The contract stores agreed terms. Principal and credit limit are ceilings. For existing debt, ask a workspace manager to add each plan or loan opening balance in Transactions. This records the debt without duplicating expenses."],
   },
   {
     key:"finance",

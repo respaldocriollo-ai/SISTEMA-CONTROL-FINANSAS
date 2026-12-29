@@ -1,5 +1,37 @@
 // Only static instructions reach the dialog. Do not copy field values or private account names.
 const tips={
+ statementMinor:["Total pendiente al cierre del extracto de la tarjeta. El pago que programas no puede superar este saldo.","Total outstanding on the card statement. The planned payment cannot exceed this balance."],
+ minimumMinor:["Pago mínimo que exige el banco en el extracto. Pagar menos del total puede generar intereses.","Minimum payment on the bank statement. Paying less than the full balance can incur interest."],
+ planned:["Dinero que tienes previsto pagar o cobrar en este vencimiento. Para una tarjeta, entre el mínimo y el saldo al corte.","Amount you plan to pay or collect on this date. For a card, between the minimum and the statement balance."],
+ reserve:["Importe que deseas conservar después de pagar tus obligaciones. Es una simulación.","Amount you want left after paying your bills. This is a simulation."],
+ collection:["Porcentaje de cobros pendientes que esperas recibir. La simulación no los registra como ingresos.","Share of receivables you expect to collect. The simulation does not record income."],
+ horizon:["Elige cuántos días hacia adelante incluir al calcular los pagos previstos.","Choose how many days ahead to include in projected payments."],
+ small:["Tope por compra para detectar gastos pequeños frecuentes. Prueba con 5 para incluir gastos de hasta 5.","Per-purchase limit for spotting frequent small expenses. Try 5 to include expenses of up to 5."],
+ reduction:["Prueba qué porcentaje podrías recortar del rubro para estimar tu ahorro. No cambia los gastos registrados.","Try a percentage cut in this category to estimate savings. Recorded expenses remain unchanged."],
+ cashPick:["Elige la caja donde se cobran las actividades del profesional cuyo acuerdo quieres consultar.","Choose the account used to collect this professional's fees."],
+ costCategory:["Elige el rubro que representa el ingreso al que se aplica el porcentaje.","Choose the income category this percentage applies to."],
+ payout:["Reserva un rubro de egreso exclusivo para pagar honorarios. Así se puede distinguir lo pagado de lo pendiente.","Use a dedicated expense category for professional payouts to track paid and outstanding fees."],
+ appearance:["Cambia los colores de la pantalla sin cambiar tus registros.","Change screen colors without changing your entries."],
+ locale:["Elige el idioma de los menús y de la ayuda. La moneda se mantiene.","Choose the language of menus and help. Your currency stays the same."],
+ textSize:["Amplía las letras si te cuesta leer el texto en este dispositivo.","Enlarge the text if it is hard to read on this device."],
+ importFile:["Selecciona el archivo CSV con el historial de movimientos de esta cuenta. Revisa las filas antes de confirmar.","Choose the CSV transaction history for this account. Review rows before confirming."],
+ file:["Selecciona un archivo de facturación JSON o CSV. Revisa el titular, período y totales antes de importar.","Select a JSON or CSV billing file. Check the entity, period and totals before importing."],
+ reviewed:["Marca solo después de comprobar que los datos del archivo corresponden al espacio y titular elegidos.","Check only after verifying the file belongs to the selected workspace and entity."],
+ filterCut:["Filtra las jornadas con diferencias entre el efectivo esperado y el contado para revisarlas.","Filter days with differences between expected and counted cash for review."],
+ scopeCut:["Elige qué jornadas incluir en el informe. Si eliges días marcados, selecciona cada fecha antes de descargar.","Choose the days to include. For selected days, mark dates before downloading."],
+ recoverUser:["Escribe el usuario de la persona que necesita recuperar el acceso. Verifica su identidad antes de compartir el enlace.","Enter the username of the person who needs access restored. Verify their identity before sharing the link."],
+ selectUser:["Selecciona la persona autorizada para esta operación. Comprueba su usuario antes de confirmar.","Choose the person authorized for this action. Verify the username before confirming."],
+ newUser:["Elige el identificador con el que vas a iniciar sesión. Anótalo junto con tus datos de acceso.","Choose your sign-in username. Keep it with your login details."],
+ localKey:["Clave para abrir la caja en este dispositivo. Usa al menos 10 caracteres. Guárdala para acceder sin internet.","Key for the local register on this device. Use at least 10 characters and keep it for offline access."],
+ repeatKey:["Vuelve a escribir la misma clave local para comprobar que coinciden.","Repeat the same local key to make sure they match."],
+ duration:["Tiempo permitido sin conexión después de verificar tu acceso en línea. Elige el plazo más corto que necesites.","Allowed offline time after online verification. Choose the shortest period you need."],
+ localDate:["Día real del cobro o gasto. Revisa la fecha antes de guardar para sincronizar con el día correcto.","Actual day of the receipt or expense. Check it before saving to sync to the right day."],
+ localSplit:["Para un pago en dos partes, elige el segundo método e indica solo su parte. Si pagaste de una sola forma deja Sin segundo pago.","For split payments select the second method and enter only its share. Otherwise leave Single payment selected."],
+ rate:["Porcentaje acordado sobre la base después de costos. Para 40 % escribe 40.","Agreed percentage on the amount after costs. Enter 40 for 40%."],
+ gross:["Total cobrado antes de descontar costos.","Total collected before deducting costs."],
+ cost:["Gastos que se descuentan antes de aplicar el porcentaje, por ejemplo materiales.","Costs deducted before applying the percentage, such as supplies."],
+ feeCost:["Marca los gastos que reducen la base de este ingreso antes de calcular honorarios. Evita repetirlos en otro rubro.","Select costs to deduct from this income before calculating fees. Avoid counting them in another category."],
+ tgPermission:["Activa esta función solo si quieres usarla en tu chat privado de Telegram. Se mantienen los permisos del espacio.","Enable this action if you want it in your private Telegram chat. Workspace permissions still apply."],
  username:["Tu identificador de acceso a Finansas. Usa el que elegiste al activar la cuenta.","Your Finansas login name, chosen when activating your account."],
  password:["Escribe la contraseña de tu cuenta. Mantenla en privado.","Enter your account password. Keep it private."],
  newPassword:["Crea una contraseña única de al menos 12 caracteres y guárdala en un lugar seguro.","Create a unique password with at least 12 characters and store it securely."],
@@ -96,7 +128,23 @@ const tips={
 };
 function keyFor(input){
   const name=input.name;
-  if(input.id==="books")return "books";
+  if(input.dataset.helpKey)return input.dataset.helpKey;
+  const idKey=({"small-limit":"small","expense-reduction":"reduction","expense-category":"category",books:"books",locale:"locale",appearance:"appearance","text-size":"textSize","import-file":"importFile",
+    "cash-cut-day-filter":"filterCut","cash-cut-export-scope":"scopeCut"})[input.id];
+  if(idKey)return idKey;
+  if(name==="username"){
+    if(input.closest("#activation-start"))return "newUser";
+    if(input.closest("#device-recovery-form"))return "recoverUser";
+    if(input.tagName==="SELECT")return "selectUser";
+  }
+  if(input.closest("#obligations")&&name==="amount")return "planned";
+  if(input.closest("#outlook"))return input.tagName==="SELECT"?"horizon":input.type==="range"?"collection":"reserve";
+  if(input.closest("#fees")){
+    if(input.tagName==="SELECT")return !input.closest("details details")?"cashPick":input.closest("fieldset")?"costCategory":"payout";
+    if(input.type==="number")return "rate";
+    if(input.type==="checkbox")return "feeCost";
+  }
+  if(input.closest("#telegram-profile")&&input.type==="checkbox")return "tgPermission";
   if(input.closest("#account-create"))return name==="kind"?"accountKind":"accountName";
   if(input.closest("#project-create")&&name==="name")return "project";
   if(input.closest("#project-rename")&&name==="name")return "homeName";
@@ -113,9 +161,8 @@ function keyFor(input){
   if(input.closest("#finance-preview"))return ({opening:"previewBalance",principal:"money",fee:"feeMinor",interest:"interestMinor",limit:"principal"})[name];
   if(name==="reason"&&!input.closest("#entry,#finance-events,#transfer-form,#closure-form"))return "changeReason";
   if(name==="kind"&&!input.closest("#entry"))return;
-  if(name==="username"&&input.tagName==="SELECT")return;
   if(name==="method"&&!input.closest("#entry,#finance-events,#transfer-form,#closure-form"))return;
-  if(name==="principal"||name==="opening"&&!input.closest("#closure-form"))return;
+  if(name==="principal"||(name==="opening"&&!input.closest("#closure-form")))return;
   if(input.closest("#finance-events")&&name==="principalMinor"&&input.form?.elements.namedItem("purchaseId"))return "money";
   return ({zone:"timeZone",accountId:"account",legalEntityId:"holder",state:"status",periodStart:"from",periodEnd:"to",day:"date",cash:"account",cashId:"account",secondAccount:"account",fromAccount:"account",toAccount:"account",secondMethod:"method",amount:"money",effectiveDate:"date",purchaseId:"category",feeId:"category",interestId:"category",firstDueDate:"firstDue"})[name]||name;
 }
@@ -128,6 +175,14 @@ export function fieldHelp(locale){
   modal.append(title,copy,close);
   document.body.append(modal);
   const select="label > :is(input:not([type=hidden]),select,textarea)";
+  function heading(label){
+    return label.querySelector(":scope > span")?.textContent||Array.from(label.childNodes)
+      .find(node=>node.nodeType===3&&node.textContent.trim())?.textContent.trim()||"";
+  }
+  function describe(link){
+    const title=heading(link.parentElement);
+    link.setAttribute("aria-label",(locale()==="es"?"Ayuda del campo":"Field help")+(title?" · "+title:""));
+  }
   function attach(input){
     const label=input.parentElement;
     if(input.readOnly||input.closest("#category-template-list"))return;
@@ -142,17 +197,17 @@ export function fieldHelp(locale){
     const link=document.createElement("a");
     link.className="field-hint";link.href="#field-explanation";link.setAttribute("role","button");
     link.setAttribute("aria-haspopup","dialog");
-    link.setAttribute("aria-label",locale()==="es"?"Ayuda del campo":"Field help");
+    link.onfocus=()=>describe(link);
     link.onkeydown=e=>{if(e.key===" "){e.preventDefault();link.click();}};
     link.onclick=e=>{
       e.preventDefault();e.stopPropagation();
       const es=locale()==="es";
-      title.textContent=label.querySelector(":scope > span")?.textContent||label.firstChild?.nodeValue?.trim()|| (es?"Ayuda del campo":"Field help");
+      title.textContent=heading(label)|| (es?"Ayuda del campo":"Field help");
       copy.textContent=tips[keyFor(input)]?.[es?0:1]??tip[es?0:1];
       close.textContent=es?"Entendido":"Got it";
       modal.showModal();
     };
-    label.classList.add("field-help-label");label.append(link);
+    label.classList.add("field-help-label");label.append(link);describe(link);
   }
   function scan(node){
     if(node.nodeType!==1||node.matches("option,.field-hint"))return;
@@ -163,8 +218,8 @@ export function fieldHelp(locale){
   new MutationObserver(changes=>{
     for(const change of changes)for(const node of change.addedNodes)scan(node);
   }).observe(document.querySelector("main"),{childList:true,subtree:true});
-  document.getElementById("locale").addEventListener("change",()=>{
+  document.getElementById("locale")?.addEventListener("change",()=>{
     modal.close();
-    for(const a of document.querySelectorAll(".field-hint"))a.setAttribute("aria-label",locale()==="es"?"Ayuda del campo":"Field help");
+    queueMicrotask(()=>document.querySelectorAll(".field-hint").forEach(describe));
   });
 }

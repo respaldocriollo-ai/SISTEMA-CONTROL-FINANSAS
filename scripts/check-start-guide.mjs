@@ -57,6 +57,9 @@ try {
   await capture("ayuda");
   await page.keyboard.press("Escape");
   assert.equal(await entry.locator("[name=amount]").inputValue(),"35");
+  await entry.locator("label:has([name=mixed]) .field-hint").press("Space");
+  await page.locator("#field-explanation button").click();
+  assert.equal(await entry.locator("[name=mixed]").isChecked(),false);
   for(const width of [320,390,844,1280]){
     await page.setViewportSize({width,height:800});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"overflow "+width);

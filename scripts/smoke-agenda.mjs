@@ -154,7 +154,7 @@ try {
   await checkTrialBalance(page,today);
   await checkAccountStatement(page,today);
   await checkInvoiceInbox(page,today);
-  await page.locator("#calendar-report").waitFor();
+  await page.click("#suppliers-panel > summary");
   await page.click("#supplier-list button:first-child");
   await page.fill("#supplier-list input","Nuevo proveedor");
   await page.click("#supplier-list button:first-of-type");
@@ -162,6 +162,7 @@ try {
   await page.click("#supplier-list button:last-child");
   await page.getByText("Nuevo proveedor · Archivado",{exact:true}).waitFor();
   assert.equal(await page.locator("#supplier-picker option").count(),1);
+  await page.click("#money-calendar > summary");
   await page.click("#calendar-report");
   await page.getByText("Informe actualizado.",{exact:true}).waitFor();
   assert.equal(await page.inputValue("#report-form [name=from]"),today);
