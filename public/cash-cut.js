@@ -3,6 +3,10 @@ import { buildTablePdf, buildTableXlsx, decimalAmount, save } from "./report-exp
 
 const strings = {
   es: {
+    manual: "Conteo manual", appliedCredit: "Saldo aplicado", visitCounts: "Atenciones con detalle", free: "Sin costo", prepaid: "Pagadas antes", paid: "Pagadas vigentes",
+    control: "Control incluido", staff: "Personal", family: "Familiares", courtesy: "Cortesía", authorized: "Autorización",
+    detailed: "Total con detalle", checkCount: "Revisar conteo", changeNet: "Cambio neto incluido en efectivo",
+    separate: "El conteo manual y el total con detalle son dos formas de revisar las mismas atenciones. No los sumes.",
     collections: "Cobros y gastos del diario con sus reversos", shift: "Cierre de turno de una sola caja",
     receipts: "Cobros", expenses: "Gastos", unknownMethod: "Sin método", genericCard: "Tarjeta sin tipo",
     explanation: "Los importes vienen del cierre guardado. El conteo muestra su última revisión.",
@@ -25,7 +29,7 @@ const strings = {
     exportScope: "Días a exportar", allDays: "Todo el período", onlyClosed: "Solo días con cierre guardado",
     selectedDays: "Días que marque", selectDay: "Incluir", includeDate: "Incluir fecha",
     chosen: "Días incluidos en la exportación", selectedRange: "Selección aplicada",
-    sheetDaily: "Detalle diario", sheetSummary: "Resumen", future: "Fecha futura", revision: "Revisión del conteo", attentionAfter: "Conteo registrado después del cierre",
+    sheetDaily: "Detalle diario", sheetSummary: "Resumen", future: "Fecha futura", revision: "Revisión del conteo", attentionAfter: "Actividad registrada después del cierre",
     timeZone: "Zona horaria", flowTotals: "Flujos netos de cierres guardados",
     reference: "Referencia de cierre", closedAt: "Cierre guardado (UTC)",
     methodBreakdown: "Desglose neto por método",
@@ -49,6 +53,10 @@ const strings = {
     financeLimit: "Un solo día supera 5.000 movimientos financieros. No se generó un corte parcial.",
   },
   en: {
+    manual: "Manual count", appliedCredit: "Applied credit", visitCounts: "Itemized visits", free: "Free visits", prepaid: "Paid earlier", paid: "Active paid visits",
+    control: "Included follow-up", staff: "Staff", family: "Family", courtesy: "Courtesy", authorized: "Authorized",
+    detailed: "Itemized total", checkCount: "Check visit count", changeNet: "Net change included in cash",
+    separate: "The manual count and itemized total describe the same visits. Do not add them together.",
     collections: "Journal receipts and expenses after reversals", shift: "Single-account shift close",
     receipts: "Receipts", expenses: "Expenses", unknownMethod: "Unspecified", genericCard: "Card (unspecified type)",
     explanation: "Amounts come from the saved close. Visit counts show their latest revision.",
@@ -71,7 +79,7 @@ const strings = {
     exportScope: "Days to export", allDays: "Entire period", onlyClosed: "Only days with saved closes",
     selectedDays: "Days I select", selectDay: "Include", includeDate: "Include date",
     chosen: "Days included in the export", selectedRange: "Selected days",
-    sheetDaily: "Daily detail", sheetSummary: "Summary", future: "Future date", revision: "Visit count revision", attentionAfter: "Visit count recorded after close",
+    sheetDaily: "Daily detail", sheetSummary: "Summary", future: "Future date", revision: "Visit count revision", attentionAfter: "Visit activity recorded after close",
     timeZone: "Time zone", flowTotals: "Net flows from saved closes",
     reference: "Close reference", closedAt: "Close saved (UTC)",
     methodBreakdown: "Net breakdown by method",
@@ -105,25 +113,55 @@ const monthEnd = month => {
 };
 const flows = ["cash", "internal", "transfer", "deposit", "creditCard", "debitCard", "legacyCard", "other"];
 const amounts = ["opening", "cash", "internal", "expected", "counted", "difference", ...flows.slice(2)];
-const paymentLabels = {cash: "paymentCash", transfer: "paymentTransfer", deposit: "paymentDeposit",
+const paymentLabels = {credit_applied:"appliedCredit", cash: "paymentCash", transfer: "paymentTransfer", deposit: "paymentDeposit",
   credit_card: "paymentCreditCard", debit_card: "paymentDebitCard", other: "paymentOther"};
 const paymentName = (method, words) => words[paymentLabels[method]] ?? method;
 const financeOperation = (operation, words) => operation === "disbursement" ? words.financeDisbursement : words.financePayment;
 
 
+const freeReasons = ["control", "staff", "family", "courtesy", "authorized"];
+const visitMeasures = ["detailed", "paid", "free", "prepaid"];
+const hasExceptions = row => row.free || row.prepaid;
+
+// The manual count already includes courtesy and prepaid visits. Compare it
+// with the itemized records instead of adding it. Refunds stay in the audit
+// trail but neither the reversal nor its original is an active payment.
+function visitTotals(days, words) {
+  if (!days.some(hasExceptions)) return [];
+  return visitMeasures.map(key => [words[key], String(days.reduce((sum, day) => sum + day[key], 0))]);
+}
+
+function visitBreakdown(day, words) {
+  if (!hasExceptions(day)) return [];
+  const values = keys => keys.map(key => words[key] + ": " + day[key]);
+  return [values(visitMeasures), values(freeReasons.filter(key => day[key])),
+    ...(day.attentions != null && day.attentions !== day.detailed ? [[words.checkCount]] : [])]
+    .filter(line => line.length);
+}
+
 function withCalendar(report) {
   const byDate = new Map(report.days.map(item => [item.date, item]));
-  const itemizedByDate = new Map();
+  const itemizedByDate = new Map(), paidByDate = new Map();
   for (const item of report.attendances ?? []) {
+    if (!item.isReversal && !item.isReversed) paidByDate.set(item.date, (paidByDate.get(item.date) ?? 0) + 1);
     if (!item.isReversal) itemizedByDate.set(item.date, (itemizedByDate.get(item.date) ?? 0) + 1);
   }
   const days = [];
   for (let time = Date.parse(report.from); time <= Date.parse(report.to); time += dayMs) {
     const date = iso(time);
-    days.push({ ...(byDate.get(date) ?? {date, attentions: null, future: date > report.today}),
+    const row = byDate.get(date) ?? {date, attentions: null, future: date > report.today};
+    const paid = paidByDate.get(date) ?? 0;
+    const prepaid = row.freeVisits?.prepaid ?? 0;
+    const reasons = Object.fromEntries(freeReasons.map(key => [key, row.freeVisits?.[key] ?? 0]));
+    const free = Object.values(reasons).reduce((sum, count) => sum + count, 0);
+    days.push({ ...row, ...reasons, paid, prepaid, free, detailed: paid + prepaid + free,
       itemizedAttentions: itemizedByDate.get(date) ?? 0 });
   }
   return days;
+}
+
+export function cashCutVisitTotals(report, language) {
+  return visitTotals(withCalendar(report), strings[language]);
 }
 
 function auditStatus(row, words) {
@@ -139,14 +177,16 @@ function amount(value, currency) {
 
 function manualCount(days, words) {
   const recorded = days.filter(day => day.attentions != null);
-  if (!recorded.length) return [words.attentionTotal, words.missingAttention];
+  const label = days.some(hasExceptions) ? words.manual : words.attentionTotal;
+  if (!recorded.length) return [label, words.missingAttention];
   const partial = days.some(day => day.attentions == null && !day.future);
-  return [partial ? words.partialCount : words.attentionTotal,
+  return [partial ? words.partialCount : label,
     String(recorded.reduce((total, day) => total + day.attentions, 0))];
 }
 
 function coverage(days, words, periodDays = days.length) {
   return [
+    ...visitTotals(days, words),
     manualCount(days, words),
     [words.itemizedCount, String(days.reduce((total, day) => total + (day.itemizedAttentions ?? 0), 0))],
     [words.registeredDays, String(days.filter(day => day.attentions !== null).length)],
@@ -209,23 +249,29 @@ export function buildCashCutFile(report, language, format, selectedDates) {
   const financeMovements = (report.financeMovements ?? []).filter(item => !selectedDates || selectedDates.has(item.date));
   const attendanceDates = new Set(attendances.map(item => item.date));
   const pdfDays = selectedDates ? days : days.filter(row =>
-    row.closureId || row.attentions !== null || row.itemizedAttentions || attendanceDates.has(row.date));
+    row.closureId || row.attentions !== null || hasExceptions(row) || row.itemizedAttentions || attendanceDates.has(row.date));
   const numeric = value => /^-?\d+(?:\.\d+)?$/.test(value) ? {decimal: value} : value;
   const rows = metadata(report, days, words, calendar.length);
   if (selectedDates) rows.splice(3, 0, [words.selectedRange, String(days.length)]);
   if (format === "xlsx") {
-    for (const row of rows.slice(-5)) row[1] = numeric(row[1]);
-    const header = ["date", "attentions", "itemizedCount", "revision", "closure", "reference", "closedAt", "currency", ...amounts]
+    const breakdown = days.some(hasExceptions) ? [...visitMeasures, ...freeReasons] : [];
+    const showChange = days.some(day => day.changeNet != null);
+    for (const row of rows.slice(-5 - (breakdown.length ? visitMeasures.length : 0))) row[1] = numeric(row[1]);
+    const header = ["date", breakdown.length ? "manual" : "attentions", "itemizedCount", "revision", "closure", "reference", "closedAt", "currency", ...amounts,
+      ...breakdown, ...(showChange ? ["changeNet"] : [])]
       .map(key => words[key]);
     const daily = days.map(row => [
       row.date, row.attentions === null ? words.missingAttention : numeric(String(row.attentions)),
       numeric(String(row.itemizedAttentions)), row.attentionRevision ? numeric(String(row.attentionRevision)) : "", auditStatus(row, words),
       row.closureId ?? "", row.closedAt ? new Date(row.closedAt).toISOString() : "",
       row.currency ?? "", ...amounts.map(key => numeric(amount(row[key], row.currency))),
+      ...breakdown.map(key => numeric(String(row[key]))),
+      ...(showChange ? [numeric(amount(row.changeNet, row.currency))] : []),
     ]);
+    const hasCredit = attendances.some(visit => visit.payments?.some(payment => payment.method === "credit_applied"));
     const visitHeader = [words.date, words.visitKind, words.visitRef, words.originalRef, words.visitAmount,
       words.paymentCash, words.paymentTransfer, words.paymentDeposit, words.paymentCreditCard, words.paymentDebitCard,
-      words.paymentOther, words.visitState, words.visitRecorded];
+      words.paymentOther, words.visitState, words.visitRecorded, ...(hasCredit ? [words.appliedCredit] : [])];
     const paymentTotal = (visit, method) => {
       const total = (visit.payments ?? []).filter(payment => payment.method === method)
         .reduce((sum, payment) => sum + BigInt(payment.signedMinor ?? payment.amountMinor), 0n);
@@ -236,39 +282,42 @@ export function buildCashCutFile(report, language, format, selectedDates) {
       paymentTotal(visit, "cash"), paymentTotal(visit, "transfer"), paymentTotal(visit, "deposit"),
       paymentTotal(visit, "credit_card"), paymentTotal(visit, "debit_card"), paymentTotal(visit, "other"),
       visit.isReversal ? words.reversed : visit.isReversed ? words.reversed : words.visitActive,
-      new Date(visit.recordedAt).toISOString()]);
+      new Date(visit.recordedAt).toISOString(), ...(hasCredit ? [paymentTotal(visit,"credit_applied")] : [])]);
     const financeRows = financeMovements.map(movement => [movement.date, financeOperation(movement.operation, words),
       movement.id, movement.isReversal ? movement.originalId : "", numeric(amount(movement.signedMinor, movement.currency)),
       ...["cash", "transfer", "deposit", "credit_card", "debit_card", "other"].map(method =>
         movement.method === method ? numeric(amount(movement.signedMinor, movement.currency)) : ""),
       movement.isReversal || movement.isReversed ? words.financeReversed : words.financeActive,
-      new Date(movement.recordedAt).toISOString()]);
+      new Date(movement.recordedAt).toISOString(), ...(hasCredit ? [""] : [])]);
     return buildTableXlsx([header, ...daily], {
-      columns: header.length, widths: [14, 14, 14, 16, 38, 40, 28, 12, ...Array(amounts.length).fill(18)], name: words.sheetDaily, freeze: true,
+      columns: header.length, widths: [14, 14, 14, 16, 38, 40, 28, 12, ...Array(amounts.length).fill(18), ...breakdown.map(() => 24), 36], name: words.sheetDaily, freeze: true,
       summary: { name: words.sheetSummary, rows: [[words.title], ...rows, ...netFlows(days, words, numeric),
         ...supervisionGroups(report.supervision, words, selectedDates, numeric).flatMap(group => [[], ...group])] },
       details: { name: words.sheetCashDetails, rows: [visitHeader, ...visitRows, ...financeRows],
-        widths: [14, 22, 40, 40, 18, 18, 18, 18, 18, 18, 18, 16, 28] },
+        widths: [14, 22, 40, 40, 18, 18, 18, 18, 18, 18, 18, 16, 28, 24] },
     });
   }
 
+  if (days.some(hasExceptions)) rows.push([words.separate]);
   rows.push(...netFlows(days, words, value => value));
   const supervision = supervisionGroups(report.supervision, words, selectedDates, value => value);
   if (!pdfDays.length && !supervision.length) rows.push([words.empty]);
   const singleDay = days.length === 1;
   const groups = pdfDays.map(row => {
-    const line = [row.date, words.attentions + ": " + (row.attentions ?? words.missingAttention),
+    const line = [row.date, (hasExceptions(row) ? words.manual : words.attentions) + ": " + (row.attentions ?? words.missingAttention),
       words.itemizedCount + ": " + row.itemizedAttentions, auditStatus(row, words)];
     const display = key => words[key] + ": " + amount(row[key], row.currency) + " " + row.currency;
+    const detail = visitBreakdown(row, words);
+    if (row.changeNet != null) detail.push([display("changeNet")]);
     if (!singleDay) {
-      if (!row.closureId) return [line];
+      if (!row.closureId) return [line, ...detail];
       const methodRows = [];
       for (let offset = 0; offset < flows.length; offset += 2) methodRows.push(flows.slice(offset, offset + 2).map(display));
-      return [line, [words.reference + ": " + row.closureId,
+      return [line, ...detail, [words.reference + ": " + row.closureId,
         words.closedAt + ": " + new Date(row.closedAt).toISOString()],
       ["expected", "counted", "difference"].map(display), [words.methodBreakdown], ...methodRows];
     }
-    const group = [[], line];
+    const group = [[], line, ...detail];
     if (row.attentionRevision) group.push([words.revision, String(row.attentionRevision)]);
     if (!row.closureId) return group;
     group.push([words.reference, row.closureId], [words.closedAt, new Date(row.closedAt).toISOString()]);
@@ -327,14 +376,17 @@ export function buildCashCutShareFile(report, language, selectedDates) {
     [words.account, report.account],
     [words.from, report.from, words.to, report.to],
     ...(selectedDates ? [[words.chosen, String(days.length)]] : []),
+    ...visitTotals(days, words),
     manualCount(days, words),
     [words.itemizedCount, String(days.reduce((total, day) => total + (day.itemizedAttentions ?? 0), 0))],
   ];
+  if (days.some(hasExceptions)) rows.push([words.separate]);
   if (!attendances.length) rows.push([words.shareNoDetails]);
   const groups = days.map(day => {
     const visits = visitsByDate.get(day.date) ?? [];
-    const group = [[day.date, words.attentions + ": " + (day.attentions ?? words.missingAttention),
+    const group = [[day.date, (hasExceptions(day) ? words.manual : words.attentions) + ": " + (day.attentions ?? words.missingAttention),
       words.itemizedCount + ": " + day.itemizedAttentions]];
+    group.push(...visitBreakdown(day, words));
     if (!visits.length) return group;
     let visitNumber = 0, reversalNumber = 0;
     for (const visit of visits) {
@@ -361,7 +413,10 @@ export function validateCashCutPart(part, range) {
           typeof part.supervision[key] === "string" && part.supervision[key]) ||
         !Array.isArray(part.supervision.days) || !part.supervision.days.every(row => inRange(row) && Array.isArray(row.methods)) ||
         !Array.isArray(part.supervision.shifts) || !part.supervision.shifts.every(inRange))) ||
-      !Array.isArray(part.days) || !part.days.every(inRange) ||
+      !Array.isArray(part.days) || !part.days.every(row => inRange(row) &&
+        (row.freeVisits === undefined || [...freeReasons, "prepaid"].every(key =>
+          Number.isSafeInteger(row.freeVisits?.[key]) && row.freeVisits[key] >= 0 && row.freeVisits[key] <= 1_000_000_000)) &&
+        (row.changeNet == null || (typeof row.changeNet === "string" && /^-?(0|[1-9][0-9]*)$/.test(row.changeNet)))) ||
       !Array.isArray(part.attendances) || !part.attendances.every(row => inRange(row) && Array.isArray(row.payments)) ||
       !Array.isArray(part.financeMovements) || !part.financeMovements.every(row => inRange(row) &&
         typeof row.id === "string" && typeof row.signedMinor === "string" &&
@@ -511,6 +566,13 @@ export function createCashCut(locale) {
   const reviewClear = document.querySelector("#cash-cut-review-clear");
   const attendancePanel = document.querySelector("#cash-cut-attendance-panel");
   const attendanceList = document.querySelector("#cash-cut-attendances");
+  const countsPanel = document.createElement("details");
+  countsPanel.id = "cash-cut-visit-counts";
+  const countsTitle = document.createElement("summary");
+  const countsHelp = document.createElement("p");
+  const countsList = document.createElement("ul");
+  countsPanel.append(countsTitle, countsHelp, countsList);
+  attendancePanel.before(countsPanel);
   const financePanel = document.createElement("details");
   financePanel.id = "cash-cut-finance-panel";
   const financeSummary = document.createElement("summary");
@@ -575,30 +637,47 @@ export function createCashCut(locale) {
     reviewStatus.hidden = !reviewDate;
     reviewStatus.textContent = reviewDate ? words.reviewing + ": " + reviewDate : "";
     reviewClear.hidden = !reviewDate;
-    const dates = exportDates();
-    const detailDates = reviewDate ? new Set([reviewDate]) : dates;
-    const visibleAttendances = (report?.attendances ?? []).filter(item => !detailDates || detailDates.has(item.date));
-    attendancePanel.hidden = !visibleAttendances.length;
-    attendancePanel.querySelector("summary").textContent = words.attendanceDetails + (reviewDate ? " · " + reviewDate : "");
-    attendanceList.replaceChildren(...visibleAttendances.map(item => {
-      const row = document.createElement("li");
-      const payments = item.payments.map(payment => paymentName(payment.method, words) + ": " + amount(payment.signedMinor, item.currency) + " " + item.currency);
-      row.textContent = [item.date, item.isReversal ? words.visitReversal + " · " + words.originalRef + ": " + item.originalId : words.attentions,
-        item.id, amount(item.signedMinor, item.currency) + " " + item.currency,
-        payments.join(" · "), item.isReversal || item.isReversed ? words.reversed : words.visitActive].join(" · ");
-      return row;
-    }));
-    const visibleFinance = (report?.financeMovements ?? []).filter(item => !detailDates || detailDates.has(item.date));
-    financePanel.hidden = !visibleFinance.length;
-    financeSummary.textContent = words.financeDetails + (reviewDate ? " · " + reviewDate : "");
-    financeList.replaceChildren(...visibleFinance.map(item => {
-      const row = document.createElement("li");
-      row.textContent = [item.date, financeOperation(item.operation, words), item.id,
-        amount(item.signedMinor, item.currency) + " " + item.currency, paymentName(item.method, words),
-        item.isReversal || item.isReversed ? words.financeReversed : words.financeActive].join(" · ");
-      return row;
-    }));
+    function renderDetails() {
+      const detailDates = reviewDate ? new Set([reviewDate]) : exportDates();
+      const extraDays = days.filter(day => (hasExceptions(day) || day.changeNet != null) &&
+        (!detailDates || detailDates.has(day.date)));
+      countsPanel.hidden = !extraDays.length;
+      countsTitle.textContent = [extraDays.some(hasExceptions) && words.visitCounts,
+        extraDays.some(day => day.changeNet != null) && words.changeNet].filter(Boolean).join(" · ");
+      countsHelp.textContent = extraDays.some(hasExceptions) ? words.separate : "";
+      countsList.replaceChildren(...extraDays.map(day => {
+        const row = document.createElement("li");
+        const lines = visitBreakdown(day, words).flat();
+        if (day.changeNet != null) lines.push(words.changeNet + ": " + amount(day.changeNet,day.currency) + " " + day.currency);
+        row.textContent = [day.date, ...lines].join(" · ");
+        return row;
+      }));
+      const visibleAttendances = (report?.attendances ?? []).filter(item => !detailDates || detailDates.has(item.date));
+      attendancePanel.hidden = !visibleAttendances.length;
+      attendancePanel.querySelector("summary").textContent = words.attendanceDetails + (reviewDate ? " · " + reviewDate : "");
+      attendanceList.replaceChildren(...visibleAttendances.map(item => {
+        const row = document.createElement("li");
+        const payments = item.payments.map(payment => paymentName(payment.method, words) + ": " + amount(payment.signedMinor, item.currency) + " " + item.currency);
+        row.textContent = [item.date, item.isReversal ? words.visitReversal + " · " + words.originalRef + ": " + item.originalId : words.attentions,
+          item.id, amount(item.signedMinor, item.currency) + " " + item.currency,
+          payments.join(" · "), item.isReversal || item.isReversed ? words.reversed : words.visitActive].join(" · ");
+        return row;
+      }));
+      const visibleFinance = (report?.financeMovements ?? []).filter(item => !detailDates || detailDates.has(item.date));
+      financePanel.hidden = !visibleFinance.length;
+      financeSummary.textContent = words.financeDetails + (reviewDate ? " · " + reviewDate : "");
+      financeList.replaceChildren(...visibleFinance.map(item => {
+        const row = document.createElement("li");
+        row.textContent = [item.date, financeOperation(item.operation, words), item.id,
+          amount(item.signedMinor, item.currency) + " " + item.currency, paymentName(item.method, words),
+          item.isReversal || item.isReversed ? words.financeReversed : words.financeActive].join(" · ");
+        return row;
+      }));
+    }
+    renderDetails();
     totals.textContent = report ? [report.account, ...coverage(days, words).map(([label, value]) => label + ": " + value)].join(" · ") : "";
+    const heading = table.querySelector('[data-cut="attentions"]');
+    if (heading && days.some(hasExceptions)) heading.textContent = words.manual;
     body.replaceChildren(...visibleDays.map(row => {
       const tr = document.createElement("tr");
       if (reviewDate === row.date) tr.dataset.reviewing = "true";
@@ -612,6 +691,7 @@ export function createCashCut(locale) {
           if (checkbox.checked) selected.add(row.date);
           else selected.delete(row.date);
           renderExportState();
+          renderDetails();
         });
         const label = document.createElement("label");
         label.className = "cut-date-choice";
@@ -638,6 +718,7 @@ export function createCashCut(locale) {
       review.addEventListener("click", () => {
         reviewDate = row.date;
         render();
+        countsPanel.open = !countsPanel.hidden;
         attendancePanel.open = !attendancePanel.hidden;
         financePanel.open = !financePanel.hidden;
         body.querySelector("button[data-review-date=\"" + row.date + "\"]")?.focus();

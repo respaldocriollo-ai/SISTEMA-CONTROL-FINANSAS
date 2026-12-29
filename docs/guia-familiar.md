@@ -1,5 +1,7 @@
 # Invitaciones del equipo y guía de Finansas
 
+**¿Es tu primer turno?** Abre la [guía paso a paso de caja y compras](guia-caja-compras.md) o descarga el [recorrido móvil con capturas](guia-primer-turno.pdf).
+
 ## Dar acceso a una colaboradora
 
 El titular o un administrador de la familia pueden dar acceso de caja desde el proyecto. No hace falta acudir al administrador de la plataforma ni dar acceso al hogar. Si la otra persona responsable todavía no participa en la gestión familiar, el titular puede invitarla desde **Gestión → Invitar → Administración de toda la familia**. Tanto la administración como la lectura familiar abarcan el hogar y los proyectos. Reserva esos permisos para personas de confianza.
@@ -48,7 +50,7 @@ La ayuda usa reglas locales y textos revisables en español e inglés. No transm
 
 En **Registros → Atenciones**, elige la caja del profesional y la fecha. Si tienes varias cajas asignadas como asistente, debes elegir una también al abrir **Análisis → Cortes por caja**. Comprueba el nombre completo bajo el selector antes de continuar. Un corte abierto desde un cierre guardado conserva la caja de ese cierre.
 
-El conteo manual registra cuántas atenciones hubo. Para ver **cómo se pagó cada atención**, registra un ingreso por atención en **Inicio → Registrar movimiento** y activa **Marcar este ingreso como atención profesional**. Evita nombres y datos clínicos. Si fue un pago mixto, escribe el total y el importe del segundo método. El resto se asigna al primero. Si solo tienes permiso de egresos, solicita a la persona responsable que revise quién registrará los cobros.
+El conteo manual registra cuántas atenciones hubo. Para ver **cómo se pagó cada atención**, usa **+ Registrar → Atención cobrada** en el panel de caja. En el formulario de ingresos del titular, activa **Marcar este ingreso como atención profesional**. Para una cortesía, elige **Sin costo** o abre **Registros → Atenciones → Sin cobro hoy**. Evita nombres y datos clínicos. Si fue un pago mixto, escribe el total y el importe del segundo método. El resto se asigna al primero. Si solo tienes permiso de egresos, solicita a la persona responsable que revise quién registrará los cobros.
 
 En **Registros → Cierre de caja**, elige la caja para obtener un corte por profesional. El turno puede incluir varias cajas de la misma persona. Sumar el turno y sus cajas duplicaría movimientos. Consulta la [guía de cierres por caja, turno y proyecto](cierres-y-avisos.md).
 

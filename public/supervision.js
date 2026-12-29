@@ -1,5 +1,5 @@
 import {apiFetch} from "./diagnostic-log.js";
-import {buildCashCutFile,validateCashCutPart} from "./cash-cut.js";
+import {buildCashCutFile,validateCashCutPart,cashCutVisitTotals} from "./cash-cut.js";
 import {decimalAmount,save} from "./report-export.js";
 
 const labels={
@@ -10,7 +10,7 @@ const labels={
     counted:"Efectivo contado",difference:"Diferencia",daily:"Cierre de caja",shift:"Cierre de turno",none:"Sin cierre de caja guardado para esta fecha.",
     partial:"Hay pagos sin clasificar o cambios posteriores. Comprueba las diferencias con el titular antes de usar este cálculo.",
     visits:"Atenciones",reversed:"Anulada",share:"Descargar",net:"Efectivo neto",internal:"Traslados netos",unknown:"Sin clasificar",methods:"Por medio de pago",
-    cash:"Efectivo",transfer:"Transferencia",deposit:"Depósito",credit_card:"Tarjeta de crédito",debit_card:"Tarjeta de débito",card:"Tarjeta",other:"Otro",
+    change:"Cambio neto incluido en efectivo",credit_applied:"Saldo aplicado",cash:"Efectivo",transfer:"Transferencia",deposit:"Depósito",credit_card:"Tarjeta de crédito",debit_card:"Tarjeta de débito",card:"Tarjeta",other:"Otro",
     warning:"No sumes los cierres de turno al cierre diario. Solo se muestran turnos atribuibles a esta caja.", time:"Registrado",guide:"Guía de supervisión"},
   en:{title:"Cash supervision",scope:"Read only · One account and one day at a time",desk:"Account or professional",date:"Date",read:"View report",
     loading:"Checking access and loading report…",error:"Unable to verify this report. Check your connection and try again.",
@@ -19,7 +19,7 @@ const labels={
     counted:"Cash counted",difference:"Difference",daily:"Daily close",shift:"Shift close",none:"No daily close saved for this date.",
     partial:"Unclassified payments or later changes. Review discrepancies with the owner before using this calculation.",
     visits:"Visits",reversed:"Reversed",share:"Download",net:"Net cash",internal:"Net transfers",unknown:"Unclassified",methods:"By payment method",
-    cash:"Cash",transfer:"Transfer",deposit:"Deposit",credit_card:"Credit card",debit_card:"Debit card",card:"Card",other:"Other",
+    change:"Net change included in cash",credit_applied:"Applied credit",cash:"Cash",transfer:"Transfer",deposit:"Deposit",credit_card:"Credit card",debit_card:"Debit card",card:"Card",other:"Other",
     warning:"Do not add shift closes to the daily close. Only shifts attributable to this account are shown.",time:"Recorded",guide:"Supervision guide"}
 };
 const el=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text??""});
@@ -90,13 +90,16 @@ export function createSupervision(locale,changed){
     const total=day?.incomeMinor??"0",cash=day?.cashIncomeMinor??"0";
     list([[w.total,amount(total)],[w.cashIn,amount(cash)],[w.otherIn,amount(BigInt(total)-BigInt(cash))],[w.out,amount(day?.expenseMinor??"0")]]);
     result.append(el("p",w.notes));
+    const visitSummary=cashCutVisitTotals(report,locale());
+    if(visitSummary.length)list(visitSummary);
     function close(row,label){
       result.append(el("h3",label));
       if(!row){result.append(el("p",w.none));return;}
-      if(row.incomplete || row.changed)result.append(Object.assign(el("p",w.partial),{className:"supervision-alert"}));
+      if(row.incomplete || row.changed || row.attentionAfterClose)result.append(Object.assign(el("p",w.partial),{className:"supervision-alert"}));
       const stamp=new Intl.DateTimeFormat(locale(),{timeZone:book.timeZone,dateStyle:"short",timeStyle:"short"}).format(new Date(row.closedAt));
       list([[w.expected,amount(row.expected)],[w.counted,amount(row.counted)],[w.difference,amount(row.difference)],
-        [w.opening,amount(row.opening)],[w.net,amount(row.cash)],...(row.internal!=null?[[w.internal,amount(row.internal)]]:[]),[w.time,stamp]]);
+        [w.opening,amount(row.opening)],[w.net,amount(row.cash)],...(row.changeNet!=null?[[w.change,amount(row.changeNet)]]:[]),
+        ...(row.internal!=null?[[w.internal,amount(row.internal)]]:[]),[w.time,stamp]]);
     }
     close(closing,w.daily);
     if(details.shifts.length)result.append(el("p",w.warning));

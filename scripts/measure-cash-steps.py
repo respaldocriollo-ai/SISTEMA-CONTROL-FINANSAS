@@ -52,12 +52,18 @@ def measure(db,sql,user):
         nonlocal blocks
         blocks+=1
         return 0
-    params=[user,"home","one","box-0",user,user]+["2024-02-16","2024-02-29"]*5
+    expanded = "freeSummary" in sql
+    params=[user,"home","one","box-0",user,user]+["2024-02-16","2024-02-29"]*(7 if expanded else 5)
     db.set_progress_handler(count,100)
     try:
         result=db.execute(sql,params).fetchall()
     finally:
         db.set_progress_handler(None,0)
+    if expanded:
+        # This fixture has no non-cash visits or change events.
+        if any(row[-2:] != (None, None) for row in result):
+            raise ValueError("Unexpected activity")
+        result = [row[:-2] for row in result]
     return result,blocks*100
 
 

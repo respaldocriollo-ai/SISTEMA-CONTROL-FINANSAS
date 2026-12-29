@@ -62,6 +62,7 @@ jobs:
       - name: Concurrent access and permission changes
         if: matrix.suite == 'team'
         run: |
+          npm run smoke:desk
           npm run smoke:team-race
           npm run smoke:scope
           npm run smoke:supervisors

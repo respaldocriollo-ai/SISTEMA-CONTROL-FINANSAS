@@ -1,3 +1,5 @@
+import {appendChange} from "./change-credit.js";
+import {createCashierQuick} from "./cashier-quick.js";
 import {cardReminders} from "./card-reminders.js";
 import {createFees} from "./fees.js";
 import {renderCategoryCharts} from "./category-charts.js";
@@ -127,6 +129,10 @@ const copy = {
     syncBeforeClose:"Conéctate y sincroniza la caja local antes del cierre.",
     reverseButton: "Guardar reverso", reverseSaved: "Reverso guardado.", reversed: "Asiento revertido",
     reversal: "Reverso de", reversalConflict: "Este asiento ya tiene un reverso.",
+    linkedBalance: "No se puede revertir. Revisa la fecha original, si ya se usó el saldo de cambio o si faltan existencias del producto.",
+    changeConflict: "Revisa la referencia y el saldo pendiente de cambio en esta caja antes de volver a registrar.",
+    invalidChange: "Revisa el importe del cambio y la referencia. Usa un solo pago en efectivo.",
+    invalidPurchase: "Comprueba que el producto siga activo y que la cantidad sea positiva, con hasta tres decimales.",
     "note-label": "Nota (opcional)", "entry-button": "Registrar", "more-entries": "Ver más movimientos",
     late_finance: "Financiación registrada con retraso", finance_reversal:"Reverso de financiación",
     late_finance_reversal:"Reverso de financiación tardío", recordedOn:"Registrado el",
@@ -238,6 +244,10 @@ const copy = {
     syncBeforeClose:"Connect and sync your local register before closing.",
     reverseButton: "Save reversal", reverseSaved: "Reversal saved.", reversed: "Entry reversed",
     reversal: "Reversal of", reversalConflict: "This entry already has a reversal.",
+    linkedBalance: "Cannot reverse. Check the original date, remaining change credit and stock on hand.",
+    changeConflict: "Check the change reference and outstanding balance for this account before trying again.",
+    invalidChange: "Check the amount of change and the reference. Use a single cash payment.",
+    invalidPurchase: "Check that the product is active and the quantity is positive, with up to three decimal places.",
     "note-label": "Note", "entry-button": "Save transaction", "more-entries": "Show more transactions",
     late_finance: "Late financing entry", finance_reversal:"Financing reversal",
     late_finance_reversal:"Late financing reversal", recordedOn:"Recorded on",
@@ -284,7 +294,7 @@ function minorDigits(currency) {
   return currencyDigits(currency);
 }
 
-function parseAmount(text, currency, zeroAllowed = false) {
+export function parseAmount(text, currency, zeroAllowed = false) {
   const match = /^(\d+)(?:[.,](\d+))?$/.exec(text.trim());
   if (!match) return null;
   const digits = minorDigits(currency);
@@ -311,6 +321,18 @@ export function formatAmount(minor, locale, currency) {
     .formatToParts(value < 0n && value / scale === 0n ? -0 : value / scale)
     .map(part => part.type === "fraction" ? fraction : part.value)
     .join("");
+}
+
+function entryError(code) {
+  switch (code) {
+    case "LATE_REASON_REQUIRED": return "late";
+    case "INVALID_ATTENDANCE_PAYMENT_SPLIT": return "attendanceInvalid";
+    case "CHANGE_CONFLICT": return "changeConflict";
+    case "INVALID_CHANGE": return "invalidChange";
+    case "INVALID_PURCHASE": return "invalidPurchase";
+    case "LINKED_BALANCE_CONFLICT": return "linkedBalance";
+    default: return "error";
+  }
 }
 
 export function createJournal(locale,hasPending=()=>false,steps) {
@@ -351,6 +373,7 @@ export function createJournal(locale,hasPending=()=>false,steps) {
   const cashReview = document.createElement("strong");
   cashReview.id = "cashier-review";
   document.querySelector("#entry-button").before(cashReview);
+  const quick = createCashierQuick(form, locale, parseAmount, formatAmount);
   let multipleCash = false;
   let secondChosen = false;
 
@@ -514,7 +537,7 @@ export function createJournal(locale,hasPending=()=>false,steps) {
         message = "reverseSaved";
         await refresh(opened);
       } else if (result.code === "ENTRY_ALREADY_REVERSED") message = "reversalConflict";
-      else message = result.code === "LATE_REASON_REQUIRED" ? "late" : "error";
+      else message = entryError(result.code);
     } catch {
       if (opened === book) message = "error";
     } finally {
@@ -896,6 +919,7 @@ export function createJournal(locale,hasPending=()=>false,steps) {
     more.hidden = !next;
     form.hidden = book?.role === "reader" || !accounts.some(account => account.kind === "cash") ||
       !accounts.some(account => account.kind === "income" || account.kind === "expense");
+    quick.render(book, cashier ? dayInZone(book.timeZone) : null);
   }
 
   function fillCategories() {
@@ -1059,7 +1083,7 @@ export function createJournal(locale,hasPending=()=>false,steps) {
       }
       if (!types.has(fields.kind.value)) fields.kind.value=types.has("income")?"income":"expense";
       const cash = accounts.filter(account => account.kind === "cash");
-      cashActivity.open(opened, cash, to);
+      cashActivity.open(opened, cash, to, accounts);
       cashCut.open(opened, cash, to);
       fees.open(opened,cash,to);
       selectItems(closureForm.elements.account, [{ id: "", name: "" }, ...cash]);
@@ -1101,6 +1125,7 @@ export function createJournal(locale,hasPending=()=>false,steps) {
   fields.secondAccount.addEventListener("change", () => {
     secondChosen = true;
     renderCashChoice();
+    quick.preview();
   });
   fields.mixed.addEventListener("change", () => {
     secondChosen = false;
@@ -1109,7 +1134,10 @@ export function createJournal(locale,hasPending=()=>false,steps) {
   });
   fields.attendanceRecord.addEventListener("change", () => {
     secondChosen = false;
-    render();
+    if (fields.attendanceRecord.checked && fields.kind.value !== "income") {
+      fields.kind.value = "income";
+      fields.kind.dispatchEvent(new Event("change", {bubbles:true}));
+    } else render();
   });
   fields.cash.addEventListener("change", () => {
     if ((multipleCash && !secondChosen) || fields.attendanceRecord.checked) fields.secondAccount.value = fields.cash.value;
@@ -1411,6 +1439,12 @@ export function createJournal(locale,hasPending=()=>false,steps) {
     if (report && book) downloadPdf({ ...report, bookName: book.name }, copy[locale()]);
   });
 
+  form.addEventListener("input",()=>{
+    if(message==="ready"){
+      message=undefined;
+      document.querySelector("#entry-status").textContent="";
+    }
+  });
   form.addEventListener("submit", async event => {
     event.preventDefault();
     if (!book || submitting) return;
@@ -1437,13 +1471,24 @@ export function createJournal(locale,hasPending=()=>false,steps) {
     const payments = [{ accountId: fields.cash.value, method: fields.method.value,
       amountMinor: String(BigInt(amountMinor) - BigInt(second ?? "0")) }];
     if (second) payments.push({ accountId: fields.secondAccount.value, method: fields.secondMethod.value, amountMinor: second });
-    const payload = JSON.stringify({
+    const data = {
       kind: fields.kind.value, effectiveDate: fields.date.value, currency: book.currency, amountMinor,
       cashAccountId: fields.cash.value, categoryAccountId: fields.category.value,
       ...(fields.kind.value === "expense" && fields.supplier.value ? {supplierId:fields.supplier.value} : {}),
       note: fields.note.value, lateReason: fields.reason.value, payments,
       attendanceRecord: fields.attendanceRecord.checked,
-    });
+      ...(fields.kind.value === "expense" && fields.purchaseItemId?.value ?
+        { purchaseItemId: fields.purchaseItemId.value, purchaseQuantity: fields.purchaseQuantity.value } : {}),
+    };
+    if(data.purchaseItemId){
+      const rows=[...form.querySelectorAll("[data-stock-line]")];
+      if(rows.length)data.additionalItems=rows.map(row=>({
+        item:row.querySelector("select").value,quantity:row.querySelector("input[inputmode=decimal]").value
+      }));
+    }
+    if (!appendChange(form, data)) return;
+    const typedAmount = fields.amount.value;
+    const payload = JSON.stringify(data);
     if (pending?.payload !== payload) pending = { payload, key: crypto.randomUUID() };
     submitting = true;
     const submit = document.querySelector("#entry-button");
@@ -1462,6 +1507,8 @@ export function createJournal(locale,hasPending=()=>false,steps) {
         fields.mixed.checked = false;
         secondChosen = false;
         fields.attendanceRecord.checked = false;
+        quick.saved(data, typedAmount);
+        form.dispatchEvent(new Event("entry-saved"));
         invalidateReport();
         reportMessage = undefined;
         message = "ready";
@@ -1470,7 +1517,7 @@ export function createJournal(locale,hasPending=()=>false,steps) {
       } else {
         const { code } = await response.json();
         if(code==="LATE_REASON_REQUIRED") explain(fields.reason,"late");
-        message = code === "LATE_REASON_REQUIRED" ? "late" : code === "INVALID_ATTENDANCE_PAYMENT_SPLIT" ? "attendanceInvalid" : "error";
+        message = entryError(code);
       }
     } catch {
       if (opened === book) message = "error";

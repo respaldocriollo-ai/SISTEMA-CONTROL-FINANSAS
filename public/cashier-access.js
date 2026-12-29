@@ -8,7 +8,11 @@ const labels = {
     noHistory:"Aún no hay ediciones de permisos.",historyError:"No se pudo consultar el historial.",older:"Más antiguos",newer:"Más recientes",
     edit:"Editar permisos",save:"Guardar cambios",saved:"Permisos actualizados.",same:"La selección coincide con el permiso actual.",
     changed:"Este acceso cambió. Actualiza la lista y revisa los permisos vigentes.",
-    warning:"Se iniciará un turno nuevo. Conviene cerrar primero el turno actual. Los movimientos anteriores se conservan. La persona tendrá que volver a autorizar gastos por Telegram.",
+    warning:"Antes de guardar, pide al colaborador que sincronice los registros pendientes y cierre el turno. Se iniciará un turno nuevo. Se conservan los movimientos anteriores y habrá que volver a autorizar los gastos por Telegram.",
+    search:"Buscar caja o rubro",show:"Mostrar",all:"Todas las opciones",selected:"Solo marcadas",
+    groups:{cash:"Cajas",income:"Ingresos",expense:"Egresos"}, count:"Selección", hidden:"Ocultas por el filtro",
+    noMatch:"Sin coincidencias. Revisa la búsqueda y el filtro.",limit:"Límite alcanzado. Desmarca una opción para elegir otra.",
+    editingTip:"Para añadir una caja, márcala sin desmarcar las anteriores. Los rubros se aplican a todas las cajas elegidas.",
     archivedHint:"Los permisos archivados se quitarán al guardar.",review:"¿Confirmas los nuevos permisos para",
     title:"Accesos de caja", add:"Autorizar usuario existente", username:"Usuario", submit:"Dar acceso",
     revoke:"Retirar acceso", confirmation:"Se retirará el acceso de caja a este proyecto para", cancel:"Cancelar",
@@ -25,7 +29,11 @@ const labels = {
     noHistory:"No permission edits yet.",historyError:"Unable to load permission history.",older:"Older",newer:"Newer",
     edit:"Edit permissions",save:"Save changes",saved:"Permissions updated.",same:"This selection matches the current grant.",
     changed:"Access has changed. Refresh the list and check current permissions.",
-    warning:"This starts a new shift. Close the current shift first if possible. Previous entries are retained. The user will need to allow Telegram expenses again.",
+    warning:"Before saving, ask the cashier to sync pending entries and close the current shift. This starts a new shift. Previous entries are retained. The user will need to allow Telegram expenses again.",
+    search:"Search cash accounts or categories",show:"Show",all:"All options",selected:"Selected only",
+    groups:{cash:"Cash accounts",income:"Income",expense:"Expenses"},count:"Selected",hidden:"Hidden by filters",
+    noMatch:"No matches. Check the search and filter.",limit:"At the limit. Uncheck an option to choose another.",
+    editingTip:"To add a cash account, check it and keep the previous ones checked. Categories apply to all selected accounts.",
     archivedHint:"Archived permissions will be removed on save.",review:"Confirm permissions for",
     title:"Cashier access", add:"Authorize existing user", username:"Username", submit:"Grant access",
     revoke:"Revoke access", confirmation:"Revoke cashier access to this project for", cancel:"Cancel",
@@ -42,6 +50,83 @@ function node(tag,text) {
   const el=document.createElement(tag);
   if(text) el.textContent=text;
   return el;
+}
+
+// Selection is the full grant, independent of which matches are on screen.
+const scopeLimit=20;
+const normalize=value=>value.normalize("NFD").replace(/\p{M}/gu,"").trim().toLowerCase();
+
+function appendScopePicker(form,accounts,selected,w) {
+  const filters=node("div");
+  filters.className="scope-filters";
+  const searchLabel=node("label",w.search),search=node("input");
+  search.type="search";
+  search.autocomplete="off";
+  search.onkeydown=event=>{if(event.key==="Enter"&&!event.isComposing)event.preventDefault();};
+  searchLabel.append(search);
+  const filterLabel=node("label",w.show),filter=node("select");
+  filter.dataset.scopeFilter="";
+  search.dataset.helpKey=filter.dataset.helpKey="deskScope";
+  for (const [key,label] of Object.entries({all:w.all,...w.groups,selected:w.selected})) {
+    filter.append(new Option(label,key));
+  }
+  filterLabel.append(filter);
+  filters.append(searchLabel,filterLabel);
+  const summary=node("div"),count=node("strong"),feedback=node("span");
+  summary.setAttribute("role","status");
+  summary.className="scope-summary";
+  count.dataset.scopeCount="";
+  summary.append(count,feedback);
+  form.append(filters,summary);
+  const groups=Object.entries(w.groups).map(([kind,title])=>{
+    const section=node("fieldset"),heading=node("legend");
+    section.className="scope-group";
+    section.append(heading);
+    const items=accounts.filter(account=>account.kind===kind).map(({id,name})=>{
+      const option=node("label"),check=node("input");
+      option.className="checkbox";
+      check.type="checkbox";
+      check.value=id;
+      check.checked=selected.has(id);
+      check.onchange=()=>{
+        if(check.checked) selected.add(id);
+        else selected.delete(id);
+        const hadFocus=document.activeElement===check;
+        refresh();
+        if(hadFocus && option.hidden)filter.focus();
+      };
+      option.append(check,node("span",name));
+      section.append(option);
+      return {option,check,key:normalize(name)};
+    });
+    form.append(section);
+    return {kind,title,section,heading,items};
+  });
+  function refresh(){
+    const query=normalize(search.value);
+    let visible=0,hidden=0;
+    for(const {kind,title,section,heading,items} of groups){
+      let matches=0,marked=0;
+      for(const {option,check,key} of items){
+        const show=filter.value==="all"||filter.value===kind||(filter.value==="selected"&&check.checked);
+        option.hidden=!show||!key.includes(query);
+        check.disabled=!check.checked && selected.size>=scopeLimit;
+        if(!option.hidden)matches++;
+        if(check.checked){
+          marked++;
+          if(option.hidden)hidden++;
+        }
+      }
+      visible+=matches;
+      section.hidden=!matches;
+      heading.textContent=title+" · "+marked+"/"+items.length;
+    }
+    count.textContent=w.count+" · "+selected.size+"/"+scopeLimit;
+    feedback.textContent=[hidden && w.hidden+" · "+hidden,!visible && w.noMatch,
+      selected.size>=scopeLimit && w.limit].filter(Boolean).join(" · ");
+  }
+  search.oninput=filter.onchange=refresh;
+  refresh();
 }
 
 export function createCashierAccess(locale) {
@@ -244,18 +329,8 @@ export function createCashierAccess(locale) {
       form.append(node("h3",w.edit+" · "+name+" · "+book.name),node("p",w.warning));
       if(editing.accounts.some(a=>a.archivedAt)) form.append(node("p",w.archivedHint));
     } else form.append(node("h3",w.add),label);
-    form.append(node("p",w.scope));
-    for(const account of accounts) {
-      const option=node("label");
-      option.className="checkbox";
-      const check=node("input");
-      check.type="checkbox";
-      check.value=account.id;
-      check.checked=selected.has(account.id);
-      check.onchange=()=>check.checked?selected.add(account.id):selected.delete(account.id);
-      option.append(check,w[account.kind]+" · "+account.name);
-      form.append(option);
-    }
+    form.append(node("p",editing ? w.editingTip : w.scope));
+    appendScopePicker(form,accounts,selected,w);
     form.append(node("button",editing?w.save:w.submit));
     if(editing) form.append(button(w.cancel,()=>{
       const id=editing.id;
@@ -265,7 +340,7 @@ export function createCashierAccess(locale) {
     form.onsubmit=event=>{
       event.preventDefault();
       const kinds=accounts.filter(a=>selected.has(a.id)).map(a=>a.kind);
-      if(selected.size>20 || !kinds.includes("cash") || !kinds.some(k=>k!=="cash")) {
+      if(selected.size>scopeLimit || !kinds.includes("cash") || !kinds.some(k=>k!=="cash")) {
         status.textContent=w.invalid;
         status.scrollIntoView({block:"center"});
         return;
@@ -277,7 +352,7 @@ export function createCashierAccess(locale) {
           return;
         }
         const detail=accounts.filter(a=>selected.has(a.id)).map(a=>w[a.kind]+" · "+a.name).join("\n");
-        if(!window.confirm(w.review+" "+name+" · "+book.name+"?\n"+detail))return;
+        if(!window.confirm(w.warning+"\n\n"+w.review+" "+name+" · "+book.name+"?\n"+detail))return;
       }
       void change();
     };

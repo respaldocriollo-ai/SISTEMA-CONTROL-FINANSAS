@@ -1,3 +1,4 @@
+import { supplierDirectory } from "./supplier-directory.ts";
 import type { Database } from "./database.ts";
 import { readJsonObject } from "./http.ts";
 import { authenticatedSessionHash, authenticatedUser } from "./identity/routes.ts";
@@ -99,7 +100,7 @@ SELECT CASE
 
 export async function agendaRoute(request: Request, db: Database, headers: Headers) {
   const url = new URL(request.url);
-  const match = /^\/api\/v1\/books\/([\w-]{1,128})\/(calendar|notes|suppliers)(?:\/([\w-]{1,128}))?$/.exec(url.pathname);
+  const match = /^\/api\/v1\/books\/([\w-]{1,128})\/(calendar|notes|suppliers|supplier-directory)(?:\/([\w-]{1,128}))?$/.exec(url.pathname);
   if (!match) return;
   const [, book, resource, id] = match;
   const json = (data: unknown, status = 200) => Response.json(data,{headers,status});
@@ -133,6 +134,10 @@ export async function agendaRoute(request: Request, db: Database, headers: Heade
   const canRead = request.method === "GET";
   const permission = await db.prepare(canRead ? access : editor).bind(...scope).first<{currency:string;role:string}>();
   if (!permission) return error("NOT_FOUND",404);
+  if (resource === "supplier-directory") {
+    if (!["owner","administrator"].includes(permission.role)) return error("NOT_FOUND",404);
+    return supplierDirectory(request,db,headers,family,book,actor.id,permission.currency,id);
+  }
   if (canRead && resource === "suppliers" && !id) {
     const {results:suppliers} = await db.prepare(`SELECT id,name,revision,archived_at AS archivedAt FROM suppliers
       WHERE family_id=? AND book_id=? ORDER BY name_key,id`).bind(family,book).all();

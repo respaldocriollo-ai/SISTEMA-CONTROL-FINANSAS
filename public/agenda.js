@@ -1,3 +1,4 @@
+import {supplierDirectory} from "./supplier-directory.js";
 import {renderTrend} from "./calendar-trend.js";
 import {createCalendarExport} from "./calendar-export.js";
 import { apiFetch as fetch } from "./diagnostic-log.js";
@@ -82,6 +83,8 @@ export function createAgenda(locale, formatAmount, route, openReport) {
   let dateVersion = 0, supplierVersion = 0, language;
   let noteStatus, supplierStatus;
   let noteBusy = false, supplierBusy = false;
+  const directory=supplierDirectory({entry:get("entry"),panel:supplierPanel,call,route,locale,formatAmount,
+    reload:loadSuppliers,current:()=>book});
   const exportMonth=createCalendarExport(calendar,month,locale,()=>({book,data,busy:noteBusy}));
   const words = () => labels[locale()];
   const allowed = () => book && book.role !== "cashier";
@@ -356,6 +359,7 @@ export function createAgenda(locale, formatAmount, route, openReport) {
         const actions = document.createElement("div");
         actions.className = "supplier-actions";
         actions.append(button(w.rename,()=>{
+          directory.dismiss();
           const input = document.createElement("input");
           input.value = supplier.name;
           input.maxLength = 120;
@@ -365,6 +369,7 @@ export function createAgenda(locale, formatAmount, route, openReport) {
           input.focus();
         }),button(supplier.archivedAt ? w.restore : w.archive,
           ()=>saveSupplier(supplier,{archived:!supplier.archivedAt})));
+        if(!supplier.archivedAt)directory.profile(supplier,actions);
         item.append(actions);
       }
       list.append(item);
@@ -395,6 +400,7 @@ export function createAgenda(locale, formatAmount, route, openReport) {
       return;
     }
     const opened = book;
+    directory.dismiss();
     supplierBusy = true;
     renderSuppliers();
     try {
@@ -445,6 +451,7 @@ export function createAgenda(locale, formatAmount, route, openReport) {
 
   function render() {
     get("supplier-picker").hidden = !canEdit() || get("entry").elements.kind.value!=="expense";
+    directory.render(canEdit(),!get("supplier-picker").hidden,language!==locale());
     if (language===locale()) return;
     language = locale();
     const w = words();

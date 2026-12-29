@@ -113,7 +113,7 @@ const topics = {
     inventory:["Llevar las existencias",[
       "Busca por código o nombre y revisa los artículos en el mínimo o por debajo. El CSV incluye también los que están fuera del filtro.",
       "Para administrar un producto define su unidad y mínimo. La unidad queda fija al registrar el primer movimiento.",
-      "Registra entradas, salidas o la diferencia del ajuste con fecha y motivo. Las cantidades admiten tres decimales. Registra por separado el pago o cobro en el diario.",
+      "Registra entradas, salidas o la diferencia del ajuste con fecha y motivo. Las cantidades admiten tres decimales. Los movimientos manuales no registran dinero. Si ya recibiste los productos al guardar el egreso, no repitas la entrada.",
     ]],
     outlook:["Calcular si alcanza para pagar",[
       "Elige un horizonte. Se incluyen las deudas vencidas, las de hoy y las de los días siguientes en la moneda del proyecto.",
@@ -172,7 +172,9 @@ const topics = {
       "El rombo indica vencimientos abiertos, el punto indica movimientos y el lápiz cuenta anotaciones. Marcar un recordatorio como atendido no registra un pago.",
     ]],
     suppliers: ["Gestionar proveedores", [
-      "Añade el proveedor en el espacio correspondiente y selecciónalo en el formulario de egreso.",
+      "En Registros → Proveedores basta el nombre. Si ya existe en la familia, pulsa Vincular proveedor familiar desde el otro proyecto.",
+      "En Ficha y precios puedes completar los datos más tarde. Añade productos y servicios con su presentación para comparar precios de distintos proveedores.",
+      "En Egreso usa Añadir proveedor rápido o Comparar precios. Si pagaste y recibiste el artículo, abre Compra con entrada a inventario. Para un mismo rubro puedes añadir hasta 20 productos. Escribe el total una sola vez. No repitas la entrada en Inventario.",
       "Para dejar de usarlo, archívalo. El historial y los informes guardan el nombre que tenía al registrar la compra.",
     ]],
     small: ["Identificar gastos hormiga", [
@@ -297,7 +299,7 @@ const topics = {
     inventory:["Manage stock",[
       "Search by code or name and check items at or below the minimum. CSV includes items outside the current filter.",
       "Managers can define the unit and minimum. The unit stays fixed after the first movement.",
-      "Record receipts, issues or adjustment differences with a date and reason. Use up to three decimals. Record payments separately in the journal.",
+      "Record receipts, issues or adjustment differences with a date and reason. Use up to three decimals. Manual movements do not move money. Skip the receipt if already recorded on the expense.",
     ]],
     outlook:["Check payment capacity",[
       "Choose a horizon. Overdue amounts, payments due today and upcoming payments are included in the project currency.",
@@ -356,7 +358,9 @@ const topics = {
       "The diamond marks open due dates, the dot marks transactions and the pencil counts notes. Completing a reminder does not post a payment.",
     ]],
     suppliers: ["Manage suppliers", [
-      "Add a supplier in the right space, then select it when recording an expense.",
+      "Only a name is required. Link an existing household supplier in your next project under Records → Suppliers.",
+      "Open the supplier profile to add optional details, products and prices. Compare the same pack size.",
+      "For paid goods already received, select the inventory item and quantity on your expense. Add up to 20 different items of one category. Enter the full amount once. Do not post another stock receipt.",
       "Archive suppliers you no longer use. Journal entries and reports retain their names at the time of purchase.",
     ]],
     small: ["Identify small expenses", [
@@ -619,7 +623,7 @@ export function createHelp(locale) {
     updateCompanion(words,keys,role);
     for(const a of document.querySelectorAll("[data-context-guide]"))a.remove();
     if(role) for(const key of keys){
-      if(!["fees","install","trusted","recover","telegram","entry","activity","close","cut","team","invite","supervisors","offline","sync"].includes(key))continue;
+      if(!["suppliers","fees","install","trusted","recover","telegram","entry","activity","close","cut","team","invite","supervisors","offline","sync"].includes(key))continue;
       const target=document.querySelector(destinations[key]);
       if(!target)continue;
       const link=document.createElement("a");

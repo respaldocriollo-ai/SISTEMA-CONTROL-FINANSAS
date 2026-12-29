@@ -8,6 +8,7 @@ const labels={
     title:"Estado de cuenta",account:"Caja o banco",from:"Desde",to:"Hasta",run:"Consultar movimientos",archived:"Archivada",
     help:"Incluye cobros, pagos, transferencias y financiación de esta cuenta. El saldo inicial acumula los movimientos anteriores.",
     header:["Fecha","Movimiento","Detalle","Método","Entradas","Salidas","Saldo","Referencia"],
+    change_hold:"Cambio por devolver",change_apply:"Saldo aplicado",change_refund:"Cambio entregado",change_undo:"Reverso de cambio",
     entry:"Diario",income:"Ingreso",expense:"Gasto",transfer_in:"Traslado recibido",transfer_out:"Traslado enviado",
     disbursement:"Desembolso",payment:"Cuota",reversal:"Reverso",cash:"Efectivo",transfer:"Transferencia",deposit:"Depósito",
     credit_card:"Tarjeta de crédito",debit_card:"Tarjeta de débito",card:"Tarjeta",other:"Otro",unspecified:"Sin especificar",
@@ -24,6 +25,7 @@ const labels={
     title:"Account statement",account:"Cash or bank",from:"From",to:"Through",run:"View transactions",archived:"Archived",
     help:"Includes receipts, payments, transfers and financing for this account. Opening balance includes all earlier activity.",
     header:["Date","Transaction","Detail","Method","Inflow","Outflow","Balance","Reference"],
+    change_hold:"Change owed",change_apply:"Credit applied",change_refund:"Change returned",change_undo:"Change reversed",
     entry:"Journal",income:"Income",expense:"Expense",transfer_in:"Transfer in",transfer_out:"Transfer out",
     disbursement:"Disbursement",payment:"Installment",reversal:"Reversal",cash:"Cash",transfer:"Transfer",deposit:"Deposit",
     credit_card:"Credit card",debit_card:"Debit card",card:"Card",other:"Other",unspecified:"Unspecified",
@@ -39,7 +41,7 @@ const labels={
 };
 const summaryKeys=["openingMinor","inflowMinor","outflowMinor","netMinor","closingMinor"];
 const comparisons=["statementOpeningMinor","statementClosingMinor","openingDifferenceMinor","closingDifferenceMinor","originalVarianceMinor","varianceMinor"];
-const operations={entry:["income","expense"],finance:["payment","disbursement"],transfer:["transfer_in","transfer_out"]};
+const operations={change:["change_hold","change_apply","change_refund","change_undo"],entry:["income","expense"],finance:["payment","disbursement"],transfer:["transfer_in","transfer_out"]};
 
 export function checkStatement(data,scope){
   const valid=value=>{if(!value) throw Error("STATEMENT_MISMATCH");};

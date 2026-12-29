@@ -20,3 +20,18 @@
 #cashier-access > div > button { margin: .4rem .45rem .4rem 0; }
 #cashier-access > div > details { border-top: 1px solid var(--line); padding-block: .3rem; }
 #cashier-access ul { padding-inline-start: 1.3rem; }
+
+/* Touch targets and group names also need room for optional field help. */
+#cashier-access .scope-filters {
+  display: grid; gap: .65rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+}
+#cashier-access .scope-filters :is(input,select) { inline-size: 100%; }
+#cashier-access .scope-summary {
+  display: grid; background: var(--raised); border-radius: .65rem; padding: .6rem .75rem;
+}
+#cashier-access .scope-group { padding: .4rem; margin: 0; border: 1px solid var(--line); border-radius: .7rem; }
+#cashier-access .scope-group legend { padding-inline: .4rem; font-weight: 700; }
+#cashier-access .scope-group .checkbox { padding: .2rem .45rem; border-radius: .45rem; }
+#cashier-access .scope-group .checkbox.field-help-label { padding-inline-end: 2.1rem; }
+#cashier-access .scope-group .checkbox:has(:checked) { background: var(--raised); font-weight: 650; }
+#cashier-access .scope-group .checkbox:has(:disabled) { color: var(--muted); cursor: not-allowed; }

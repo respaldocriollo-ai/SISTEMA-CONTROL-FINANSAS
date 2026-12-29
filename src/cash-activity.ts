@@ -1,3 +1,4 @@
+import {deskEvents} from "./desk-events.ts";
 import type { Database } from "./database.ts";
 import { readJsonObject } from "./http.ts";
 import { authenticatedUser } from "./identity/routes.ts";
@@ -34,6 +35,8 @@ export async function cashActivityRoute(request: Request, db: Database, headers:
   const where = "family_id = ? AND book_id = ? AND account_id = ? AND effective_date = ?";
   const book = await db.prepare(scope).bind(...args).first<{timeZone: string}>();
   if (!book) return error("NOT_FOUND", 404);
+  const mode=url.searchParams.get("mode");
+  if (mode) return deskEvents(request,db,headers,mode,key,actor.id,book.timeZone);
   if (request.method === "GET") {
     const { results } = await db.prepare(`SELECT revision, attention_count AS count, detail, reason,
       actor_id AS actorId, recorded_at AS recordedAt FROM cash_activity WHERE ${where}

@@ -104,7 +104,8 @@ export async function catalogRoute(request: Request, db: Database, headers: Head
   if (name === null && !hasArchive && !hasLegalEntity) return error("INVALID_INPUT", 400);
 
   if (accountId) {
-    const account = await db.prepare(`UPDATE ledger_accounts SET name = COALESCE(?, name),
+    let account;
+    try { account = await db.prepare(`UPDATE ledger_accounts SET name = COALESCE(?, name),
       archived_at = CASE WHEN ? THEN ? ELSE archived_at END
       WHERE family_id = ? AND book_id = ? AND id = ?
       AND EXISTS (SELECT 1 FROM books JOIN family_memberships actor ON actor.family_id = books.family_id
@@ -113,6 +114,10 @@ export async function catalogRoute(request: Request, db: Database, headers: Head
           AND actor.user_id = ? AND actor.revoked_at IS NULL AND actor.role IN ('owner','administrator'))
       RETURNING id, name, kind, archived_at AS archivedAt`)
       .bind(name, Number(hasArchive), archive, family, bookId, accountId, actor.id).first();
+    } catch (e) {
+      if (String(e).includes("CHANGE_STILL_OWED")) return error("CHANGE_STILL_OWED",409);
+      throw e;
+    }
     return account ? json({ account }) : error("NOT_FOUND", 404);
   }
 

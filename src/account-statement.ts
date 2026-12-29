@@ -37,6 +37,10 @@ export const accountStatementSql=`WITH scope AS MATERIALIZED (
     AND f.cash_account_id=s.accountId AND f.effective_date<=s.endDate
   CROSS JOIN finance_postings x ON x.family_id=f.family_id AND x.book_id=f.book_id AND x.event_id=f.id
     AND x.account_id=s.accountId
+  UNION ALL
+  SELECT 'change',x.id,0,x.effective_date,x.created_at,'cash','change_'||x.kind,NULL,NULL,x.delta_minor,s.currency
+  FROM scope s CROSS JOIN change_events x ON x.family_id=s.family_id AND x.book_id=s.id
+    AND x.account_id=s.accountId AND x.effective_date<=s.endDate
   LIMIT 20001
 ), summary AS (
   SELECT COUNT(*) AS historyCount,COUNT(*) FILTER(WHERE effectiveDate>=s.startDate) AS periodCount,
@@ -44,7 +48,7 @@ export const accountStatementSql=`WITH scope AS MATERIALIZED (
     COUNT(*) FILTER(WHERE m.currency<>s.currency) AS mismatches
   FROM scope s CROSS JOIN movements m
 ), ordered AS (
-  SELECT d.*,COALESCE(c.name,a.name) AS description,
+  SELECT d.*,COALESCE(c.name,a.name,CASE WHEN d.sourceKind='change' THEN s.accountName END) AS description,
     SUM(d.amount) OVER (ORDER BY d.effectiveDate,d.createdAt,d.sourceKind,d.sourceId,d.ordinal
       ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS running
   FROM scope s CROSS JOIN movements d

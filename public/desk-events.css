@@ -1,0 +1,11 @@
+#desk-events, #change-credit {min-width:0;overflow-wrap:anywhere;grid-column:1/-1}
+#desk-events details, #change-credit {border:1px solid var(--line);border-radius:.9rem;background:var(--panel);padding:.7rem .9rem;margin:.55rem 0}
+#desk-events summary,#change-credit summary {font-weight:700;cursor:pointer;color:var(--accent);padding:.5rem 0;min-height:44px}
+#desk-events form, #desk-events section {display:grid;grid-template-columns:minmax(0,1fr);gap:.8rem;margin:.6rem auto;max-width:32rem}
+#desk-events section {padding-block:.85rem;border-top:1px solid var(--line)}
+#desk-events :is(select,input,label),#change-credit :is(select,input,label) {box-sizing:border-box;min-width:0;max-width:100%;width:100%}
+#desk-events :is(select,input,button),#change-credit :is(select,input) {min-height:46px}
+#change-credit label {margin-top:.6rem}
+#desk-events [role=status]:empty,#change-credit [role=status]:empty {display:none}
+#desk-events [role=status], #change-credit [role=status] {font-weight:700;margin:.8rem 0}
+#desk-events form p,#change-credit [role=status] {border-inline-start:4px solid var(--accent);padding:.6rem .8rem}

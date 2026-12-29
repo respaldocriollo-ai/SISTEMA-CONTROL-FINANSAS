@@ -51,6 +51,7 @@ const translations = {
     cash: "Cuenta de dinero (banco o efectivo)", income: "Rubro de ingreso", expense: "Rubro de egreso",
     "family-devices-title": "Dispositivos de la familia y del equipo", "device-recovery-user": "Usuario que necesita recuperar el acceso",
     "device-recovery-button": "Generar enlace de reemplazo", "device-recovery-label": "Copia el enlace de un solo uso",
+    pendingChange:"Esta caja aún debe cambio. Consulta Registros → Atenciones → Cambio por devolver antes de archivarla.",
     saved: "Cambios guardados.", failed: "No se pudo completar la operación.",
   },
   en: {
@@ -99,6 +100,7 @@ const translations = {
     cash: "Money account (bank or cash)", income: "Income category", expense: "Expense category",
     "family-devices-title": "Family and team devices", "device-recovery-user": "Username needing access recovery",
     "device-recovery-button": "Generate replacement link", "device-recovery-label": "Copy the one-time link",
+    pendingChange:"This account still owes change. Check Records → Visits → Change owed before archiving.",
     saved: "Changes saved.", failed: "Could not complete the request.",
   },
 };
@@ -272,8 +274,8 @@ export function createManagement({ locale, refresh }) {
           if (book !== selected) return;
           await refresh(book);
           message = "saved";
-        } catch {
-          if (book === selected) message = "failed";
+        } catch (error) {
+          if (book === selected) message = error.message==="CHANGE_STILL_OWED" ? "pendingChange" : "failed";
         } finally {
           archive.disabled = false;
           render();

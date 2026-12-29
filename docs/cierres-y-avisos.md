@@ -6,6 +6,8 @@ Cada persona con permiso de caja trabaja en el proyecto y las cuentas asignadas.
 - **Turno** identifica el permiso de un empleado y el día. Una persona que atiende dos cajas puede consultar su turno conjunto. Si necesita un informe por profesional debe elegir una caja. La suma de los turnos y las cajas contaría dos veces las mismas operaciones.
 - **Proyecto** ofrece un cierre general reservado a propietarios y administradores.
 
+El efectivo esperado incluye el cambio dejado a favor y descuenta las devoluciones y los saldos aplicados del período. El ingreso corresponde al precio de la atención. Las cortesías solo afectan al conteo. Consulta el [ejemplo completo con un vale](guia-caja-compras.md#si-faltó-suelto).
+
 Para registrar un día anterior, indica la fecha real y el motivo del retraso. Las fechas futuras se rechazan. La fecha local procede de la zona horaria del proyecto. La hora real del servidor, el responsable, la fecha contable, la nota, el motivo y el desglose permanecen en el recibo. No incluyas datos personales, nombres de pacientes ni información clínica. La nota del cierre de una cuenta puede verla otro operador con permiso sobre esa cuenta.
 
 Una repetición idéntica del mismo responsable recupera el cierre existente. Un segundo intento con importes, nota o motivo diferentes devuelve un conflicto. Las entradas posteriores no cambian el recibo. Revisar el corte y el diario si aparecen diferencias. Un cambio de permiso no traspasa los cierres de turno al nuevo permiso.

@@ -33,6 +33,8 @@ interface CutRow {
   attentions: number | null;
   attentionRevision: number | null;
   attentionAfterClose: number;
+  freeSummary: string | null;
+  changeNet: string | null;
   closureId: string | null;
   closedAt: number | null;
   incomplete: number | null;
@@ -77,23 +79,39 @@ interface FinanceMovementRow {
   isReversal: number;
 }
 
-export const attendanceReportSql = `SELECT entry.id, entry.effective_date AS date,
+// A stored credit can only accompany one cash payment. Reconstruct the
+// actual means of payment using the original application for its reversal too.
+// Never include a change ticket reference or a customer identifier.
+function paymentDetail(entry:"entry"|"reversal") {
+  return `CASE
+    WHEN credit.delta_minor IS NULL THEN ${entry}.payment_lines
+    WHEN -credit.delta_minor = ${entry}.amount_minor THEN
+      json_array(json_object('method','credit_applied','amountMinor',-credit.delta_minor))
+    ELSE json_array(json_object('method','cash','amountMinor',${entry}.amount_minor+credit.delta_minor),
+      json_object('method','credit_applied','amountMinor',-credit.delta_minor)) END`;
+}
+
+export const attendanceReportSql = `SELECT entry.id AS id, entry.effective_date AS date,
     CAST(entry.amount_minor AS TEXT) AS amountMinor, entry.currency, entry.created_at AS recordedAt,
     entry.id AS originalId, 0 AS isReversal,
     EXISTS (SELECT 1 FROM journal_entries reversal WHERE reversal.family_id = entry.family_id
       AND reversal.book_id = entry.book_id AND reversal.reversal_of_entry_id = entry.id) AS isReversed,
-    entry.payment_lines AS paymentsJson
+    ${paymentDetail("entry")} AS paymentsJson
   FROM journal_entries entry
+  LEFT JOIN change_events credit ON credit.family_id=entry.family_id AND credit.book_id=entry.book_id
+    AND credit.account_id=entry.cash_account_id AND credit.entry_id=entry.id AND credit.kind='apply'
   WHERE entry.family_id = ? AND entry.book_id = ? AND entry.cash_account_id = ?
     AND entry.attendance_record = 1 AND entry.reversal_of_entry_id IS NULL
     AND entry.effective_date BETWEEN ? AND ?
   UNION ALL
   SELECT reversal.id, reversal.effective_date AS date, CAST(reversal.amount_minor AS TEXT), reversal.currency,
     reversal.created_at, original.id AS originalId, 1 AS isReversal, 1 AS isReversed,
-    reversal.payment_lines
+    ${paymentDetail("reversal")}
   FROM journal_entries reversal JOIN journal_entries original
     ON original.family_id = reversal.family_id AND original.book_id = reversal.book_id
       AND original.id = reversal.reversal_of_entry_id
+  LEFT JOIN change_events credit ON credit.family_id=original.family_id AND credit.book_id=original.book_id
+    AND credit.account_id=original.cash_account_id AND credit.entry_id=original.id AND credit.kind='apply'
   WHERE reversal.family_id = ? AND reversal.book_id = ? AND original.cash_account_id = ?
     AND original.attendance_record = 1 AND reversal.reversal_of_entry_id IS NOT NULL
     AND reversal.effective_date BETWEEN ? AND ?
@@ -184,7 +202,35 @@ export async function cashCutReportRoute(request: Request, db: Database, headers
         ON s.grant_id = g.id AND s.family_id = g.family_id AND s.book_id = g.book_id
         WHERE g.family_id = b.family_id AND g.book_id = b.id AND g.user_id = ?
           AND g.revoked_at IS NULL AND s.account_id = a.id))
+  ), visits AS MATERIALIZED (
+    -- Daily counts only. Notes, references, approvers and staff IDs stay out
+    -- of the report even when the viewer may read individual authorizations.
+    SELECT v.effective_date, MAX(COALESCE(v.cancelled_at, v.created_at)) AS updated,
+      COUNT(*) FILTER (WHERE v.cancelled_at IS NULL) AS active,
+      json_object(
+        'control', COUNT(*) FILTER (WHERE v.cancelled_at IS NULL AND v.reason='control'),
+        'staff', COUNT(*) FILTER (WHERE v.cancelled_at IS NULL AND v.reason='staff'),
+        'family', COUNT(*) FILTER (WHERE v.cancelled_at IS NULL AND v.reason='family'),
+        'courtesy', COUNT(*) FILTER (WHERE v.cancelled_at IS NULL AND v.reason='courtesy'),
+        'authorized', COUNT(*) FILTER (WHERE v.cancelled_at IS NULL AND v.reason='authorized'),
+        'prepaid', COUNT(*) FILTER (WHERE v.cancelled_at IS NULL AND v.reason='prepaid')
+      ) AS summary
+    FROM permitted p CROSS JOIN free_visits v
+      ON v.family_id=p.family_id AND v.book_id=p.book_id AND v.account_id=p.account_id
+      WHERE v.effective_date BETWEEN ? AND ? GROUP BY v.effective_date
+  ), change_by_day AS MATERIALIZED (
+    SELECT e.effective_date, MAX(e.created_at) AS updated,
+      CAST(SUM(e.delta_minor) FILTER (WHERE e.created_at < c.closed_at) AS TEXT) AS changeNet
+    FROM permitted p CROSS JOIN change_events e
+      ON e.family_id=p.family_id AND e.book_id=p.book_id AND e.account_id=p.account_id
+    LEFT JOIN cash_account_closures c ON c.family_id=e.family_id AND c.book_id=e.book_id
+      AND c.account_id=e.account_id AND c.effective_date=e.effective_date
+    WHERE e.effective_date BETWEEN ? AND ? GROUP BY e.effective_date
   ), days AS (
+    SELECT effective_date FROM visits WHERE active > 0
+    UNION
+    SELECT effective_date FROM change_by_day
+    UNION
     SELECT c.effective_date FROM cash_account_closures c JOIN permitted USING(family_id,book_id,account_id)
       WHERE c.effective_date BETWEEN ? AND ?
     UNION
@@ -211,14 +257,14 @@ export async function cashCutReportRoute(request: Request, db: Database, headers
   )
   SELECT p.project, p.account, p.timeZone, p.reportAccess, COALESCE(c.currency,p.currency) AS currency, d.effective_date AS date,
     a.attention_count AS attentions, a.revision AS attentionRevision,
-    CASE WHEN c.id IS NOT NULL AND a.recorded_at > c.closed_at THEN 1 ELSE 0 END AS attentionAfterClose,
+    CASE WHEN c.id IS NOT NULL AND (a.recorded_at > c.closed_at OR v.updated >= c.closed_at) THEN 1 ELSE 0 END AS attentionAfterClose,
     c.id AS closureId, c.closed_at AS closedAt, c.unspecified_count AS incomplete,
     CAST(c.opening_cash_minor AS TEXT) AS opening, CAST(c.counted_cash_minor AS TEXT) AS counted,
     CAST(c.cash_net_minor AS TEXT) AS cash, CAST(c.internal_cash_net_minor AS TEXT) AS internal,
     CAST(c.transfer_net_minor AS TEXT) AS transfer, CAST(c.deposit_net_minor AS TEXT) AS deposit,
     CAST(c.credit_card_net_minor AS TEXT) AS creditCard, CAST(c.debit_card_net_minor AS TEXT) AS debitCard,
     CAST(c.card_net_minor AS TEXT) AS legacyCard, CAST(c.other_net_minor AS TEXT) AS other,
-    CASE WHEN c.id IS NOT NULL AND (EXISTS (
+    CASE WHEN c.id IS NOT NULL AND (x.updated >= c.closed_at OR EXISTS (
       SELECT 1 FROM journal_entries e
       WHERE e.family_id = p.family_id AND e.book_id = p.book_id AND e.effective_date = d.effective_date
         AND e.created_at >= c.closed_at AND EXISTS (
@@ -234,24 +280,28 @@ export async function cashCutReportRoute(request: Request, db: Database, headers
       SELECT 1 FROM finance_events event WHERE event.family_id = p.family_id AND event.book_id = p.book_id
         AND event.cash_account_id = p.account_id AND event.effective_date = d.effective_date
         AND event.recorded_at >= c.closed_at
-    )) THEN 1 ELSE 0 END AS changed
+    )) THEN 1 ELSE 0 END AS changed,
+    CASE WHEN v.active > 0 THEN v.summary END AS freeSummary, x.changeNet
   FROM permitted p LEFT JOIN days d ON 1 = 1 LEFT JOIN cash_account_closures c
     ON c.family_id = p.family_id AND c.book_id = p.book_id AND c.account_id = p.account_id
       AND c.effective_date = d.effective_date
+  LEFT JOIN visits v ON v.effective_date = d.effective_date
+  LEFT JOIN change_by_day x ON x.effective_date = d.effective_date
   LEFT JOIN cash_activity a ON a.family_id = p.family_id AND a.book_id = p.book_id
     AND a.account_id = p.account_id AND a.effective_date = d.effective_date AND a.revision = (
       SELECT MAX(history.revision) FROM cash_activity history WHERE history.family_id = p.family_id
         AND history.book_id = p.book_id AND history.account_id = p.account_id
         AND history.effective_date = d.effective_date)
     ORDER BY d.effective_date`).bind(actor.id, familyId, match[1], accountId, actor.id, actor.id,
-    from, to, from, to, from, to, from, to, from, to).all<CutRow>();
+    from, to, from, to, from, to, from, to, from, to, from, to, from, to).all<CutRow>();
   const first = results[0];
   if (!first) return error("NOT_FOUND", 404);
   const days = results.filter(row => row.date !== null).map(({project: _project, account: _account,
-    timeZone: _timeZone, reportAccess: _access, ...row}) => {
+    timeZone: _timeZone, reportAccess: _access, freeSummary, ...row}) => {
     const expected = row.closureId ? BigInt(row.opening!) + BigInt(row.cash!) + BigInt(row.internal!) : null;
     return {
       ...row,
+      ...(freeSummary ? {freeVisits: JSON.parse(freeSummary)} : {}),
       expected: expected === null ? null : String(expected),
       difference: expected === null ? null : String(BigInt(row.counted!) - expected),
     };

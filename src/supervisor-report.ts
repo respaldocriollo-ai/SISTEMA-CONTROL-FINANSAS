@@ -29,6 +29,8 @@ export async function supervisorReport(db:Database,scope:Scope) {
   // expense likewise lowers expenses instead of inflating sales.
   const {results:payments}=await db.prepare(`WITH allowed AS MATERIALIZED (${permitted})
     SELECT e.effective_date AS date,p.method,
+      CAST(SUM(CASE WHEN credit.delta_minor IS NULL THEN 0
+        WHEN e.reversal_of_entry_id IS NULL THEN -credit.delta_minor ELSE credit.delta_minor END) AS TEXT) AS applied,
       CAST(SUM(CASE WHEN e.kind='income' AND e.reversal_of_entry_id IS NULL THEN p.amount_minor
                     WHEN e.kind='expense' AND e.reversal_of_entry_id IS NOT NULL THEN -p.amount_minor ELSE 0 END) AS TEXT) AS incomeMinor,
       CAST(SUM(CASE WHEN e.kind='expense' AND e.reversal_of_entry_id IS NULL THEN p.amount_minor
@@ -36,15 +38,23 @@ export async function supervisorReport(db:Database,scope:Scope) {
     FROM allowed a CROSS JOIN journal_entries e ON e.family_id=a.family_id AND e.book_id=a.book_id
       CROSS JOIN journal_payments p ON p.family_id=e.family_id AND p.book_id=e.book_id
         AND p.entry_id=e.id AND p.account_id=a.account_id
+      LEFT JOIN change_events credit ON credit.family_id=e.family_id AND credit.book_id=e.book_id
+        AND credit.account_id=p.account_id AND p.method='cash' AND credit.kind='apply'
+        AND credit.entry_id=COALESCE(e.reversal_of_entry_id,e.id)
     WHERE e.effective_date BETWEEN ? AND ?
     GROUP BY e.effective_date,p.method ORDER BY e.effective_date,p.method`)
-    .bind(...params,from,to).all<Method & {date:string}>();
+    .bind(...params,from,to).all<Method & {date:string;applied:string}>();
   const days=new Map<string,Turnover>();
-  for(const {date,...line} of payments) {
+  for(const {date,applied,...line} of payments) {
     const row:Turnover=days.get(date)??{date,incomeMinor:"0",expenseMinor:"0",cashIncomeMinor:"0",cashExpenseMinor:"0",methods:[]};
     row.incomeMinor=String(BigInt(row.incomeMinor)+BigInt(line.incomeMinor));
     row.expenseMinor=String(BigInt(row.expenseMinor)+BigInt(line.expenseMinor));
     if(line.method==="cash"){
+      // A credit settles part of today's price without adding cash again.
+      if(applied!=="0"){
+        row.methods.push({method:"credit_applied",incomeMinor:applied,expenseMinor:"0"});
+        line.incomeMinor=String(BigInt(line.incomeMinor)-BigInt(applied));
+      }
       row.cashIncomeMinor=line.incomeMinor;
       row.cashExpenseMinor=line.expenseMinor;
     }
@@ -66,6 +76,10 @@ export async function supervisorReport(db:Database,scope:Scope) {
       ) OR EXISTS (
         SELECT 1 FROM finance_events f WHERE f.family_id=c.family_id AND f.book_id=c.book_id
           AND f.cash_account_id=a.account_id AND f.effective_date=c.effective_date AND f.recorded_at>=c.closed_at
+      ) OR EXISTS (
+        SELECT 1 FROM change_events x WHERE x.family_id=c.family_id AND x.book_id=c.book_id
+          AND x.account_id=a.account_id AND x.effective_date=c.effective_date AND x.grant_id=c.grant_id
+          AND x.created_at>=c.closed_at
       ) THEN 1 ELSE 0 END AS changed
     FROM allowed a CROSS JOIN cashier_shift_closures c ON c.family_id=a.family_id AND c.book_id=a.book_id
       JOIN cashier_accounts ca ON ca.grant_id=c.grant_id AND ca.family_id=c.family_id AND ca.book_id=c.book_id

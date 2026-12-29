@@ -11,8 +11,8 @@ const strings = {
 // Gate the question, its answer and its tour together. No project data is copied into help.
 const cashierQuestions = [
   {key:"supervision",
-    es:["¿Por qué el efectivo esperado no coincide con los cobros?","El cierre suma apertura, efectivo neto y traslados internos netos. Tarjetas, depósitos y transferencias bancarias no son billetes. Consulta al titular si el cierre cambió."],
-    en:["Why does expected cash differ from collections?","Opening cash, net cash and net internal transfers determine the close. Cards, deposits and bank transfers are not physical cash. Ask the owner if the close changed."]},
+    es:["¿Por qué el efectivo esperado no coincide con los cobros?","El cierre suma apertura, efectivo neto, cambio pendiente del día y traslados internos netos. Tarjetas, depósitos y transferencias bancarias no son billetes. Consulta al titular si el cierre cambió."],
+    en:["Why does expected cash differ from collections?","Opening cash, net receipts, net change credits and internal cash transfers determine the close. Cards, deposits and bank transfers are not physical cash. Ask the owner if the close changed."]},
   {key:"supervision",
     es:["¿Por qué falta un turno?","Un turno conjunto de varias cajas no puede atribuirse a una sola. Consulta el cierre individual o avisa al titular."],
     en:["Why is a shift missing?","A combined shift for several accounts cannot be attributed to one. Review the individual close or ask the owner."]},
@@ -46,8 +46,8 @@ const cashierQuestions = [
   },
   {
     key:"entry", income:true,
-    es:["¿Cómo aparece el pago de cada atención?","Registra un ingreso por atención en la caja del profesional. Marca la opción de atención profesional y elige el método de pago. Para un pago mixto, conserva ambos importes en la misma caja."],
-    en:["How do I show each visit’s payment?","Record one income transaction per visit in the professional’s account. Mark it as a professional visit and choose the payment method. For split payments, keep both amounts in the same account."],
+    es:["¿Cómo aparece el pago de cada atención?","Registra un ingreso por atención en la caja del profesional. En el panel de caja usa Atención cobrada. Si ves el formulario de ingresos, marca la atención profesional. Elige el método de pago. Para un pago mixto, conserva ambos importes en la misma caja."],
+    en:["How do I show each visit’s payment?","Record one income transaction per visit in the professional’s account. Choose Paid visit or mark the income as a professional visit. Choose the payment method. For split payments, keep both amounts in the same account."],
   },
   {
     key:"activity",

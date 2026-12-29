@@ -1,0 +1,105 @@
+/* The cashier uses the same native journal controls as the household. */
+#entry.cashier-entry {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 32rem;
+  padding: clamp(.65rem, 2.6vw, 1.25rem);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  gap: .75rem;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  overflow-wrap: anywhere;
+}
+.cashier-entry :is(label, select, fieldset, input, #cashier-quick) { min-inline-size: 0 }
+.cashier-entry :is(select, input:not([type="checkbox"])) { width: 100%; min-height: 48px }
+.cashier-entry label {font-weight: 600}
+.cashier-entry label :is(input,select) {font-weight: 450}
+.cashier-entry [name="cash"] { font-weight: 700; border-color: var(--accent) }
+.cashier-entry [name="amount"] { font-weight: 700; font-size: 1.18rem; font-variant-numeric: tabular-nums }
+.cashier-entry #cashier-choice {padding: 0; border: none; margin-top: -.4rem; color: var(--muted); font-size: .91rem; background: none}
+.cashier-entry :is(#attendance-record-help, #cashier-split, #cashier-review) {margin: 0; padding: .65rem .75rem; border-radius: .55rem; background: var(--raised)}
+.cashier-entry #attendance-record-help {font-size: .91rem}
+.cashier-entry #cashier-split {white-space: pre-line; font-variant-numeric: tabular-nums; font-weight: 650}
+.cashier-entry #cashier-review {border: none}
+.cashier-entry #second-payment {margin: 0; padding: .7rem; border: 1px solid var(--outline); border-radius: .75rem}
+.cashier-entry #second-payment legend {font-weight: 650}
+.cashier-entry #entry-button {font-size: 1.05rem; min-height: 52px; box-shadow: var(--shadow)}
+.cashier-entry :is([data-cash-action="another"], [data-cash-action="reuse"]) {background: var(--well);color: var(--accent)}
+#cashier-quick > div:first-child {display:flex; align-items:center; justify-content: space-between; flex-wrap: wrap; gap:.35rem; margin-bottom:.45rem}
+#cashier-quick > div:first-child button {background: var(--well); color:var(--accent); border-color:var(--line); padding-inline:.55rem}
+#cashier-quick [role="group"] {display:grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem}
+#cashier-quick [role="group"] > :is(button,label) {
+  font-size: .97rem;
+  line-height: 1.28;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 3.25rem;
+  padding: .55rem .3rem;
+  border-radius: .7rem;
+  border: 1px solid var(--line);
+  color: var(--text);
+  background: var(--well);
+  box-sizing: border-box;
+  text-align: center;
+  font-weight: 650;
+  cursor: pointer;
+}
+#cashier-quick [role="group"] > :is(button,label):hover {background:var(--raised); border-color:var(--accent)}
+#cashier-quick [role="group"] > :is(button[aria-pressed="true"],label.selected) {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+  box-shadow: var(--shadow);
+}
+#cashier-quick svg {
+  flex: none;
+  width: 1.2rem;
+  height: 1.2rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.85;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+#cashier-quick [data-cash-action="close"] {display:flex; align-items:center; gap:.3rem}
+#cashier-quick [role="group"] > :is(button,label) {flex-direction:column; gap:.3rem}
+#cashier-quick #attendance-record-row {position:relative}
+#cashier-quick #attendance-record-row > input {
+  position:absolute;
+  inset:0;
+  margin:0;
+  width:100%;
+  height:100%;
+  opacity:0;
+  cursor:pointer;
+}
+#cashier-quick #attendance-record-row:has(input:focus-visible) {outline:3px solid var(--focus);outline-offset:3px}
+#cashier-quick #attendance-record-row .field-hint {inset:0 0 auto auto; color:inherit}
+#cashier-quick [role="group"]:has(> [data-cash-action="expense"][hidden]) > [data-cash-action="income"] {grid-column:1/-1}
+#cashier-quick [role="group"]:has(> label[hidden]) > [data-cash-action="expense"] {grid-column:1/-1}
+#cashier-repeat {color:var(--warning); border-inline-start: .22rem solid; padding-inline-start: .6rem; margin: 0; font-weight: 600}
+@media (max-width: 360px) {
+  #cashier-quick [role="group"] { gap: .375rem }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #cashier-quick label {transition:background-color .15s ease, color .15s ease}
+  .cashier-entry :is(#cashier-split,#second-payment) {animation: reveal .15s ease-out}
+}
+#cashier-quick [role="group"] > button[aria-pressed="true"] { position: relative }
+#cashier-quick [role="group"] > button[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  inset-block-start: .55rem;
+  inset-inline-end: .65rem;
+  border-style: solid;
+  border-width: 0 .13rem .13rem 0;
+  width: .28rem;
+  height: .6rem;
+  transform: rotate(45deg);
+}
+@media (forced-colors: active) {
+  #cashier-quick [role="group"] > :is(button[aria-pressed="true"],label.selected) {outline:2px solid Highlight}
+}

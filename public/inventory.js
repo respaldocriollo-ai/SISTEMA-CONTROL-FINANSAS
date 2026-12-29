@@ -3,7 +3,7 @@ import { buildTablePdf, buildTableXlsx, printablePdfText, save as saveFile } fro
 
 const copy = {
   es:{
-    title:"Inventario", help:"Controla cantidades físicas con hasta tres decimales. Registra las compras y ventas por separado en el diario.",
+    title:"Inventario", help:"Controla cantidades físicas con hasta tres decimales. Para compras ya pagadas y recibidas usa Egreso → Compra con entrada a inventario. Evita duplicar la entrada aquí.",
     create:"Crear producto", edit:"Editar producto", save:"Guardar producto", sku:"Código (SKU)", name:"Producto",
     unit:"Unidad", minimum:"Mínimo", stock:"Existencias", low:"Stock bajo", active:"Activos", archived:"Archivados",
     state:"Estado", search:"Nombre o código", apply:"Buscar", next:"Siguiente", previous:"Anterior",
@@ -24,7 +24,7 @@ const copy = {
     normal:"Sobre el mínimo", archivedItem:"Archivado", filterHelp:"La descarga incluye también productos ocultos por los filtros.",
   },
   en:{
-    title:"Inventory", help:"Track physical quantities with up to three decimal places. Record purchases and sales separately in the journal.",
+    title:"Inventory", help:"Track physical quantities with up to three decimal places. For paid, received goods use Expense → Purchase and receive stock. Avoid entering the receipt again here.",
     create:"Create product", edit:"Edit product", save:"Save product", sku:"Code (SKU)", name:"Product",
     unit:"Unit", minimum:"Minimum", stock:"In stock", low:"Low stock", active:"Active", archived:"Archived",
     state:"Status", search:"Name or code", apply:"Search", next:"Next", previous:"Previous",

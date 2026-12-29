@@ -1,3 +1,4 @@
+import {deskEvents} from "./desk-events.js";
 import { apiFetch as fetch } from "./diagnostic-log.js";
 const labels = {
   es: {
@@ -20,6 +21,7 @@ const labels = {
 
 export function createCashActivity(locale) {
   const panel = document.querySelector("#cash-activity");
+  const desk=deskEvents(panel,locale);
   const form = document.querySelector("#cash-activity-form");
   const fields = form.elements;
   const button = form.querySelector("button");
@@ -37,6 +39,7 @@ export function createCashActivity(locale) {
   let message;
   let saving = false;
   function render() {
+    desk.render();
     const words = labels[locale()];
     const account = fields.account;
     if (account.options[0]?.value === "") account.options[0].text = locale() === "es" ? "Elige una caja" : "Choose a cash account";
@@ -114,7 +117,7 @@ export function createCashActivity(locale) {
       if (current === generation && message === "required") fields.reason.focus();
     }
   });
-  function open(nextBook, accounts = [], date = "") {
+  function open(nextBook, accounts = [], date = "", all = []) {
     ++generation;
     book = nextBook;
     revision = undefined;
@@ -128,6 +131,7 @@ export function createCashActivity(locale) {
     fields.day.value = date;
     panel.open = false;
     panel.hidden = !accounts.length || !["owner", "administrator", "cashier"].includes(book?.role);
+    desk.open(book,accounts,date,all);
     render();
   }
   return { open, render };

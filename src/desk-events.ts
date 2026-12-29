@@ -1,0 +1,98 @@
+import type {Database} from "./database.ts";
+import {readJsonObject} from "./http.ts";
+
+// Called after the session, date and cash account have been checked by cashActivityRoute.
+// Recheck the current grant inside each mutation, including the income category.
+export async function deskEvents(req:Request, db:Database, headers:Headers, mode:string,
+    key:string[], actor:string, timeZone:string) {
+  const [family,book,account,date]=key;
+  const reply=(body:unknown,status=200)=>Response.json(body,{headers,status});
+  const error=(code:string,status=422)=>reply({code},status);
+  const scope=`WITH allowed AS (
+    SELECT a.id AS category,a.name,CASE WHEN m.user_id IS NULL THEN g.id END AS grantId
+    FROM ledger_accounts a JOIN books b ON b.family_id=a.family_id AND b.id=a.book_id
+    JOIN ledger_accounts c ON c.family_id=b.family_id AND c.book_id=b.id AND c.id=? AND c.kind='cash' AND c.archived_at IS NULL
+    LEFT JOIN family_memberships m ON m.family_id=b.family_id AND m.user_id=? AND m.revoked_at IS NULL AND m.role IN ('owner','administrator')
+    LEFT JOIN cashier_grants g ON g.family_id=b.family_id AND g.book_id=b.id AND g.user_id=? AND g.revoked_at IS NULL
+    WHERE a.family_id=? AND a.book_id=? AND a.kind='income' AND a.archived_at IS NULL AND b.archived_at IS NULL
+    AND (m.user_id IS NOT NULL OR
+       (EXISTS(SELECT 1 FROM cashier_accounts ca WHERE ca.grant_id=g.id AND ca.account_id=c.id)
+        AND EXISTS(SELECT 1 FROM cashier_accounts ca WHERE ca.grant_id=g.id AND ca.account_id=a.id))))`;
+  const args=[account,actor,actor,family,book];
+  const where="family_id=? AND book_id=? AND account_id=?";
+  if(!["visits","change"].includes(mode)) return error("INVALID_INPUT");
+  if(req.method==="GET"){
+    if(mode==="visits"){
+      const {results}=await db.prepare(`${scope} SELECT id,category_name AS category,reason,reference,authorized_by AS authorizedBy,
+        note,late_reason AS lateReason,created_at AS createdAt,cancelled_at AS cancelledAt,cancel_reason AS cancelReason,
+        (SELECT username FROM users WHERE id=v.actor_id) AS recordedBy
+        FROM free_visits v WHERE ${where} AND effective_date=? AND category_id IN (SELECT category FROM allowed)
+        AND (actor_id=? OR EXISTS(SELECT 1 FROM allowed WHERE grantId IS NULL))
+        ORDER BY created_at DESC,id LIMIT 201`).bind(...args,...key,actor).all();
+      return reply({visits:results.slice(0,200),more:results.length>200});
+    }
+    const ref=new URL(req.url).searchParams.get("reference")??"";
+    const {results}=await db.prepare(`${scope} SELECT reference,MIN(effective_date) AS since,
+      CAST(SUM(delta_minor) AS TEXT) AS balance FROM change_events
+      WHERE ${where} AND EXISTS(SELECT 1 FROM allowed) AND (?='' OR reference=?)
+      GROUP BY reference HAVING SUM(delta_minor)>0 ORDER BY since,reference LIMIT 101`)
+      .bind(...args,family,book,account,ref,ref).all();
+    return reply({tickets:results.slice(0,100),more:results.length>100});
+  }
+  if(req.method!=="POST") return error("METHOD_NOT_ALLOWED",405);
+  if(req.headers.get("origin")!==new URL(req.url).origin) return error("ORIGIN_REQUIRED",403);
+  const id=req.headers.get("idempotency-key")??"";
+  if(!/^[\w-]{8,128}$/.test(id))return error("IDEMPOTENCY_KEY_REQUIRED",400);
+  const body=await readJsonObject(req,4096);
+  const now=Date.now();
+  const today=new Intl.DateTimeFormat("sv-SE",{timeZone}).format(now);
+  if(date>today) return error("FUTURE_ENTRY");
+  if(mode==="change"){
+    const {reference,amountMinor}=body;
+    if(date!==today || typeof reference!=="string" || !/^[A-Z0-9_-]{3,32}$/.test(reference) ||
+      typeof amountMinor!=="string" || !/^[1-9]\d{0,12}$/.test(amountMinor) || Number(amountMinor)>1e12)
+      return error("INVALID_CHANGE");
+    try{
+      const row=await db.prepare(`${scope} INSERT INTO change_events
+        SELECT ?,?,?,?, ?,?,'refund',?,NULL,?,grantId,? FROM allowed
+        WHERE NOT EXISTS(SELECT 1 FROM change_events WHERE family_id=? AND book_id=? AND id=?)
+        LIMIT 1 RETURNING id`).bind(...args,family,book,account,id,date,reference,-Number(amountMinor),actor,now,family,book,id).first();
+      if(row)return reply(row,201);
+      const retry=await db.prepare(`SELECT id FROM change_events WHERE ${where} AND effective_date=? AND id=? AND
+        actor_id=? AND kind='refund' AND reference=? AND delta_minor=?`).bind(...key,id,actor,reference,-Number(amountMinor)).first();
+      return retry?reply(retry,201):error("CHANGE_CONFLICT",409);
+    } catch(e) {
+      if(String(e).includes("CHANGE_CONFLICT"))return error("CHANGE_CONFLICT",409);
+      throw e;
+    }
+  }
+  if(body.cancelId!==undefined){
+    const {cancelId,cancelReason}=body;
+    if(typeof cancelId!=="string" || typeof cancelReason!=="string" || !cancelReason.trim() || cancelReason.length>240)
+      return error("INVALID_INPUT");
+    const row=await db.prepare(`${scope} UPDATE free_visits SET cancelled_at=?,cancelled_by=?,cancel_reason=?
+      WHERE ${where} AND effective_date=? AND id=? AND cancelled_at IS NULL
+      AND EXISTS(SELECT 1 FROM allowed WHERE grantId IS NULL) RETURNING id`)
+      .bind(...args,now,actor,cancelReason.trim(),...key,cancelId).first();
+    return row?reply(row):error("VISIT_CONFLICT",409);
+  }
+  const {categoryId,reason,reference="",authorizedBy="",note="",lateReason=""}=body;
+  if(typeof reason!=="string" || !["control","staff","family","courtesy","authorized","prepaid"].includes(reason) ||
+    typeof categoryId!=="string" || typeof reference!=="string" || reference.length>48 ||
+    typeof authorizedBy!=="string" || authorizedBy.length>100 || typeof note!=="string" || note.length>500 ||
+    typeof lateReason!=="string" || lateReason.length>240 || "amountMinor" in body || "payments" in body)
+    return error("INVALID_INPUT");
+  if(date<today && !lateReason.trim())return error("LATE_REASON_REQUIRED");
+  const values=[reason,reference.trim(),authorizedBy.trim(),note.trim(),lateReason.trim(),actor];
+  const row=await db.prepare(`${scope} INSERT INTO free_visits
+    (family_id,book_id,account_id,effective_date,id,category_id,category_name,reason,reference,authorized_by,
+    note,late_reason,actor_id,created_at)
+    SELECT ?,?,?,?,?,category,name,?,?,?,?,?,?,? FROM allowed WHERE category=?
+    ON CONFLICT(family_id,book_id,id) DO NOTHING RETURNING id`)
+    .bind(...args,...key,id,...values,now,categoryId).first();
+  if(row)return reply(row,201);
+  const retry=await db.prepare(`SELECT id FROM free_visits WHERE ${where} AND effective_date=? AND id=? AND category_id=?
+    AND reason=? AND reference=? AND authorized_by=? AND note=? AND late_reason=? AND actor_id=? AND cancelled_at IS NULL`)
+    .bind(...key,id,categoryId,...values).first();
+  return retry?reply(retry,201):error("VISIT_CONFLICT",409);
+}

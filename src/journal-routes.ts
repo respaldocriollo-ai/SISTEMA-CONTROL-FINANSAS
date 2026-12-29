@@ -207,7 +207,8 @@ export async function journalRoute(request: Request, db: Database, headers: Head
     if (alreadyReversed) return error("ENTRY_ALREADY_REVERSED", 409);
 
     const id = crypto.randomUUID();
-    const inserted = await db.prepare(`INSERT INTO journal_entries
+    let inserted;
+    try { inserted = await db.prepare(`INSERT INTO journal_entries
       (family_id, book_id, id, actor_id, effective_date, created_at, currency, amount_minor, kind,
        cash_account_id, category_account_id, note, late_reason, idempotency_key, request_hash,
        payment_lines, cashier_grant_id, reversal_of_entry_id, reversal_reason, attendance_record, supplier_id, supplier_name)
@@ -226,6 +227,10 @@ export async function journalRoute(request: Request, db: Database, headers: Head
       ON CONFLICT DO NOTHING RETURNING id`)
       .bind(id, user.id, effectiveDate, now.getTime(), `Reverso de ${original.id}`, effectiveDate < today ? reason : null,
         key, hash, reason, user.id, familyId, bookId, original.id).first<{ id: string }>();
+    } catch(e) {
+      if (/INVENTORY_|CHANGE_CONFLICT/.test(String(e))) return error("LINKED_BALANCE_CONFLICT",409);
+      throw e;
+    }
     if (inserted) {
       const reversal = await db.prepare(`SELECT ${entryFields} FROM journal_entries WHERE family_id = ? AND book_id = ? AND id = ?`)
         .bind(familyId, bookId, id).first<Entry>();
@@ -319,7 +324,35 @@ export async function postJournalEntry(db:Database,headers:Headers,user:{id:stri
     return error("INVALID_ATTENDANCE_PAYMENT_SPLIT", 422);
   }
   const encodedPayments = body.payments === undefined ? null : JSON.stringify(split);
+  // Optional effects share the journal's idempotency key and transaction.
+  const {purchaseItemId, purchaseQuantity, change} = body;
+  let purchase: {item:string; milli:number}[]|undefined;
+  let ticket: {reference:string; delta:number}|undefined;
+  if (purchaseItemId !== undefined || purchaseQuantity !== undefined || body.additionalItems!==undefined) {
+    const extra=body.additionalItems===undefined?[]:body.additionalItems;
+    if (telegram || kind!=="expense" || book.role==="cashier" || !Array.isArray(extra) || extra.length>19)
+      return error("INVALID_PURCHASE",422);
+    purchase=[];
+    for(const row of [{item:purchaseItemId,quantity:purchaseQuantity},...extra]){
+      const units = typeof row?.quantity==="string" && /^(\d{1,10})(?:[.,](\d{1,3}))?$/.exec(row.quantity);
+      if (!units || typeof row.item!=="string" || !idPattern.test(row.item) || purchase.some(x=>x.item===row.item))
+        return error("INVALID_PURCHASE",422);
+      const milli=Number(units[1])*1000+Number((units[2]??"").padEnd(3,"0"));
+      if(milli<1 || milli>1e12) return error("INVALID_PURCHASE",422);
+      purchase.push({item:row.item,milli});
+    }
+  }
+  if (change!==undefined) {
+    const {reference,deltaMinor}=(change??{}) as Record<string,unknown>;
+    if (telegram || kind!=="income" || split.length!==1 || split[0].method!=="cash" ||
+        typeof reference!=="string" || !/^[A-Z0-9_-]{3,32}$/.test(reference) ||
+        typeof deltaMinor!=="string" || !/^-?[1-9]\d{0,12}$/.test(deltaMinor) ||
+        Number(deltaMinor)<-Number(amountMinor) || Number(deltaMinor)+Number(amountMinor)>1e12)
+      return error("INVALID_CHANGE",422);
+    ticket={reference,delta:Number(deltaMinor)};
+  }
   const fields = [kind, effectiveDate, currency, amountMinor, cashAccountId, categoryAccountId, note, reason, ...(supplierId ? [supplierId] : [])];
+  if(purchase || ticket) fields.push(JSON.stringify(purchase??ticket));
   const hash = await tokenHash(JSON.stringify(encodedPayments
     ? [...fields, split, ...(attendanceRecord ? [true] : [])]
     : attendanceRecord ? [...fields, true] : fields));
@@ -344,7 +377,7 @@ export async function postJournalEntry(db:Database,headers:Headers,user:{id:stri
 
   const id = crypto.randomUUID();
   const createdAt = now.getTime();
-  const entry = await db.prepare(`INSERT INTO journal_entries
+  const insertEntry = db.prepare(`INSERT INTO journal_entries
     (family_id, book_id, id, actor_id, effective_date, created_at, currency, amount_minor, kind,
       cash_account_id, category_account_id, note, late_reason, idempotency_key, request_hash,
       payment_lines, cashier_grant_id, attendance_record, supplier_id, supplier_name)
@@ -389,8 +422,26 @@ export async function postJournalEntry(db:Database,headers:Headers,user:{id:stri
       familyId, bookId, currency, user.id, user.id, book.grantId, cashAccountId, categoryAccountId, kind, JSON.stringify(split),
       book.role === "cashier" ? book.grantId : null, book.role === "cashier" ? book.grantId : null,
       ...(telegram?[telegram.stateRevision,telegram.linkId,user.id,telegram.chatId,telegram.scopeVersion,
-        telegram.expiresAt,book.grantId,book.role,key]:[])).first<{ id: string; supplierName: string | null }>();
-
+        telegram.expiresAt,book.grantId,book.role,key]:[]));
+  if (purchase || ticket) {
+    // The second statement only sees an entry if this particular insert won.
+    const effect = purchase ? db.prepare(`INSERT INTO purchase_receipts
+      SELECT e.family_id,e.book_id,e.id,json_extract(line.value,'$.item'),json_extract(line.value,'$.milli')
+      FROM journal_entries e CROSS JOIN json_each(?) line WHERE e.family_id=? AND e.book_id=? AND e.id=?`)
+      .bind(JSON.stringify(purchase),familyId,bookId,id) :
+      db.prepare(`INSERT INTO change_events SELECT family_id,book_id,cash_account_id,id,effective_date,?,?,?,
+        id,actor_id,cashier_grant_id,created_at FROM journal_entries WHERE family_id=? AND book_id=? AND id=?`)
+        .bind(ticket!.reference,ticket!.delta>0?"hold":"apply",ticket!.delta,familyId,bookId,id);
+    try { await db.batch([insertEntry,effect]); }
+    catch(e) {
+      if (/CHANGE_CONFLICT|UNIQUE constraint failed: change_events/.test(String(e))) return error("CHANGE_CONFLICT",409);
+      if (/INVENTORY_|FOREIGN KEY/.test(String(e))) return error("INVALID_PURCHASE",422);
+      throw e;
+    }
+    const saved=await existing();
+    return saved ? replay(saved) : error("INVALID_ACCOUNTS_OR_SCOPE",422);
+  }
+  const entry = await insertEntry.first<{id:string;supplierName:string|null}>();
   if (entry) return json({ entry: receipt({ id, effectiveDate, createdAt, currency, amountMinor, kind,
     cashAccountId, categoryAccountId, note, supplierId, supplierName: entry.supplierName, lateReason: effectiveDate < today ? reason : null,
     paymentsJson: encodedPayments, attendanceRecord: Number(attendanceRecord),
