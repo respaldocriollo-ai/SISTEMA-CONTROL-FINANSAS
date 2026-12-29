@@ -23,7 +23,7 @@ try {
       else return r.fulfill({status:403,json:{}});
     }
     return r.fulfill({headers:{"x-finansas-session-view":"a".repeat(64),"x-finansas-scope-view":"b".repeat(64)},json:{
-      incomeMinor:"0",expenseMinor:"0",netMinor:"0",status:"ok",dependencies:{d1:"ok"},version:"a".repeat(40),
+      currency:"USD",facts:[],incomeMinor:"0",expenseMinor:"0",netMinor:"0",status:"ok",dependencies:{d1:"ok"},version:"a".repeat(40),
       user:{username:"demo"},books:[{familyId:"f",id:"b",name:"Hogar",familyName:"Familia",currency:"USD",kind:"household",role,timeZone:"America/Guayaquil"}],
       accounts,templates:[{key:"salary",kind:"income",name:"Sueldo",included:accounts.some(a=>a.id==="salary")}],
       entries:[],notifications:[],transfers:[],imports:[],reconciliations:[],batches:[],alerts:[],entities:[],holders:[],families:[],items:[],suppliers:[]}

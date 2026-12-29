@@ -109,8 +109,8 @@ const moneyQuestions = [
   },
   {
     key:"transactions",
-    es:["¿El pago de la tarjeta vuelve a contar como gasto?","La compra ya contó como gasto. El pago reduce la deuda y la caja. Revisa los intereses y las comisiones por separado."],
-    en:["Does a card payment count as another expense?","The purchase was already an expense. Payment reduces debt and cash. Check interest and fees separately."],
+    es:["¿El pago de la tarjeta vuelve a contar como gasto?","Añadir diferido anterior guarda solo la deuda. Consulta las cuotas en Inicio → Tarjetas. Registrar pago realizado reduce la deuda y el dinero disponible cuando confirmas. No repitas el gasto."],
+    en:["Does a card payment count as another expense?","Add existing card plan saves only the debt. Review installments in Home → Cards. Record completed payment reduces debt and cash when confirmed. Do not repeat the expense."],
   },
   {
     key:"transactions", write:true,

@@ -1,5 +1,8 @@
 // Only static instructions reach the dialog. Do not copy field values or private account names.
 const tips={
+ purchaseDate:["El día en que hiciste la compra, por ejemplo el 20 de diciembre. Puede ser anterior al alta de la tarjeta. Si no lo conoces, deja este campo vacío y selecciona el vencimiento del extracto.","When you made the purchase, even before adding this card. If unknown, leave blank and choose the due date from your statement."],
+ cardFirstDue:["Fecha límite de la primera cuota que aún debes. Puede estar vencida. Corrige la sugerencia según tu extracto. Los meses siguientes usan el día límite de la tarjeta.","First unpaid installment deadline. It can be overdue. Adjust the suggestion to match your statement. Later months use the card due day."],
+ cardMethod:["Elige cómo pagaste al banco. Revisar no descuenta dinero. Confirmar registra la salida de dinero de la cuenta seleccionada. Para una cuota pendiente vuelve a Añadir diferido anterior.","How you paid the bank. Reviewing does not debit the account. Confirming records the cash outflow. Use Add existing card plan for unpaid installments."],
  statementMinor:["Total pendiente al cierre del extracto de la tarjeta. El pago que programas no puede superar este saldo.","Total outstanding on the card statement. The planned payment cannot exceed this balance."],
  minimumMinor:["Pago mínimo que exige el banco en el extracto. Pagar menos del total puede generar intereses.","Minimum payment on the bank statement. Paying less than the full balance can incur interest."],
  planned:["Dinero que tienes previsto pagar o cobrar en este vencimiento. Para una tarjeta, entre el mínimo y el saldo al corte.","Amount you plan to pay or collect on this date. For a card, between the minimum and the statement balance."],
@@ -95,11 +98,11 @@ const tips={
  counterparty:["Entidad o persona con quien tienes el acuerdo, por ejemplo el banco que te prestó.","Institution or person you have the agreement with, for example the lender."],
  principal:["En tarjetas escribe el cupo autorizado. En préstamos, el capital original. La deuda anterior se carga después en Movimientos.","For a card enter its credit limit. For a loan enter the original principal. Add previous debt later in Transactions."],
  startDate:["Fecha en que comenzó el contrato, aunque fuera antes de usar la aplicación.","Date the agreement started, even if before using the app."],
- cutDay:["Día del mes en que el banco cierra el período de compras.","Day of the month the bank closes the statement."],
+ cutDay:["Día en que cierra el estado de cuenta. Una compra posterior pasa al corte del mes siguiente.","The statement closes on this day. Later purchases go on next month’s statement."],
  dueDay:["Día límite mensual para pagar según tu estado de cuenta.","Monthly payment deadline shown on the statement."],
  last4:["Solo los cuatro últimos dígitos si necesitas distinguir tarjetas. Nunca introduzcas PIN ni código de seguridad.","Only the last four digits to distinguish cards. Never enter a PIN or security code."],
  planName:["Identifica este diferido o préstamo, por ejemplo Refrigeradora. Crea un plan separado para cada compra diferida.","Name this installment plan or loan. Use a separate plan for each financed purchase."],
- openingDate:["Fecha a la que corresponde el saldo pendiente. Excluye pagos que ya estén reflejados en ese saldo.","Date of the opening balance. Do not repeat payments already reflected in it."],
+ openingDate:["Desde qué día llevarás el saldo pendiente en Finansas. Si empiezas hoy, deja hoy. Anota la compra anterior en su propio campo.","Date of the opening balance. Do not repeat payments already reflected in it."],
  debt:["Usa el saldo pendiente del diferido o el capital pendiente del préstamo según la entidad. Evita sumar intereses futuros o restar todas las cuotas al capital original.","Use the remaining plan balance or outstanding loan principal from the lender. Exclude future interest. Do not subtract all past payments from principal."],
  principalMinor:["Parte que reduce el capital del préstamo. Para un pago de tarjeta, indica el monto que abonas. Consulta el desglose del banco.","The share repaying loan principal. For a card payment enter the amount being paid. Check the bank breakdown."],
  remaining:["Cuántas letras quedan, incluida la siguiente. De 48 cuotas con 25 pagadas quedan 23.","Installments left, including the next one. With 25 of 48 paid, enter 23."],
@@ -150,9 +153,11 @@ function keyFor(input){
   if(input.closest("#project-rename")&&name==="name")return "homeName";
   if(input.closest(".contract-create"))return ({kind:"contract",name:"contractName"})[name]||name;
   if(input.form?.elements.namedItem("planName")){
+    if(name==="firstDue"&&input.form.elements.namedItem("purchaseDate"))return "cardFirstDue";
     if(name==="principalMinor")return "debt";
     if(name==="effectiveDate")return "openingDate";
   }
+  if(name==="method"&&input.closest("#finance-events"))return input.dataset.helpKey||"method";
   if(input.autocomplete==="new-password")return "newPassword";
   if(input.closest("#legal-entity-create")&&name==="name")return "legalName";
   if(input.closest("#budgets")&&input.inputMode==="decimal")return "budgetLimit";

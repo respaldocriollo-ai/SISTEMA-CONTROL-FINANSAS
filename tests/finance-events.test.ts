@@ -1,3 +1,4 @@
+import {cardSchedule} from "../src/card-schedule.ts";
 import {consolidationSummarySql} from "../src/consolidation.ts";
 import {test} from "node:test";
 import assert from "node:assert/strict";
@@ -71,6 +72,8 @@ test("card event records expense before settlement and rejects a refund beyond t
     assert.equal(charge.status,201,JSON.stringify(charge));
     const refund={...common,operation:"refund",sequence:2,purchaseId:"expense",principalMinor:"1200",purchaseEventId:charge.body.id};
     assert.equal((await send(refund,"refund")).status,201);
+    const facts=await cardSchedule(adapter(sql),"home","one");
+    assert.deepEqual(facts?.map((item:any)=>[item.day,item.amount]),[["2024-01-12","4800"]]);
     assert.equal((await send({...refund,sequence:3,principalMinor:"5000"},"excess")).status,422);
     assert.equal((await send({...common,operation:"payment",method:"transfer",sequence:3,principalMinor:"4800",
       effectiveDate:"2024-02-10",cashId:"cash"},"payment")).status,201);
@@ -154,6 +157,9 @@ test("a credit card installment caps payments at the selected amount without rec
     const obligationId=(await call("obligations","POST",due)).body.id;
     assert.ok(obligationId);
     assert.equal((await send({...common,operation:"purchase",purchaseId:"expense",principalMinor:"6000"},"buy")).status,201);
+    const facts=await cardSchedule(adapter(sql),"home","one");
+    assert.deepEqual(facts?.map((item:any)=>[item.kind,item.day,item.amount]).sort(),
+      [["manual","2024-02-01","1500"],["regular","2024-01-12","6000"]]);
     const settle={...common,operation:"payment",cashId:"cash",method:"cash",principalMinor:"1500",sequence:2,
       obligationId,obligationRevision:1};
     assert.equal((await send({...settle,principalMinor:"1501"},"excess")).body.code,"FINANCE_SCHEDULE_EXCESS");
@@ -368,5 +374,42 @@ test("opening plan rejects active manual obligations, lent principal and previou
   try{
     assert.equal((await send(principal)).status,201);
     assert.equal((await send({...opening,sequence:2},"bad")).status,409);
+  }finally{sql.close();}
+});
+
+test("card dates predate setup without booking a second purchase or paying the bank",async()=>{
+  const {sql,send}=await setup("card");
+  try{
+    const plans=async(actor="a",book="one",enabled=true)=>{
+      const res=await worker.fetch(new Request("https://app.test/api/v1/books/"+book+"/finance/contracts?familyId=home&view=card-dates",
+        {headers:{cookie:"__Host-finansas_session="+actor.repeat(64)}}),
+        {DB:adapter(sql),FINANCE_EVENTS_ENABLED:String(enabled)});
+      return {status:res.status,body:await res.json()};
+    };
+    const data={...opening,plan:{...opening.plan,purchaseDate:"2023-12-20",firstDue:"2024-01-05"}};
+    for(const purchaseDate of ["2023-02-29","2024-01-06","2024-02-01","",123]){
+      assert.equal((await send({...data,plan:{...data.plan,purchaseDate}})).body.code,"FINANCE_PLAN_INVALID");
+    }
+    const saved=await send(data,"old");
+    assert.equal(saved.status,201);
+    assert.equal((await send()).body.plans[0].purchaseDate,"2023-12-20");
+    assert.equal((await send()).body.plans[0].nextDue,"2024-01-05");
+    assert.equal(sql.prepare("SELECT count(*) n FROM cash_lines_v2").get()?.n,0);
+    assert.equal(sql.prepare("SELECT count(*) n FROM result_lines_v2").get()?.n,0);
+    const snapshot=await plans();
+    assert.equal(snapshot.status,200,JSON.stringify(snapshot.body));
+    assert.deepEqual(snapshot.body.facts.map((f:{amount:string})=>f.amount),["75000"]);
+    assert.equal((await plans("c")).status,404);
+    assert.equal((await plans("a","one",false)).status,404);
+    assert.deepEqual((await plans("a","two")).body.facts,[]);
+    assert.deepEqual((await plans("b")).body,snapshot.body);
+    const abono=await send({...payment,principalMinor:"5000",interestMinor:"0",interestId:undefined,planId:saved.body.id},"partial");
+    assert.equal(abono.status,201,JSON.stringify(abono.body));
+    assert.equal((await send()).body.plans[0].nextDue,"2024-02-29");
+    assert.equal((await plans()).body.facts[0].amount,"70000");
+    assert.equal((await send({...common,sequence:3,reversalOf:abono.body.id},"undo")).status,201);
+    assert.deepEqual((await plans()).body,snapshot.body);
+    assert.equal((await send({...common,sequence:4,reversalOf:saved.body.id},"remove")).status,201);
+    assert.deepEqual((await plans()).body.facts,[]);
   }finally{sql.close();}
 });

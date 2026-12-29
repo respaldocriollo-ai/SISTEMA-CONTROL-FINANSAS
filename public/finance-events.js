@@ -1,3 +1,4 @@
+import {cardDates,purchaseDue} from "./card-cycle.js";
 import {openingFields,planPanel} from "./finance-opening.js";
 import {contractStatementPanel} from "./contract-statement.js";
 import { apiFetch } from "./diagnostic-log.js";
@@ -84,6 +85,7 @@ export function createFinanceEvents(locale,parseAmount,formatAmount,route,lock,o
     const savedLabel=t("Movimiento registrado.","Transaction posted.");
     message.textContent=loading;
     let balance,drawn,sequence,cursor,accounts=[],events=[],plans=[],pending,canOpen=false;
+    const payTitle=card?t("Registrar pago realizado","Record completed payment"):labels.payment;
     const openTitle=card?t("Añadir diferido anterior","Add existing card plan"):t("Registrar préstamo en curso","Add existing loan balance");
     const unassigned=()=>plans.reduce((total,p)=>total-BigInt(p.balanceMinor),balance);
     const accountName=id=>accounts.find(a=>a.id===id)?.name||id;
@@ -177,13 +179,16 @@ export function createFinanceEvents(locale,parseAmount,formatAmount,route,lock,o
     async function edit(operation,original) {
       actions.hidden=planList.hidden=history.hidden=true;
       const opening=operation==="opening";
-      const title=node("h5",(opening?openTitle:labels[operation])+" · "+row.name);
+      const title=node("h5",(opening?openTitle:operation==="payment"?payTitle:labels[operation])+" · "+row.name);
       const form=node("form"),review=node("div"),error=node("p");
       error.setAttribute("role","alert");
       editor.replaceChildren(title,error);
       focus(title);
       const reverse=operation==="reverse",pay=operation==="payment";
       let dues=[];
+      if(pay && card)editor.append(node("p",t(
+        "Solo si ya pagaste al banco. Al confirmar se descontará el importe de tu cuenta y bajará la deuda. Para cuotas pendientes usa Añadir diferido anterior.",
+        "Only if you already paid the bank. Confirming reduces your account balance and card debt. Use Add existing card plan for unpaid installments.")));
       if(pay) {
         error.textContent=loading;
         try {dues=await dueItems();}
@@ -209,6 +214,15 @@ export function createFinanceEvents(locale,parseAmount,formatAmount,route,lock,o
       }
       const categories=kind=>accounts.filter(a=>a.kind===kind);
       const date=field("effectiveDate",opening?t("Fecha del saldo inicial","Opening date"):t("Fecha efectiva","Effective date"),{type:"date",value:today,min:original?.effectiveDate||row.startDate,max:today});
+      if(operation==="purchase"){
+        const forecast=node("p");
+        function update(){
+          forecast.textContent=date.value?t("Pago estimado del corte","Estimated statement due date")+" · "+purchaseDue(date.value,row):"";
+        }
+        date.addEventListener("input",update);
+        form.append(forecast);
+        update();
+      }
       let readOpening;
       if(opening)readOpening=openingFields({form,field,t,book,row,date,parseAmount});
       const available=plans.filter(p=>BigInt(p.balanceMinor)>0n);
@@ -222,7 +236,7 @@ export function createFinanceEvents(locale,parseAmount,formatAmount,route,lock,o
         const show=()=>{
           const plan=available.find(p=>p.id===pick.value);
           guidance.textContent=plan ? [plan.name,t("Cuotas pendientes","Remaining installments")+" · "+plan.remainingNow,
-            t("Cuota de referencia","Reference installment")+" · "+money(plan.installmentMinor),plan.nextDue].join(" · ") : "";
+            (card?t("Pendiente de la cuota","Installment still due"):t("Cuota de referencia","Reference installment"))+" · "+money(card?cardDates(plan,row)[0].amount:plan.installmentMinor),plan.nextDue].join(" · ") : "";
         };
         pick.addEventListener("change",show);
         show();
@@ -235,7 +249,8 @@ export function createFinanceEvents(locale,parseAmount,formatAmount,route,lock,o
       }
       if(pay || operation==="disbursement") {
         field("cashId",t("Cuenta de caja o banco","Cash or bank account"),{},categories("cash"));
-        field("method",t("Método de pago","Payment method"),{},["cash","transfer","deposit"].map(id=>({id,name:labels[id]})));
+        const method=field("method",card?t("Método usado para pagar","Method used to pay"):t("Método de pago","Payment method"),{},["cash","transfer","deposit"].map(id=>({id,name:labels[id]})));
+        if(card)method.dataset.helpKey="cardMethod";
       }
       if(operation==="purchase") field("purchaseId",t("Rubro de compra","Purchase category"),{},categories("expense"));
       const costs=operation==="charge" || (pay && !card);
@@ -308,7 +323,7 @@ export function createFinanceEvents(locale,parseAmount,formatAmount,route,lock,o
         if(opening){
           const plan=payload.plan;
           review.append(planPanel({...plan,balanceMinor:payload.principalMinor,principalMinor:payload.principalMinor,
-            paidSinceMinor:"0",remainingNow:plan.remaining,nextDue:plan.firstDue},{t,money}));
+            paidSinceMinor:"0",remainingNow:plan.remaining,nextDue:plan.firstDue},{t,money,row,today}));
         }
         if(selected && (pay || (reverse && original.operation==="payment"))){
           const after=BigInt(selected.balanceMinor)+change.balance;
@@ -318,6 +333,7 @@ export function createFinanceEvents(locale,parseAmount,formatAmount,route,lock,o
             node("p",t("Cuotas pendientes estimadas","Estimated installments left")+" · "+selected.remainingNow+" → "+left));
         }
         if(due) review.append(node("p",t("Vencimiento","Due date")+" · "+due.dueDate+" · "+money(due.remainingMinor)+" → "+money(BigInt(due.remainingMinor)-change.total)));
+        if(pay && card)review.append(node("strong",t("Confirma solo si el dinero ya salió de tu cuenta. No se enviará dinero al banco.","Confirm only if money has already left your account. No money is sent to your bank.")));
         if(payload.reason) review.append(node("p",payload.reason));
         if(payload.reference) review.append(node("p",payload.reference));
         review.append(node("p",balanceLabel+" · "+money(balance)+" → "+money(projected)),
@@ -379,11 +395,11 @@ export function createFinanceEvents(locale,parseAmount,formatAmount,route,lock,o
         actions.append(hint);
         button(actions,openTitle,()=>edit("opening"));
       }
-      if(writable) for(const op of card?["purchase","charge","payment"]:plans.length?["payment"]:["disbursement","payment"]) button(actions,labels[op],()=>edit(op));
+      if(writable) for(const op of card?["purchase","charge","payment"]:plans.length?["payment"]:["disbursement","payment"]) button(actions,op==="payment"?payTitle:labels[op],()=>edit(op));
       if(plans.length){
         const settled=node("details");
         settled.append(node("summary",t("Planes saldados","Paid-off plans")));
-        for(const plan of plans)(plan.remainingNow?planList:settled).append(planPanel(plan,{t,money}));
+        for(const plan of plans)(plan.remainingNow?planList:settled).append(planPanel(plan,{t,money,row,today}));
         if(settled.childElementCount>1)planList.append(settled);
       }
       renderHistory();

@@ -39,7 +39,16 @@ export async function checkFinanceOpening(page,today) {
     assert.equal(await field("principalMinor").inputValue(),String(count*50));
     await field("remaining").fill(String(count));
     await field("installmentMinor").fill("50");
-    await field("firstDue").fill(today);
+    if(!loan){
+      assert.equal(await field("method").count(),0);
+      const previous=new Date(Date.parse(today)-40*86400000).toISOString().slice(0,10);
+      await field("purchaseDate").fill(previous);
+      assert.equal(await field("purchaseDate").evaluate(el=>el.validity.valid),true);
+      assert.match(await field("firstDue").inputValue(),/-25$/);
+      await field("firstDue").fill(previous);
+      assert.equal(await field("firstDue").evaluate(el=>el.validity.valid),true);
+      assert.match(await events.innerText(),/Vencida/);
+    } else await field("firstDue").fill(today);
     if(paid){
       await field("paid").fill(String(paid));
       await field("paidMinor").fill(String(paid*50));
@@ -75,7 +84,7 @@ export async function checkFinanceOpening(page,today) {
     await saved(number);
   };
   const pay=async (amount,n,name)=>{
-    await click("Pago");
+    await click(name?"Registrar pago realizado":"Pago");
     if(name){
       const value=await field("planId").locator("option").filter({hasText:name}).getAttribute("value");
       await field("planId").selectOption(value);
@@ -96,7 +105,7 @@ export async function checkFinanceOpening(page,today) {
   await pay("30",3);
   assert.match(await text("Préstamo"),/Cuota 27/);
   await show("card");
-  await click("Pago");
+  await click("Registrar pago realizado");
   await field("principalMinor").fill("50");
   await field("cashId").selectOption("test-cash");
   await field("method").selectOption("transfer");
@@ -104,6 +113,8 @@ export async function checkFinanceOpening(page,today) {
   assert.match(await events.innerText(),/supera el saldo registrado de 0,00/);
   await open(false,"Muebles",15,9,1);
   await open(false,"Electrodomésticos",14,null,2);
+  await page.locator("#card-dates").getByText(/Vencido ·/).waitFor();
+  assert.match(await page.locator("#card-dates").textContent(),/Electrodomésticos/);
   await pay("50",3,"Muebles");
   assert.match(await text("Muebles"),/700,00\sUSD/);
   assert.match(await text("Muebles"),/10 \/ 24/);

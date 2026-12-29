@@ -83,7 +83,7 @@ export async function checkFinanceEvents(page,today) {
   await field("feeMinor").fill("2");
   await field("feeId").selectOption("test-expense");
   await posted(3,/91,00/);
-  await click("Pago");
+  await click("Registrar pago realizado");
   await field("principalMinor").fill("91");
   await field("method").selectOption("cash");
   await field("cashId").selectOption("test-cash");

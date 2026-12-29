@@ -1,3 +1,4 @@
+import {cardSchedule} from "./card-schedule.ts";
 import type {Database} from "./database.ts";
 import {currencyDigits} from "./currency.ts";
 import {readJsonObject} from "./http.ts";
@@ -65,6 +66,11 @@ export async function financeContractsRoute(request:Request,db:Database,headers:
   if (!access) return error("NOT_FOUND",404);
   const {role,currency,zone}=access;
   if (request.method==="GET") {
+    if (!id && params.get("view")==="card-dates") {
+      if(!financeEventsEnabled || !["owner","administrator","reader"].includes(role))return error("NOT_FOUND",404);
+      const facts=await cardSchedule(db,family,book);
+      return facts?json({currency,facts}):error("CARD_SCHEDULE_CAPACITY",422);
+    }
     if (id) {
       const contract=await db.prepare(readContracts+" AND c.id=?").bind(family,book,id).first();
       return contract ? json({currency,contract}) : error("NOT_FOUND",404);

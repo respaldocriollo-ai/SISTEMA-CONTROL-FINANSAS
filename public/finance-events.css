@@ -18,3 +18,12 @@
 #finance-events .finance-dates {max-height:14rem;overflow:auto;padding-inline-start:3rem}
 #finance-events .finance-dates li {padding-block:.35rem}
 #finance-events .finance-dates li + li {border-top:1px solid var(--line)}
+#card-dates {margin:1rem 0;overflow-wrap:anywhere}
+#card-dates summary strong,#card-dates li span {display:block}
+#card-dates summary strong {font-size:1.28rem;color:var(--accent);font-variant-numeric:tabular-nums}
+#card-dates > p {display:flex;gap:.5rem 1rem;flex-wrap:wrap;margin-block:.5rem}
+#card-dates > p:empty {display:none}
+#card-dates ul {list-style:none;padding:0;max-height:45vh;overflow:auto}
+#card-dates li {padding:.65rem .9rem;margin:.5rem 0;background:var(--bg);border-inline-start:.25rem solid var(--accent)}
+#card-dates li[data-urgency=overdue],#card-dates li[data-urgency=today] {border-inline-start-color:var(--warning)}
+#finance-events .card-cycle-hint {font-weight:650;border-inline-start:.24rem solid var(--accent);padding-inline-start:.8rem}

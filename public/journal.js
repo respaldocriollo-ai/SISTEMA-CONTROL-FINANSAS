@@ -1,3 +1,4 @@
+import {cardReminders} from "./card-reminders.js";
 import {createFees} from "./fees.js";
 import {renderCategoryCharts} from "./category-charts.js";
 import {closureActions} from "./closure-export.js";
@@ -379,8 +380,10 @@ export function createJournal(locale,hasPending=()=>false,steps) {
       (es ? "Registrar en: " : "Save to: ") + selected.textContent;
   }
   const budgets = createBudgets(locale, parseAmount, formatAmount, route);
+  const reminders=cardReminders(locale,formatAmount,route);
   const financeContracts = createFinanceContracts(locale,parseAmount,formatAmount,route,() => {
     invalidateReport();
+    reminders.refresh();
     const opened = book;
     if (opened) void refresh(opened).catch(() => { if (book === opened) { message = "error"; render(); } });
   });
@@ -392,7 +395,7 @@ export function createJournal(locale,hasPending=()=>false,steps) {
   const savings = createSavings(locale, parseAmount, formatAmount, route, () => outlook.refresh());
   const statement=createStatement(locale,route,formatAmount);
   const trial = createTrialBalance(locale,formatAmount,route);
-  const obligations = createObligations(locale, parseAmount, formatAmount, route, () => { outlook.refresh(); agenda.refresh(); });
+  const obligations = createObligations(locale, parseAmount, formatAmount, route, () => { outlook.refresh(); agenda.refresh(); reminders.refresh(); });
   const agenda = createAgenda(locale, formatAmount, route, date => {
     reportPanel.open = true;
     reportForm.elements.from.value = date;
@@ -609,6 +612,7 @@ export function createJournal(locale,hasPending=()=>false,steps) {
     invoiceInbox.render();
     inventory.render();
     financeContracts.render();
+    reminders.render();
     financePreview.render();
     loanSchedule.render();
     obligations.render();
@@ -970,6 +974,7 @@ export function createJournal(locale,hasPending=()=>false,steps) {
     entries=list.entries;
     next=list.nextCursor;
     if(feed)notices=feed.notifications;
+    if((changed&&known)||force) reminders.refresh(to);
     if(changed&&known&&report){invalidateReport();reportMessage=undefined;}
     render();
   }
@@ -992,6 +997,7 @@ export function createJournal(locale,hasPending=()=>false,steps) {
     invoiceInbox.open(book,localDate);
     inventory.open(book, localDate);
     financeContracts.open(book,localDate);
+    reminders.open(book,localDate);
     financePreview.open(book,localDate);
     loanSchedule.open(book,localDate);
     obligations.open(book, localDate);

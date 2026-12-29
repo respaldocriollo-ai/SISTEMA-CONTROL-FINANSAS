@@ -2,13 +2,13 @@ import type {Database} from "./database.ts";
 
 type Plan={
   name:string;remaining:number;total?:number;paid?:number;
-  paidMinor?:string;originalMinor?:string;firstDue:string;installmentMinor:string;
+  purchaseDate?:string;paidMinor?:string;originalMinor?:string;firstDue:string;installmentMinor:string;
 };
 
-function due(first:string,offset:number){
+function due(first:string,offset:number,day?:number){
   const [y,m,d]=first.split("-").map(Number);
   const end=new Date(Date.UTC(y,m+offset,0));
-  end.setUTCDate(Math.min(d,end.getUTCDate()));
+  end.setUTCDate(Math.min(offset && day ? day : d,end.getUTCDate()));
   return end.toISOString().split("T")[0];
 }
 
@@ -19,11 +19,14 @@ const count=(n:unknown):n is number=>typeof n==="number" && Number.isInteger(n) 
 export function readOpening(value:unknown,cutoff:string,loanOriginal?:string):Plan|undefined{
   if(!value || typeof value!=="object" || Array.isArray(value))return;
   const plan=value as Plan;
-  const {name,firstDue,installmentMinor,remaining,paidMinor,originalMinor}=plan;
-  if(Object.keys(plan).some(k=>!["name","firstDue","installmentMinor","remaining","paid","total","paidMinor","originalMinor"].includes(k))
+  const {name,firstDue,purchaseDate,installmentMinor,remaining,paidMinor,originalMinor}=plan;
+  if(Object.keys(plan).some(k=>!["name","purchaseDate","firstDue","installmentMinor","remaining","paid","total","paidMinor","originalMinor"].includes(k))
     || typeof name!=="string" || !name.trim() || name.length>80 || /[\p{Cc}\p{Cf}]|(?:\p{Nd}[ ./-]*){12}/u.test(name.normalize("NFKC"))
     || !count(remaining) || !remaining || !minor(installmentMinor)
-    || typeof firstDue!=="string" || !/^[1-9]\d{3}-\d\d-\d\d$/.test(firstDue) || firstDue<cutoff
+    || typeof firstDue!=="string" || !/^[1-9]\d{3}-\d\d-\d\d$/.test(firstDue) || (loanOriginal!==undefined && firstDue<cutoff)
+    || (purchaseDate!==undefined && (loanOriginal!==undefined || typeof purchaseDate!=="string"
+      || !/^[1-9]\d{3}-\d\d-\d\d$/.test(purchaseDate) || !Number.isFinite(Date.parse(purchaseDate))
+      || new Date(purchaseDate).toISOString().slice(0,10)!==purchaseDate || purchaseDate>cutoff || purchaseDate>firstDue))
     || !Number.isFinite(Date.parse(firstDue)) || new Date(firstDue).toISOString().slice(0,10)!==firstDue
     || due(firstDue,remaining-1).length!==10
     || (paidMinor!==undefined && !minor(paidMinor,true))
@@ -40,7 +43,7 @@ export function readOpening(value:unknown,cutoff:string,loanOriginal?:string):Pl
 
 // Use the sequence from page one for all sums and reversals. A concurrent
 // payment belongs to the next refresh, never to only one side of the summary.
-export async function openingPlans(db:Database,scope:string[],sequence:number){
+export async function openingPlans(db:Database,scope:string[],sequence:number,dueDay?:number){
   const {results}=await db.prepare(`SELECT p.id,p.plan_terms terms,CAST(p.principal_minor AS TEXT) principalMinor,
       CAST(SUM(CASE WHEN m.operation='opening' THEN m.principal_minor
         WHEN m.reversal_of_event_id IS NULL THEN -m.principal_minor ELSE m.principal_minor END) AS TEXT) balanceMinor,
@@ -61,6 +64,6 @@ export async function openingPlans(db:Database,scope:string[],sequence:number){
     const remainingNow=row.balanceMinor==="0"?0:Math.max(1,plan.remaining-Number(covered));
     const done=plan.remaining-remainingNow;
     return {...plan,...row,remainingNow,paidNow:plan.paid===undefined?null:plan.paid+done,
-      nextDue:remainingNow?due(plan.firstDue,done):null};
+      nextDue:remainingNow?due(plan.firstDue,done,dueDay):null};
   });
 }

@@ -78,6 +78,7 @@ jobs:
           npm run smoke:shortcuts
           npm run smoke:welcome
           node scripts/check-start-guide.mjs
+          node scripts/check-card-cycle.mjs
           npm run smoke:legibility
           npm run smoke:invite-return
           npm run smoke:budget-files

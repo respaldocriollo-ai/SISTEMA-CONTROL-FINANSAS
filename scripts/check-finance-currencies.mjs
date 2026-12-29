@@ -111,7 +111,7 @@ export async function checkFinanceCurrency(page,{code,digits,locale}) {
   await record(card,"purchase",1,purchase,0n,purchase);
   const spent=await totals();
   assert.equal(BigInt(spent.netMinor),BigInt(partial.netMinor)-purchase);
-  await click("Pago","Payment");
+  await click("Registrar pago realizado","Record completed payment");
   await cash("cash");
   await record(card,"payment",2,purchase,0n,0n);
   const settled=await totals();

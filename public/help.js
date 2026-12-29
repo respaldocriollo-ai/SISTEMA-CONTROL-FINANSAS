@@ -518,6 +518,12 @@ export function createHelp(locale) {
       const step=(a,b)=>es?a:b;
       const [title,steps]=words.contracts;
       words.contracts=[title,[...steps,
+        step("¿Una compra anterior al alta? En Movimientos → Añadir diferido anterior elige Fecha de la compra original. Si empiezas hoy, deja hoy como fecha del saldo inicial. Copia solo lo pendiente y las cuotas pagadas. Guardar la deuda no descuenta dinero.",
+          "Purchase before setup? In Transactions → Add existing card plan select Original purchase date. If starting today, keep today as the opening date. Copy only the outstanding balance and prior installment count. Saving debt does not withdraw money."),
+        step("Comprueba el vencimiento de la primera cuota sin pagar. Puede ser una fecha pasada. El día de corte y el día límite sugieren las fechas. Revisa el calendario con el banco. No repitas esas cuotas en Por cobrar y pagar.",
+          "Check the first unpaid due date, even if overdue. Dates use the statement and payment days. Compare with your bank. Do not repeat these installments under Receivables and payables."),
+        step("En Inicio, abre Tarjetas para ver el pendiente mensual del espacio y los avisos de atraso o vencimiento en 7 días. Solo después de pagar al banco usa Registrar pago realizado. Revisa el método y la cuenta y pulsa Confirmar registro.",
+          "In Home, open Cards to see the monthly amount for this workspace, overdue items and payments due within 7 days. Only after paying the bank, use Record completed payment. Review the method and account and confirm."),
         step("¿Ya estás pagando? Guarda el contrato con el capital original o el cupo. En Movimientos elige Registrar préstamo en curso o Añadir diferido anterior. Registra cada diferido de la tarjeta por separado.",
           "Already making payments? Save the original loan principal or card limit. Open Transactions and choose Add existing loan balance or Add existing card plan. Enter each plan separately."),
         step("Copia el saldo pendiente del extracto. Si pagaste 25 de 48 letras, quedan 23 y sigue la 26. Indica cuota de referencia y próxima fecha. Revisa y confirma el saldo inicial antes de pagar. Las fechas son estimadas. No vuelvas a registrar la compra.",
@@ -542,7 +548,7 @@ export function createHelp(locale) {
     if (words.canPostFinance) {
       const [title,steps]=words.transactions;
       words.transactions=[title,steps.concat(es?[
-        "En Pago o Cobro selecciona un vencimiento abierto si aparece. Puedes abonar una parte. Respeta el saldo y los límites de capital, intereses y comisiones de la cuota.",
+        "En Registrar pago realizado, Pago o Cobro selecciona un vencimiento abierto si aparece. Puedes abonar una parte. Respeta el saldo y los límites de capital, intereses y comisiones de la cuota.",
         "Revisa caja, saldo y resultado antes de confirmar. No dupliques el pago en el diario. Un reverso requiere motivo y restituye el importe al vencimiento original.",
       ]:[
         "For a payment or collection choose one open installment if prompted. Partial payments must respect the remaining balance and principal, interest and fee limits.",

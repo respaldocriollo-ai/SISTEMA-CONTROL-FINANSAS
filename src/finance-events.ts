@@ -9,7 +9,7 @@ import {financingEntry} from "./domain/financing.ts";
 const id=/^[\w-]{1,128}$/;
 const validDate=(d:unknown):d is string=>typeof d==="string" && /^[1-9]\d{3}-\d\d-\d\d$/.test(d) &&
   Number.isFinite(Date.parse(d)) && new Date(d).toISOString().slice(0,10)===d;
-type Terms={limitMinor:string;kind:"borrowed"|"lent"|"card";currency:string;zone:string;role:string;startDate:string;archived:number};
+type Terms={dueDay:number|null;limitMinor:string;kind:"borrowed"|"lent"|"card";currency:string;zone:string;role:string;startDate:string;archived:number};
 type Operation="opening"|"disbursement"|"payment"|"purchase"|"charge"|"refund";
 type Components={
   operation:Operation;principalMinor:number;interestMinor:number;feeMinor:number;
@@ -45,7 +45,7 @@ export async function financeEventRoute(request:Request,db:Database,headers:Head
   const family=url.searchParams.get("familyId")??"";
   if(!id.test(family)) return error("INVALID_INPUT");
   const scope=[family,book,contract];
-  const terms=await db.prepare(`SELECT c.kind,CAST(c.limit_minor AS TEXT) limitMinor,b.currency,b.time_zone zone,m.role,c.start_date startDate,
+  const terms=await db.prepare(`SELECT c.kind,c.due_day dueDay,CAST(c.limit_minor AS TEXT) limitMinor,b.currency,b.time_zone zone,m.role,c.start_date startDate,
       EXISTS(SELECT 1 FROM finance_contract_history a WHERE a.family_id=c.family_id AND a.book_id=c.book_id
         AND a.contract_id=c.id AND a.action='archive') archived
     FROM finance_contracts c JOIN books b ON b.family_id=c.family_id AND b.id=c.book_id AND b.currency=c.currency
@@ -79,7 +79,7 @@ export async function financeEventRoute(request:Request,db:Database,headers:Head
       .all<Components & {sequence:number;balanceMinor:string|null;drawnMinor:string|null}>();
     const events=results.slice(0,50).map(({balanceMinor,drawnMinor,...row})=>({...row,
       principalMinor:String(row.principalMinor),interestMinor:String(row.interestMinor),feeMinor:String(row.feeMinor)}));
-    const balance=first?{plans:results.length?await openingPlans(db,scope,results[0].sequence):[],balanceMinor:results[0]?.balanceMinor??"0",drawnMinor:results[0]?.drawnMinor??"0"}:{};
+    const balance=first?{plans:results.length?await openingPlans(db,scope,results[0].sequence,terms.dueDay??undefined):[],balanceMinor:results[0]?.balanceMinor??"0",drawnMinor:results[0]?.drawnMinor??"0"}:{};
     return json({currency:terms.currency,events,nextBefore:results.length>50?events.at(-1)!.sequence:null,...balance});
   }
   if(request.method!=="POST") return error("METHOD_NOT_ALLOWED",405);
