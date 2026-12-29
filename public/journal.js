@@ -946,7 +946,7 @@ export function createJournal(locale,hasPending=()=>false,steps) {
       ]);
       if (opened !== book) return;
       totals = summary;
-      if (feed) notices = feed.notifications;
+      if (feed) { notices = feed.notifications; drawer.inbox(feed.drawerReview); }
       entries = append ? [...entries, ...list.entries] : list.entries;
       next = list.nextCursor;
     } finally {
@@ -1002,7 +1002,7 @@ export function createJournal(locale,hasPending=()=>false,steps) {
     totals=summary;
     entries=list.entries;
     next=list.nextCursor;
-    if(feed)notices=feed.notifications;
+    if(feed){notices=feed.notifications;drawer.inbox(feed.drawerReview);}
     if((changed&&known)||force) reminders.refresh(to);
     if(changed&&known&&report){invalidateReport();reportMessage=undefined;}
     render();

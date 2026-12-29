@@ -1,3 +1,4 @@
+import {receptionPending} from "./reception-reviews.ts";
 import {journalNotices} from "./journal-notices.ts";
 import {reportSql} from "./category-report.ts";
 import { paymentLines } from "./domain/payment-splits.ts";
@@ -141,11 +142,14 @@ export async function journalRoute(request: Request, db: Database, headers: Head
     if(!validDate(from)||!validDate(to)||from>to||Date.parse(to)-Date.parse(from)>30*86400000||
       (cash!==null&&(!idPattern.test(cash)||from!==to)))return error("INVALID_INPUT",400);
     if(book.role!=="cashier"&&cash===null){
-      const revision=await db.prepare(`SELECT count(*) + (SELECT count(*) FROM reception_events r
-          WHERE r.family_id=? AND r.book_id=? AND r.effective_date BETWEEN ? AND ?) AS n FROM journal_entries j
+      // An older shift may be reviewed today. Use the indexed project
+      // sequence for managers, even outside the journal's 30-day window.
+      const manager=book.role==="owner"||book.role==="administrator";
+      const revision=await db.prepare(`SELECT count(*) + ${manager?`COALESCE((SELECT seq FROM reception_events
+          WHERE family_id=? AND book_id=? ORDER BY seq DESC LIMIT 1),0)`:"0"} AS n FROM journal_entries j
         WHERE j.family_id=? AND j.book_id=? AND j.effective_date BETWEEN ? AND ?
         AND EXISTS(SELECT 1 FROM family_memberships WHERE family_id=? AND user_id=? AND revoked_at IS NULL)`)
-        .bind(familyId,bookId,from,to,familyId,bookId,from,to,familyId,user.id).first<{n:number}>();
+        .bind(...(manager?[familyId,bookId]:[]),familyId,bookId,from,to,familyId,user.id).first<{n:number}>();
       return json({revision:revision?.n});
     }
     // Only the acting user's receipts. Do not reveal another cashier's
@@ -247,7 +251,7 @@ export async function journalRoute(request: Request, db: Database, headers: Head
     if (resource === "notifications") {
       if (!["owner", "administrator"].includes(book.role)) return error("NOT_FOUND", 404);
       const results = await journalNotices(db,familyId,bookId,user.id);
-      return json({ notifications: results });
+      return json({ notifications: results, drawerReview: (await receptionPending(db,familyId,bookId,user.id,true))[0]??null });
     }
     if (resource === "accounts") {
       const after = url.searchParams.get("after") ?? "";

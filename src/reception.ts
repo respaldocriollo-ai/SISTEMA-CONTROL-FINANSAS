@@ -1,3 +1,4 @@
+import { receptionPending } from "./reception-reviews.ts";
 import { reasonsForDifference } from "../public/opening-reasons.js";
 import type { Database } from "./database.ts";
 import { authenticatedUser } from "./identity/routes.ts";
@@ -47,7 +48,7 @@ const balance = `, parts AS (
 
 const latest = `COALESCE((SELECT seq FROM reception_events WHERE family_id=f AND book_id=b ORDER BY seq DESC LIMIT 1),0)`;
 const id = (s:unknown):s is string => typeof s==="string" && /^[\w-]{1,128}$/.test(s);
-type Head = {version:number; accounts:string|null; last:string|null; lastAction:string|null; previous:number|null; manager:number; zone:string};
+type Head = {version:number; accounts:string|null; last:string|null; lastAction:string|null; previous:number|null; lastCount:number|null; decision:string|null; manager:number; zone:string};
 type Event = {seq:number;action:string;amount:number;openingReason:string|null;expected:number|null;note:string;at:number;actor:string;snapshot:string|null;confirmed:number};
 
 export async function receptionRoute(request:Request, db:Database, headers:Headers) {
@@ -68,9 +69,12 @@ export async function receptionRoute(request:Request, db:Database, headers:Heade
   const head=await db.prepare(access+`
     SELECT ${latest} version, manager, zone,
       (SELECT accounts FROM reception_events WHERE family_id=f AND book_id=b AND action!='confirm' ORDER BY seq DESC LIMIT 1) accounts,
-      day.effective_date last,day.action lastAction,day.amount previous
+      day.effective_date last,day.action lastAction,day.amount lastCount,review.decision,
+      CASE WHEN review.decision='adjusted' THEN day.amount-review.received
+        ELSE COALESCE(day.reserve,day.amount) END previous
     FROM allowed LEFT JOIN reception_events day ON day.seq=(SELECT seq FROM reception_events
-      WHERE family_id=f AND book_id=b AND action IN ('open','close') ORDER BY seq DESC LIMIT 1)`)
+      WHERE family_id=f AND book_id=b AND action IN ('open','close') ORDER BY seq DESC LIMIT 1)
+    LEFT JOIN reception_events review ON review.delivery=day.seq`)
     .bind(...keys,"","[]").first<Head>();
   if (!head) return fail("NOT_FOUND",404);
   const now=new Date(),today=dateInZone(now,head.zone);
@@ -101,18 +105,22 @@ export async function receptionRoute(request:Request, db:Database, headers:Heade
     if (!state) return manager?fail("RECEPTION_CHANGED",409):json({restricted:true});
     const {results:events}=await db.prepare(access+`
       SELECT r.seq,r.action,r.amount,r.opening_reason AS openingReason,r.expected,r.note,r.recorded_at at,u.username actor,r.snapshot,
-        EXISTS(SELECT 1 FROM reception_events x WHERE x.delivery=r.seq) confirmed
+        CASE WHEN r.action='close' THEN COALESCE(r.reserve,r.amount) END reserve, x.seq IS NOT NULL AND COALESCE(x.decision,'accepted')='accepted' confirmed,
+        CASE WHEN x.seq IS NOT NULL THEN COALESCE(x.decision,'accepted') END decision,
+        CASE WHEN x.seq IS NOT NULL THEN COALESCE(x.received,CASE WHEN r.action='deliver' THEN r.amount END) END received,
+        reviewer.username reviewer,x.recorded_at reviewedAt,x.note reviewNote
       FROM allowed JOIN reception_events r ON r.family_id=f AND r.book_id=b AND r.effective_date=d
         JOIN users u ON u.id=r.actor
+        LEFT JOIN reception_events x ON x.delivery=r.seq AND x.seq<=?
+        LEFT JOIN users reviewer ON reviewer.id=x.actor
       WHERE r.action NOT IN ('configure','confirm') AND r.seq<=? ORDER BY r.seq`)
-      .bind(...args,head.version).all<Event>();
-    const pending=manager?(await db.prepare(`SELECT r.seq,r.effective_date date,r.amount,r.note,u.username actor,r.actor<>? canConfirm
-      FROM reception_events r JOIN users u ON u.id=r.actor WHERE r.family_id=? AND r.book_id=? AND r.action='deliver'
-      AND NOT EXISTS(SELECT 1 FROM reception_events x WHERE x.delivery=r.seq) ORDER BY r.seq LIMIT 20`)
-      .bind(user.id,family,book).all()).results:[];
+      .bind(...args,head.version,head.version).all<Event>();
+    const pending=manager?await receptionPending(db,family,book,user.id):[];
+    const upcoming=head.lastAction==="close" && date>head.last!;
     const close=events.find(e=>e.action==="close");
     return json({version:head.version,date,today,active,last:head.last,manager,accounts:JSON.parse(accounts),
-      previous:head.lastAction==="close" && date>head.last! ? head.previous:null,
+      previous:upcoming?head.previous:null, lastCount:upcoming?head.lastCount:null,
+      previousDecision:upcoming?head.decision:null,
       events,pending,expected:close?String(close.expected):state.total,summary:JSON.parse(close?.snapshot??state.summary),
       changed:!!close && close.snapshot!==state.summary});
   }
@@ -124,6 +132,10 @@ export async function receptionRoute(request:Request, db:Database, headers:Heade
   // complete opening balance, even when the previous count was zero.
   if (Object.hasOwn(input,"added")) return fail("INVALID_INPUT");
   const openingExpected=action==="open"?head.previous:null;
+  const reserve=action==="close"?(Object.hasOwn(input,"reserve")?input.reserve:input.amount):null;
+  if(action==="close" ? !validAmount(reserve)||Number(reserve)>Number(input.amount) : Object.hasOwn(input,"reserve"))
+    return fail("INVALID_INPUT");
+  if(!confirm && (Object.hasOwn(input,"decision")||Object.hasOwn(input,"received")))return fail("INVALID_INPUT");
   const amount=config||confirm?"0":input.amount;
   if (!validAmount(amount)||note.length>300) return fail("INVALID_INPUT");
   const openingReason=input.openingReason??null;
@@ -149,24 +161,51 @@ export async function receptionRoute(request:Request, db:Database, headers:Heade
   }
   const delivery=confirm && typeof input.delivery==="number" && Number.isSafeInteger(input.delivery)?input.delivery:null;
   if(confirm && !delivery)return fail("INVALID_INPUT");
+  let decision:string|null=null,received:number|null=null;
+  if(confirm){
+    const source=await db.prepare(`SELECT accounts,action,amount,due,effective_date date
+      FROM reception_review_amounts WHERE family_id=? AND book_id=? AND seq=? AND actor<>?`)
+      .bind(family,book,delivery,user.id)
+      .first<{action:string;amount:number;due:number|null;date:string;accounts:string}>();
+    if(!source)return fail("NOT_FOUND",404);
+    const proposed=source.due;
+    // A legacy confirmation is valid only for a previously supported delivery.
+    const choice=Object.hasOwn(input,"decision")?input.decision:(source.action==="deliver"?"accepted":null);
+    if(choice!=="accepted"&&choice!=="disputed"&&choice!=="adjusted")return fail("INVALID_INPUT");
+    if(choice!=="accepted"&&!note)return fail("NOTE_REQUIRED",422);
+    if(choice==="adjusted"){
+      if(proposed===null||!validAmount(input.received))return fail("INVALID_INPUT");
+      received=Number(input.received);
+      if(received===proposed || (source.action==="close" ? received>source.amount :
+        received===0||received>proposed))return fail("INVALID_INPUT");
+    }else{
+      if(Object.hasOwn(input,"received"))return fail("INVALID_INPUT");
+      if(proposed!==null)received=choice==="accepted"?proposed:0;
+    }
+    decision=choice;
+    // The date belongs to the source even when reviewed from another shift.
+    args[3]=source.date;
+    args[4]=source.accounts;
+  }
   const expected=typeof input.expected==="string"?input.expected:"";
   // The revision catches parallel clicks, including retries after a lost response.
   // The live balance catches a second operator posting while cash is being counted.
-  const result=await db.prepare(access+balance+`
-    INSERT INTO reception_events(family_id,book_id,effective_date,recorded_at,actor,action,accounts,amount,opening_reason,expected,note,snapshot,delivery)
-    SELECT f,b,d,?,u,?,ids,?,?,${count?"CAST(total AS INTEGER)":"?"},?,${action==="close"?"summary":"NULL"},?
-    FROM allowed,totals WHERE ${latest}=?
+  const usesBalance=count||moving;
+  const result=await db.prepare(access+(usesBalance?balance:"")+`
+    INSERT INTO reception_events(family_id,book_id,effective_date,recorded_at,actor,action,accounts,amount,opening_reason,expected,note,snapshot,delivery,reserve,decision,received)
+    SELECT f,b,d,?,u,?,ids,?,?,${count?"CAST(total AS INTEGER)":"?"},?,${action==="close"?"summary":"NULL"},?,?,?,?
+    FROM allowed${usesBalance?",totals":""} WHERE ${latest}=?
       ${config||confirm?"AND manager=1":""}
       ${config?`AND NOT EXISTS (SELECT 1 FROM selected s WHERE NOT EXISTS(SELECT 1 FROM ledger_accounts a
         WHERE a.family_id=f AND a.book_id=b AND a.id=s.id AND a.kind='cash' AND a.archived_at IS NULL))
         AND NOT EXISTS (SELECT 1 FROM fee_agreements WHERE family_id=f AND book_id=b AND cash_id=json_extract(ids,'$[0]'))`:""}
       ${confirm?`AND EXISTS(SELECT 1 FROM reception_events r WHERE r.seq=? AND r.family_id=f AND r.book_id=b
-        AND r.action='deliver' AND r.actor<>u AND NOT EXISTS (SELECT 1 FROM reception_events x WHERE x.delivery=r.seq))`:""}
+        AND r.action IN ('open','fund','deliver','close') AND r.actor<>u AND NOT EXISTS (SELECT 1 FROM reception_events x WHERE x.delivery=r.seq))`:""}
       ${count||moving?"AND total=?":""}
       ${action==="deliver"?"AND CAST(total AS INTEGER)>=?":""}
       ${action==="close"?"AND json_extract(summary,'$.missing')=0":""}
     RETURNING seq`).bind(...args,now.getTime(),action,Number(amount),openingReason,...(count?[]:[openingExpected]),
-      note,delivery,head.version,...(confirm?[delivery]:[]),...(count||moving?[expected]:[]),
+      note,delivery,reserve===null?null:Number(reserve),decision,received,head.version,...(confirm?[delivery]:[]),...(count||moving?[expected]:[]),
       ...(action==="deliver"?[Number(amount)]:[])).first<{seq:number}>();
   return result?json({seq:result.seq},201):fail(config?"INVALID_ACCOUNTS":"RECEPTION_CHANGED",409);
 }

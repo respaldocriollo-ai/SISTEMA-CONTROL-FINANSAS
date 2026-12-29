@@ -48,7 +48,7 @@ La ayuda usa reglas locales y textos revisables en español e inglés. No transm
 
 ## Atenciones y cortes con varias cajas
 
-**Si comparten el mismo cajón** abre **Registros → Recepción**. La [guía de recepción con capturas](guia-recepcion.pdf) incluye la configuración del titular en la última página. Escribe siempre el total físico. Si quedaron $25 y se añadieron $50 antes del primer cobro, abre con $75 y elige el motivo de la diferencia de $50. Si recibes más efectivo después de abrir, usa **Recibir fondo**. Nunca repitas el fondo por profesional.
+**Si comparten el mismo cajón** abre **Registros → Recepción**. La [guía de recepción con capturas](guia-recepcion.pdf) incluye la configuración del titular en la última página. Al cerrar elige dejar todo, un fondo o entregar todo. Al abrir confirma el fondo si coincide. Si cambió, escribe el total físico. Si quedaron $25 y se añadieron $50 antes del primer cobro, abre con $75 y elige el motivo de la diferencia de $50. Si recibes más efectivo después de abrir, usa **Recibir fondo**. Nunca repitas el fondo por profesional. Como titular, consulta **Caja por revisar** en el proyecto. Sigue la [guía para confirmar o registrar diferencias](guia-caja-compras.md#cómo-revisa-quien-recibe-el-dinero).
 
 En **Registros → Atenciones**, elige la caja del profesional y la fecha. Si tienes varias cajas asignadas como asistente, debes elegir una también al abrir **Análisis → Cortes por caja**. Comprueba el nombre completo bajo el selector antes de continuar. Un corte abierto desde un cierre guardado conserva la caja de ese cierre.
 

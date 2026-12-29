@@ -55,12 +55,12 @@ test("drawer follows actual cash, including two professionals, mixed payments, g
     const hand=await state();
     assert.equal(hand.expected,"22500");
     assert.deepEqual(hand.pending,[]);
-    assert.equal((await api()).body.pending.length,1);
+    assert.deepEqual((await api()).body.pending.map((p:{action:string})=>p.action),["deliver","open"]);
     await post({action:"handover",amount:"22500",expected:"22500",version:3});
     await post({action:"close",amount:"22500",expected:"22500",version:4});
     await post({action:"confirm",delivery:3,version:5},"a",today);
     assert.equal((await api()).body.previous,22500);
-    assert.deepEqual((await api()).body.pending,[]);
+    assert.deepEqual((await api()).body.pending.map((p:{action:string})=>p.action),["close","open"]);
     assert.equal((await api({action:"open",amount:"20000",version:6},"c")).status,422);
     await post({action:"open",amount:"22500",version:6},"c",today);
     assert.equal((await api()).body.expected,"22500");
@@ -162,3 +162,161 @@ for(const [count,reason] of [["2500",null],["0","owner_withdrawal"],["2400","sho
     }finally{sql.close();}
   });
 }
+
+test("managers receive the actual count, float and handoff without posting or deducting twice",async()=>{
+  const {api,post,sql,call}=await setup();
+  try{
+    await post(config,"a",today);
+    await post({action:"open",amount:"32500",version:1});
+    const opening=(await call("notifications")).body.drawerReview;
+    assert.equal(opening.action,"open");
+    assert.equal(opening.amount,32500);
+    assert.equal(opening.note,undefined);
+    const review={action:"confirm",delivery:2,decision:"accepted",version:2};
+    for(const role of ["c","b"])assert.equal((await api(review,role)).status,404);
+    assert.equal((await api({...review,received:"32500"})).status,400);
+    await post(review,"a",today);
+    const close={action:"close",amount:"32500",expected:"32500",version:3,note:"Late"};
+    for(const reserve of ["32501","-1","bad"])assert.equal((await api({...close,reserve},"c",day)).status,400);
+    await post({...close,reserve:"4000"});
+    const next=(await api()).body;
+    assert.equal(next.previous,4000);
+    assert.equal(next.previousDecision,null);
+    assert.equal(next.lastCount,32500);
+    assert.equal(next.pending[0].reserve,4000);
+    assert.equal((await call("notifications")).body.drawerReview.seq,4);
+    const receive={...review,delivery:4,version:4,note:"Received at desk"};
+    const results=await Promise.all([api(receive),api(receive)]);
+    assert.deepEqual(results.map(r=>r.status).sort(),[201,409]);
+    assert.equal((await api({...receive,version:5})).status,409);
+    const closed=(await api(undefined,"c",day)).body;
+    assert.equal(closed.events[0].received,null);
+    assert.equal(closed.events[1].received,28500);
+    assert.equal(closed.events[1].reviewer,"Owner");
+    assert.equal(closed.events[1].reviewNote,"Received at desk");
+    assert.equal(closed.changed,false);
+    assert.equal(closed.expected,"32500");
+    assert.equal((await call("notifications")).body.drawerReview,null);
+    assert.equal((await api()).body.previousDecision,"accepted");
+    await post({action:"open",amount:"4000",version:5},"c",today);
+    const opened=(await api()).body;
+    assert.equal(opened.expected,"4000");
+    assert.equal(opened.summary.sales,"0");
+    assert.equal(sql.prepare("SELECT count(*) n FROM journal_entries").get()?.n,0);
+  }finally{sql.close();}
+});
+
+test("a manager can specify a different split or dispute with a note. Late review keeps the signed opening intact",async()=>{
+  const {api,post,sql}=await setup();
+  try{
+    await post(config,"a",today);
+    await post({action:"open",amount:"32500",version:1});
+    await post({action:"close",amount:"32500",reserve:"0",expected:"32500",version:2});
+    assert.equal((await api()).body.previous,0);
+    const review={action:"confirm",delivery:3,decision:"adjusted",version:3};
+    assert.equal((await api({...review,received:"28500"})).status,422);
+    assert.equal((await api({...review,decision:"disputed",note:" "})).status,422);
+    for(const received of ["32501","32500","-10",undefined]){
+      assert.equal((await api({...review,received,note:"Test"})).status,400);
+    }
+    await post({...review,received:"28500",note:"Left 40"},"a",today);
+    assert.equal((await api()).body.previous,4000);
+    await post({action:"open",amount:"4000",version:4},"c",today);
+    const disputed={action:"confirm",delivery:5,decision:"disputed",version:5,note:"Not present"};
+    await post(disputed,"a",today);
+    const first=(await api()).body.events[0];
+    assert.equal(first.confirmed,0);
+    assert.equal(first.reviewNote,"Not present");
+    assert.equal(first.expected,4000);
+    assert.equal(first.received,null);
+    await post({action:"deliver",amount:"1000",expected:"4000",version:6},"c",today);
+    await post({...disputed,delivery:7,version:7,note:"Did not receive"},"a",today);
+    const state=(await api()).body;
+    assert.equal(state.events[1].received,0);
+    assert.equal(state.expected,"3000");
+    assert.equal(state.events[1].decision,"disputed");
+    assert.throws(()=>sql.exec("UPDATE reception_events SET note='x'"),/IMMUTABLE/);
+  }finally{sql.close();}
+});
+
+test("no self-approval, no cross-project review, no retroactive change to a later shift",async()=>{
+  const {api,post,sql}=await setup();
+  try{
+    await post(config,"a",today);
+    await post({action:"open",amount:"1000",version:1},"a");
+    const review={action:"confirm",delivery:2,decision:"accepted",version:2};
+    assert.equal((await api(review)).status,404);
+    await post({action:"close",amount:"1000",reserve:"500",expected:"1000",version:2});
+    await post({action:"open",amount:"500",version:3},"c",today);
+    await post({...review,delivery:3,version:4,decision:"adjusted",received:"300",note:"Only 3"},"a",today);
+    assert.equal((await api()).body.events[0].expected,500);
+    assert.equal((await api()).body.expected,"500");
+    sql.exec("INSERT INTO reception_events(family_id,book_id,effective_date,recorded_at,actor,action,accounts,amount,note) VALUES ('home','two','2024-01-01',1,'c','open','[\"cash\"]',100,'')");
+    assert.equal((await api({...review,delivery:6,version:5})).status,404);
+  }finally{sql.close();}
+});
+
+test("a withdrawal at opening shows the amount taken, never the remaining count, including a partial receipt",async()=>{
+  const {api,post,sql,call}=await setup();
+  try{
+    await post(config,"a",today);
+    await post({action:"open",amount:"32500",version:1});
+    await post({action:"close",amount:"32500",expected:"32500",version:2});
+    assert.equal((await call("sync?from="+today+"&to="+today)).body.revision,3);
+    await post({action:"open",amount:"4000",openingReason:"owner_withdrawal",version:3},"c",today);
+    const notice=(await call("notifications")).body.drawerReview;
+    assert.equal(notice.due,28500);
+    assert.equal(notice.amount,4000);
+    const review={action:"confirm",decision:"adjusted",note:"Short by five",delivery:4,version:4};
+    for(const received of ["0","28500","28501"]){
+      assert.equal((await api({...review,received})).status,400);
+    }
+    await post({...review,received:"28000"},"a",today);
+    const view=(await api()).body;
+    assert.equal(view.events[0].received,28000);
+    assert.equal(view.expected,"4000");
+    assert.equal(view.summary.sales,"0");
+  }finally{sql.close();}
+});
+
+test("unreceived close requires a reason and remains visible without inventing a new count",async()=>{
+  const {api,post,sql}=await setup();
+  try{
+    await post(config,"a",today);
+    await post({action:"open",amount:"7500",version:1});
+    await post({action:"close",amount:"7500",expected:"7500",reserve:"4000",version:2});
+    const review={action:"confirm",decision:"disputed",delivery:3,version:3};
+    assert.equal((await api(review)).status,422);
+    await post({...review,note:"Not received"},"a",today);
+    const state=(await api()).body;
+    assert.equal(state.previousDecision,"disputed");
+    assert.equal(state.previous,4000);
+    const closed=(await api(undefined,"c",day)).body;
+    assert.equal(closed.events[1].decision,"disputed");
+    assert.equal(closed.events[1].received,0);
+    assert.equal(closed.events[1].confirmed,0);
+    assert.equal(closed.expected,"7500");
+    assert.equal(closed.events[1].reviewNote,"Not received");
+  }finally{sql.close();}
+});
+
+test("another family administrator sees the same inbox and revocation removes their review authority",async()=>{
+  const {api,post,sql,call}=await setup();
+  try{
+    sql.exec("UPDATE family_memberships SET role='administrator' WHERE family_id='home' AND user_id='b'");
+    await post(config,"a",today);
+    await post({action:"open",amount:"4000",version:1},"c",today);
+    await post({action:"fund",amount:"500",expected:"4000",version:2,note:"Extra change"},"c",today);
+    assert.equal((await call("notifications","GET",undefined,"b")).body.drawerReview.seq,3);
+    await post({action:"confirm",decision:"accepted",delivery:3,version:3},"b",today);
+    const state=(await api()).body;
+    assert.equal(state.events[1].received,null);
+    assert.equal(state.events[1].reviewer,"Reader");
+    assert.equal(state.expected,"4500");
+    assert.equal(state.pending.length,1);
+    assert.equal(state.pending[0].seq,2);
+    sql.exec("UPDATE family_memberships SET revoked_at=2 WHERE family_id='home' AND user_id='b'");
+    assert.equal((await api({action:"confirm",decision:"accepted",delivery:2,version:4},"b")).status,404);
+    assert.equal((await call("notifications","GET",undefined,"b")).status,404);
+  }finally{sql.close();}
+});

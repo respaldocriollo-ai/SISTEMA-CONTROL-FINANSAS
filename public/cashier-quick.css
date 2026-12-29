@@ -127,3 +127,8 @@
 #drawer-body .drawer-row b {font-variant-numeric:tabular-nums}
 #drawer-body .drawer-event {border-block-start:1px solid var(--line); padding-block:.65rem}
 #drawer-body form {scroll-margin-top:5rem}
+#drawer-alert:not([hidden]) {display:grid; gap:.45rem; max-width:42rem; margin:1rem 0; padding:1rem; border:1px solid var(--line); border-inline-start:4px solid var(--accent); border-radius:.8rem; background:var(--raised); overflow-wrap:anywhere; font-variant-numeric:tabular-nums}
+#drawer-alert button {min-height:46px}
+#drawer-body .drawer-inbox details {background:var(--raised); margin-block-start:.6rem}
+#drawer-body .drawer-review strong {color:var(--accent); font-variant-numeric:tabular-nums}
+#drawer-body .drawer-inbox summary span {display:inline-block; font-weight:500; margin-inline-start:.55rem; white-space:nowrap}

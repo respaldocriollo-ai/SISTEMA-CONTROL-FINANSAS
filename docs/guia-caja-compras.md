@@ -14,12 +14,12 @@ Los ejemplos son ficticios. No los registres en una caja real. Usa estas funcion
 
 ## Al recibir un cajón compartido
 
-En **Registros → Recepción · abrir y cerrar caja**, comprueba el proyecto y la fecha. Cuenta todos los billetes y monedas antes del primer cobro. En **¿Cuánto efectivo hay en el cajón?** escribe el total, incluido el fondo anterior. El último cierre es una referencia. No se suma a lo que escribes.
+En **Registros → Recepción · abrir y cerrar caja**, comprueba el proyecto y la fecha. Cuenta todos los billetes y monedas antes del primer cobro. Si el fondo previsto coincide, pulsa **Confirmar apertura con…**. Si cambió, pulsa **El efectivo es diferente** y escribe todo lo que contaste, incluido el suelto anterior. En la primera apertura o si hay un desacuerdo en el cierre, escribe el total a mano. Comprueba el conteo incluso cuando el titular todavía tenga la revisión pendiente.
 
-| Último cierre | Efectivo que cuentas | Valor que escribes | Qué haces |
+| Fondo previsto | Efectivo que cuentas | Valor de apertura | Qué haces |
 |---|---|---|---|
 | Primera apertura | $25 | 25 | Confirma sin elegir motivo. |
-| $25 | $25 | 25 | El total coincide. Confirma. |
+| $25 | $25 | 25 | Confirma sin volver a escribir. |
 | $25 | $75 | 75 | Si el titular añadió $50, elige Fondo del propietario. |
 | $325 | $25 | 25 | Si el titular retiró $300, elige Retiro del propietario. |
 | $25 | $0 | 0 | Verifica qué ocurrió. Si falta efectivo, registra Faltante de efectivo. |
@@ -31,8 +31,29 @@ Si desconoces la causa, vuelve a contar e indica sobrante o faltante. Con **Otro
 - **Cobrar atención** abre el registro por profesional. Comprueba el nombre y el método. Un cobro mixto de $35 con $20 por transferencia añade solo $15 al cajón.
 - **Gasto general** elige la cuenta general para pagar, por ejemplo, $5 de limpieza. Comprueba el rubro y el método antes de guardar. Este gasto no se asigna a un profesional.
 - En **Mover efectivo, cambiar turno o cerrar** usa **Recibir fondo** únicamente para dinero que recibas después de abrir. **Entregar dinero** descuenta el retiro en ese momento. El otro titular confirma la recepción sin descontarlo de nuevo. No dupliques estas operaciones como ingresos o gastos.
-- Sincroniza todos los equipos. Pulsa **Actualizar saldo** y elige **Cerrar caja**. En el ejemplo, apertura $75 + cobro en efectivo $15 − limpieza $5 − entrega $10 = $75. Cuenta, explica diferencias y confirma. Descarga **PDF** o **Excel**. Para consultar otro día, cambia **Día de caja**.
+- Sincroniza todos los equipos. Pulsa **Actualizar saldo** y elige **Cerrar caja**. En el ejemplo, apertura $75 + cobro en efectivo $15 − limpieza $5 − entrega $10 = $75. Cuenta antes de repartir, explica diferencias y elige cómo dejar el fondo. Descarga **PDF** o **Excel**. Para consultar otro día, cambia **Día de caja**.
 - Usa **Análisis → Cortes por caja** para ver el detalle por profesional. El fondo físico se cuenta una sola vez en Recepción. El corte individual y el turno no se suman a ese cierre.
+
+## Repartir el efectivo al cerrar
+
+En **Al terminar el día** elige lo que hicieron con el dinero. Con $75 contados, estas son las alternativas.
+
+| Opción | Queda en el cajón | Recibe el titular |
+|---|---:|---:|
+| Dejar todo en caja | $75 | $0 |
+| Dejar un fondo de $40 | $40 | $35 |
+| Entregar todo | $0 | $75 |
+
+Comprueba los dos valores y confirma. Si ya registraste una entrega durante el turno, cuenta únicamente el efectivo que sigue en el cajón. Evita volver a registrar la entrega del cierre como retiro o gasto. Al día siguiente, si quedaron $40 y aún están ahí, basta con confirmar $40. Si añadieron $15 antes de abrir, escribe el nuevo total de $55.
+
+## Cómo revisa quien recibe el dinero
+
+1. Entra con tu usuario de titular o administrador familiar y selecciona el proyecto. El aviso **Caja por revisar** muestra el último registro pendiente. Pulsa **Revisar en Recepción**. También puedes ir a **Registros → Recepción → Por revisar**. Si estabas en la pantalla antes del cambio, pulsa **Actualizar saldo**.
+2. Comprueba quién registró el movimiento, el día de caja y la hora. En apertura y fondo verificas el efectivo del cajón. Si la apertura indica **Retiro del propietario**, revisa el dinero retirado antes de abrir. Por ejemplo, al pasar de $325 a $40 por ese motivo, el retiro es de $285.
+3. Si recibiste la suma indicada, añade una nota si deseas y confirma. Si el dinero se entregó a otro titular, deja la revisión para esa persona. Nadie puede confirmar su propio registro. La primera revisión guardada es definitiva y queda visible en **Registro del día**.
+4. Si cambiaste el reparto al cierre, elige **Dejé otro fondo**. Escribe cuánto quedó y explica por qué. La aplicación calcula cuánto retiraste y propone ese fondo para la próxima apertura. Una apertura ya registrada conserva su conteo. Para una entrega parcial durante el turno, elige **Recibí solo una parte** y escribe lo recibido.
+5. Si faltó la entrega, elige **No recibí el dinero**. Si discrepas de un conteo, usa **No estoy de acuerdo**. Escribe el motivo y pulsa **Registrar desacuerdo**. El historial conserva ambas versiones. Verifiquen el efectivo juntos, pues el desacuerdo no prueba que el dinero haya regresado al cajón. Eviten compensarlo con un ingreso ficticio.
+6. Para ver las notas y los importes revisados, selecciona la fecha y descarga otra vez el recibo de cierre. **PDF** y **Excel** contienen notas internas. Compártelos solo con personas autorizadas.
 
 ## ¿Qué botón uso?
 

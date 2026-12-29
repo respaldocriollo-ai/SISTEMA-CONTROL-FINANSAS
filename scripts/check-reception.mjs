@@ -11,6 +11,8 @@ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH??"
 const {sql}=await fixture();
 let acting='a';
 try {
+  // Allow both mobile views to stay signed in on a slower CI device.
+  sql.prepare("UPDATE sessions SET expires_at=?").run(Date.now()+300000);
   sql.exec(`UPDATE ledger_accounts SET name='Caja 1 · Medicina general' WHERE id='cash';
     INSERT INTO ledger_accounts(family_id,book_id,id,name,kind) VALUES ('home','one','visit','Consulta','income');
     INSERT INTO cashier_grants VALUES ('g','home','one','c','a',1,NULL);
@@ -20,12 +22,15 @@ try {
     UPDATE ledger_accounts SET name='Limpieza' WHERE id='expense';
     INSERT INTO cashier_accounts VALUES('g','home','one','general'),('g','home','one','second');`);
   const db=adapter(sql),errors=[],origin="http://127.0.0.1";
-  const page=await browser.newPage({locale:"es-EC",viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:"reduce"});
+  const context=await browser.newContext({locale:"es-EC",viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:"reduce"});
+  const page=await context.newPage();
   page.setDefaultTimeout(12000);
   page.on("pageerror",err=>console.error(err.stack) || errors.push(err.stack));
-  await page.route("**/*",async route=>{
+  let manager;
+  await page.context().route("**/*",async route=>{
     const req=route.request(),url=new URL(req.url()),path=url.pathname;
     if(url.origin!==origin)return route.abort();
+    const session=req.frame().page()===manager?"a":acting;
     if(path==="/app.js")return route.fulfill({contentType:"text/javascript",body:`
       import {createJournal} from "./journal.js";
       import {createHelp} from "./help.js";
@@ -35,13 +40,14 @@ try {
       document.getElementById("workspace").hidden=false;
       const journal=createJournal(locale),help=createHelp(locale);
       fieldHelp(locale);
-      const book={familyId:"home",id:"one",role:"${acting==="a"?"owner":"cashier"}",name:"Proyecto de ejemplo",kind:"project",currency:"USD",timeZone:"UTC"};
+      const book={familyId:"home",id:"one",role:"${session==="a"?"owner":"cashier"}",name:"Proyecto de ejemplo",kind:"project",currency:"USD",timeZone:"UTC"};
       help.open(book);
       window.started=journal.open(book);
+      window.syncDrawer=()=>journal.sync("synthetic-session");
     `});
     if(!path.startsWith("/api/"))return /^\/[a-z0-9.-]*$/.test(path)?
       route.fulfill({path:new URL("../public"+(path==="/"?"/index.html":path),import.meta.url).pathname}):route.abort();
-    const input=new Request(req.url(),{method:req.method(),headers:{...req.headers(),cookie:"__Host-finansas_session="+acting.repeat(64)},
+    const input=new Request(req.url(),{method:req.method(),headers:{...req.headers(),cookie:"__Host-finansas_session="+session.repeat(64)},
       body:req.postData()??undefined});
     for(const handler of [journalRoute,receptionRoute,cashActivityRoute,cashClosuresRoute]){
       const res=await handler(input,db,new Headers());
@@ -71,6 +77,13 @@ try {
   await shot("configurar","#drawer-body details");
   await click("Guardar configuración");
   await ready();
+  manager=await page.context().newPage();
+  manager.on("pageerror",err=>errors.push(err.stack));
+  await manager.goto(origin);
+  await page.bringToFront();
+  await manager.evaluate(()=>window.started);
+  await manager.evaluate(()=>window.syncDrawer());
+  assert.equal(await manager.locator("#drawer-alert").isVisible(),false);
   acting="c";
   await page.reload();
   await page.evaluate(()=>window.started);
@@ -88,6 +101,9 @@ try {
   await page.click("#field-explanation button");
   await click("Confirmar apertura con 25,00 USD");
   await drawer.getByText("Caja abierta").waitFor();
+  await manager.evaluate(()=>window.syncDrawer());
+  assert.match(await manager.innerText("#drawer-alert"),/Apertura · 25,00\sUSD/);
+  assert.equal(await page.locator("#drawer-alert").isVisible(),false);
   await drawer.locator("summary").filter({hasText:"Mover efectivo"}).click();
   await by("Action").selectOption("close");
   await by("Count").fill("25");
@@ -95,14 +111,27 @@ try {
   await click("Confirmar · Cerrar caja");
   await drawer.getByText("Caja cerrada").waitFor();
   await click("Volver a hoy");
-  await by("Count").waitFor();
-  assert.equal(await by("Count").inputValue(),"");
+  await drawer.getByText("Fondo propuesto",{exact:false}).waitFor();
+  acting="a";
+  await page.reload();
+  await page.evaluate(()=>window.started);
+  await page.click("#drawer-alert button");
+  await click("Confirmar revisión");
+  await page.locator("#drawer-alert").filter({hasText:"Apertura"}).waitFor();
+  await click("Confirmar revisión");
+  await page.locator("#drawer-alert").waitFor({state:"hidden"});
+  acting="c";
+  await page.reload();
+  await page.evaluate(()=>window.started);
+  await page.click("#drawer-shortcut");
+  await drawer.getByText("Cuenta el efectivo.",{exact:false}).waitFor();
+  assert.equal(await by("Count").inputValue(),"25.00");
+  assert.equal(await by("Count").isVisible(),false);
   assert.equal(await by("Reason").isVisible(),false);
-  assert.equal(await drawer.locator("form input[inputmode=decimal]").count(),1);
-  await by("Count").fill("25");
-  assert.match(await drawer.innerText(),/Coincide con el último cierre/);
-  assert.equal(await by("Reason").isVisible(),false);
+  assert.match(await drawer.innerText(),/Coincide con el fondo previsto/);
   await shot("igual","#drawer-body .drawer-total");
+  await click("El efectivo es diferente");
+  assert.equal(await by("Count").inputValue(),"");
   await by("Count").fill("0");
   assert.equal(await by("Reason").locator('[value="owner_fund"]').count(),0);
   await by("Reason").selectOption("owner_withdrawal");
@@ -149,10 +178,51 @@ try {
   await actions();
   await by("Action").selectOption("close");
   await by("Count").fill("75");
+  await by("Plan").selectOption("all");
+  assert.match(await drawer.innerText(),/Quedan 0,00\sUSD · Entrega 75,00\sUSD/);
+  await by("Plan").selectOption("split");
+  await by("Reserve").fill("76");
+  assert.equal(await drawer.getByRole("button",{name:"Confirmar · Cerrar caja"}).isDisabled(),true);
+  await by("Reserve").fill("40");
+  assert.match(await drawer.innerText(),/Quedan 40,00\sUSD · Entrega 35,00\sUSD/);
   await shot("cuadre","#drawer-body form");
   await click("Confirmar · Cerrar caja");
   await drawer.getByText("Caja cerrada").waitFor();
   await shot("recibo","#drawer-body .drawer-total");
+  await manager.evaluate(()=>window.syncDrawer());
+  assert.match(await manager.innerText("#drawer-alert"),/Quedan 40,00\sUSD · Entrega 35,00\sUSD/);
+  await manager.close();
+  acting="a";
+  await page.reload();
+  await page.evaluate(()=>window.started);
+  await page.locator("#drawer-alert button").waitFor();
+  assert.match(await page.innerText("#drawer-alert"),/Quedan 40,00\sUSD · Entrega 35,00\sUSD/);
+  await page.click("#drawer-alert button");
+  const decision=by("Decision").first();
+  await decision.waitFor();
+  await shot("revision",".drawer-inbox");
+  await page.locator('[name=drawerDecision] + .field-hint').first().click();
+  assert.match(await page.innerText("#field-description"),/desacuerdo/);
+  await page.click("#field-explanation button");
+  await decision.selectOption("adjusted");
+  await by("Actual").first().fill("35");
+  assert.match(await drawer.innerText(),/Quedan 35,00\sUSD · Entrega 40,00\sUSD/);
+  await decision.selectOption("disputed");
+  assert.equal(await by("ReviewNote").first().evaluate(el=>el.validity.valid),false);
+  await by("ReviewNote").first().fill("Aún no se entregó el sobre");
+  await shot("objecion",".drawer-inbox");
+  await decision.selectOption("accepted");
+  await by("ReviewNote").first().fill("Recibido en persona");
+  await click("Confirmar recepción");
+  await drawer.getByText("Recibido en persona").waitFor();
+  assert.match(await page.innerText("#drawer-alert"),/Entrega · 10,00\sUSD/);
+  await by("Decision").first().selectOption("disputed");
+  await by("ReviewNote").first().fill("No recibí el sobre");
+  await click("Registrar desacuerdo");
+  await drawer.getByText("No recibí el sobre").waitFor();
+  await click("Confirmar revisión");
+  await page.locator("#drawer-alert").waitFor({state:"hidden"});
+  assert.equal(sql.prepare("SELECT count(*) n FROM reception_events WHERE action='confirm'").get().n,5);
   for(const format of ["PDF","Excel"]){
     const download=page.waitForEvent("download");
     await click(format);
@@ -165,5 +235,5 @@ try {
     assert.ok(await drawer.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   }
   assert.deepEqual(errors,[]);
-  console.log("Reception mobile · 75 counted + 15 cash − 5 general − 10 delivered = 75. Owner setup, guide, field help, PDF and Excel verified.");
+  console.log("Reception mobile · 75 counted + 15 cash − 5 general − 10 delivered = 75. Owner review, float 40, received 35, disputed handover, guide, field help, PDF and Excel verified.");
 }finally{sql.close();await browser.close()}

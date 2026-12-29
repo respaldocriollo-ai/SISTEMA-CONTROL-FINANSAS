@@ -51,9 +51,102 @@ export function createReception({locale,route,parseAmount,formatAmount,hasPendin
     close:t("Cerrar caja","Close drawer"),confirm:t("Confirmar recepción","Confirm receipt"),
     configure:t("Guardar configuración","Save settings")
   });
+  const alertBox=document.getElementById("drawer-alert");
+  let latestReview;
+  function actionTitle(a){
+    return ({open:t("Apertura","Opening"),close:t("Cierre","Close"),
+      deliver:t("Entrega","Handover"),fund:t("Fondo adicional","Extra float")})[a];
+  }
+  function split(count,reserve){
+    return t("Quedan ","Left ")+money(reserve)+t(" · Entrega "," · Hand over ")+money(count-reserve);
+  }
+  function inbox(p){
+    latestReview=p;
+    alertBox.hidden=!p||panel.hidden||book.role==="cashier";
+    alertBox.replaceChildren();
+    if(alertBox.hidden)return;
+    alertBox.append(node("b",t("Caja por revisar","Drawer review")+" · "+p.date+" · "+p.actor),
+      node("span",actionTitle(p.action)+" · "+money(p.amount)+(p.action==="close"?" · "+split(p.amount,p.reserve):"")),
+      button(t("Revisar en Recepción","Review in Reception"),()=>{
+        const reload=panel.open;
+        visit("reception");
+        const current=state?.pending?.findIndex(item=>item.seq===p.seq)??-1;
+        if(reload&&current>=0){
+          const container=body.querySelector(".drawer-inbox");
+          container.open=true;
+          container.querySelectorAll("details")[current].open=true;
+        }else if(reload){
+          if(body.querySelector("form[data-edited]")&&!confirm(t("¿Actualizar y descartar el borrador de recepción?","Reload and discard the drawer draft?")))return;
+          void load();
+        }
+      }));
+  }
+  function reviewLabel(e){
+    if(e.decision==="adjusted")return t("Importe distinto","Different amount");
+    if(e.decision==="disputed")return t("No conforme","Disputed");
+    if(e.decision==="accepted")return t("Confirmado","Confirmed");
+    return t("Pendiente de revisión","Awaiting review");
+  }
+  function review(p,expanded){
+    const close=p.action==="close",due=p.due,payout=due!=null;
+    const date=locale()==="es"?p.date.split("-").reverse().join("/"):p.date;
+    const title=actionTitle(p.action)+" · "+money(p.amount)+" · "+date;
+    const card=group(actionTitle(p.action)+" · "+money(p.amount),expanded),box=node("form",null,"drawer-review");
+    card.querySelector("summary").append(node("span",date));
+    card.append(box);
+    box.append(node("b",p.actor+" · "+new Date(p.at).toLocaleString(locale(),{timeZone:book.timeZone})));
+    if(p.expected!=null)box.append(node("p",t("Esperado ","Expected ")+money(p.expected)+
+      t(" · Diferencia "," · Difference ")+money(p.amount-p.expected)+(p.openingReason?" · "+reasonLabel(p.openingReason):"")));
+    if(p.note)box.append(node("p",p.note));
+    if(close)box.append(node("strong",split(p.amount,p.reserve)));
+    if(p.action==="open"&&payout)box.append(node("strong",t("Retiro declarado ","Declared withdrawal ")+money(due)));
+    if(!payout)box.append(node("p",t("Revisas el efectivo declarado en el cajón. Esto no registra una entrega a ti.",
+      "Check the cash reported in the drawer. This does not record a payment to you.")));
+    const choice=field(box,t("Tu revisión","Your review"),"drawerDecision","select");
+    choice.add(new Option(payout&&due?t("Recibí ","I received ")+money(due):t("El valor coincide","Amount matches"),"accepted"));
+    if(payout&&(close?p.amount>0:due>1))choice.add(new Option(close?t("Dejé otro fondo","I left another float"):t("Recibí solo una parte","I received part"),"adjusted"));
+    choice.add(new Option(payout&&due?t("No recibí el dinero","I did not receive the cash"):t("No estoy de acuerdo","I disagree"),"disputed"));
+    const value=field(box,close?t("Cuánto dejaste en caja","Cash you left"):t("Cuánto recibiste","Amount you received"),"drawerActual");
+    value.inputMode="decimal";value.maxLength=19;
+    const info=node("strong");info.setAttribute("role","status");box.append(info);
+    const note=field(box,"","drawerReviewNote");
+    note.maxLength=300;
+    const submit=node("button");box.append(submit);
+    function update(){
+      const adjusted=choice.value==="adjusted",disputed=choice.value==="disputed";
+      value.disabled=value.parentElement.hidden=!adjusted;
+      value.required=adjusted;
+      const v=parseAmount(value.value,book.currency,true);
+      const actual=close?p.amount-Number(v):Number(v);
+      const valid=v!==null&&(close?actual>=0&&actual<=p.amount:actual>0&&actual<due)&&actual!==due;
+      value.setCustomValidity(adjusted&&!valid?t("Indica un valor distinto dentro del conteo.","Enter a different amount within the count."):"");
+      info.textContent=disputed?t("Quedará registrado el desacuerdo. Verifica el efectivo con quien lo contó.","The dispute will be recorded. Check with the person who counted."):
+        adjusted&&valid?(close?split(p.amount,Number(v)):t("Sin justificar ","Unaccounted ")+money(due-actual)):"";
+      info.hidden=!info.textContent;
+      note.required=adjusted||disputed;
+      note.previousElementSibling.textContent=note.required?t("Explica qué pasó","Explain what happened"):t("Nota opcional","Optional note");
+      note.setCustomValidity(note.required&&!note.value.trim()?t("Escribe el motivo.","Enter a reason."):"");
+      submit.textContent=disputed?t("Registrar desacuerdo","Record dispute"):adjusted?t("Guardar diferencia","Save difference"):
+        payout&&due?names().confirm:t("Confirmar revisión","Confirm review");
+      return actual;
+    }
+    choice.onchange=value.oninput=note.oninput=update;
+    box.onsubmit=e=>{
+      e.preventDefault();
+      const actual=update();
+      const text=choice.value==="adjusted"?info.textContent:choice.selectedOptions[0].textContent;
+      if(box.reportValidity()&&confirm(title+"\n"+text+"\n"+t("¿Guardar la revisión definitiva?","Save final review?")))
+        void post({action:"confirm",delivery:p.seq,decision:choice.value,note:note.value.trim(),
+          ...(choice.value==="adjusted"?{received:String(actual)}:{})});
+    };
+    update();
+    return card;
+  }
+  body.addEventListener("input",e=>e.target.closest("form")?.setAttribute("data-edited",""));
   function translate(){
     if(language===locale())return;
     language=locale();
+    inbox(latestReview);
     panel.querySelector("summary").textContent=t("Recepción · abrir y cerrar caja","Reception · open and close");
     shortcut.textContent=t("Recepción · abrir, entregar o cerrar","Reception · open, hand over or close");
     if(state)render();
@@ -61,6 +154,7 @@ export function createReception({locale,route,parseAmount,formatAmount,hasPendin
   function open(current,list,day,rights){
     ++turn;
     book=current;cash=list;types=rights;state=selectedDate=undefined;saving=false;
+    inbox(null);
     body.inert=false;body.replaceChildren();status.textContent="";
     panel.hidden=!current || current.kind!=="project" || !["cashier","administrator","owner"].includes(current.role);
     shortcut.hidden=panel.hidden || current.role!=="cashier";
@@ -83,6 +177,7 @@ export function createReception({locale,route,parseAmount,formatAmount,hasPendin
       if(turn!==request)return;
       if(!res.ok || (!data.restricted && !Array.isArray(data.events)))throw Error();
       selectedDate=date;state=data;
+      inbox(data.pending?.[0]);
       status.textContent=notice;
       render();
     }catch{
@@ -170,14 +265,26 @@ export function createReception({locale,route,parseAmount,formatAmount,hasPendin
   }
   function opening(){
     const box=node("form");
+    const preset=state.previous!==null&&state.previousDecision!=="disputed";
+    if(state.previous!==null){
+      if(state.previousDecision==="disputed")box.append(warn(t("Cierre con desacuerdo. Cuenta el efectivo y escribe el total real.","Disputed close. Count cash and enter the actual total.")));
+      else if(!state.previousDecision)box.append(warn(t("Fondo propuesto, aún sin revisar. Comprueba el efectivo antes de abrir.","Proposed float, awaiting review. Count cash before opening.")));
+      if(preset)box.append(node("b",t("Cuenta el efectivo. Si coincide, confirma abajo.","Count the cash. If it matches, confirm below.")),
+        button(t("El efectivo es diferente","Cash is different"),event=>{
+          event.currentTarget.hidden=true;
+          amount.parentElement.hidden=instructions.hidden=false;amount.value="";update();amount.focus();
+        }));
+    }
     const amount=field(box,t("¿Cuánto efectivo hay en el cajón?","How much cash is in the drawer?"),"drawerCount");
     amount.inputMode="decimal";
     amount.maxLength=19;
     amount.required=true;
     amount.placeholder=t("Total contado en ","Full count in ")+book.currency;
     amount.dataset.helpKey="drawerOpening";
-    box.append(node("p",t("Incluye el suelto de ayer. Si está vacío, escribe 0. Abrir no genera ingresos.",
-      "Include yesterday’s change. Enter 0 if empty. Opening cash is not income.")));
+    if(preset){amount.value=decimalAmount(state.previous,book.currency);amount.parentElement.hidden=true;}
+    const instructions=node("p",t("Incluye el suelto de ayer. Si está vacío, escribe 0. Abrir no genera ingresos.",
+      "Include yesterday’s change. Enter 0 if empty. Opening cash is not income."));
+    instructions.hidden=preset;box.append(instructions);
     const difference=node("strong");
     difference.setAttribute("role","status");
     box.append(difference);
@@ -193,8 +300,8 @@ export function createReception({locale,route,parseAmount,formatAmount,hasPendin
       const delta=value===null||state.previous===null?null:Number(value)-state.previous;
       const sign=Math.sign(delta??0);
       difference.hidden=delta===null;
-      difference.textContent=delta===null?"":delta===0?t("Coincide con el último cierre","Matches the last close"):
-        t("Diferencia con el cierre anterior ","Difference from last close ")+(delta>0?"+":"")+money(delta);
+      difference.textContent=delta===null?"":delta===0?t("Coincide con el fondo previsto","Matches planned float"):
+        t("Diferencia con el fondo ","Difference from float ")+(delta>0?"+":"")+money(delta);
       if(sign!==previousSign){
         previousSign=sign;
         reason.replaceChildren(new Option(t("Elige un motivo","Choose a reason"),""));
@@ -235,6 +342,12 @@ export function createReception({locale,route,parseAmount,formatAmount,hasPendin
     const difference=node("strong");
     difference.setAttribute("role","status");
     box.append(difference);
+    const plan=field(box,t("Al terminar el día","At the end of the day"),"drawerPlan","select");
+    for(const [key,label] of [["keep",t("Dejar todo en caja","Leave all cash")],["split",t("Dejar un fondo","Leave a float")],["all",t("Entregar todo","Hand over all cash")]])
+      plan.add(new Option(label,key));
+    const reserve=field(box,t("Fondo para la próxima apertura","Float for next opening"),"drawerReserve");
+    reserve.maxLength=19;reserve.inputMode="decimal";
+    const preview=node("strong");preview.setAttribute("role","status");box.append(preview);
     const note=field(box,t("Motivo o referencia","Reason or reference"),"drawerNote");
     note.maxLength=300;
     const submit=node("button"),error=warn("");
@@ -253,18 +366,27 @@ export function createReception({locale,route,parseAmount,formatAmount,hasPendin
       })[a];
       amount.previousElementSibling.textContent=(movement?t("Importe","Amount"):t("Efectivo contado","Cash counted"))+" · "+book.currency;
       difference.textContent=diff===null?"":t("Diferencia ","Difference ")+money(diff);
+      const close=a==="close",partial=close&&plan.value==="split";
+      plan.disabled=plan.parentElement.hidden=!close;
+      reserve.disabled=reserve.parentElement.hidden=!partial;
+      reserve.required=partial;
+      const left=partial?parseAmount(reserve.value,book.currency,true):plan.value==="keep"?value:"0";
+      const invalid=partial&&(left===null||Number(left)>Number(value));
+      reserve.setCustomValidity(invalid?t("El fondo no puede superar lo contado.","Float cannot exceed the count."):"");
+      preview.hidden=!close||value===null||invalid;
+      preview.textContent=preview.hidden?"":split(Number(value),Number(left));
       note.required=movement||a==="handover"||state.date<state.today||(diff!==null&&diff!==0n);
       note.previousElementSibling.textContent=(note.required?t("Motivo obligatorio","Reason required"):t("Nota opcional","Optional note"))+
         (state.date<state.today?t(" · explica el retraso"," · explain delay"):"");
       submit.textContent=t("Confirmar · ","Confirm · ")+names()[a];
-      error.textContent=a==="deliver"&&value!==null&&BigInt(value)>BigInt(expected)?
+      error.textContent=invalid&&reserve.value?t("Revisa el fondo. Debe estar entre cero y el total contado.","Check the float. It must be between zero and the total count."):a==="deliver"&&value!==null&&BigInt(value)>BigInt(expected)?
         t("El importe supera el efectivo esperado. Comprueba el fondo y los movimientos.","Amount exceeds expected cash. Check the float and entries."):
         a==="close"&&state.summary.missing?t("Faltan métodos de pago. Solicita una revisión antes de cerrar.","Missing payment methods. Ask for a review before closing."):"";
       error.hidden=!error.textContent;submit.disabled=!error.hidden;
       return value;
     }
-    amount.oninput=update;
-    choice.onchange=()=>{amount.value=note.value="";update();};
+    amount.oninput=reserve.oninput=plan.onchange=update;
+    choice.onchange=()=>{amount.value=note.value=reserve.value="";plan.value="keep";update();};
     box.onsubmit=e=>{
       e.preventDefault();
       const value=update();
@@ -273,8 +395,10 @@ export function createReception({locale,route,parseAmount,formatAmount,hasPendin
         error.textContent=t("Revisa el importe y completa el motivo si se solicita.","Check the amount and enter a reason if requested.");
         return;
       }
-      if(!submit.disabled&&confirm(names()[choice.value]+" · "+state.date+" · "+money(value)+"?"))
-        void post({action:choice.value,amount:value,note:note.value.trim()});
+      const close=choice.value==="close";
+      const left=plan.value==="split"?parseAmount(reserve.value,book.currency,true):plan.value==="keep"?value:"0";
+      if(!submit.disabled&&box.reportValidity()&&confirm(names()[choice.value]+" · "+state.date+" · "+money(value)+(close?"\n"+preview.textContent:"")+"?"))
+        void post({action:choice.value,amount:value,note:note.value.trim(),...(close?{reserve:left}:{})});
     };
     update();
     return box;
@@ -315,14 +439,9 @@ export function createReception({locale,route,parseAmount,formatAmount,hasPendin
     body.append(calendar);
     if(date!==today)body.append(button(t("Volver a hoy","Back to today"),()=>load(today)));
     if(manager&&state.pending.length){
-      const pending=group(t("Entregas por confirmar","Pending deliveries")+" · "+state.pending.length,true);
-      for(const p of state.pending){
-        pending.append(node("p",p.date+" · "+p.actor+" · "+money(p.amount)+" · "+p.note),
-          p.canConfirm?button(names().confirm,()=>{
-            if(confirm(t("¿Recibiste este dinero? No se volverá a descontar.","Did you receive this cash? It will not be deducted again.")+" "+money(p.amount)))
-              void post({action:"confirm",delivery:p.seq});
-          }):node("p",t("Otro titular debe confirmar la recepción.","Another manager must confirm receipt.")));
-      }
+      const pending=group(t("Por revisar","Pending review")+" · "+state.pending.length+(state.pending.length===20?"+":""),true);
+      pending.classList.add("drawer-inbox");
+      state.pending.forEach((p,i)=>pending.append(review(p,i===0)));
       body.append(pending);
     }
     if(!accounts.length){
@@ -333,12 +452,21 @@ export function createReception({locale,route,parseAmount,formatAmount,hasPendin
     const hero=node("section",null,"drawer-total");
     hero.append(node("h3",last?t("Caja cerrada","Drawer closed"):first?t("Caja abierta","Drawer open"):t("Antes de abrir","Before opening")));
     if(first||previous!==null){
-      hero.append(node("span",first?t("Efectivo esperado","Expected cash"):t("Último cierre · ","Last close · ")+state.last),
+      hero.append(node("span",first?t("Efectivo esperado","Expected cash"):t("Fondo previsto · ","Planned float · ")+state.last),
         node("strong",money(first?expected:previous)));
+    }
+    if(!first&&previous!==null)hero.append(node("span",t("Conteo anterior ","Last count ")+money(state.lastCount)));
+    if(last){
+      hero.append(node("b",t("Reparto propuesto · ","Proposed split · ")+split(last.amount,last.reserve)));
+      if(last.decision==="disputed")hero.append(warn(t("Entrega en desacuerdo. Revisa la nota y cuenta el dinero.","Disputed handover. Check the note and count cash.")));
+      else if(last.decision==="adjusted")hero.append(node("b",t("Reparto revisado · ","Reviewed split · ")+split(last.amount,last.amount-last.received)));
+      else hero.append(node("span",reviewLabel(last)));
     }
     if(first&&!last)hero.append(node("b",t("Apertura contada ","Opening count ")+money(first.amount)));
     if(last)hero.append(node("b",t("Contado ","Counted ")+money(last.amount)));
     for(const e of events){
+      if(e.action!=="close"&&["disputed","adjusted"].includes(e.decision))
+        hero.append(warn(actionTitle(e.action)+" · "+reviewLabel(e)+t(". Consulta Registro del día.",". See Daily record.")));
       if(e.expected!==null&&e.amount!==e.expected)hero.append(warn(names()[e.action]+t(" · Diferencia "," · Difference ")+money(BigInt(e.amount)-BigInt(e.expected))+(e.openingReason?" · "+reasonLabel(e.openingReason):"")));
     }
     if(state.changed)hero.append(warn(t("El balance cambió después del cierre. El recibo original se conserva. Revisa el diario.","The balance changed after closing. The original receipt is preserved. Review the journal.")));
@@ -385,9 +513,15 @@ export function createReception({locale,route,parseAmount,formatAmount,hasPendin
         const text=new Date(e.at).toLocaleString(locale(),{timeZone:book.timeZone})+" · "+e.actor;
         const line=node("div",null,"drawer-event");
         line.append(node("b",names()[e.action]+" · "+money(e.amount)),node("p",text));
-        if(e.action==="open"&&e.expected!==null)line.append(node("p",t("Último cierre ","Last close ")+money(e.expected)+(e.openingReason?" · "+reasonLabel(e.openingReason):"")));
+        if(e.action==="open"&&e.expected!==null)line.append(node("p",t("Fondo previsto ","Planned float ")+money(e.expected)+(e.openingReason?" · "+reasonLabel(e.openingReason):"")));
         if(e.note)line.append(node("p",e.note));
-        if(e.action==="deliver")line.append(node("b",e.confirmed?t("Recepción confirmada","Receipt confirmed"):t("Pendiente de confirmar","Awaiting confirmation")));
+        if(e.action==="close")line.append(node("p",t("Propuesta · ","Proposed · ")+split(e.amount,e.reserve)));
+        if(actionTitle(e.action)){
+          line.append(node("b",reviewLabel(e)+(e.reviewer?" · "+e.reviewer+" · "+new Date(e.reviewedAt).toLocaleString(locale(),{timeZone:book.timeZone}):"")));
+          if(e.received!=null)line.append(node("p",t("Recibido ","Received ")+money(e.received)));
+          if(e.action==="close"&&e.decision==="adjusted")line.append(node("p",t("Fondo revisado ","Reviewed float ")+money(e.amount-e.received)));
+          if(e.reviewNote)line.append(node("p",e.reviewNote));
+        }
         history.append(line);
       }
       body.append(history);
@@ -397,11 +531,22 @@ export function createReception({locale,route,parseAmount,formatAmount,hasPendin
           const title=t("Cierre de recepción","Reception close");
           const rows=[[title,date],[t("Moneda","Currency"),book.currency],
             ...(first.expected===null?[]:[
-              [t("Cierre anterior","Previous count"),{decimal:decimalAmount(String(first.expected),book.currency)}],
+              [t("Fondo previsto","Planned float"),{decimal:decimalAmount(String(first.expected),book.currency)}],
               [t("Diferencia de apertura","Opening difference"),{decimal:decimalAmount(String(first.amount-first.expected),book.currency)}]]),
             ...(first.openingReason?[[t("Motivo de apertura","Opening reason"),reasonLabel(first.openingReason)]]:[]),
             ...parts.map(([k,v])=>[k,{decimal:decimalAmount(String(v),book.currency)}]),
-            ...events.map(e=>[names()[e.action]+" · "+new Date(e.at).toISOString(),{decimal:decimalAmount(String(e.amount),book.currency)}])];
+            [t("Fondo previsto al cierre","Planned carryover"),{decimal:decimalAmount(last.reserve,book.currency)}],
+            [t("Entrega prevista al cierre","Planned handover"),{decimal:decimalAmount(last.amount-last.reserve,book.currency)}],
+            ...events.flatMap(e=>[
+              [names()[e.action]+" · "+new Date(e.at).toISOString(),{decimal:decimalAmount(e.amount,book.currency)}],
+              [t("Registró","Recorded by"),e.actor],
+              ...(e.note?[[t("Nota","Note"),e.note]]:[]),
+              ...(actionTitle(e.action)?[[t("Revisión","Review"),reviewLabel(e)]]:[]),
+              ...(e.reviewer?[[e.reviewer,new Date(e.reviewedAt).toISOString()]]:[]),
+              ...(e.received!=null?[[t("Recibido","Received"),{decimal:decimalAmount(e.received,book.currency)}]]:[]),
+              ...(e.action==="close"&&e.decision==="adjusted"?[[t("Fondo revisado","Reviewed float"),{decimal:decimalAmount(e.amount-e.received,book.currency)}]]:[]),
+              ...(e.reviewNote?[[t("Nota de revisión","Review note"),e.reviewNote]]:[])
+            ])];
           const file=format==="pdf"?buildTablePdf(title,rows,{lineWidth:78}):
             buildTableXlsx(rows,{name:title,columns:2,widths:[58,36],freeze:true,decimalPlaces:currencyDigits(book.currency)});
           save(file,"finansas-recepcion-"+date+"."+format);
@@ -412,5 +557,5 @@ export function createReception({locale,route,parseAmount,formatAmount,hasPendin
     }
     if(manager&&!active&&date===today)body.append(configure());
   }
-  return {open,translate};
+  return {open,translate,inbox};
 }

@@ -29,8 +29,8 @@ export function extendCash(words, {role, kind, es, rights}) {
           "Between shifts assign all those accounts and permitted categories under Cashier access. Without every account the combined balance stays private.")],
       t("En Registros abre Recepción. Verifica el día y cuenta los billetes y monedas antes de cobrar. Si falta la configuración o un permiso, avisa al titular.",
         "Open Reception under Records. Check the date and count notes and coins before collecting. Ask the manager if setup or access is missing."),
-      t("Escribe siempre todo el efectivo que contaste. Si quedaron 25 y recibiste 50 antes de abrir, escribe 75. Si siguen los mismos 25, escribe 25. Si está vacío, escribe 0.",
-        "Always enter the full cash count. If 25 remained and you received 50 before opening, enter 75. If the same 25 remains, enter 25. Enter 0 if empty."),
+      t("Si coincide el fondo previsto, confirma sin volver a escribir. Si quedaron 25 y recibiste 50 antes de abrir, pulsa El efectivo es diferente y escribe 75. En la primera apertura escribe todo, incluso si son 0.",
+        "Confirm a matching float without typing it again. If 25 remained and you received 50 before opening, tap Cash is different and enter 75. On first opening enter the full count, including zero."),
       t("Si el total cambió, elige el motivo. Usa Otro motivo para explicar una situación distinta. Confirma el total. El dinero que ya contaste al abrir no se registra otra vez en Recibir fondo.",
         "If the count changed, choose a reason. Explain any other situation under Other reason. Confirm the total. Never use Receive float for money already counted at opening."),
       ...income?[t("Pulsa Cobrar atención. Elige al profesional, el rubro y cómo te pagaron. Si te dan 15 en efectivo y 20 por transferencia, registra 35 con Pago mixto. Para una cortesía usa Sin costo en Registrar.",
@@ -39,8 +39,16 @@ export function extendCash(words, {role, kind, es, rights}) {
         "Paid for shared cleaning? Choose General expense. Check the dedicated account, select Cleaning, amount and method and save once. Only a cash expense reduces the drawer.")]:[],
       t("En Mover efectivo elige Entregar dinero si retiran billetes o Recibir fondo si traen más suelto después de abrir. Escribe el importe y quién entrega o recibe. Evita duplicarlo como gasto o ingreso. Si recibes un turno abierto, usa Recibir turno.",
         "Use Hand over cash for withdrawals or Receive float for extra change. Enter amount and recipient or source. Do not duplicate these as expenses or income. Use Take over shift for a handoff."),
-      t("Espera la sincronización de los dispositivos. Pulsa Actualizar saldo. En Mover efectivo elige Cerrar caja. Cuenta todo el efectivo, incluso el cambio por devolver. Si no coincide, explica la diferencia. Confirma y guarda el PDF o Excel.",
-        "Sync all devices, then refresh the balance. Under Move cash select Close drawer. Count all cash including change owed. Explain differences. Confirm and save the PDF or Excel."),
+      t("Espera la sincronización de los dispositivos. Pulsa Actualizar saldo. En Mover efectivo elige Cerrar caja. Cuenta todo el efectivo, incluso el cambio por devolver. Si no coincide, explica la diferencia. Antes de confirmar, elige cuánto quedará.",
+        "Sync all devices, then refresh the balance. Under Move cash select Close drawer. Count all cash including change owed. Explain differences. Choose how much to leave before confirming."),
+      t("Elige Dejar todo en caja, Entregar todo o Dejar un fondo. Si cuentas 325 y dejas 40, verás 285 para entregar. Confirma una sola vez. Guarda el PDF o Excel. Evita repetir la entrega en otro registro.",
+        "Leave all cash, hand over all or leave a float. Count 325 and leave 40 to see a handover of 285. Confirm once. Save PDF or Excel. Never record that same handover again."),
+      ...cashier?[t("En Registro del día verás quién revisó cada valor y sus notas. Si hay desacuerdo, cuenta con el titular antes de volver a abrir.",
+        "Daily record shows who reviewed each amount and their notes. Resolve discrepancies with the manager before reopening.")]:[
+        t("Entra al proyecto y pulsa Revisar en Recepción. En apertura compruebas el conteo. Confirma retiros, entregas y cobros de cierre solo si recibiste el dinero. Si lo recibe otra persona, deja la revisión pendiente.",
+          "Open the project and select Review in Reception. At opening check the count. Confirm withdrawals and handovers only if you received the cash. Otherwise leave the review for the recipient."),
+        t("Si dejaste otra cantidad al cierre, elige Dejé otro fondo y escribe lo que quedó. Si no recibiste el efectivo, registra el desacuerdo. Explica el motivo. La revisión es definitiva y no cambia jornadas abiertas.",
+          "If you left a different amount, choose I left another float and enter what stayed. Dispute a missing handover. Explain why. Reviews are final and do not change opened days.")],
       t("Para revisar otro día, cambia Día de caja. Si se fue la luz, sincroniza y completa el día pendiente antes de abrir el siguiente. Explica el retraso. Los cortes por profesional se consultan aparte.",
         "Change Business day to review history. After an outage sync and finish the pending day before opening the next. Explain the delay. View each professional’s report separately.")
     ]
@@ -111,7 +119,10 @@ export function extendCash(words, {role, kind, es, rights}) {
 
 export const cashQuestions = [
   {key:"reception",
-    es:["¿Dónde pongo el suelto que quedó ayer?","Ve a Registros → Recepción. Escribe el total que hay ahora, incluido el suelto de ayer. El cierre anterior se usa solo para comparar. Si había 25 y hoy añadieron 50 antes de abrir, escribe 75."],
+    es:["¿Cómo dejo 40 para mañana?","Al cerrar cuenta todo. En Al terminar el día selecciona Dejar un fondo y escribe 40. Entrega lo que indica el resumen. El titular revisa el reparto. Al abrir cuenta el dinero y confirma si coincide."],
+    en:["How do I leave 40 for tomorrow?","Count all cash at close. Choose Leave a float and enter 40. Hand over the displayed amount for manager review. At opening count cash and confirm if it matches."]},
+  {key:"reception",
+    es:["¿Dónde pongo el suelto que quedó ayer?","En Registros → Recepción comprueba el fondo previsto. Confirma si coincide. Si cambió, pulsa El efectivo es diferente y escribe el total. Si había 25 y hoy añadieron 50 antes de abrir, escribe 75."],
     en:["Where does yesterday’s change go?","Open Records → Reception. Count the cash left and confirm one opening for the whole drawer. Do not add it as income."]},
   {key:"reception",
     es:["¿Retirar dinero es un gasto?","Para entregar dinero al titular usa Entregar dinero. El titular confirma al recibirlo. Un pago de limpieza sí se registra como Gasto general si tienes permiso."],
