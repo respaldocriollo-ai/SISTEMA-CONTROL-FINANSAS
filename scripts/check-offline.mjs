@@ -51,13 +51,13 @@ try{
   await page.getByText("Desbloquear",{exact:true}).click();
   await page.locator("#desk form select").first().selectOption("synthetic-family:synthetic-shop");
   await page.getByLabel("Contar como atención",{exact:true}).check();
-  await page.getByLabel("Importe total",{exact:true}).fill("42.50");
+  await page.getByRole("textbox",{name:"Importe total"}).fill("42.50");
   await page.locator("#desk label:has([data-help-key=money]) .field-hint").click();
   assert.match(await page.innerText("#field-explanation"),/35,50/);
   await page.locator("#field-explanation button").click();
-  assert.equal(await page.getByLabel("Importe total",{exact:true}).inputValue(),"42.50");
-  await page.getByLabel("Pago mixto",{exact:true}).selectOption("transfer");
-  await page.getByLabel("Segundo importe",{exact:true}).fill("12.50");
+  assert.equal(await page.getByRole("textbox",{name:"Importe total"}).inputValue(),"42.50");
+  await page.getByRole("combobox",{name:"Pago mixto"}).selectOption("transfer");
+  await page.getByRole("textbox",{name:"Segundo importe"}).fill("12.50");
   const marker="Offline "+crypto.randomUUID();
   await page.locator("textarea").fill(marker);
   await page.getByText("Guardar movimiento").click();
