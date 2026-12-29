@@ -1,6 +1,6 @@
 # Cómo empezar en caja
 
-[Guía móvil con siete pantallas de práctica](guia-primer-turno.pdf) · [Invitar al equipo](guia-familiar.md) · [Cierres y cortes](cierres-y-avisos.md)
+[Recepción compartida, paso a paso](guia-recepcion.pdf) · [Atenciones, vales y corte individual](guia-primer-turno.pdf) · [Invitar al equipo](guia-familiar.md) · [Cierres y cortes](cierres-y-avisos.md)
 
 Los ejemplos son ficticios. No los registres en una caja real. Usa estas funciones con conexión y espera la confirmación antes de continuar. El signo **?** explica el campo sin cambiar lo que escribiste. En **Mi guía**, elige la tarea que quieres aprender. Las opciones dependen de tu permiso.
 
@@ -9,7 +9,30 @@ Los ejemplos son ficticios. No los registres en una caja real. Usa estas funcion
 1. El titular elige el proyecto y crea una cuenta de dinero por caja o profesional. Da nombres que la persona de caja pueda distinguir. Crea rubros de ingreso como Consulta, Procedimiento o Laboratorio y los de gasto que hagan falta.
 2. Si la colaboradora ya tiene acceso al proyecto, abre **Accesos de caja → Editar permisos**. Busca la nueva caja, márcala y conserva las anteriores que necesite. Comprueba los rubros. El filtro solo oculta opciones. Usa **Solo marcadas**, revisa la selección completa y pulsa **Guardar cambios**. Hay un máximo de 20 opciones entre cajas y rubros.
 3. Coordina el cambio después de cerrar el turno. Editar permisos inicia un turno nuevo. Si la colaboradora usaba gastos en Telegram, debe autorizarlos otra vez. No necesita otro usuario ni otra invitación para ampliar sus cajas.
-4. Al comenzar, la colaboradora confirma el proyecto, abre **+ Registrar** y elige **Caja o profesional**. Si falta una caja o actividad, solicita que revisen la asignación. No sustituyas la caja por otra.
+4. Si todos guardan el efectivo en el mismo cajón, crea también una cuenta de dinero **Recepción general** sin acuerdos de honorarios. En **Registros → Recepción → Configurar recepción**, elige esa cuenta y marca las cuentas de los profesionales que comparten el cajón. Excluye los bancos. Otorga acceso a todas las cuentas seleccionadas y a los rubros necesarios solo a quienes deban gestionar ese efectivo y consultar su historial.
+5. Si cada profesional conserva su efectivo por separado, usa **+ Registrar → Caja o profesional** y **Corte individual**. Si falta una caja o actividad, solicita que revisen la asignación. No sustituyas la caja por otra.
+
+## Al recibir un cajón compartido
+
+En **Registros → Recepción · abrir y cerrar caja**, comprueba el proyecto y la fecha. Cuenta todos los billetes y monedas antes del primer cobro. En **¿Cuánto efectivo hay en el cajón?** escribe el total, incluido el fondo anterior. El último cierre es una referencia. No se suma a lo que escribes.
+
+| Último cierre | Efectivo que cuentas | Valor que escribes | Qué haces |
+|---|---|---|---|
+| Primera apertura | $25 | 25 | Confirma sin elegir motivo. |
+| $25 | $25 | 25 | El total coincide. Confirma. |
+| $25 | $75 | 75 | Si el titular añadió $50, elige Fondo del propietario. |
+| $325 | $25 | 25 | Si el titular retiró $300, elige Retiro del propietario. |
+| $25 | $0 | 0 | Verifica qué ocurrió. Si falta efectivo, registra Faltante de efectivo. |
+
+Si desconoces la causa, vuelve a contar e indica sobrante o faltante. Con **Otro motivo** escribe una explicación. Para un día pasado explica también el retraso. Si ya ves **Caja abierta**, comprueba la fecha y usa **Recibir turno** cuando te releves con otra persona.
+
+## Durante el turno y al cerrar
+
+- **Cobrar atención** abre el registro por profesional. Comprueba el nombre y el método. Un cobro mixto de $35 con $20 por transferencia añade solo $15 al cajón.
+- **Gasto general** elige la cuenta general para pagar, por ejemplo, $5 de limpieza. Comprueba el rubro y el método antes de guardar. Este gasto no se asigna a un profesional.
+- En **Mover efectivo, cambiar turno o cerrar** usa **Recibir fondo** únicamente para dinero que recibas después de abrir. **Entregar dinero** descuenta el retiro en ese momento. El otro titular confirma la recepción sin descontarlo de nuevo. No dupliques estas operaciones como ingresos o gastos.
+- Sincroniza todos los equipos. Pulsa **Actualizar saldo** y elige **Cerrar caja**. En el ejemplo, apertura $75 + cobro en efectivo $15 − limpieza $5 − entrega $10 = $75. Cuenta, explica diferencias y confirma. Descarga **PDF** o **Excel**. Para consultar otro día, cambia **Día de caja**.
+- Usa **Análisis → Cortes por caja** para ver el detalle por profesional. El fondo físico se cuenta una sola vez en Recepción. El corte individual y el turno no se suman a ese cierre.
 
 ## ¿Qué botón uso?
 
@@ -32,11 +55,11 @@ No escribas nombres de pacientes, cédulas ni información clínica. Para relaci
 
 El vale funciona con un único pago en efectivo. En un pago mixto no aparece. La referencia distingue saldos dentro de la misma caja. Revisa el saldo vigente antes de entregar dinero. Si el sistema avisa que el saldo cambió, vuelve a consultarlo. No se puede archivar una caja con cambio pendiente.
 
-## Comprobar el turno
+## Comprobar un corte individual
 
 Si llevas el conteo manual en **Registros → Atenciones**, escribe el total completo del día por caja, incluidas las atenciones sin cobro. Evita sumar ese conteo al detalle automático. Comprueba la diferencia en **Análisis → Cortes por caja**.
 
-Pulsa **Cuadrar caja**, verifica caja, fecha y sincronización. Registra el efectivo inicial y el que cuentas al terminar. Incluye los billetes que aún debes devolver. El sistema ya ajusta el efectivo esperado por los vales. Con apertura cero y las tres operaciones del ejemplo, 40 − 4 + 14 = 50. Si además hubo una cortesía, siguen siendo 50. Si cuentas otra cantidad, registra lo real y explica la diferencia. Guarda el recibo en PDF o Excel. No sumes el turno al cierre por caja.
+Si manejas dinero separado, pulsa **Corte individual**, verifica caja, fecha y sincronización. Registra el efectivo inicial y el que cuentas al terminar. Incluye los billetes que aún debes devolver. El sistema ya ajusta el efectivo esperado por los vales. Con apertura cero y las tres operaciones del ejemplo, 40 − 4 + 14 = 50. Si además hubo una cortesía, siguen siendo 50. Si cuentas otra cantidad, registra lo real y explica la diferencia. Guarda el recibo en PDF o Excel. No sumes el turno al cierre por caja.
 
 ## Para titulares y administradores familiares
 

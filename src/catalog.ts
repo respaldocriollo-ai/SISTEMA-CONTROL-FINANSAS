@@ -72,7 +72,7 @@ export async function catalogRoute(request: Request, db: Database, headers: Head
       ]);
       return deleted.meta.changes===1 ? json({deleted:true}) : error("CATEGORY_IN_USE_OR_CHANGED",409);
     } catch (failure) {
-      if (failure instanceof Error && /foreign key constraint|SQLITE_CONSTRAINT_FOREIGNKEY/i.test(failure.message))
+      if (failure instanceof Error && /RECEPTION_ACCOUNT|foreign key constraint|SQLITE_CONSTRAINT_FOREIGNKEY/i.test(failure.message))
         return error("CATEGORY_IN_USE_OR_CHANGED",409);
       throw failure;
     }
@@ -115,6 +115,7 @@ export async function catalogRoute(request: Request, db: Database, headers: Head
       RETURNING id, name, kind, archived_at AS archivedAt`)
       .bind(name, Number(hasArchive), archive, family, bookId, accountId, actor.id).first();
     } catch (e) {
+      if (String(e).includes("RECEPTION_ACCOUNT")) return error("RECEPTION_ACCOUNT",409);
       if (String(e).includes("CHANGE_STILL_OWED")) return error("CHANGE_STILL_OWED",409);
       throw e;
     }

@@ -16,6 +16,35 @@ export function extendCash(words, {role, kind, es, rights}) {
   const cashier = role === "cashier";
   if (cashier ? !rights?.cash : !["owner", "administrator"].includes(role)) return;
   const income = !cashier || rights.income;
+  if(kind==="project") words.reception=[
+    cashier?t("Mi turno · abrir, registrar y cerrar","My shift · open, record and close"):
+      t("Preparar la caja compartida","Set up a shared drawer"),
+    [
+      ...cashier?[]:[
+        t("En Cuentas y rubros crea una cuenta de dinero llamada Recepción general y rubros de egreso como Limpieza. Conserva una cuenta por profesional. Si una ya existe, úsala.",
+          "In Accounts and categories create a dedicated Reception money account and expense categories such as Cleaning. Keep one account per professional. Reuse existing accounts."),
+        t("En Configurar recepción elige la cuenta general. Marca solo las cajas que usan ese mismo cajón. Excluye los bancos. Guarda una vez. Podrás cambiar la selección entre jornadas.",
+          "Under Set up reception, choose the general account and check only accounts sharing that physical drawer. Exclude banks. Save once. Change the selection between days."),
+        t("En Accesos de caja asigna esas cuentas y los rubros permitidos. Hazlo entre turnos. Si falta una sola caja, el colaborador no verá el saldo conjunto.",
+          "Between shifts assign all those accounts and permitted categories under Cashier access. Without every account the combined balance stays private.")],
+      t("En Registros abre Recepción. Verifica el día y cuenta los billetes y monedas antes de cobrar. Si falta la configuración o un permiso, avisa al titular.",
+        "Open Reception under Records. Check the date and count notes and coins before collecting. Ask the manager if setup or access is missing."),
+      t("Escribe siempre todo el efectivo que contaste. Si quedaron 25 y recibiste 50 antes de abrir, escribe 75. Si siguen los mismos 25, escribe 25. Si está vacío, escribe 0.",
+        "Always enter the full cash count. If 25 remained and you received 50 before opening, enter 75. If the same 25 remains, enter 25. Enter 0 if empty."),
+      t("Si el total cambió, elige el motivo. Usa Otro motivo para explicar una situación distinta. Confirma el total. El dinero que ya contaste al abrir no se registra otra vez en Recibir fondo.",
+        "If the count changed, choose a reason. Explain any other situation under Other reason. Confirm the total. Never use Receive float for money already counted at opening."),
+      ...income?[t("Pulsa Cobrar atención. Elige al profesional, el rubro y cómo te pagaron. Si te dan 15 en efectivo y 20 por transferencia, registra 35 con Pago mixto. Para una cortesía usa Sin costo en Registrar.",
+        "Choose Record visit. Select the professional, service and method. For 15 cash and 20 by transfer record 35 with Split payment. Use Free visit for a waiver.")]:[],
+      ...(!cashier||rights.expense)?[t("¿Pagaste limpieza para todos? En Recepción pulsa Gasto general. Comprueba la cuenta general, selecciona Limpieza, indica cuánto y cómo pagaste y guarda una vez. Solo un pago en efectivo reduce el cajón.",
+        "Paid for shared cleaning? Choose General expense. Check the dedicated account, select Cleaning, amount and method and save once. Only a cash expense reduces the drawer.")]:[],
+      t("En Mover efectivo elige Entregar dinero si retiran billetes o Recibir fondo si traen más suelto después de abrir. Escribe el importe y quién entrega o recibe. Evita duplicarlo como gasto o ingreso. Si recibes un turno abierto, usa Recibir turno.",
+        "Use Hand over cash for withdrawals or Receive float for extra change. Enter amount and recipient or source. Do not duplicate these as expenses or income. Use Take over shift for a handoff."),
+      t("Espera la sincronización de los dispositivos. Pulsa Actualizar saldo. En Mover efectivo elige Cerrar caja. Cuenta todo el efectivo, incluso el cambio por devolver. Si no coincide, explica la diferencia. Confirma y guarda el PDF o Excel.",
+        "Sync all devices, then refresh the balance. Under Move cash select Close drawer. Count all cash including change owed. Explain differences. Confirm and save the PDF or Excel."),
+      t("Para revisar otro día, cambia Día de caja. Si se fue la luz, sincroniza y completa el día pendiente antes de abrir el siguiente. Explica el retraso. Los cortes por profesional se consultan aparte.",
+        "Change Business day to review history. After an outage sync and finish the pending day before opening the next. Explain the delay. View each professional’s report separately.")
+    ]
+  ];
   if (income || rights.expense) {
     words.entry = [words.entry[0], [
       t("Elige la cuenta que recibió o pagó el dinero, el rubro y el método de pago. Escribe el monto total, revisa la fecha y pulsa Registrar. La nota es opcional. Si la fecha es anterior, indica por qué lo registras hoy.",
@@ -47,7 +76,9 @@ export function extendCash(words, {role, kind, es, rights}) {
     ...(income ? [t("Para detallar los pagos, registra un ingreso por atención y márcalo como atención profesional. Si el pago es mixto, usa la misma caja para ambas partes y métodos distintos.",
       "For itemized payments, record one income entry per visit and mark it as a professional visit. For split payments, keep both parts in the same account and use different methods.")] : [])
   ]];
-  words.close = [words.close[0], [
+  words.close = [kind==="project"?t("Corte individual o de turno","Individual account or shift close"):words.close[0], [
+    ...(kind==="project"?[t("¿Un solo cajón para varios profesionales? Usa Recepción para abrir y cerrar ese dinero. Aquí solo se hacen cortes independientes. No repitas el fondo en cada caja.",
+      "One drawer for several professionals? Open and close that money in Reception. Use this section only for separate counts. Never repeat the shared float.")]:[]),
     t("Para el precuadre, verifica que se hayan sincronizado los registros pendientes. Elige la fecha y la caja individual en Cierre de caja. Consulta el cierre guardado antes de registrar otro.",
       "Before counting, make sure pending entries have synced. Choose the date and individual account in Cash close. Check for a saved close before recording another."),
     cashier ? t("Mis capturas corresponde a tus registros. Confirma con el responsable qué efectivo recibiste al iniciar el turno. Evita sumar tu turno al cierre del día.",
@@ -79,6 +110,15 @@ export function extendCash(words, {role, kind, es, rights}) {
 }
 
 export const cashQuestions = [
+  {key:"reception",
+    es:["¿Dónde pongo el suelto que quedó ayer?","Ve a Registros → Recepción. Escribe el total que hay ahora, incluido el suelto de ayer. El cierre anterior se usa solo para comparar. Si había 25 y hoy añadieron 50 antes de abrir, escribe 75."],
+    en:["Where does yesterday’s change go?","Open Records → Reception. Count the cash left and confirm one opening for the whole drawer. Do not add it as income."]},
+  {key:"reception",
+    es:["¿Retirar dinero es un gasto?","Para entregar dinero al titular usa Entregar dinero. El titular confirma al recibirlo. Un pago de limpieza sí se registra como Gasto general si tienes permiso."],
+    en:["Is a withdrawal an expense?","Use Hand over cash for a manager withdrawal. The recipient confirms receipt. Use General expense for cleaning if permitted."]},
+  {key:"reception",
+    es:["¿Tengo que cerrar cada caja otra vez?","Para el dinero compartido basta un solo cierre en Recepción. Los cortes por profesional muestran la actividad. No repitas el fondo ni sumes esos cortes al conteo físico."],
+    en:["Do I close every drawer again?","Close shared cash once in Reception. Professional reports show activity. Do not repeat the float or add those reports to the physical count."]},
   {key:"activity",income:true,
     es:["¿Cómo registro un control sin costo?", "En Atenciones → Sin cobro hoy selecciona Control incluido, Personal del equipo, Familiar u otro motivo. No escribas datos del paciente. Inclúyelo una sola vez en el conteo del día."],
     en:["How do I log a free follow-up?", "In Visits → No collection today choose Included follow-up, Staff, Family member or another reason. Omit patient information. Include it once in the daily count."]},

@@ -141,10 +141,11 @@ export async function journalRoute(request: Request, db: Database, headers: Head
     if(!validDate(from)||!validDate(to)||from>to||Date.parse(to)-Date.parse(from)>30*86400000||
       (cash!==null&&(!idPattern.test(cash)||from!==to)))return error("INVALID_INPUT",400);
     if(book.role!=="cashier"&&cash===null){
-      const revision=await db.prepare(`SELECT count(*) AS n FROM journal_entries j
+      const revision=await db.prepare(`SELECT count(*) + (SELECT count(*) FROM reception_events r
+          WHERE r.family_id=? AND r.book_id=? AND r.effective_date BETWEEN ? AND ?) AS n FROM journal_entries j
         WHERE j.family_id=? AND j.book_id=? AND j.effective_date BETWEEN ? AND ?
         AND EXISTS(SELECT 1 FROM family_memberships WHERE family_id=? AND user_id=? AND revoked_at IS NULL)`)
-        .bind(familyId,bookId,from,to,familyId,user.id).first<{n:number}>();
+        .bind(familyId,bookId,from,to,familyId,bookId,from,to,familyId,user.id).first<{n:number}>();
       return json({revision:revision?.n});
     }
     // Only the acting user's receipts. Do not reveal another cashier's

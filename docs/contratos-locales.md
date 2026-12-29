@@ -85,6 +85,14 @@ La vista previa no crea asientos, vence en 15 minutos y hay un máximo de 10 lot
 
 `POST /cash-closure?familyId=…` guarda un corte por fecha con efectivo inicial y contado, neto por método, motivo si fue tardío y actor. El acceso de dueño/administrador agrega el libro; el acceso de caja agrega solo capturas identificadas de su concesión. Un reintento idéntico devuelve el mismo corte; otros cambios no reescriben el cierre. `GET /cash-closure?familyId=…&date=…` muestra actividad posterior sin alterar el comprobante y avisa si existen pagos sin clasificar. El cierre no emite otro asiento ni impide registrar a posteriori. Faltan reaperturas/revisiones autorizadas y conciliación con estados externos.
 
+### Recepción compartida
+
+`GET /api/v1/books/:bookId/reception?familyId=…&date=AAAA-MM-DD` consulta una jornada, su configuración, el efectivo esperado y los eventos. Sin fecha, elige la jornada abierta o el día local. El alcance requiere titular o administrador familiar, o permiso de caja vigente sobre todas las cuentas seleccionadas. Una asignación incompleta recibe `restricted` sin importes. Las entregas pendientes de confirmar solo se listan para gestores.
+
+`POST` en la misma ruta consume la versión leída en `version`. Una versión anterior requiere volver a consultar. `configure` reserva la primera cuenta de dinero para gastos generales y las siguientes para los profesionales. Un gestor puede cambiar la selección entre jornadas. Hay una recepción compartida por proyecto. `open` recibe `amount` como total físico en unidades menores, incluido cero. El servidor compara con el último cierre de recepción, nunca con la suma de los cortes individuales. Solo al diferir exige `openingReason` compatible con el signo. `other` y las fechas anteriores exigen `note`. El formato experimental `added` se rechaza.
+
+`fund` y `deliver` ajustan la custodia una vez. `confirm` exige otro gestor. `handover` cuenta sin sumar. `close` valida el efectivo esperado contra el saldo actual y conserva el resumen. Los cambios posteriores del saldo se avisan al volver a consultar. Los eventos de custodia no son asientos del diario. La apertura, entrega y cierre requieren conexión. Las capturas de cobros o gastos realizadas por otros canales entran en el cálculo una vez registradas en el diario.
+
 ### Atenciones por caja
 
 `GET /api/v1/books/:bookId/cash-activity?familyId=…&accountId=…&date=AAAA-MM-DD` muestra las últimas 20 revisiones de una caja activa. Acceden propietarios, administradores y cajeros con concesión para esa cuenta. `POST` en la misma ruta recibe `count` (0 a 9999), `revision` (0 para inicio), `detail` y `reason` (hasta 240 caracteres cada uno). El total sustituye al anterior en la vista diaria y conserva todas las revisiones. Se pide motivo en registros atrasados y correcciones. Una revisión obsoleta devuelve 409. La descripción es para actividad general, por ejemplo «consultas y procedimientos», sin datos de pacientes.

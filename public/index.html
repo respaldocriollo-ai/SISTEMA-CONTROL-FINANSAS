@@ -563,7 +563,13 @@
           <label><span data-agenda="filter"></span><input type="search" id="supplier-filter" maxlength="120"></label>
           <ul id="supplier-list"></ul>
         </details>
+        <details id="reception" hidden>
+          <summary>Recepción · abrir y cerrar caja</summary>
+          <div id="drawer-body"></div>
+          <p id="drawer-status" role="status"></p>
+        </details>
         <form id="entry">
+          <button id="drawer-shortcut" type="button" hidden></button>
           <label><span id="kind-label">Movimiento</span><select name="kind"><option value="expense">Egreso</option><option value="income">Ingreso</option></select></label>
           <label><span id="cash-label">Cuenta</span><select name="cash" required></select></label>
           <label class="checkbox" id="attendance-record-row" hidden><input name="attendanceRecord" type="checkbox"><span id="attendance-record-label">Marcar este ingreso como atención profesional</span></label>

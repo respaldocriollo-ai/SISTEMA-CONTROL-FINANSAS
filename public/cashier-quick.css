@@ -103,3 +103,27 @@
 @media (forced-colors: active) {
   #cashier-quick [role="group"] > :is(button[aria-pressed="true"],label.selected) {outline:2px solid Highlight}
 }
+
+/* A single drawer for multiple professionals. Keep the money and the action together. */
+#reception {overflow-wrap:anywhere}
+#drawer-body {max-width:42rem; display:grid; gap:1rem; margin-top:.85rem; grid-template-columns:minmax(0,1fr)}
+#drawer-body :is(form,section) {display:grid; grid-template-columns:minmax(0,1fr); gap:.8rem; margin:0}
+#drawer-body :is(p,h3,h4,dl) {margin:0}
+#drawer-body :is(input,select,button) {min-width:0; max-width:100%; min-height:46px; box-sizing:border-box}
+#drawer-body :is(input:not([type=checkbox]),select) {width:100%}
+#drawer-body label {display:grid; gap:.35rem; min-width:0; font-weight:600}
+#drawer-body label:has(input[type=checkbox]) {display:flex; align-items:center; gap:.6rem}
+#drawer-body label:has(input[type=checkbox]) span {order:1}
+#drawer-body .drawer-total {padding:1rem; border-radius:.85rem; background:var(--raised); border-inline-start:4px solid var(--accent); font-variant-numeric:tabular-nums}
+#drawer-body .drawer-total strong {font-size:1.5rem; line-height:1.25}
+#drawer-body .drawer-actions {display:flex; flex-wrap:wrap; gap:.6rem}
+#drawer-body .drawer-actions button {flex:1 1 10rem}
+#drawer-body button.secondary,#drawer-shortcut {background:var(--well); color:var(--accent); border:1px solid var(--line)}
+#drawer-body .drawer-warn,#drawer-status:not(:empty) {padding:.75rem; background:var(--raised); border-inline-start:4px solid currentColor; font-weight:600}
+#drawer-body .drawer-row {display:flex; gap:.6rem; justify-content:space-between; flex-wrap:wrap; padding:.5rem 0; border-block-end:1px solid var(--line)}
+#drawer-body details {padding:.75rem; border:1px solid var(--line); border-radius:.75rem}
+#drawer-body details[open] > summary {margin-bottom:.8rem}
+#drawer-body summary {cursor:pointer; font-weight:650}
+#drawer-body .drawer-row b {font-variant-numeric:tabular-nums}
+#drawer-body .drawer-event {border-block-start:1px solid var(--line); padding-block:.65rem}
+#drawer-body form {scroll-margin-top:5rem}

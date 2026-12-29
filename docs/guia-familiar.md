@@ -48,11 +48,13 @@ La ayuda usa reglas locales y textos revisables en español e inglés. No transm
 
 ## Atenciones y cortes con varias cajas
 
+**Si comparten el mismo cajón** abre **Registros → Recepción**. La [guía de recepción con capturas](guia-recepcion.pdf) incluye la configuración del titular en la última página. Escribe siempre el total físico. Si quedaron $25 y se añadieron $50 antes del primer cobro, abre con $75 y elige el motivo de la diferencia de $50. Si recibes más efectivo después de abrir, usa **Recibir fondo**. Nunca repitas el fondo por profesional.
+
 En **Registros → Atenciones**, elige la caja del profesional y la fecha. Si tienes varias cajas asignadas como asistente, debes elegir una también al abrir **Análisis → Cortes por caja**. Comprueba el nombre completo bajo el selector antes de continuar. Un corte abierto desde un cierre guardado conserva la caja de ese cierre.
 
 El conteo manual registra cuántas atenciones hubo. Para ver **cómo se pagó cada atención**, usa **+ Registrar → Atención cobrada** en el panel de caja. En el formulario de ingresos del titular, activa **Marcar este ingreso como atención profesional**. Para una cortesía, elige **Sin costo** o abre **Registros → Atenciones → Sin cobro hoy**. Evita nombres y datos clínicos. Si fue un pago mixto, escribe el total y el importe del segundo método. El resto se asigna al primero. Si solo tienes permiso de egresos, solicita a la persona responsable que revise quién registrará los cobros.
 
-En **Registros → Cierre de caja**, elige la caja para obtener un corte por profesional. El turno puede incluir varias cajas de la misma persona. Sumar el turno y sus cajas duplicaría movimientos. Consulta la [guía de cierres por caja, turno y proyecto](cierres-y-avisos.md).
+Para dinero separado, en **Registros → Cierre de caja** elige la caja para obtener un corte por profesional. El turno puede incluir varias cajas de la misma persona. Sumar el turno y sus cajas duplicaría movimientos. Consulta la [guía de cierres por caja, turno y proyecto](cierres-y-avisos.md).
 
 Para revisar varias semanas o meses elige el período o un intervalo de hasta 366 días y pulsa **Consultar cortes**. Para enviar un único día del informe, vuelve a todas las fechas, selecciona **Días que marque**, marca la jornada y comprueba que se incluya solo una.
 

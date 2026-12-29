@@ -1,7 +1,7 @@
 import { createDashboardShortcuts } from "./dashboard-shortcuts.js";
 const groups = [
   ["home", ["workspace-title","entry","entries"]],
-  ["records", ["money-calendar","cash-activity","transfer-panel","closure-panel","reconciliation-panel","suppliers-panel","invoice-inbox","inventory"]],
+  ["records", ["reception","money-calendar","cash-activity","transfer-panel","closure-panel","reconciliation-panel","suppliers-panel","invoice-inbox","inventory"]],
   ["analysis", ["report-panel","account-statement","trial-balance","cash-cut","fees","consolidation","budgets","savings","obligations","finance-contracts","loan-schedule","finance-preview","outlook","notice-panel"]],
   ["manage", ["manage-panel","catalog-panel","invite-panel","cashier-access","supervisor-management","new-family","platform-panel","history-import-panel","family-devices","devices-panel"]],
   ["support", ["workspace-help","telegram-profile","install-panel","diagnostic-log","logout-button"]],
@@ -35,7 +35,7 @@ const text = {
     menu:"Menú", close:"Cerrar menú", nav:"Navegación", "diagnostic-log":"Diagnóstico", home:"Inicio", records:"Registros",
     analysis:"Análisis", manage:"Gestión", support:"Ayuda y acceso", settings:"Configuración", theme:"Tema", porcelain:"Porcelana", forest:"Bosque",
     ocean:"Azul noche", ink:"Negro intenso", shortcut:"+ Registrar", "workspace-title":"Mis espacios",
-    entry:"Registrar movimiento", entries:"Últimos movimientos", "money-calendar":"Calendario",
+    reception:"Recepción · abrir y cerrar caja", entry:"Registrar movimiento", entries:"Últimos movimientos", "money-calendar":"Calendario",
     "cash-activity":"Atenciones", "transfer-panel":"Transferencias", "closure-panel":"Cierre de caja",
     "reconciliation-panel":"Conciliación", "suppliers-panel":"Proveedores", "account-statement":"Estado de cuenta", "trial-balance":"Balance de comprobación", "report-panel":"Informe por rubro",
     "cash-cut":"Cortes por caja", fees:"Honorarios por profesional", consolidation:"Resumen y monitor", budgets:"Presupuesto mensual", savings:"Metas e inversiones", obligations:"Por cobrar y pagar", outlook:"Capacidad de pago", "loan-schedule":"Simular cuotas", "finance-contracts":"Contratos de financiación", "finance-preview":"Simular préstamos y tarjetas", "invoice-inbox":"Bandeja de comprobantes", inventory:"Inventario", "cashier-access":"Accesos de caja", "supervisor-management":"Supervisión de cajas", "platform-panel":"Administración de plataforma","new-family":"Crear otra familia",
@@ -48,7 +48,7 @@ const text = {
     textSize:"Text",normalText:"Standard",largeText:"Large",largerText:"Extra large",
     menu:"Menu", close:"Close menu", nav:"Navigation", "diagnostic-log":"Diagnostics", home:"Home", records:"Records", analysis:"Analysis",
     manage:"Management", support:"Help and access", settings:"Settings", theme:"Theme", porcelain:"Porcelain", forest:"Forest", ocean:"Midnight blue",
-    ink:"Deep black", shortcut:"+ Record", "workspace-title":"My spaces", entry:"Record transaction",
+    ink:"Deep black", shortcut:"+ Record", "workspace-title":"My spaces", reception:"Reception · open and close", entry:"Record transaction",
     entries:"Recent transactions", "money-calendar":"Calendar", "cash-activity":"Visits", "transfer-panel":"Transfers",
     "closure-panel":"Cash close", "reconciliation-panel":"Reconciliation", "suppliers-panel":"Suppliers",
     "account-statement":"Account statement", "trial-balance":"Trial balance", "report-panel":"Category report", "cash-cut":"Cash reports", fees:"Professional fees", consolidation:"Summary and monitor",

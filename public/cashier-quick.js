@@ -173,7 +173,7 @@ export function createCashierQuick(form, locale, parseAmount, formatAmount) {
     const attending = fields.attendanceRecord.checked;
     get("cash-label").textContent = t("Caja o profesional", "Cash account or professional");
     heading.textContent = t("Registrar", "Record");
-    closing.lastElementChild.textContent = t("Cuadrar caja", "Close shift");
+    closing.lastElementChild.textContent = t("Corte individual", "Individual close");
     visit.hidden = income.hidden = free.hidden = !canReceive;
     expense.hidden = !canSpend;
     get("attendance-record-label").textContent = t("Atención cobrada", "Paid visit");

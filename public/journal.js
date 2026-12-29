@@ -1,3 +1,4 @@
+import {createReception} from "./reception.js";
 import {appendChange} from "./change-credit.js";
 import {createCashierQuick} from "./cashier-quick.js";
 import {cardReminders} from "./card-reminders.js";
@@ -102,6 +103,7 @@ const copy = {
     closureReport: "Generar reporte de este corte",
     transfer_after_close:"Traslado interno posterior al cierre del",finance_after_close:"Movimiento financiero posterior al cierre del",
     "closure-note-label":"Nota del cierre", late_closure:"Cierre tardío del", cash_activity:"Actividad de caja actualizada del", entry_after_close:"Movimiento posterior al cierre del",
+    cash_delivery:"Entrega de efectivo en Recepción del", drawer_difference:"Diferencia en Recepción del",
     "closure-title": "Cierre de caja", "closure-account-label": "Caja", "closure-view": "Consultar cierre guardado",
     closureGeneral: "Proyecto completo", closureShift: "Mis capturas", internalCash: "Traslados netos de efectivo",
     closureMissing: "Todavía no hay cierre para esta selección.", closureLoaded: "Cierre guardado.", "closure-date-label": "Fecha de cierre", "opening-cash-label": "Efectivo inicial",
@@ -217,6 +219,7 @@ const copy = {
     closureReport: "Generate report for this close",
     transfer_after_close:"Internal transfer after close for",finance_after_close:"Financing transaction after close for",
     "closure-note-label":"Closing note", late_closure:"Late close for", cash_activity:"Cash activity updated for", entry_after_close:"Transaction after close for",
+    cash_delivery:"Cash handed over in Reception on", drawer_difference:"Drawer discrepancy in Reception on",
     "closure-title": "Cash close", "closure-account-label": "Cash account", "closure-view": "View saved close",
     closureGeneral: "Entire project", closureShift: "My transactions", internalCash: "Net internal cash transfers",
     closureMissing: "There is no saved close for this selection.", closureLoaded: "Saved close.", "closure-date-label": "Closing date", "opening-cash-label": "Opening cash",
@@ -374,6 +377,7 @@ export function createJournal(locale,hasPending=()=>false,steps) {
   cashReview.id = "cashier-review";
   document.querySelector("#entry-button").before(cashReview);
   const quick = createCashierQuick(form, locale, parseAmount, formatAmount);
+  const drawer = createReception({locale,route,parseAmount,formatAmount,hasPending,form});
   let multipleCash = false;
   let secondChosen = false;
 
@@ -919,6 +923,7 @@ export function createJournal(locale,hasPending=()=>false,steps) {
     more.hidden = !next;
     form.hidden = book?.role === "reader" || !accounts.some(account => account.kind === "cash") ||
       !accounts.some(account => account.kind === "income" || account.kind === "expense");
+    drawer.translate();
     quick.render(book, cashier ? dayInZone(book.timeZone) : null);
   }
 
@@ -1027,6 +1032,7 @@ export function createJournal(locale,hasPending=()=>false,steps) {
     obligations.open(book, localDate);
     trial.open(book, localDate);
     statement.open(book,localDate);
+    drawer.open();
     cashActivity.open();
     cashCut.open();
     fees.open();
@@ -1083,6 +1089,7 @@ export function createJournal(locale,hasPending=()=>false,steps) {
       }
       if (!types.has(fields.kind.value)) fields.kind.value=types.has("income")?"income":"expense";
       const cash = accounts.filter(account => account.kind === "cash");
+      drawer.open(opened,cash,to,types);
       cashActivity.open(opened, cash, to, accounts);
       cashCut.open(opened, cash, to);
       fees.open(opened,cash,to);

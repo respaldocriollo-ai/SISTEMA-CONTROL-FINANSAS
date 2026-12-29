@@ -493,3 +493,11 @@ test("varied summary requests use local civil dates and ask about uncertain peri
     assert.ok(result.buttons?.includes("/resumen tienda hoy"),phrase);
   }
 });
+
+test("physical drawer questions point to reception and never create a financial action",()=>{
+  for(const text of ["¿Dónde puedo abrir la caja?", "Quiero entregar dinero","Apertura de caja"]){
+    const result=step(text);
+    assert.match(result.reply??"",/Registros → Recepción/);
+    assert.equal(result.action,undefined);
+  }
+});

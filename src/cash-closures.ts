@@ -40,19 +40,19 @@ function closureTotals(closure: CashClosure) {
     isComplete: closure.unspecifiedCount === 0 };
 }
 
-function dateInZone(now: Date, timeZone: string): string {
+export function dateInZone(now: Date, timeZone: string): string {
   const parts = Object.fromEntries(new Intl.DateTimeFormat("en", { timeZone,
     year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now).map(part => [part.type, part.value]));
   return parts.year + "-" + parts.month + "-" + parts.day;
 }
 
-function validDate(value: unknown): value is string {
+export function validDate(value: unknown): value is string {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const time = Date.parse(value);
   return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value;
 }
 
-function validAmount(value: unknown): value is string {
+export function validAmount(value: unknown): value is string {
   return typeof value === "string" && /^(?:0|[1-9]\d{0,12})$/.test(value) &&
     BigInt(value) <= 1_000_000_000_000n;
 }

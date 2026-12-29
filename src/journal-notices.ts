@@ -53,7 +53,15 @@ const feed=`WITH notices AS MATERIALIZED (
     SELECT n.entry_id,'entry_after_close',n.created_at,j.effective_date,j.reversal_reason,NULL,NULL,NULL,NULL
     FROM journal_after_close n JOIN journal_entries j ON j.family_id=n.family_id AND j.book_id=n.book_id AND j.id=n.entry_id
     WHERE n.family_id=? AND n.book_id=? ORDER BY n.created_at DESC,n.entry_id DESC LIMIT 10
-  ) UNION ALL SELECT * FROM (${cashSources.join(" UNION ALL ")})
+  ) UNION ALL SELECT * FROM (
+    SELECT * FROM (${cashSources.join(" UNION ALL ")})
+    UNION ALL SELECT * FROM (
+      SELECT 'reception:'||r.seq,CASE WHEN r.action='deliver' THEN 'cash_delivery' ELSE 'drawer_difference' END,
+        r.recorded_at,r.effective_date,NULL,NULL,NULL,NULL,NULL
+      FROM reception_events r WHERE r.family_id=? AND r.book_id=? AND (r.action='deliver' OR r.expected<>r.amount)
+      ORDER BY r.recorded_at DESC,r.seq DESC LIMIT 10
+    )
+  )
 )
 SELECT n.*,a.name AS accountName FROM notices n
 LEFT JOIN ledger_accounts a ON a.family_id=? AND a.book_id=? AND a.id=n.accountId
@@ -62,7 +70,7 @@ WHERE EXISTS (SELECT 1 FROM family_memberships m WHERE m.family_id=? AND m.user_
 ORDER BY n.createdAt DESC,n.entryId DESC LIMIT 10`;
 
 export async function journalNotices(db:Database,family:string,book:string,user:string) {
-  const pairs=Array.from({length:5+cashSources.length},()=>[family,book]).flat();
+  const pairs=Array.from({length:6+cashSources.length},()=>[family,book]).flat();
   const {results}=await db.prepare(feed).bind(...pairs,family,user).all();
   return results;
 }

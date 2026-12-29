@@ -26,7 +26,7 @@
     "smoke:scope": "node scripts/prepare-assets.mjs && node scripts/smoke-team-race-local.mjs --scope",
     "smoke:supervisors": "node scripts/prepare-assets.mjs && node scripts/smoke-team-race-local.mjs --supervisors",
     "smoke:shortcuts": "node scripts/prepare-assets.mjs && node scripts/check-dashboard-shortcuts.mjs",
-    "smoke:desk": "node scripts/check-cashier-quick.mjs && node scripts/check-cashier-filters.mjs && node scripts/check-desk-guide.mjs && node scripts/check-free-visit-cuts.mjs && node scripts/check-supplier-directory.mjs",
+    "smoke:desk": "node scripts/check-cashier-quick.mjs && node scripts/check-cashier-filters.mjs && node scripts/check-desk-guide.mjs && node scripts/check-reception.mjs && node scripts/check-free-visit-cuts.mjs && node scripts/check-supplier-directory.mjs",
     "smoke:cash-race": "node scripts/cash-cut-concurrency-local.mjs",
     "smoke:platform": "FINANSAS_PLATFORM_TEST=1 bash scripts/smoke-agenda-local.sh",
     "smoke:browser": "bash scripts/smoke-agenda-local.sh",

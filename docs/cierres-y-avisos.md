@@ -1,5 +1,7 @@
 # Cierre por caja, turno y proyecto
 
+Para un cajón compartido usa **Registros → Recepción** y la [guía de apertura y cierre](guia-recepcion.pdf). La primera apertura se cuenta a mano. En adelante se compara lo contado con el último cierre de Recepción. Una diferencia de apertura, relevo o cierre genera un aviso para los titulares. Las entregas también generan avisos. El motivo y los importes se consultan en Recepción, no aparecen en el aviso. Los cortes independientes se explican a continuación.
+
 Cada persona con permiso de caja trabaja en el proyecto y las cuentas asignadas. Los responsables de la familia pueden consultar cierres de cualquier caja del proyecto y recuperar turnos anteriores incluso después de retirar el permiso. Las cuentas archivadas admiten consulta histórica por los responsables. Una cuenta archivada ya no admite cierres nuevos.
 
 - **Caja** agrupa los movimientos de una cuenta concreta de todos los operadores. Selecciona la caja del profesional correspondiente para obtener su corte.

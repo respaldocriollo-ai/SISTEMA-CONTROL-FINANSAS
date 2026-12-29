@@ -387,7 +387,7 @@ const destinations = {
   deliveries:"#invoice-deliveries", matches:"#invoice-matches",
   schedule:"#loan-schedule", statement:"#account-statement", fiscal:"#fiscal-workpaper", transactions:"#finance-events", balance:"#trial-balance", inbox:"#invoice-inbox", telegram:"#telegram-profile", trusted:"#devices-panel", install:"#install-panel", transfers:"#transfer-panel", reconcile:"#reconciliation-panel", csv:"#history-import-panel", catalog:"#account-create", recover:"#family-devices",
   contracts:"#finance-contracts", project:"#manage-panel",family:"#new-family",team:"#cashier-access",finance:"#finance-preview", savings:"#savings", obligations:"#obligations", outlook:"#outlook", inventory:"#inventory",
-  entry: "#entry", activity: "#cash-activity", close: "#closure-panel",
+  reception:"#reception", entry: "#entry", activity: "#cash-activity", close: "#closure-panel",
   budgets: "#budgets", suppliers: "#suppliers-panel", calendar: "#money-calendar", small: "#report-panel", cut: "#cash-cut", invite: "#invite-panel", consolidated: "#consolidation",
 };
 
@@ -579,7 +579,7 @@ export function createHelp(locale) {
     begin.textContent=es?"Ver mis primeros pasos":"See my first steps";
     caption.textContent=es?"Buscar en la ayuda":"Search help";
     const instruction=role==="cashier"?
-      (es?"Comprueba el proyecto y la caja asignada antes de empezar el turno.":"Check the project and assigned account before starting your shift."):
+      (es?"Primero elige tu proyecto. Si compartes el efectivo, comienza por Recepción. Después registra cada cobro por profesional. Para terminar, cuenta el dinero y cierra.":"Choose your project. Start in Reception for shared cash, record each visit by professional, then count and close."):
       manager?(es?"En Inicio abre Primeros pasos. Crea tu cuenta de dinero, elige rubros y registra tu primer movimiento. Toca ? junto a un campo si tienes dudas.":"Open Getting started in Home. Add an account, choose categories and record your first transaction. Tap ? for field help."):
         (es?"Comprueba el espacio y el período antes de consultar informes.":"Check your workspace and dates before viewing reports.");
     intro.textContent=instruction+" "+(es?"Abre un tema para iniciar su recorrido. El personaje también te orienta en cada pantalla.":"Open a topic for a guided tour. Your guide also offers help on each screen.");
@@ -600,6 +600,7 @@ export function createHelp(locale) {
       ["owner", "administrator"].includes(role) ?
         [...(role==="owner"?["family"]:[]), "project", "entry", "activity", "close", "cut", ...(kind === "project" ? ["invite","team"] : []), "budgets", "savings", "obligations", "outlook", "contracts", "finance", "inventory", "calendar", "suppliers", "small", "consolidated"] :
         ["budgets", "savings", "obligations", "outlook", "contracts", "finance", "inventory", "calendar", "small", "consolidated"];
+    if(words.reception) keys.push("reception");
     if(words.fees) keys.push("fees");
     if(words.offline) keys.push("offline","sync");
     if(fiscal) keys.unshift("fiscal",...localTax);
@@ -616,14 +617,14 @@ export function createHelp(locale) {
       words.recover=[words.recover[0],[hint,...words.recover[1]]];
     }
     if(shortcuts) keys.push("shortcuts");
-    const order=role==="supervisor"?["supervision","install","trusted"]:manager?["catalog","project","invite","team","shortcuts","entry","install"]:
-      role==="cashier"?["entry","activity","close","cut","install"]:["small","statement","calendar","install"];
+    const order=role==="supervisor"?["supervision","install","trusted"]:manager?["catalog","project","reception","invite","team","shortcuts","entry","install"]:
+      role==="cashier"?["reception","entry","activity","close","cut","install"]:["small","statement","calendar","install"];
     const rank=key=>order.includes(key)?order.indexOf(key):order.length;
     keys.sort((a,b)=>rank(a)-rank(b));
     updateCompanion(words,keys,role);
     for(const a of document.querySelectorAll("[data-context-guide]"))a.remove();
     if(role) for(const key of keys){
-      if(!["suppliers","fees","install","trusted","recover","telegram","entry","activity","close","cut","team","invite","supervisors","offline","sync"].includes(key))continue;
+      if(!["reception","suppliers","fees","install","trusted","recover","telegram","entry","activity","close","cut","team","invite","supervisors","offline","sync"].includes(key))continue;
       const target=document.querySelector(destinations[key]);
       if(!target)continue;
       const link=document.createElement("a");

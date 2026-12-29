@@ -423,6 +423,12 @@ export function telegramStep(ctx:TelegramContext,previous:TelegramState|null,upd
   }
   const natural=!text.startsWith("/") && !collection && !quick;
   const {intent,period}=natural ? understand(text) : {intent:"unknown" as const,period:undefined};
+  if(natural && books.some(b=>shiftAllowed(b)||reportAllowed(b)) &&
+      /\b(abrir caja|abrir la caja|apertura de caja|cerrar caja|cerrar la caja|entregar dinero|recibir fondo|open drawer|close drawer|cash float)\b/.test(words(text))){
+    return {state,code:"list",reply:es?
+      "Para el cajón compartido abre Finansas → Registros → Recepción. Ahí puedes contar, entregar efectivo y cerrar con conexión. Mi turno muestra tus registros, no el fondo compartido.":
+      "For shared cash, open Finansas → Records → Reception. Count, hand over and close online. My shift lists your entries, not the shared float."};
+  }
   const greeting=intent==="menu";
   const wantsReport=intent==="summary";
   const guide=natural && intent==="help";

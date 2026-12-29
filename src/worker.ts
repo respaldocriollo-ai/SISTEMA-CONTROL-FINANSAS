@@ -26,6 +26,7 @@ import { budgetRoute } from "./budgets.ts";
 import { agendaRoute } from "./agenda.ts";
 import { cashCutReportRoute } from "./cash-cut-report.ts";
 import { consolidationRoute } from "./consolidation.ts";
+import { receptionRoute } from "./reception.ts";
 import { cashClosuresRoute } from "./cash-closures.ts";
 import { cashActivityRoute } from "./cash-activity.ts";
 import type { PasswordExecutorBinding } from "./identity/password-executor.ts";
@@ -242,6 +243,8 @@ export default {
         if (ledgerOperations) return ledgerOperations;
         const activity = await cashActivityRoute(request, env.DB, new Headers(headers));
         if (activity) return activity;
+        const reception = await receptionRoute(request, env.DB, new Headers(headers));
+        if (reception) return reception;
         const closure = await cashClosuresRoute(request, env.DB, new Headers(headers));
         if (closure) return closure;
         const supervision = await supervisorsRoute(request,env.DB,new Headers(headers));

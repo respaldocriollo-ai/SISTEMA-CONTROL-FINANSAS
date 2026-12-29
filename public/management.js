@@ -51,6 +51,7 @@ const translations = {
     cash: "Cuenta de dinero (banco o efectivo)", income: "Rubro de ingreso", expense: "Rubro de egreso",
     "family-devices-title": "Dispositivos de la familia y del equipo", "device-recovery-user": "Usuario que necesita recuperar el acceso",
     "device-recovery-button": "Generar enlace de reemplazo", "device-recovery-label": "Copia el enlace de un solo uso",
+    receptionAccount:"La cuenta está en Recepción. Al terminar la jornada, quítala de Configurar recepción antes de archivarla.",
     pendingChange:"Esta caja aún debe cambio. Consulta Registros → Atenciones → Cambio por devolver antes de archivarla.",
     saved: "Cambios guardados.", failed: "No se pudo completar la operación.",
   },
@@ -100,6 +101,7 @@ const translations = {
     cash: "Money account (bank or cash)", income: "Income category", expense: "Expense category",
     "family-devices-title": "Family and team devices", "device-recovery-user": "Username needing access recovery",
     "device-recovery-button": "Generate replacement link", "device-recovery-label": "Copy the one-time link",
+    receptionAccount:"This account belongs to Reception. After closing the day, remove it from the configuration before archiving.",
     pendingChange:"This account still owes change. Check Records → Visits → Change owed before archiving.",
     saved: "Changes saved.", failed: "Could not complete the request.",
   },
@@ -275,7 +277,7 @@ export function createManagement({ locale, refresh }) {
           await refresh(book);
           message = "saved";
         } catch (error) {
-          if (book === selected) message = error.message==="CHANGE_STILL_OWED" ? "pendingChange" : "failed";
+          if (book === selected) message = error.message==="CHANGE_STILL_OWED" ? "pendingChange" : error.message==="RECEPTION_ACCOUNT"?"receptionAccount":"failed";
         } finally {
           archive.disabled = false;
           render();

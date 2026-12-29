@@ -70,7 +70,9 @@ export async function feesRoute(request:Request,db:Database,headers:Headers){
     const expected=[{id:terms.payment,kind:"expense"},...terms.rules.flatMap(r=>[
       {id:r.income,kind:"income"},...r.costs.map(id=>({id,kind:"expense"}))])];
     const saved=await db.prepare(`INSERT INTO fee_agreements
-      SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(${access} AND a.archived_at IS NULL)
+      SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(${access} AND a.archived_at IS NULL
+        AND a.id IS NOT (SELECT json_extract(r.accounts,'$[0]') FROM reception_events r
+          WHERE r.family_id=a.family_id AND r.book_id=a.book_id AND r.action!='confirm' ORDER BY seq DESC LIMIT 1))
       AND (${latest})=? AND NOT EXISTS(
         SELECT 1 FROM json_each(?) j WHERE NOT EXISTS(SELECT 1 FROM ledger_accounts l
         WHERE l.family_id=? AND l.book_id=? AND l.id=json_extract(j.value,'$.id')
