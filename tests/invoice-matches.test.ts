@@ -210,3 +210,17 @@ test("daily export reads a single snapshot beyond the UI page and omits candidat
     assert.equal((await send(undefined,"k","c",query)).status,404);
   } finally {sql.close();}
 });
+
+test("a matched visit cannot be reversed from the general ledger",async()=>{
+  const {post,send,sql,call}=await setup();
+  try{
+    const id=await post({...income,attendanceRecord:true,payments:[
+      {method:"cash",accountId:"cash",amountMinor:"1000"},{method:"transfer",accountId:"cash",amountMinor:"5000"}]});
+    assert.equal((await send(link(id))).status,201);
+    const reverse=await call("entries/"+id+"/reverse","POST",{reason:"Refund",effectiveDate:common.date},"a","reverse");
+    assert.equal(reverse.status,409);
+    assert.equal(reverse.body.code,"VISIT_PROTECTED");
+    assert.equal((await send()).body.events[0].state,"matched");
+    assert.equal(sql.prepare("SELECT COUNT(*) n FROM journal_entries").get()!.n,1);
+  }finally{sql.close()}
+});

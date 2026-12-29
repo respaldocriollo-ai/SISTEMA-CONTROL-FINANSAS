@@ -1,3 +1,4 @@
+import {pendingVisits} from "./visit-adjustments.ts";
 import {deskEvents} from "./desk-events.ts";
 import type { Database } from "./database.ts";
 import { readJsonObject } from "./http.ts";
@@ -13,6 +14,8 @@ export async function cashActivityRoute(request: Request, db: Database, headers:
   const actor = await authenticatedUser(request, db);
   if (!actor) return error("AUTH_REQUIRED", 401);
   const familyId = url.searchParams.get("familyId") ?? "";
+  if(url.searchParams.get("mode")==="tickets" && /^[\w-]{1,128}$/.test(familyId))
+    return pendingVisits(request,db,headers,familyId,bookId,actor.id);
   const accountId = url.searchParams.get("accountId") ?? "";
   const date = url.searchParams.get("date") ?? "";
   const stamp = Date.parse(date);

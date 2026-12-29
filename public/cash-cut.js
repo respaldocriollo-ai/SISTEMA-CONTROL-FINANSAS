@@ -42,7 +42,7 @@ const strings = {
     reviewing: "Revisando jornada",
     itemizedCount: "Atenciones con pago detallado", attendanceDetails: "Detalle de atenciones pagadas",
     visitRef: "Referencia de operación", visitAmount: "Importe neto", visitState: "Estado", reversed: "Reversado",
-    visitActive: "Vigente", visitReversal: "Reverso de atención", originalRef: "Atención original",
+    deferred:"Reprogramada · pago conservado", visitActive: "Vigente", visitReversal: "Reverso de atención", originalRef: "Atención original",
     visitKind: "Tipo", visitRecorded: "Registrado (UTC)", methodsLabel: "Pagos", sheetAttendances: "Atenciones",
     sheetCashDetails: "Atenciones y finanzas",
     paymentCash: "Efectivo", paymentTransfer: "Transferencia", paymentDeposit: "Depósito bancario",
@@ -92,7 +92,7 @@ const strings = {
     reviewing: "Reviewing day",
     itemizedCount: "Visits with itemized payments", attendanceDetails: "Paid visit details",
     visitRef: "Transaction reference", visitAmount: "Net amount", visitState: "State", reversed: "Reversed",
-    visitActive: "Active", visitReversal: "Visit reversal", originalRef: "Original visit",
+    deferred:"Rescheduled · payment retained", visitActive: "Active", visitReversal: "Visit reversal", originalRef: "Original visit",
     visitKind: "Type", visitRecorded: "Recorded (UTC)", methodsLabel: "Payments", sheetAttendances: "Visits",
     sheetCashDetails: "Visits and finance",
     paymentCash: "Cash", paymentTransfer: "Transfer", paymentDeposit: "Bank deposit",
@@ -121,7 +121,7 @@ const financeOperation = (operation, words) => operation === "disbursement" ? wo
 
 const freeReasons = ["control", "staff", "family", "courtesy", "authorized"];
 const visitMeasures = ["detailed", "paid", "free", "prepaid"];
-const hasExceptions = row => row.free || row.prepaid;
+const hasExceptions = row => row.free || row.prepaid || row.deferred;
 
 // The manual count already includes courtesy and prepaid visits. Compare it
 // with the itemized records instead of adding it. Refunds stay in the audit
@@ -141,10 +141,10 @@ function visitBreakdown(day, words) {
 
 function withCalendar(report) {
   const byDate = new Map(report.days.map(item => [item.date, item]));
-  const itemizedByDate = new Map(), paidByDate = new Map();
+  const deferredDates = new Set(), paidByDate = new Map();
   for (const item of report.attendances ?? []) {
-    if (!item.isReversal && !item.isReversed) paidByDate.set(item.date, (paidByDate.get(item.date) ?? 0) + 1);
-    if (!item.isReversal) itemizedByDate.set(item.date, (itemizedByDate.get(item.date) ?? 0) + 1);
+    if (!item.isDeferred && !item.isReversal && !item.isReversed) paidByDate.set(item.date, (paidByDate.get(item.date) ?? 0) + 1);
+    if (item.isDeferred) deferredDates.add(item.date);
   }
   const days = [];
   for (let time = Date.parse(report.from); time <= Date.parse(report.to); time += dayMs) {
@@ -155,7 +155,7 @@ function withCalendar(report) {
     const reasons = Object.fromEntries(freeReasons.map(key => [key, row.freeVisits?.[key] ?? 0]));
     const free = Object.values(reasons).reduce((sum, count) => sum + count, 0);
     days.push({ ...row, ...reasons, paid, prepaid, free, detailed: paid + prepaid + free,
-      itemizedAttentions: itemizedByDate.get(date) ?? 0 });
+      deferred: deferredDates.has(date), itemizedAttentions: paid });
   }
   return days;
 }
@@ -281,7 +281,7 @@ export function buildCashCutFile(report, language, format, selectedDates) {
       visit.id, visit.isReversal ? visit.originalId : "", numeric(amount(visit.signedMinor, visit.currency)),
       paymentTotal(visit, "cash"), paymentTotal(visit, "transfer"), paymentTotal(visit, "deposit"),
       paymentTotal(visit, "credit_card"), paymentTotal(visit, "debit_card"), paymentTotal(visit, "other"),
-      visit.isReversal ? words.reversed : visit.isReversed ? words.reversed : words.visitActive,
+      visit.isDeferred ? words.deferred : visit.isReversal || visit.isReversed ? words.reversed : words.visitActive,
       new Date(visit.recordedAt).toISOString(), ...(hasCredit ? [paymentTotal(visit,"credit_applied")] : [])]);
     const financeRows = financeMovements.map(movement => [movement.date, financeOperation(movement.operation, words),
       movement.id, movement.isReversal ? movement.originalId : "", numeric(amount(movement.signedMinor, movement.currency)),
@@ -329,7 +329,8 @@ export function buildCashCutFile(report, language, format, selectedDates) {
   groups.push(...supervision);
   if (attendances.length) {
     const reversals = attendances.filter(visit => visit.isReversal).length;
-    groups.push([[words.attendanceDetails + " (" + (attendances.length - reversals) + ")",
+    const active = attendances.filter(visit=>!visit.isDeferred&&!visit.isReversed&&!visit.isReversal).length;
+    groups.push([[words.attendanceDetails + " (" + (attendances.length - reversals) + ")", words.paid + ": " + active,
       words.reversalCount + ": " + reversals]]);
     for (const visit of attendances) {
       const payments = (visit.payments ?? []).map(payment => paymentName(payment.method, words) + ": " +
@@ -339,7 +340,7 @@ export function buildCashCutFile(report, language, format, selectedDates) {
           words.visitRef + ": " + visit.id, visit.isReversal ? words.originalRef + ": " + visit.originalId : ""],
         [words.visitAmount + ": " + amount(visit.signedMinor, visit.currency) + " " + visit.currency],
         [words.methodsLabel, payments],
-        [words.visitState + ": " + (visit.isReversal || visit.isReversed ? words.reversed : words.visitActive),
+        [words.visitState + ": " + (visit.isDeferred ? words.deferred : visit.isReversal || visit.isReversed ? words.reversed : words.visitActive),
           words.visitRecorded + ": " + new Date(visit.recordedAt).toISOString()],
       ]);
     }
@@ -396,7 +397,7 @@ export function buildCashCutShareFile(report, language, selectedDates) {
         [visit.isReversal ? words.visitReversal + " " + (++reversalNumber) : words.shareVisit + " " + (++visitNumber), visit.date],
         [words.visitAmount + ": " + amount(visit.signedMinor, visit.currency) + " " + visit.currency],
         [words.methodsLabel + ": " + payments],
-        [words.visitState + ": " + (visit.isReversal || visit.isReversed ? words.reversed : words.visitActive)],
+        [words.visitState + ": " + (visit.isDeferred ? words.deferred : visit.isReversal || visit.isReversed ? words.reversed : words.visitActive)],
       );
     }
     return group;
@@ -660,7 +661,7 @@ export function createCashCut(locale) {
         const payments = item.payments.map(payment => paymentName(payment.method, words) + ": " + amount(payment.signedMinor, item.currency) + " " + item.currency);
         row.textContent = [item.date, item.isReversal ? words.visitReversal + " · " + words.originalRef + ": " + item.originalId : words.attentions,
           item.id, amount(item.signedMinor, item.currency) + " " + item.currency,
-          payments.join(" · "), item.isReversal || item.isReversed ? words.reversed : words.visitActive].join(" · ");
+          payments.join(" · "), item.isDeferred ? words.deferred : item.isReversal || item.isReversed ? words.reversed : words.visitActive].join(" · ");
         return row;
       }));
       const visibleFinance = (report?.financeMovements ?? []).filter(item => !detailDates || detailDates.has(item.date));

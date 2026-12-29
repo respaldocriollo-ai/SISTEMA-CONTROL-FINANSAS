@@ -32,7 +32,8 @@ export async function telegramPayments(db:Database,action:Request){
   if(action.own){
     // Personal activity only, excluding voids, unrelated grants and other operators.
     const {results}=await db.prepare(`WITH items AS MATERIALIZED (
-      SELECT e.id,e.kind,e.created_at,e.attendance_record FROM journal_entries e
+      SELECT e.id,e.kind,e.created_at,CASE WHEN EXISTS(SELECT 1 FROM visit_adjustments v WHERE v.family_id=e.family_id
+        AND v.book_id=e.book_id AND v.entry_id=e.id AND v.operation='defer') THEN 0 ELSE e.attendance_record END attendance_record FROM journal_entries e
       WHERE e.family_id=? AND e.book_id=? AND e.effective_date=? AND e.actor_id=?
         AND e.cashier_grant_id IS ? AND e.reversal_of_entry_id IS NULL
         AND NOT EXISTS(SELECT 1 FROM journal_entries r WHERE r.family_id=e.family_id

@@ -146,10 +146,11 @@ export async function journalRoute(request: Request, db: Database, headers: Head
       // sequence for managers, even outside the journal's 30-day window.
       const manager=book.role==="owner"||book.role==="administrator";
       const revision=await db.prepare(`SELECT count(*) + ${manager?`COALESCE((SELECT seq FROM reception_events
-          WHERE family_id=? AND book_id=? ORDER BY seq DESC LIMIT 1),0)`:"0"} AS n FROM journal_entries j
+          WHERE family_id=? AND book_id=? ORDER BY seq DESC LIMIT 1),0) + COALESCE((SELECT rowid FROM visit_adjustments
+          WHERE family_id=? AND book_id=? ORDER BY recorded_at DESC,rowid DESC LIMIT 1),0)`:"0"} AS n FROM journal_entries j
         WHERE j.family_id=? AND j.book_id=? AND j.effective_date BETWEEN ? AND ?
         AND EXISTS(SELECT 1 FROM family_memberships WHERE family_id=? AND user_id=? AND revoked_at IS NULL)`)
-        .bind(...(manager?[familyId,bookId]:[]),familyId,bookId,from,to,familyId,user.id).first<{n:number}>();
+        .bind(...(manager?[familyId,bookId,familyId,bookId]:[]),familyId,bookId,from,to,familyId,user.id).first<{n:number}>();
       return json({revision:revision?.n});
     }
     // Only the acting user's receipts. Do not reveal another cashier's
@@ -233,6 +234,7 @@ export async function journalRoute(request: Request, db: Database, headers: Head
       .bind(id, user.id, effectiveDate, now.getTime(), `Reverso de ${original.id}`, effectiveDate < today ? reason : null,
         key, hash, reason, user.id, familyId, bookId, original.id).first<{ id: string }>();
     } catch(e) {
+      if (String(e).includes("VISIT_PROTECTED"))return error("VISIT_PROTECTED",409);
       if (/INVENTORY_|CHANGE_CONFLICT/.test(String(e))) return error("LINKED_BALANCE_CONFLICT",409);
       throw e;
     }

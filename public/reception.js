@@ -481,6 +481,14 @@ export function createReception({locale,route,parseAmount,formatAmount,hasPendin
       const actions=node("div",null,"drawer-actions");
       if(types.has("income")&&accounts.length>1)actions.append(button(t("Cobrar atención","Record visit"),()=>goToEntry(false),false));
       if(types.has("expense"))actions.append(button(t("Gasto general","General expense"),()=>goToEntry(true)));
+      if(types.has("income"))actions.append(button(t("Revisar cobros","Review payments"),()=>{
+        visit("cash-activity");
+        document.dispatchEvent(new CustomEvent("open-visit-adjustments",{detail:{accountId:accounts.length===2?accounts[1]:""}}));
+      }));
+      if(types.has("income"))actions.append(button(t("Códigos de consulta","Visit codes"),()=>{
+        visit("cash-activity");
+        document.dispatchEvent(new CustomEvent("open-visit-tickets"));
+      }));
       body.append(actions);
       if(types.has("expense"))body.append(node("p",t("Para limpieza, agua o suministros compartidos, usa Gasto general. Revisa el rubro y el método antes de guardar.","For cleaning, water or shared supplies choose General expense. Check category and payment method before saving.")));
       const controls=group(t("Mover efectivo, cambiar turno o cerrar","Move cash, change shift or close"));

@@ -54,3 +54,7 @@ En Cierre de caja elige la caja, el turno propio o el proyecto según los permis
 Para ver el detalle de las atenciones y sus medios de pago, usa el informe de cortes por caja. Para revisar un turno del personal, el gestor abre Turnos del personal, elige fecha y pulsa Consultar turnos. Los resultados se muestran de veinte en veinte. También puede abrir directamente un cierre tardío desde Avisos del diario.
 
 La consulta de avisos agrupa las fuentes de cierre y operaciones posteriores en una subconsulta para respetar el máximo de cinco términos por SELECT compuesto de D1. En Wrangler local se reprodujo el fallo con siete términos y se verificó la corrección con cuentas de responsable y personal de caja. El listado de avisos muestra los diez más recientes.
+
+### Correcciones de atenciones
+
+El titular ve los avisos de cambio de método, devolución y reprogramación sin exponer la anotación. El importe de caja se calcula con los métodos netos. El cobro reprogramado conserva el ingreso del día original y figura como reprogramado en el detalle del corte. Cuenta como atención pagada antes el día que se utiliza. Un reverso y su original no son atenciones vigentes. El conteo manual debe reflejar lo efectivamente atendido. [Guía de cobros](guia-cambios-atenciones.pdf).

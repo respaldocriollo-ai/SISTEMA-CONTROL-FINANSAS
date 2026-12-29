@@ -150,3 +150,101 @@ test("unsettled change blocks archiving only that drawer and cannot be reversed 
     assert.equal((await archive("cash"))?.status,200);
   } finally {sql.close()}
 });
+
+test("operator corrects tender atomically, same total and one service, then refunds once",async()=>{
+  const {sql,request,call,payment,date}=await setup();
+  try{
+    const entryId=(await call("entries","POST",payment,"c","sale")).body.entry.id;
+    const update={entryId,operation:"method",billed:false,reason:"Returned cash, transfer verified",
+      payments:[{method:"transfer",accountId:"cash",amountMinor:"3000"}]};
+    const send=(body:object)=>request("adjustments",body);
+    assert.equal((await send({...update,reason:" "})).status,422);
+    assert.equal((await send({...update,billed:true})).status,409);
+    assert.equal((await send({...update,payments:payment.payments})).status,422);
+    assert.equal((await send({...update,payments:[{...update.payments[0],amountMinor:"1"}]})).status,422);
+    assert.equal((await send({...update,payments:[{...update.payments[0],accountId:"another"}]})).status,422);
+    assert.equal((await request("adjustments",update,"b")).status,404);
+    assert.equal((await request("adjustments",update,"c","badgrant","another")).status,404);
+    const race=await Promise.all([send(update),send(update)]);
+    assert.deepEqual(race.map(r=>r.status),[201,201]);
+    const rows=(await request("adjustments")).data.charges;
+    assert.equal(rows.length,2);
+    assert.equal(rows[0].payments[0].method,"transfer");
+    assert.equal(rows[1].operation,"method");
+    assert.equal(rows[1].reversed,1);
+    const balance=()=>sql.prepare("SELECT SUM(result_minor) n FROM result_lines_v2").get()!.n;
+    assert.equal(balance(),3000);
+    assert.equal(sql.prepare("SELECT SUM(CASE WHEN j.kind='income' THEN p.amount_minor ELSE -p.amount_minor END) n FROM journal_entries j JOIN journal_payments p ON p.entry_id=j.id WHERE p.method='cash'").get()!.n,0);
+    assert.equal((await send({...update,reason:"Other reason"})).status,409);
+    const refund={entryId:rows[0].id,operation:"refund",billed:false,reason:"Left before visit"};
+    assert.equal((await request("adjustments",refund,"c","refund01")).status,201);
+    assert.equal((await request("adjustments",refund,"c","refund02")).status,409);
+    assert.equal(balance(),0);
+    assert.equal(sql.prepare("SELECT count(*) n FROM journal_entries").get()!.n,4);
+    const feed=(await call("notifications")).body.notifications;
+    assert.ok(feed.some((e:{kind:string})=>e.kind==="visit_refund"));
+    assert.doesNotMatch(JSON.stringify(feed),/Left before visit/);
+    assert.equal((await request("close",{date,openingCashMinor:"0",countedCashMinor:"0"})).data.closure.differenceMinor,"0");
+  }finally{sql.close()}
+});
+
+test("rescheduling keeps a single payment, protects it and consumes a scoped service ticket only once",async()=>{
+  const {sql,request,call,payment,date}=await setup();
+  try{
+    const entryId=(await call("entries","POST",payment,"c","sale")).body.entry.id;
+    const defer={entryId,operation:"defer",billed:true,reason:"Reschedule",scheduled:date,label:"Turno Águila 04"};
+    assert.equal((await request("adjustments",{...defer,label:" "})).status,422);
+    const first=await request("adjustments",defer);
+    assert.equal(first.status,201);
+    assert.deepEqual(first,await request("adjustments",defer));
+    const reference=first.data.reference;
+    assert.match(reference,/^RP-[A-F0-9]{12}$/);
+    assert.equal((await call("entries/"+entryId+"/reverse","POST",{reason:"test",effectiveDate:date},"a","reverse")).status,409);
+    assert.equal((await request("adjustments",{...defer,label:undefined,operation:"refund",scheduled:null,billed:false},"a","otherkey")).status,409);
+    for(const account of ["cash","income"])
+      assert.throws(()=>sql.prepare("UPDATE ledger_accounts SET archived_at=1 WHERE id=?").run(account),/VISIT_PENDING/);
+    const pending=async(query="",user="c")=>(await request("tickets",{query},user)).data.tickets;
+    assert.equal((await pending("aguila"))[0].reference,reference);
+    assert.equal((await pending(reference,"a"))[0].label,defer.label);
+    assert.equal((await pending())[0].reason,undefined);
+    assert.deepEqual(await pending("","b"),[]);
+    assert.deepEqual(await pending("zzz"),[]);
+    sql.exec("DELETE FROM cashier_accounts WHERE grant_id='grant1' AND account_id='income'");
+    assert.deepEqual(await pending(),[]);
+    sql.exec("INSERT INTO cashier_accounts VALUES('grant1','home','one','income')");
+    const visit={reference,reason:"prepaid",categoryId:"income",note:"Returned"};
+    assert.equal((await request("visits",{...visit,categoryId:"other"})).status,409);
+    assert.equal((await request("visits",visit,"a","otherbox","another")).status,409);
+    assert.equal((await request("visits",{...visit,reason:"staff"})).status,422);
+    const race=await Promise.all(["redeem01","redeem02"].map(k=>request("visits",visit,"c",k)));
+    assert.deepEqual(race.map(r=>r.status).sort(),[201,409]);
+    const id=race.find(r=>r.status===201)!.data.id;
+    assert.equal((await request("visits",visit,"c",id)).status,201);
+    assert.equal((await request("adjustments")).data.charges[0].used,1);
+    assert.deepEqual(await pending(),[]);
+    assert.equal((await request("visits",{cancelId:id,cancelReason:"Wrong visit"},"a","cancel01")).status,200);
+    assert.equal((await pending()).length,1);
+    assert.equal((await request("visits",visit,"c","redeem03")).status,201);
+    assert.equal(sql.prepare("SELECT count(*) n FROM journal_entries").get()!.n,1);
+    assert.equal(sql.prepare("SELECT count(*) n FROM free_visits WHERE cancelled_at IS NULL").get()!.n,1);
+    assert.equal(sql.prepare("SELECT SUM(result_minor) n FROM result_lines_v2").get()!.n,3000);
+  }finally{sql.close()}
+});
+
+test("closed shifts, revoked access, another operator's sale and outstanding change cannot be refunded",async()=>{
+  const {sql,request,call,payment,date,charge}=await setup();
+  try{
+    const sale=(await call("entries","POST",payment,"a","boss")).body.entry.id;
+    const own=(await call("entries","POST",payment,"c","staff")).body.entry.id;
+    const ticket=(await charge("1000","extra")).body.entry.id;
+    const refund=(entryId:string)=>request("adjustments",{entryId,operation:"refund",billed:false,reason:"Cancelled"});
+    assert.equal((await refund(sale)).status,404);
+    assert.equal((await refund(ticket)).status,409);
+    assert.equal((await request("adjustments")).data.charges.length,2);
+    assert.equal((await request("close",{date,openingCashMinor:"0",countedCashMinor:"10000"})).status,201);
+    assert.equal((await refund(own)).data.code,"VISIT_CLOSED");
+    sql.exec("UPDATE cashier_grants SET revoked_at=1");
+    assert.equal((await refund(own)).status,404);
+    assert.equal(sql.prepare("SELECT count(*) n FROM visit_adjustments").get()!.n,0);
+  }finally{sql.close()}
+});

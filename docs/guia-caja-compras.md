@@ -12,6 +12,21 @@ Los ejemplos son ficticios. No los registres en una caja real. Usa estas funcion
 4. Si todos guardan el efectivo en el mismo cajón, crea también una cuenta de dinero **Recepción general** sin acuerdos de honorarios. En **Registros → Recepción → Configurar recepción**, elige esa cuenta y marca las cuentas de los profesionales que comparten el cajón. Excluye los bancos. Otorga acceso a todas las cuentas seleccionadas y a los rubros necesarios solo a quienes deban gestionar ese efectivo y consultar su historial.
 5. Si cada profesional conserva su efectivo por separado, usa **+ Registrar → Caja o profesional** y **Corte individual**. Si falta una caja o actividad, solicita que revisen la asignación. No sustituyas la caja por otra.
 
+## Una atención que cambia después del cobro
+
+[Guía móvil ilustrada de cobros y códigos de consulta](guia-cambios-atenciones.pdf)
+
+En **Recepción → Revisar cobros** o **Registros → Atenciones → Corregir, devolver o reprogramar**, elige el profesional y pulsa **Ver cobros**. Comprueba la hora, el rubro, el importe y los medios usados. Solo ajusta una atención cobrada hoy antes del cierre. Trabaja con conexión. El personal puede corregir sus propios cobros del acceso actual. Si hizo el cobro otra persona, pide ayuda al titular.
+
+1. **Consulta también tu facturador.** Si existe una factura vinculada, Finansas lo indica. Si se emitió en otro sistema, selecciona **Sí**. Ante la duda, detente y consulta con quien factura.
+2. **Cambio de método sin factura.** Por ejemplo, verifica el abono de $30 por transferencia y la devolución de los $30 en efectivo. Elige **Cambiar método de pago** y Transferencia. Para un pago mixto selecciona el segundo método y su importe. Revisa el desglose final y escribe el motivo. La corrección conserva un único ingreso.
+3. **Se retiró sin atenderse y se devolvió todo.** Sin factura, elige **Anular y devolver todo**. Verifica el reintegro total por los medios originales. Escribe el motivo y confirma una vez. Finansas deja el cobro y su reverso. No añadas un egreso. Si hay cambio o una obligación vinculada, consulta con el titular antes de devolver.
+4. **El pago queda para otra fecha.** Elige **Reprogramar sin devolver**. Es la única opción si existe factura. Escribe una anotación reconocible, por ejemplo «Turno A-042 · LM», y el motivo. La nueva fecha es opcional. Coordina la cita aparte. Al confirmar, la aplicación guarda el código junto a la anotación. Usa referencias internas sin cédulas ni datos clínicos. Podrá verlas el personal autorizado para esa caja y rubro.
+5. **Cuando regrese**, abre **Recepción → Códigos de consulta** o **Registros → Atenciones → Códigos de consulta**. Sin escribir nada verás los pendientes de las cajas autorizadas del proyecto. Busca por parte de la anotación y pulsa **Buscar pendientes**. Comprueba la referencia en tu agenda, el profesional, el rubro y el monto. Toca **Usar este código**. Si te equivocas, pulsa **Volver a pendientes**.
+6. **Solo después de atender**, pulsa **Registrar atención sin volver a cobrar**. Al confirmar se registra la atención por $0 de cobro nuevo, sale de pendientes y se conserva el pago inicial. Puedes revisar el historial en el día del cobro. Si un titular cancela un uso equivocado con motivo, vuelve a estar pendiente.
+
+La reprogramación cubre una sola atención en la misma caja y rubro. No es un vale de cambio ni una cortesía. En el conteo manual incluye únicamente las atenciones realizadas en esa fecha. Finansas no mueve fondos bancarios, anula facturas ni cambia la agenda clínica. Si se pierde la conexión, consulta el cobro y los pendientes antes de repetir una acción.
+
 ## Al recibir un cajón compartido
 
 En **Registros → Recepción · abrir y cerrar caja**, comprueba el proyecto y la fecha. Cuenta todos los billetes y monedas antes del primer cobro. Si el fondo previsto coincide, pulsa **Confirmar apertura con…**. Si cambió, pulsa **El efectivo es diferente** y escribe todo lo que contaste, incluido el suelto anterior. En la primera apertura o si hay un desacuerdo en el cierre, escribe el total a mano. Comprueba el conteo incluso cuando el titular todavía tenga la revisión pendiente.

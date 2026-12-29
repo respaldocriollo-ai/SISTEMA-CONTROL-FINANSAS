@@ -131,6 +131,8 @@ const copy = {
     syncBeforeClose:"Conéctate y sincroniza la caja local antes del cierre.",
     reverseButton: "Guardar reverso", reverseSaved: "Reverso guardado.", reversed: "Asiento revertido",
     reversal: "Reverso de", reversalConflict: "Este asiento ya tiene un reverso.",
+    visitProtected:"Atención facturada o reprogramada. Revisa Atenciones → Corregir, devolver o reprogramar.",
+    visit_method:"Cambio de método de pago del",visit_refund:"Devolución de atención del",visit_defer:"Reprogramación del",
     linkedBalance: "No se puede revertir. Revisa la fecha original, si ya se usó el saldo de cambio o si faltan existencias del producto.",
     changeConflict: "Revisa la referencia y el saldo pendiente de cambio en esta caja antes de volver a registrar.",
     invalidChange: "Revisa el importe del cambio y la referencia. Usa un solo pago en efectivo.",
@@ -247,6 +249,8 @@ const copy = {
     syncBeforeClose:"Connect and sync your local register before closing.",
     reverseButton: "Save reversal", reverseSaved: "Reversal saved.", reversed: "Entry reversed",
     reversal: "Reversal of", reversalConflict: "This entry already has a reversal.",
+    visitProtected:"Invoiced or rescheduled visit. Open Visits → Correct, refund or reschedule.",
+    visit_method:"Payment method correction on",visit_refund:"Visit refunded on",visit_defer:"Rescheduled visit on",
     linkedBalance: "Cannot reverse. Check the original date, remaining change credit and stock on hand.",
     changeConflict: "Check the change reference and outstanding balance for this account before trying again.",
     invalidChange: "Check the amount of change and the reference. Use a single cash payment.",
@@ -333,6 +337,7 @@ function entryError(code) {
     case "CHANGE_CONFLICT": return "changeConflict";
     case "INVALID_CHANGE": return "invalidChange";
     case "INVALID_PURCHASE": return "invalidPurchase";
+    case "VISIT_PROTECTED": return "visitProtected";
     case "LINKED_BALANCE_CONFLICT": return "linkedBalance";
     default: return "error";
   }
@@ -406,6 +411,14 @@ export function createJournal(locale,hasPending=()=>false,steps) {
       (es ? " · Segundo pago: " : " · Second payment: ") + fields.secondAccount.selectedOptions[0].textContent :
       (es ? "Registrar en: " : "Save to: ") + selected.textContent;
   }
+  form.addEventListener("visit-changed",async()=>{
+    const opened=book;
+    if(!opened)return;
+    invalidateReport();
+    form.dispatchEvent(new Event("entry-saved"));
+    try{await refresh(opened);}catch{if(opened===book)message="error";}
+    if(book===opened)render();
+  });
   const budgets = createBudgets(locale, parseAmount, formatAmount, route);
   const reminders=cardReminders(locale,formatAmount,route);
   const financeContracts = createFinanceContracts(locale,parseAmount,formatAmount,route,() => {
@@ -900,6 +913,12 @@ export function createJournal(locale,hasPending=()=>false,steps) {
         const button = document.createElement("button");
         button.type = "submit";
         button.textContent = words.reverseButton;
+        if(entry.attendanceRecord){
+          const check=document.createElement("label"),yes=document.createElement("input");
+          yes.type="checkbox";yes.required=true;check.className="checkbox";
+          check.append(yes,locale()==="es"?"Verifiqué que esta atención no se facturó y se devolvió el pago. Para cambiar el método o reprogramar, usa Atenciones.":"I verified this visit was not invoiced and refunded the payment. To change the method or reschedule, use Visits.");
+          form.append(check);
+        }
         form.append(dateLabel, reasonLabel, button);
         form.addEventListener("submit", event => {
           event.preventDefault();

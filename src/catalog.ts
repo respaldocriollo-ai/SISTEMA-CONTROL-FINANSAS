@@ -116,6 +116,7 @@ export async function catalogRoute(request: Request, db: Database, headers: Head
       .bind(name, Number(hasArchive), archive, family, bookId, accountId, actor.id).first();
     } catch (e) {
       if (String(e).includes("RECEPTION_ACCOUNT")) return error("RECEPTION_ACCOUNT",409);
+      if (String(e).includes("VISIT_PENDING")) return error("VISIT_PENDING",409);
       if (String(e).includes("CHANGE_STILL_OWED")) return error("CHANGE_STILL_OWED",409);
       throw e;
     }

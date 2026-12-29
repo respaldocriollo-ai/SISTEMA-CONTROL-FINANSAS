@@ -1,3 +1,4 @@
+import {visitAdjustments} from "./visit-adjustments.js";
 import {apiFetch as fetch} from "./diagnostic-log.js";
 import {createChangeCredit} from "./change-credit.js";
 import {formatAmount,parseAmount} from "./journal.js";
@@ -42,6 +43,7 @@ export function deskEvents(panel,locale){
     const income=accounts.filter(a=>a.kind==="income");
     if(!book||panel.hidden||!income.length)return;
     const money=v=>formatAmount(v,locale(),book.currency);
+    visitAdjustments(panel,container,book,cash,today,locale,controller.signal);
     for(const mode of ["visits","change"]){
       const visits=mode==="visits";
       const card=element("details");
@@ -77,6 +79,9 @@ export function deskEvents(panel,locale){
         why.add(new Option(t("Elige el motivo","Select reason"),""));
         for(const key in reasons)why.add(new Option(reasonName(key),key));
         form.append(element("p",money("0")+" · "+t("Suma una atención sin mover dinero. Omite nombres y datos clínicos.","Counts one visit without moving money. Omit patient and clinical data.")));
+        const hint=element("p",t("Para un código RP- usa Corregir, devolver o reprogramar → Usar una atención ya pagada. Este formulario también permite pagos anteriores registrados fuera del sistema.",
+          "For an RP- code open Correct, refund or reschedule → Use a prepaid visit. This form also accepts historical payments recorded elsewhere."));
+        hint.hidden=true;why.onchange=()=>{hint.hidden=why.value!=="prepaid";};form.append(hint);
         field("visitRef",t("Comprobante (opcional)","Voucher (optional)"),"text",48);
         field("authorizedBy",t("Autorizó (opcional)","Authorized by (optional)"));
         field("visitNote",t("Observaciones (opcional)","Notes (optional)"),"text",500);
@@ -106,7 +111,8 @@ export function deskEvents(panel,locale){
           const response=await fetch(path,{method:"POST",headers:{"content-type":"application/json","idempotency-key":pending.id},body:payload});
           if(version!==revision)return;
           if(!response.ok){
-            status.textContent=response.status===409?t("El registro o saldo cambió. Verifica antes de repetir.","Record or balance changed. Check before retrying."):fail();
+            const info=await response.json().catch(()=>({}));
+            status.textContent=info.code==="TICKET_UNAVAILABLE"?t("Código ya utilizado, de otra caja o actividad, o día cerrado.","Used code, different account or service, or closed day."):response.status===409?t("El registro o saldo cambió. Verifica antes de repetir.","Record or balance changed. Check before retrying."):fail();
             return;
           }
           pending=null;
@@ -169,6 +175,9 @@ export function deskEvents(panel,locale){
         late.parentElement.hidden=!late.required;
         void load();
       };
+      if(visits)document.querySelector("#entry")?.addEventListener("visit-changed",()=>{
+        if(version===revision&&card.open)void load();
+      },{signal:controller.signal});
       card.ontoggle=()=>{if(card.open)void load();};
       if(!visits)document.querySelector("#entry")?.addEventListener("entry-saved",()=>{
         if(version===revision&&card.open)void load();

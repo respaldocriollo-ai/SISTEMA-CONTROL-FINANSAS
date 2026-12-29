@@ -195,3 +195,17 @@ test("payment detail separates applied credit from cash, including full credit a
     assert.equal(day.methods.find((line:{method:string})=>line.method==="credit_applied").incomeMinor,"500");
   } finally {sql.close();}
 });
+
+test("a deferred sale keeps the money and counts only the fulfilled prepaid visit",async()=>{
+  const report=await read();
+  report.attendances[0].isDeferred=true;
+  const chosen=new Set([first]);
+  for(const file of [buildCashCutFile(report,"es","pdf",chosen),buildCashCutShareFile(report,"es",chosen)]){
+    const pdf=await file.text();
+    for(const label of ["Total con detalle | 4","Pagadas vigentes | 0","Pagadas antes | 1","Reprogramada","30.00 USD"])
+      assert.ok(contains(pdf,label),label);
+  }
+  const sheet=await buildCashCutFile(report,"es","xlsx",chosen).text();
+  assert.ok(sheet.includes("Reprogramada"));
+  assert.match(sheet,/<c r="V2"><v>0<\/v>/);
+});

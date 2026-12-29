@@ -73,7 +73,16 @@ export function extendCash(words, {role, kind, es, rights}) {
       "Redeem in the same account. Enter the full service price, choose Cash → Change and credit → Apply prior credit, enter the amount to apply and code. Collect only the difference.")
   );
   words.activity = [words.activity[0], [
-    ...(income ? [t("Sin cobro hoy · Selecciona caja, fecha, actividad y motivo. Para el personal o familiares usa su opción. Añade un comprobante u observación si corresponde y guarda. No registres otro ingreso.",
+    ...(income ? [
+    t("¿Cambió un cobro de hoy? Antes del cierre, abre Corregir, devolver o reprogramar. Elige la caja y pulsa Ver cobros. Verifica hora, rubro, importe, método y si se emitió factura, incluso fuera de Finansas.",
+      "Did a payment change today? Before closing, open Correct, refund or reschedule. Choose the account and view payments. Verify time, service, amount, method and any invoice, including external ones."),
+    t("Sin factura, elige Cambiar método de pago si ya verificaste el nuevo pago y devolviste el anterior. Si se retiró y reintegraste todo por los mismos medios, elige Anular y devolver todo. Escribe el motivo y confirma. El sistema no mueve dinero en el banco.",
+      "Without an invoice, change the method after verifying the new payment and returning the old one. If the person left and you returned everything by the original methods, cancel and refund in full. Enter the reason and confirm. This does not move funds at the bank."),
+    t("Si conserva el pago, elige Reprogramar sin devolver. Con factura es la única opción. Añade el motivo sin datos clínicos y, si la sabes, la nueva fecha. Escribe una anotación, por ejemplo Turno A-042. Se guarda junto al código en Códigos de consulta.",
+      "If keeping the payment, reschedule without refund. This is the only option for an invoiced visit. Enter a reason without medical details and the new date if known. Enter a label such as Booking A-042. It is saved in Visit codes."),
+    t("Cuando regrese, abre Códigos de consulta. Busca la anotación, verifica a quién corresponde y pulsa Usar este código. Verifica el rubro y registra solo cuando se atendió. Se cuenta una vez a cero. Evita duplicarla como cortesía. En el conteo manual incluye solo atenciones realizadas.",
+      "On return, open Visit codes. Look up the label, verify the booking and select Use this code. Record it only when provided. It counts once with zero collected. Avoid recording a courtesy as well. Include only completed visits in the manual count."),
+    t("Sin cobro hoy · Selecciona caja, fecha, actividad y motivo. Para el personal o familiares usa su opción. Añade un comprobante u observación si corresponde y guarda. No registres otro ingreso.",
       "No collection today · Select account, date, service and reason. Choose Staff or Family member as applicable. Optionally enter a voucher or note and save. Do not post another payment."),
     t("Para devolver dinero abre Cambio por devolver. Elige la caja, busca la referencia y comprueba el vale. Tras entregar el efectivo, escribe cuánto entregaste y confirma. El saldo pendiente se reduce sin registrar un gasto.",
       "To refund cash open Change owed. Choose the account, find and check the ticket. Return cash, enter how much you returned and confirm. The balance falls without posting an expense.")] : []),
@@ -118,6 +127,9 @@ export function extendCash(words, {role, kind, es, rights}) {
 }
 
 export const cashQuestions = [
+  {key:"reception",income:true,
+    es:["¿Se retiró después de pagar?","En Revisar cobros comprueba la factura y escribe el motivo. Si no hay factura y ya devolviste todo, anula. Si guardas el pago, reprograma con una anotación. Al regresar búscala en Códigos de consulta y confirma el uso una vez atendida la persona."],
+    en:["Left after paying?","Review payments, check for an invoice and enter the reason. Without an invoice, cancel after returning all funds. If keeping the payment, reschedule and add a label. Find it in Visit codes on return and confirm after the visit."]},
   {key:"reception",
     es:["¿Cómo dejo 40 para mañana?","Al cerrar cuenta todo. En Al terminar el día selecciona Dejar un fondo y escribe 40. Entrega lo que indica el resumen. El titular revisa el reparto. Al abrir cuenta el dinero y confirma si coincide."],
     en:["How do I leave 40 for tomorrow?","Count all cash at close. Choose Leave a float and enter 40. Hand over the displayed amount for manager review. At opening count cash and confirm if it matches."]},

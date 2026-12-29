@@ -118,3 +118,7 @@ Si usaste Telegram con otro usuario de Finansas, primero [desvincúlalo desde es
 6. Con **Consultar resúmenes** habilitado, pide «¿Cuánto gastamos esta semana?» o toca **Ver resumen** y selecciona espacio y período. El resultado muestra ingresos, gastos y resultado del espacio en su moneda. Semana empieza en lunes. Mes pasado y semana pasada abarcan períodos completos. **Mi turno** se limita a tus propios registros vigentes de hoy por caja.
 
 Las frases se interpretan mediante reglas locales. Si hay dudas, elige una opción del menú. Evita nombres de personas atendidas, datos clínicos y claves.
+
+### Revisar una atención pagada
+
+Entra al proyecto y abre **Registros → Atenciones → Corregir, devolver o reprogramar**. Revisa los cobros del profesional y del día correspondiente para consultar el motivo, la persona que hizo el ajuste y su fecha. Los titulares administradores pueden intervenir en cobros del equipo. Cada colaborador corrige solo sus cobros del acceso vigente. La anotación de un pago reprogramado queda disponible en **Códigos de consulta** para quien tenga permiso sobre esa caja y rubro, aunque haya cambiado el turno. Coteja la referencia con tu agenda antes de confirmar. [Guía con capturas](guia-cambios-atenciones.pdf).
