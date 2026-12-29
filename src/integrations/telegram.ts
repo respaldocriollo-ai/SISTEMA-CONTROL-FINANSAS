@@ -1,3 +1,5 @@
+import {understand,words} from "./telegram-intent.ts";
+import {selectedButton,shortcut,type MenuItem} from "./telegram-keyboard.ts";
 import { currencyDigits } from "../currency.ts";
 import { paymentLines, type paymentMethods } from "../domain/payment-splits.ts";
 
@@ -43,13 +45,15 @@ export interface TelegramState {
   lastMessageId:number;
   recent:readonly {updateId:number;expiresAt:number}[];
   draft?:Draft;
-  prompt?:{path:string;expiresAt:number};
+  prompt?:{path:string;expiresAt:number;method?:string;amount?:string};
+  menu?:MenuItem[];
 }
 export interface TelegramStep {
   state:TelegramState|null;
   code:"ignored"|"duplicate"|"stale"|"busy"|"help"|"denied"|"invalid"|"list"|"draft"|"expired"|"cancelled"|"proposal";
   reply?:string;
   buttons?:string[];
+  choices?:{kind:string;index:number;name:string}[];
   action?:TelegramAction;
 }
 
@@ -181,6 +185,19 @@ function range(args:string[],today:string) {
   if (args.length===1) {
     const period = args[0].toLowerCase();
     if (period==="hoy" || period==="today") return {from:today,to:today};
+    const date=(ms:number)=>new Date(ms).toISOString().slice(0,10);
+    if(period==="ayer" || period==="yesterday"){
+      const yesterday=date(Date.parse(today)-day);
+      return {from:yesterday,to:yesterday};
+    }
+    if(period==="lastmonth"){
+      const last=date(Date.parse(today.slice(0,8)+"01")-day);
+      return {from:last.slice(0,8)+"01",to:last};
+    }
+    if(period==="lastweek"){
+      const end=Date.parse(today)-((new Date(today).getUTCDay()+6)%7+1)*day;
+      return {from:date(end-6*day),to:date(end)};
+    }
     if (period==="mes" || period==="month") return {from:today.slice(0,8)+"01",to:today};
     if (period==="semana" || period==="week") {
       const start = Date.parse(today)-(new Date(today).getUTCDay()+6)%7*day;
@@ -344,14 +361,48 @@ export function telegramStep(ctx:TelegramContext,previous:TelegramState|null,upd
   const es=lang==="es";
   const books = projects(ctx,link);
   const prompt=current?.identity.scopeVersion===link.scopeVersion && current.prompt && current.prompt.expiresAt>ctx.now ? current.prompt : undefined;
-  const text=prompt && /^\d/.test(input.text) ? prompt.path+" "+input.text : input.text;
+  const selected=current && same(current.identity,link) && !/^(?:hola|menú|menu|ayuda|help|hello)$/i.test(input.text) ? selectedButton(current.menu,input.text) : undefined;
+  const raw=shortcut(input.text)??selected??input.text;
+  const pay=words(raw).replace(/^(?:con |por |en |by |with )/,"").replace(/^tarjeta (?:de )?/,"");
+  const methodNames=es?["Efectivo","Transferencia","Depósito","Crédito","Débito","Otro"]:["Cash","Transfer","Deposit","Credit card","Debit card","Other"];
+  const chosen=methodNames.find(name=>words(name)===pay);
+  const mixed=pay==="pago mixto" || pay==="split payment";
+  const methodTokenInput=chosen?.toLowerCase().replace(" ","_");
+  const simpleAmount=/^(?:(?:son|fueron|por|total) +)?(\d{1,13}(?:[.,]\d{1,4})?)$/i.exec(raw)?.[1];
+  if(prompt && !raw.startsWith("/") && ((chosen && !prompt.amount) || mixed || (simpleAmount && !prompt.method))){
+    const [kind,space,desk,item]=prompt.path.split(" ");
+    const income=!["/gasto","/expense"].includes(kind);
+    const b=unique(books,b=>b.alias===space && (income?incomeAllowed(b):expenseAllowed(b)));
+    if(!b || !b.accounts.some(a=>visible(a) && a.alias===desk && a.kind==="cash") ||
+      !b.accounts.some(a=>visible(a) && a.alias===item && a.kind===(income?"income":"expense")) || (mixed && !income))
+      return {state,code:"denied",reply:w.denied};
+    if(simpleAmount){
+      const valid=parseAmount(simpleAmount,b.currency);
+      state.prompt={path:prompt.path,expiresAt:prompt.expiresAt,amount:valid?simpleAmount:undefined};
+      return {state,code:"list",buttons:[...methodNames,w.cancel],reply:valid?
+        display(valid,b.currency,lang)+(es?" · Elige el método de pago.":" · Choose the payment method."):
+        (es?"Escribe un importe válido mayor que cero.":"Enter a valid positive amount.")};
+    }
+    state.prompt={path:prompt.path,expiresAt:prompt.expiresAt,method:methodTokenInput};
+    return {state,code:"list",buttons:[w.cancel],reply:mixed?
+      (es?"Escribe total y partes. Ejemplo 35 efectivo 15 transferencia 20.":"Enter the total and parts. Example 35 cash 15 transfer 20."):
+      chosen+" · "+b.currency+"\n"+(es?"¿Cuánto? Escribe solo el importe, por ejemplo 30 o 30,50.":"How much? Enter just the amount, e.g. 30 or 30.50.")};
+  }
+  const amountInput=prompt?.amount && methodTokenInput ? prompt.amount+" "+methodTokenInput :
+    simpleAmount && prompt?.method ? simpleAmount+" "+prompt.method : raw;
+  const text=prompt && /^\d/.test(amountInput) ? prompt.path+" "+amountInput : raw;
   const page=/^\/(?:mas|more) ([1-9]\d?) (\/(?:ingreso|income|visit|atenci[oó]n|expense|gasto|pagos|payments|summary|resumen|turno|shift)(?: [a-z0-9_-]{1,32}){0,2})$/.exec(text);
   const [verb,...args] = (page?.[2]??text).split(/ +/);
   let command = verb.toLowerCase();
-  const reject = (code:"invalid"|"denied"|"expired"):TelegramStep=>({state,code,reply:w[code]});
+  const reject = (code:"invalid"|"denied"|"expired"):TelegramStep=>{
+    if(prompt && code==="invalid" && /^\d/.test(raw)){
+      state.prompt=prompt;
+      return {state,code,buttons:[w.cancel],reply:es?"Revisa el importe y el método. Usa un valor mayor que cero y vuelve a intentarlo.":"Check amount and method. Try a positive amount."};
+    }
+    return {state,code,reply:w[code]};
+  };
   const proposal = (action:TelegramAction):TelegramStep=>({state,code:"proposal",action});
 
-  const question=/^¿?(?:cu[aá]nto gast[eé]|cu[aá]nto gastamos|how much did i spend) (hoy|esta semana|este mes|today|this week|this month)\??$/i.exec(text);
   const quick=/^(?:gast[eé]|spent) (\d+(?:[.,]\d+)?) (?:en|on) (.{1,70}) (?:con|en|by) ([\p{L}_]+)$/iu.exec(text);
   // A single named category and desk must match in exactly one authorized space.
   // Never treat an unrecognized category or patient name as a journal note.
@@ -366,15 +417,33 @@ export function telegramStep(ctx:TelegramContext,previous:TelegramState|null,upd
     }).filter(item=>item.cash && item.category);
     const [selected]=matches;
     if(matches.length!==1 || !selected.cash || !selected.category || !methods.has(method.toLowerCase()))
-      return {state,code:"invalid",reply:es?"Elige caja y rubro con /atencion o /ingreso. No escribas datos personales.":"Choose account and category with /visit or /income. Avoid personal data."};
+      return {state,code:"invalid",reply:es?"Vuelve al menú y elige Registrar atención o Registrar venta o ingreso. No escribas datos personales.":"Choose account and category with /visit or /income. Avoid personal data."};
     command=/^(visit|atenci[oó]n)$/i.test(type)?(es?"/atencion":"/visit"):(es?"/ingreso":"/income");
     args.splice(0,args.length,selected.b.alias,selected.cash.alias,selected.category.alias,amount,method);
   }
-  if(question){
+  const natural=!text.startsWith("/") && !collection && !quick;
+  const {intent,period}=natural ? understand(text) : {intent:"unknown" as const,period:undefined};
+  const greeting=intent==="menu";
+  const wantsReport=intent==="summary";
+  const guide=natural && intent==="help";
+  if(natural && prompt && ["unknown","help","menu"].includes(intent))state.prompt=prompt;
+  if(wantsReport && books.some(reportAllowed)){
     const b=unique(books,reportAllowed);
-    if(!b)return {state,code:"invalid",reply:es?"Consulta /ayuda para ver tus opciones.":"Check /help for available options."};
-    command="/summary";
-    args.splice(0,args.length,b.alias,question[1].toLowerCase().split(" ").at(-1)!);
+    command=es?"/resumen":"/summary";
+    args.length=0;
+    if(b){
+      args.push(b.alias);
+      if(period)args.push(period);
+    }
+  } else if(natural){
+    const options={
+      income:["/ingreso","/income"],visit:["/atencion","/visit"],expense:["/gasto","/expense"],
+      shift:["/turno","/shift"],payments:["/pagos","/payments"],projects:["/proyectos","/projects"]
+    };
+    if(Object.hasOwn(options,intent)){
+      command=options[intent as keyof typeof options][es?0:1];
+      args.length=0;
+    }
   }
   if(quick){
     delete state.draft;
@@ -383,11 +452,12 @@ export function telegramStep(ctx:TelegramContext,previous:TelegramState|null,upd
     const category=b && unique(b.accounts,a=>a.kind==="expense" && visible(a) &&
       [a.alias,a.name.toLowerCase()].includes(quick[2].toLowerCase()));
     if(!b || !cash || !category || !methods.has(quick[3].toLowerCase()))
-      return {state,code:"invalid",reply:es?"Elige espacio, caja, rubro y método con /gasto. Distingue crédito y débito.":"Use /expense to choose workspace, account, category and method. Specify credit or debit."};
+      return {state,code:"invalid",reply:es?"Vuelve al menú y selecciona Registrar compra o gasto. Distingue crédito y débito.":"Use /expense to choose workspace, account, category and method. Specify credit or debit."};
     command=es?"/gasto":"/expense";
     args.splice(0,args.length,b.alias,cash.alias,category.alias,quick[1],quick[3]);
   }
-  if (["/ayuda","/help","/start"].includes(command)) {
+  const conversational=natural && !command.startsWith("/");
+  if (conversational || ["/ayuda","/help","/start"].includes(command)) {
     const help=[w.help];
     if (books.some(expenseAllowed)) {
       help.push(w.expenses,es?"Gasto rápido · Gasté 5 en Taxi con efectivo":"Quick expense · Spent 5 on Taxi by cash");
@@ -409,6 +479,27 @@ export function telegramStep(ctx:TelegramContext,previous:TelegramState|null,upd
     if(books.some(reportAllowed))buttons.push(es?"/resumen":"/summary");
     if(books.some(paymentsAllowed))buttons.push(es?"/pagos":"/payments");
     if(!books.length) help.push(es?"Guarda los permisos del espacio en Mi Telegram.":"Save workspace permissions in My Telegram.");
+    if(conversational){
+      const message=wantsReport
+        ? (es?"Tu acceso actual no permite consultar resúmenes.":"Summary access is not enabled for this chat.")
+        : greeting ? (es?"¡Hola! ¿Qué quieres hacer?":"Hello! What would you like to do?")
+        : guide ? (es?"Elige una tarea. Te guiaré paso a paso.":"Choose a task. I’ll guide you step by step.")
+        : intent==="ambiguous" ? (es?"¿Qué quieres registrar primero?":"What would you like to record first?")
+        : (es?"Necesito un poco más de información. Elige una opción o toca ayuda.":"I need a little more information. Choose an option or tap Help.");
+      const next=books.length
+        ? (es?"Toca una opción o cuéntame qué necesitas.":"Tap an option or tell me what you need.")
+        : (es?"En Finansas abre Mi Telegram, elige el espacio y guarda los permisos disponibles.":"Open My Telegram in Finansas, choose the workspace and save available permissions.");
+      const examples=guide?[
+        ...(books.some(expenseAllowed)?[es?"«Hice una compra» para registrar un gasto.":"“I bought something” records an expense."]:[]),
+        ...(books.some(incomeAllowed)?[es?"«Hice una venta» para un cobro. «Atendí a alguien» también cuenta una atención.":"“I made a sale” for income. “Record visit” also counts a visit."]:[]),
+        ...(books.some(reportAllowed)?[es?"«¿Cuánto gasté esta semana?» para ver el resumen.":"“How much did I spend this week?” for a summary."]:[]),
+        ...(books.some(shiftAllowed)?[es?"«Mi turno» para ver tus registros de hoy.":"“My shift” to see today’s entries."]:[]),
+        es?"No envíes datos personales ni claves.":"Never send personal details or passwords."
+      ]:[];
+      buttons.push(es?"/ayuda":"/help");
+      if(state.draft || prompt)buttons.push(w.cancel);
+      return {state,code:"help",buttons,reply:[message,...examples,...(greeting||wantsReport||!books.length?[next]:[])].join("\n")};
+    }
     buttons.push(w.cancel);
     return {state,code:"help",buttons,reply:help.join("\n")};
   }
@@ -457,20 +548,29 @@ export function telegramStep(ctx:TelegramContext,previous:TelegramState|null,upd
   if (!(expense || income || report || payments || cash || categories)) return reject("invalid");
   const allowed=own?shiftAllowed:payments?paymentsAllowed:report?reportAllowed:income?incomeAllowed:expenseAllowed;
   const path=[command,...args.slice(0,3)].join(" ");
+  const reviewButtons=(confirm:string)=>input.text.startsWith("/") ? [chooseAmount,confirm,w.cancel] :
+    [es?"Revisa el detalle. Para guardar, toca Confirmar.":"Review the details. Tap Confirm to save."];
   const chooseAmount=es?"Vuelve a pulsar la selección para cambiar el importe.":"Tap the selection again to change the amount.";
   function choices(rows:readonly Alias[],label:string):TelegramStep {
     const offset=Number(page?.[1]??0)*12;
     const options=rows.slice(offset,offset+12);
-    if(!options.length)return reject("denied");
+    if(!options.length)return {state,code:"denied",reply:args.length ? label+" · "+w.empty+" "+
+      (es?"Revisa la configuración del espacio en Finansas.":"Check workspace settings in Finansas.") :
+      w.denied+" "+(es?"Revisa los permisos en Mi Telegram.":"Check permissions in My Telegram.")};
     const hint=rows.length>offset+12 ? (es?"/mas ":"/more ")+(offset/12+1)+" "+path:"";
-    return {state,code:"list",reply:[label,...options.map(a=>a.alias+" · "+a.name),hint].filter(Boolean).join("\n"),
+    const kind=!args.length?(es?"Espacio":"Workspace"):label;
+    const choices=options.map((a,index)=>({kind,index:offset+index+1,name:a.name}));
+    const task=expense?(es?"Compra o gasto":"Purchase or expense"):visit?(es?"Atención":"Visit"):
+      income?(es?"Venta o ingreso":"Sale or income"):own?(es?"Mi turno":"My shift"):payments?w.paymentTitle:(es?"Resumen":"Summary");
+    return {state,code:"list",choices,reply:[task+" · "+label,...choices.map(a=>a.index+" · "+a.name)].join("\n"),
       buttons:[...options.map(a=>path+" "+a.alias),...(hint?[hint]:[]),w.cancel]};
   }
-  if(!args.length)return choices(books.filter(allowed),w.project);
+  if(!args.length)return choices(books.filter(allowed),report ?
+    (es?"¿De qué espacio quieres el resumen?":"Which workspace should I summarize?"):w.project);
   const book = unique(books,b=>b.alias===args[0].toLowerCase());
   if (!book || !allowed(book)) return reject("denied");
-  if(report && args.length===1)return {state,code:"list",reply:book.name+" · "+w.date,
-    buttons:(es?["hoy","semana","mes"]:["today","week","month"]).map(p=>path+" "+p)};
+  if(report && args.length===1)return {state,code:"list",reply:book.name+" · "+(es?"Elige el período. El resumen incluye ingresos, gastos y resultado.":"Choose a period for income, expenses and net result."),
+    buttons:(es?["hoy","semana","mes","ayer","lastweek","lastmonth"]:["today","week","month","yesterday","lastweek","lastmonth"]).map(p=>path+" "+p)};
   if((payments || expense || income) && args.length===1)
     return choices(book.accounts.filter(a=>visible(a)&&a.kind==="cash"),w.account);
   if((expense || income) && args.length===2){
@@ -508,8 +608,8 @@ export function telegramStep(ctx:TelegramContext,previous:TelegramState|null,upd
   if (!account || !category || account.id===category.id) return reject("denied");
   if(args.length===3){
     state.prompt={path,expiresAt};
-    return {state,code:"list",buttons:[w.cancel],reply:[book.name,account.name,category.name,book.currency,
-      es?"Escribe importe y método, por ejemplo 35 efectivo. Sin datos personales.":"Enter amount and method, e.g. 35 cash. No personal details.",
+    return {state,code:"list",buttons:[...methodNames,...(income?[es?"Pago mixto":"Split payment"]:[]),w.cancel],reply:[book.name,account.name,category.name,book.currency,
+      es?"Toca el método y después escribe el importe. También puedes escribir 35 efectivo. Sin datos personales.":"Tap the method and then enter the amount. Or type 35 cash. No personal details.",
       income?(es?"Mixto · 35 efectivo 15 transferencia 20":"Split · 35 cash 15 transfer 20"):""].filter(Boolean).join("\n")};
   }
   if(args.length<5)return reject("invalid");
@@ -526,7 +626,10 @@ export function telegramStep(ctx:TelegramContext,previous:TelegramState|null,upd
       lines.push({accountId:account.id,amountMinor:part,method:way});
     }
     if(!paymentLines(lines,account.id,amountMinor))
-      return {state,code:"invalid",reply:es?"Revisa la suma y evita métodos repetidos. Vuelve a elegir la caja.":"Check total and duplicate methods. Select the account again."};
+      {
+        if(prompt && /^\d/.test(raw))state.prompt=prompt;
+        return {state,code:"invalid",reply:es?"Revisa la suma y evita métodos repetidos. Intenta de nuevo.":"Check total and duplicate methods. Try again."};
+      }
     const confirmAccount=multipleCashDesks(book);
     state.draft={...base,kind:"draft",account:account.name,category:category.name,grantId:book.grantId,
       projectAlias:book.alias,accountAlias:account.alias,categoryAlias:category.alias,confirmAccount,
@@ -536,7 +639,7 @@ export function telegramStep(ctx:TelegramContext,previous:TelegramState|null,upd
     return {state,code:"draft",buttons:[confirm,path,w.cancel],
       reply:[visit?(es?"Una atención":"One visit"):w.income,book.name,account.alias+" · "+account.name,category.name,today,
         ...lines.map(l=>w[l.method]+" · "+display(l.amountMinor,book.currency,lang)),
-        "Total · "+display(amountMinor,book.currency,lang),chooseAmount,confirm,w.cancel].join("\n")};
+        "Total · "+display(amountMinor,book.currency,lang),...reviewButtons(confirm)].join("\n")};
   }
   const note = args.slice(5).join(" ");
   if (mixedPayment(methodToken,note))return {state,code:"invalid",reply:w.mixed};
@@ -550,7 +653,7 @@ export function telegramStep(ctx:TelegramContext,previous:TelegramState|null,upd
   const reply = [w.draft,w.project+" · "+book.alias+" · "+book.name,
     w.account+" · "+account.alias+" · "+account.name,w.category+" · "+category.alias+" · "+category.name,
     w.date+" · "+today,w.amount+" · "+display(amountMinor,book.currency,lang),w.method+" · "+w[method],
-    note ? w.note+" · «"+note+"»" : "",w.review,chooseAmount,
-    w.confirm+" "+input.id+(confirmAccount?" "+account.alias:""),w.cancel].filter(Boolean).join("\n");
+    note ? w.note+" · «"+note+"»" : "",w.review,
+    ...reviewButtons(w.confirm+" "+input.id+(confirmAccount?" "+account.alias:""))].filter(Boolean).join("\n");
   return {state,code:"draft",reply,buttons:[w.confirm+" "+input.id+(confirmAccount?" "+account.alias:""),path,w.cancel]};
 }

@@ -418,3 +418,78 @@ test("new menus page through allowed aliases and keep reader and cashier roles s
   assert.equal(step("/income tienda caja i1 30 cash note",null,107,english).state?.draft,undefined);
   assert.equal(step("/income tienda caja i1 30 cash",null,108,english).state?.draft?.body.attendanceRecord,false);
 });
+
+test("ordinary text guides the linked user without choosing a project, posting or revealing unauthorized options",()=>{
+  const another={...book,id:"two",alias:"local",name:"Local"};
+  const multiple={...ctx,books:[book,another,{...another,id:"other",alias:"hidden",name:"Hidden",canReport:false}]};
+  for(const text of ["Resumen de gastos","¿Cuánto gastamos hoy?","Quiero un resumen de todo"]){
+    const result=step(text,null,101,multiple);
+    assert.equal(result.action,undefined);
+    assert.deepEqual(result.buttons,["/resumen tienda","/resumen local","/cancelar"]);
+    assert.doesNotMatch(result.reply!,/Hidden/);
+  }
+  const cashier=access({role:"cashier",canReport:false,canShift:true,grantId:"g"});
+  const denied=step("resumen de gastos",null,101,cashier);
+  assert.equal(denied.action,undefined);
+  assert.ok(denied.buttons?.includes("/turno"));
+  assert.doesNotMatch(JSON.stringify(denied.buttons),/resumen|pagos/);
+  const english={...ctx,link:{...link,language:"en" as const}};
+  assert.match(step("Hello",null,102,english).reply!,/Hello/);
+  assert.deepEqual(step("Expense summary",null,103,english).buttons,["/summary tienda today","/summary tienda week","/summary tienda month","/summary tienda yesterday","/summary tienda lastweek","/summary tienda lastmonth"]);
+  const pending=draft();
+  for(const text of ["Hola","sí","confirma el gasto","Quiero un resumen"]){
+    const answer=step(text,pending,101);
+    assert.equal(answer.action,undefined);
+    assert.deepEqual(answer.state?.draft,pending.draft);
+  }
+  const selecting=step("/gasto tienda caja papel");
+  const help=step("Hola",selecting.state,101);
+  assert.deepEqual(help.state?.prompt,selecting.state?.prompt);
+  assert.equal(step("5 efectivo",help.state,102).code,"draft");
+});
+
+test("natural requests distinguish recording from asking, with no unconfirmed posting",()=>{
+  const enabled=access({canIncome:true,canShift:true});
+  for(const [verb,phrases] of Object.entries({
+    gasto:["Estoy haciendo una compra","Anótame un egreso de 40 dólares","Pagué la luz","Hoy compré materiales","Quisiera que registres mis gastos","I bought supplies"],
+    ingreso:["Te cuento, estoy haciendo una venta","Hoy vendí unas cosas","Acabo de recibir un ingreso","Me pagaron en efectivo","I made a sale"],
+    atencion:["Atendí a alguien","Hay que anotar una consulta","Registramos una atención","Record a visit"],
+    turno:["¿Cuántas atenciones llevo?","Necesito cuadrar mi caja","Revisemos mi turno"],
+    pagos:["¿Cómo se distribuyen los cobros por método de pago?","Ver formas de pago"]
+  })){
+    for(const phrase of phrases){
+      const result=step(phrase,null,101,enabled);
+      assert.ok(result.buttons?.includes("/"+verb+" tienda"),phrase);
+      assert.equal(result.action,undefined);
+      assert.equal(result.state?.draft,undefined);
+    }
+  }
+  for(const phrase of ["Hola!","no registres la venta","quiero anotar una venta y una compra","sí","confirmar","Confirmar · 100","no entiendo"]){
+    const result=step(phrase,draft(),101,enabled);
+    assert.equal(result.code,"help",phrase);
+    assert.ok(result.buttons?.includes("/gasto") && result.buttons.includes("/ingreso"));
+    assert.equal(result.action,undefined);
+  }
+});
+
+test("varied summary requests use local civil dates and ask about uncertain periods",()=>{
+  for(const [phrase,start,end] of [
+    ["¿Cómo nos fue hoy?","2026-01-04","2026-01-04"],
+    ["Me puedes decir CUÁNTO HE GASTADO esta semana por favor","2025-12-29","2026-01-04"],
+    ["Dame el balance del mes pasado","2025-12-01","2025-12-31"],
+    ["¿Y ayer?","2026-01-03","2026-01-03"],
+    ["¿Cuánto vendimos la semana pasada?","2025-12-22","2025-12-28"],
+    ["Quiero ver lo que entró y salió este mes","2026-01-01","2026-01-04"],
+    ["Show me last month's expenses","2025-12-01","2025-12-31"]
+  ]){
+    const {action}=step(phrase);
+    assert.ok(action?.kind==="summary",phrase);
+    assert.equal(action.from,start,phrase);
+    assert.equal(action.to,end,phrase);
+  }
+  for(const phrase of ["Quiero ver mis gastos","Lo gastado desde ayer","Resumen de hoy y ayer","Cuánto ingresó hace 2 semanas"]){
+    const result=step(phrase);
+    assert.equal(result.action,undefined,phrase);
+    assert.ok(result.buttons?.includes("/resumen tienda hoy"),phrase);
+  }
+});

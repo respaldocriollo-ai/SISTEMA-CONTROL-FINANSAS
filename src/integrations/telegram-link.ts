@@ -78,8 +78,8 @@ async function handleStart(db:Database,secret:string,update:Record<string,unknow
   if(!token){
     if(!commands)return;
     const text=start.spanish
-      ? "En Finansas, abre Mi Telegram → Vincular Telegram. Usa el QR o enlace, pulsa Iniciar y confirma los 8 dígitos solo en Finansas. Guarda los permisos de cada espacio. Si ya lo hiciste, pulsa /ayuda o /proyectos."
-      : "In Finansas, open My Telegram → Link Telegram. Use the QR or link, tap Start and confirm the 8 digits only in Finansas. Save permissions for each workspace. Already linked? Tap /help or /projects.";
+      ? "En Finansas, abre Mi Telegram → Vincular Telegram. Usa el QR o enlace, pulsa Iniciar y confirma los 8 dígitos solo en Finansas. Guarda los permisos de cada espacio. Si ya lo hiciste, pulsa Menú."
+      : "In Finansas, open My Telegram → Link Telegram. Use the QR or link, tap Start and confirm the 8 digits only in Finansas. Save permissions for each workspace. Already linked? Tap Menu.";
     return {method:"sendMessage",chat_id:chatId,text,protect_content:true,...navigation(start.spanish)};
   }
   const scopeHash=await digest(secret,"rate:"+chatId);
@@ -108,7 +108,10 @@ async function handleStart(db:Database,secret:string,update:Record<string,unknow
   const text=claimed.language==="es"
     ? "Código de vinculación: "+code+". Escríbelo únicamente en tu perfil de Finansas si tú iniciaste la solicitud. No lo compartas."
     : "Link code: "+code+". Enter it only in your Finansas profile if you started this request. Do not share it.";
-  return {method:"sendMessage",chat_id:chatId,text,protect_content:true};
+  const es=claimed.language==="es";
+  const next=es?"Después de confirmar el vínculo y guardar los permisos en Finansas, toca Menú.":"After confirming the link and saving permissions in Finansas, tap Menu.";
+  return {method:"sendMessage",chat_id:chatId,text:commands?text+"\n"+next:text,protect_content:true,
+    ...(commands?navigation(es):{})};
 }
 
 // Recheck a web session at the database boundary, including the confirmation

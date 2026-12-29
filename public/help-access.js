@@ -41,16 +41,22 @@ export function extendAccess(words, {role, es, rights}) {
   if (manager || role === "reader" || role === "cashier") put("telegram", ["Conectar mi chat privado de Telegram", [
     "En Mi Telegram pulsa Vincular Telegram. Escanea el QR o abre el enlace y pulsa Iniciar en el chat privado.",
     "En cinco minutos, escribe en Finansas los ocho dígitos que envió el bot y pulsa Confirmar vínculo. Si venció la solicitud, actualiza el estado y genera otra.",
-    "Asigna un alias a cada espacio y activa solo los permisos necesarios. Escribe /ayuda en el chat para consultar las acciones disponibles.",
+    "Asigna un alias a cada espacio y activa solo los permisos necesarios. Guarda los permisos. Envía Hola para abrir los botones o toca Ayuda para ver ejemplos. Si ocultaste el teclado, toca el icono del teclado del bot junto al espacio para escribir.",
+    ...(role==="cashier" ? [] : ["Para ver tus gastos activa Consultar resúmenes. Envía «Resumen de gastos», elige el espacio si tienes varios y toca el período. Prueba también «¿Cuánto gasté la semana pasada?»."]),
     ...(role === "reader" ? ["Habilita los reportes del espacio para consultar su resumen."] :
-      ["Antes de confirmar un movimiento revisa el espacio, la caja, el importe y el método de pago. Si hay un error, usa /cancelar."]),
+      ["Según tus permisos, elige Registrar compra o gasto, Registrar venta o ingreso, o Registrar atención. Solo la atención cuenta una visita. Mi turno muestra tus registros de hoy por caja si lo tienes habilitado.",
+       "Toca el espacio, la caja, el rubro y el método de pago. Escribe el importe. Si el cobro es mixto, toca Pago mixto y sigue el ejemplo.",
+       "Revisa la vista previa. Toca Confirmar para guardar, Cambiar importe o método para corregir o Cancelar para descartar. El borrador dura cinco minutos."]),
     "Nunca envíes datos personales o clínicos ni claves al bot. Si pierdes el teléfono, desvincula Telegram y protege tu cuenta antes de volver a conectarla."
   ]], ["Connect my private Telegram chat", [
     "In My Telegram, select Link Telegram. Scan the QR code or open the link and press Start in the private chat.",
     "Within five minutes, enter the eight digits sent by the bot in Finansas and confirm the link. If it expires, refresh the status and start again.",
-    "Assign an alias to each workspace and enable only the permissions you need. Send /help in the chat to see available actions.",
+    "Assign an alias to each workspace and enable only the permissions you need. Save permissions. Send Hello for buttons or tap Help for examples. If the buttons are hidden, tap the bot keyboard icon by the message box.",
+    ...(role==="cashier" ? [] : ["To review expenses, turn on View summaries. Send “Expense summary”, choose a workspace if you have several, then tap a period. You can also ask “How much did I spend last week?”"]),
     ...(role === "reader" ? ["Enable reports for the workspace to view its summary."] :
-      ["Check the workspace, register, amount and payment method before confirming an entry. If something is wrong, use /cancel."]),
+      ["Depending on permissions, choose Record purchase or expense, Record sale or income, or Record visit. Only Record visit counts a visit. My shift shows your own entries today by account when enabled.",
+       "Tap a workspace, cash account, category and payment method. Enter the amount. For split income tap Split payment and follow the example.",
+       "Check the preview. Tap Confirm to save, Change amount or method to correct or Cancel to discard. Drafts expire after five minutes."]),
     "Never send personal or medical data or passwords to the bot. If you lose your phone, unlink Telegram and secure your account before linking again."
   ]]);
 

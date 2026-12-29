@@ -225,7 +225,7 @@ test("private /start offers safe navigation without binding, disclosing data or 
     const menu=(await webhook(data,secret,enabled)).body;
     assert.match(menu.text,/Mi Telegram/);
     assert.equal(menu.protect_content,true);
-    assert.deepEqual(menu.reply_markup.keyboard,[[{text:"/ayuda"},{text:"/proyectos"}]]);
+    assert.deepEqual(menu.reply_markup.keyboard,[[{text:"Menú"},{text:"Ayuda"}]]);
     assert.deepEqual(state(),before);
     Object.assign(data.message.from,{language_code:"en"});
     assert.match((await webhook(data,secret,enabled)).body.text,/My Telegram/);

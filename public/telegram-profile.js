@@ -4,7 +4,7 @@ import {apiFetch} from "./diagnostic-log.js";
 const copy = {
   es: {
     title:"Mi Telegram", scope:"El vínculo es personal. Solo puedes conectar tu propio chat privado con el bot de Finansas.",
-    pilot:"Este panel gestiona la conexión. Elige las acciones para cada espacio. Usa /ayuda en tu chat privado. No envíes datos personales.",
+    pilot:"Guarda los permisos de cada espacio. Escribe Hola en tu chat privado para ver los botones o toca Ayuda para ver ejemplos. No envíes datos personales.",
     disabled:"La integración con Telegram está desactivada en este entorno.",
     loading:"Consultando el vínculo…", saving:"Procesando…", unlinked:"Sin vincular.", linked:"Chat privado vinculado.",
     pending:"Pendiente de confirmación.", expired:"El enlace caducó. Actualiza el estado para empezar de nuevo.",
@@ -25,7 +25,7 @@ const copy = {
   },
   en: {
     title:"My Telegram", scope:"Your connection is personal. Only link your own private chat with the Finansas bot.",
-    pilot:"Manage your connection here. Choose actions for each workspace. Use /help in private chat. Avoid personal data.",
+    pilot:"Save permissions for each workspace. Send Hello in private chat for buttons or tap Help for examples. Avoid personal data.",
     disabled:"Telegram integration is disabled in this environment.",
     loading:"Checking connection…", saving:"Processing…", unlinked:"Not linked.", linked:"Private chat linked.",
     pending:"Awaiting confirmation.", expired:"The link expired. Refresh the status to start again.",
@@ -269,12 +269,12 @@ function createPermissions(panel,locale) {
     examples.replaceChildren();
     if (!scope?.alias || !(scope.expense || scope.report || scope.income || scope.shift)) return;
     const es = locale()==="es";
-    const alias = scope.alias;
-    const commands = es ? ["/ayuda","/proyectos"] : ["/help","/projects"];
-    if (scope.expense) commands.push(...(es ? ["/cuentas "+alias,"/rubros "+alias] : ["/accounts "+alias,"/categories "+alias]));
-    if (scope.income) commands.push(es ? "/atencion "+alias : "/visit "+alias,es ? "/ingreso "+alias : "/income "+alias);
-    if (scope.shift) commands.push(es ? "/turno "+alias : "/shift "+alias);
-    if (scope.report) commands.push(es ? "/resumen "+alias+" hoy" : "/summary "+alias+" today");
+    const commands = es ? ["Hola","Ayuda"] : ["Hello","Help"];
+    if (scope.expense) commands.push(es ? "Hice una compra" : "I made a purchase");
+    if (scope.income) commands.push(es ? "Atendí a alguien" : "Record a visit",es ? "Hice una venta" : "I made a sale");
+    if (scope.shift) commands.push(es ? "Mi turno" : "My shift");
+    if (scope.report) commands.push(es ? "¿Cuánto gasté esta semana?" : "How much did I spend this week?");
+    if (scope.report && scope.expense) commands.push(es ? "Ver métodos de pago" : "View payment methods");
     const label = document.createElement("strong");
     label.textContent = es ? "Prueba en tu chat privado según los permisos guardados" : "Try in your private chat with saved permissions";
     examples.append(label);

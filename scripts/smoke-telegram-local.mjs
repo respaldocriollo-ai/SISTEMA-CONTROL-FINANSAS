@@ -21,7 +21,7 @@ const env={PATH:process.env.PATH,HOME:dir,XDG_CONFIG_HOME:dir,WRANGLER_SEND_METR
   HTTP_PROXY:"http://127.0.0.1:1",HTTPS_PROXY:"http://127.0.0.1:1",NO_PROXY:"127.0.0.1,localhost,::1"};
 let server;
 try {
-  for(const name of ["src","shared","migrations","node_modules/@noble/hashes"]) cpSync(join(root,name),join(dir,name),{recursive:true});
+  for(const name of ["src","shared","public/loan-cycle.js","migrations","node_modules/@noble/hashes"]) cpSync(join(root,name),join(dir,name),{recursive:true});
   const write=(name,data)=>writeFileSync(join(dir,name),data,{mode:0o600});
   write("entry.ts",`globalThis.fetch=async()=>{throw new Error("Outbound fetch disabled in local test")};
     export {default,PasswordExecutor} from "./src/worker.ts";`);
@@ -86,6 +86,7 @@ try {
   await hook(1,"/start "+token,"invalid",403);
   const challenge=await hook(2,"/start "+token);
   assert.equal(challenge.protect_content,true);
+  assert.equal(challenge.reply_markup.keyboard[0][0].text,"Menú");
   const code=challenge.text.match(/\b\d{8}\b/)?.[0];
   assert.ok(code);
   assert.equal((await web(link+"/confirm","POST",{id:pending.id,code})).status,"linked");
@@ -125,6 +126,15 @@ try {
   assert.match(payments.text,/Transferencia.*5,25 USD/);
   assert.doesNotMatch(payments.text,/papel|Money|Goods/);
   assert.equal(payments.protect_content,true);
+  const greeting=await hook(15,"Hola");
+  assert.match(greeting.text,/Hola/);
+  assert.ok(greeting.reply_markup.keyboard.flat().some(b=>b.text==="Ver resumen"));
+  const requestSummary=await hook(16,"Q quiero que me ayudes con un resumen de los gastos ingresados hasta el momento");
+  const periods=requestSummary.reply_markup.keyboard.flat().map(b=>b.text);
+  assert.deepEqual(periods,["Hoy","Esta semana","Este mes","Ayer","Semana pasada","Mes pasado","Menú"]);
+  assert.match((await hook(17,periods[0])).text,/5,25 USD/);
+  assert.match((await hook(18,"Tengo otra pregunta")).text,/ayuda/);
+  assert.equal(await total(),"525");
   // A delegated cashier has two authorized desks in the same project. The owner's
   // third desk and report rights must not carry over to that independent chat.
   const cashier=(path,method="GET",body,status)=>request(path,method,body,
@@ -178,18 +188,35 @@ try {
   await measure("Selección",111,selected);
   const visit=await measure("Borrador",112,"35 efectivo 15 transferencia 20");
   const commit=visit.reply_markup.keyboard[0][0].text;
-  assert.equal(commit,"/confirmar 112 "+second);
-  assert.equal((await measure("Confirmación",113,commit)).text,"Ingreso registrado.");
+  assert.equal(commit,"Confirmar · 112");
+  const receipt=await measure("Confirmación",113,commit);
+  assert.equal(receipt.text,"Ingreso registrado.");
   assert.deepEqual(await measure("Reintento",113,commit),{ok:true});
-  const shift=await measure("Turno",114,"/turno puesto "+second);
+  const again=await chat(114,receipt.reply_markup.keyboard[0][0].text);
+  assert.match(again.text,/Second desk/);
+  assert.ok(again.reply_markup.keyboard.flat().some(b=>b.text==="Depósito"));
+  const shift=await measure("Turno",115,"/turno puesto "+second);
   assert.match(shift.text,/vigentes · 1/);
   assert.match(shift.text,/Cambio en efectivo · 5,50 USD/);
   assert.doesNotMatch(shift.text,/5,25 USD/);
-  assert.match((await chat(115,spend)).text,/confirmar 115/);
+  const tap=async(id,result,find)=>{
+    const key=result.reply_markup.keyboard.flat().find(b=>find.test(b.text));
+    assert.ok(key,String(find));
+    return chat(id,key.text);
+  };
+  const sale=await chat(200,"Buenas, estoy haciendo una venta");
+  const boxes=await tap(201,sale,/Local shop/);
+  const items=await tap(202,boxes,/Second desk/);
+  const methods=await tap(203,items,/Consultas/);
+  assert.match((await tap(204,methods,/Transferencia/)).text,/importe/);
+  const previewSale=await chat(205,"12,50");
+  assert.match(previewSale.text,/Transferencia · 12,50 USD/);
+  assert.match((await tap(206,previewSale,/Cancelar/)).text,/descartado/);
+  assert.match((await chat(207,spend)).text,/confirmar 207/);
   assert.equal((await web("books/one/cashiers/desk?familyId=home","DELETE")).status,"revoked");
-  await chat(116,"/confirmar 115 "+second);
-  assert.deepEqual(await chat(116,"/confirmar 115 "+second),{ok:true});
-  assert.doesNotMatch((await chat(117,"/cuentas puesto")).text??"",/Second desk|Money/);
+  await chat(208,"/confirmar 207 "+second);
+  assert.deepEqual(await chat(208,"/confirmar 207 "+second),{ok:true});
+  assert.doesNotMatch((await chat(209,"/cuentas puesto")).text??"",/Second desk|Money/);
   assert.equal(await total(),"1475");
 
   assert.match((await hook(22,draft)).text,/confirmar 22/);
@@ -197,7 +224,7 @@ try {
   assert.deepEqual(await hook(23,"/confirmar 22"),{ok:true});
   assert.deepEqual(await hook(24,"/resumen tienda hoy"),{ok:true});
   assert.equal(await total(),"1475");
-  console.log("Telegram local OK · vínculo, permisos, gasto confirmado una sola vez, resumen, dos cajas por alias, reintentos, retirada de asistente y desvinculación");
+  console.log("Telegram local OK · saludo, resumen guiado, texto libre, vínculo, permisos, gasto confirmado una sola vez, resumen, dos cajas por alias, reintentos, retirada de asistente y desvinculación");
 } finally {
   if(server && server.exitCode===null && !server.signalCode){
     const closed=once(server,"exit");

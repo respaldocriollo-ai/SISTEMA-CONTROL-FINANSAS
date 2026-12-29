@@ -122,7 +122,7 @@ export async function checkTelegramProfile(page) {
     assert.ok(await alias.evaluate(el=>el.readOnly));
     assert.ok(await expense.isChecked());
     const examples = panel.locator(".telegram-examples code");
-    assert.deepEqual(await examples.allTextContents(),["/ayuda","/proyectos","/cuentas hogar-1","/rubros hogar-1","/atencion hogar-1","/ingreso hogar-1","/turno hogar-1"]);
+    assert.deepEqual(await examples.allTextContents(),["Hola","Ayuda","Hice una compra","Atendí a alguien","Hice una venta","Mi turno"]);
     await page.setViewportSize({width:320,height:740});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     await page.setViewportSize({width:390,height:844});

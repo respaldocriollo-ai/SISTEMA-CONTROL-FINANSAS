@@ -1,3 +1,4 @@
+import {keyboard} from "./telegram-keyboard.ts";
 import {livePending, sendReceipt, TelegramRetry, type ReceiptTransport} from "./telegram-receipt.ts";
 import {tokenHash} from "../identity/crypto.ts";
 import type {Database} from "../database.ts";
@@ -14,7 +15,10 @@ function privateSender(update:Record<string,unknown>) {
   if (!m || chat?.type!=="private" || !from || chat.id!==from.id || from.is_bot!==false ||
       typeof chat.id!=="number" || !Number.isSafeInteger(chat.id) || chat.id<=0 ||
       typeof m.date!=="number" || !Number.isSafeInteger(m.date) || m.date<1 ||
-      typeof m.text!=="string" || !/^([/0-9]|atenci[oó]n |ingreso |visit |income |gast[eé] |spent |¿?cu[aá]nto |how much )/i.test(m.text) || m.text.startsWith("/start ") ||
+      // Command recognition belongs to telegramStep. Ordinary private text
+      // also needs a safe answer, without relaxing sender or forwarding checks.
+      typeof m.text!=="string" || !m.text.trim() || m.text.length>1024 || m.text.trimStart().startsWith("/start") ||
+      /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(m.text) ||
       Object.keys(m).some(k=>k.startsWith("forward_") || ["sender_chat","via_bot","edit_date",
         "business_connection_id","sender_business_bot","is_automatic_forward"].includes(k))) return;
   return chat.id;
@@ -28,8 +32,8 @@ function deliveryHash(update:Record<string,unknown>,chat:number) {
 type Snapshot={revision:number;state:string;pending:string|null;expires:number};
 
 export function navigation(spanish:boolean) {
-  const commands=spanish?["/ayuda","/proyectos"]:["/help","/projects"];
-  return {reply_markup:{keyboard:[commands.map(text=>({text}))],resize_keyboard:true,one_time_keyboard:true}};
+  const commands=spanish?["Menú","Ayuda"]:["Menu","Help"];
+  return {reply_markup:{keyboard:[commands.map(text=>({text}))],resize_keyboard:true,one_time_keyboard:false,is_persistent:true}};
 }
 
 function reply(chat_id:number,text:string,menu?:boolean) {
@@ -55,6 +59,8 @@ async function transition(db:Database,update:Record<string,unknown>,headers:Head
   const previous:TelegramState|null=saved && saved.expires>now ? JSON.parse(saved.state) : null;
   const step=telegramStep(context,previous,update);
   if(!step.state || ["ignored","busy","stale"].includes(step.code)) return;
+  const es=link.language==="es";
+  const markup=keyboard(step,es);
   let action=step.action;
   let revision=saved?.revision??0;
   // The state keeps the confirmation ID for deduplication. It can outlive the
@@ -92,9 +98,7 @@ async function transition(db:Database,update:Record<string,unknown>,headers:Head
   }
   if(!action) {
     if(!step.reply)return;
-    const menu=step.buttons?.map(text=>[{text}]);
-    return menu ? {...reply(chat,step.reply),reply_markup:{keyboard:menu,resize_keyboard:true,one_time_keyboard:true}}
-      : reply(chat,step.reply,link.language==="es");
+    return {...reply(chat,step.reply),reply_markup:markup};
   }
   const fresh=await telegramContext(db,chat,Date.now());
   let text:string|undefined;
@@ -126,12 +130,7 @@ async function transition(db:Database,update:Record<string,unknown>,headers:Head
     .bind(link.id,revision,action.expiresAt,link.id,link.scopeVersion,chat).run();
   if(!done.meta.changes || external) return;
   if(text && (action.kind==="income" || action.kind==="expense")){
-    // Repeat only the selection. A new amount and a new confirmation are mandatory.
-    const es=link.language==="es";
-    const verb=action.kind==="expense" ? (es?"/gasto":"/expense") :
-      action.body.attendanceRecord ? (es?"/atencion":"/visit") : (es?"/ingreso":"/income");
-    const repeat=[verb,action.projectAlias,action.accountAlias,action.categoryAlias].join(" ");
-    return {...reply(chat,text),reply_markup:{keyboard:[[{text:repeat}],[{text:es?"/ayuda":"/help"}]],resize_keyboard:true,one_time_keyboard:true}};
+    return {...reply(chat,text),reply_markup:markup};
   }
-  return reply(chat,text??(link.language==="es"?"No se pudo confirmar la operación. Revisa el diario.":"Could not confirm the operation. Check the journal."));
+  return reply(chat,text??(link.language==="es"?"No se pudo confirmar la operación. Revisa el diario.":"Could not confirm the operation. Check the journal."),es);
 }

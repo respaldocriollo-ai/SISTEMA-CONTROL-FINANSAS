@@ -470,20 +470,26 @@ test("guided private visit, mixed collection, shift isolation, repeat delivery a
     const projects=await send(2,"/atencion");
     const boxes=await send(3,projects.reply_markup.keyboard[0][0].text);
     const path=boxes.reply_markup.keyboard[0][0].text;
-    const cash=path.split(" ")[2];
+    assert.match(path,/Cash/);
+    const accounts=(await telegramContext(db,13,Date.now()))!.books[0].accounts;
+    const cash=accounts.find(a=>a.id==="cash")!.alias;
+    const other=accounts.find(a=>a.id==="cash2")!.alias;
+    const service=accounts.find(a=>a.id==="income")!.alias;
     const categories=await send(4,path);
     assert.doesNotMatch(categories.text,/Other/);
     const selected=categories.reply_markup.keyboard[0][0].text;
     assert.match((await send(5,selected)).text,/Mixto/);
     assert.match((await send(6,"35 efectivo 15 transferencia 21")).text,/suma/);
-    assert.match((await send(7,selected+" 35 efectivo 15 efectivo 20")).text,/suma/);
-    await send(8,selected);
+    assert.match((await send(7,"35 efectivo 15 efectivo 20")).text,/suma/);
+    await send(8,"Pago mixto");
     const preview=await send(9,"35 efectivo 15 transferencia 20");
     assert.match(preview.text,/Una atención/);
     assert.match(preview.text,/15,00 USD/);
     const confirm=preview.reply_markup.keyboard[0][0].text;
-    assert.equal(confirm,"/confirmar 9 "+cash);
-    assert.equal((await send(10,confirm)).text,"Ingreso registrado.");
+    assert.equal(confirm,"Confirmar · 9");
+    const saved=await send(10,confirm);
+    assert.equal(saved.text,"Ingreso registrado.");
+    assert.equal(saved.reply_markup.keyboard[0][0].text,"Otra atención aquí");
     assert.deepEqual(await send(10,confirm),{ok:true});
     const extra=await send(11,"Ingreso Consultas en Cash por 5 crédito");
     assert.equal((await send(12,extra.reply_markup.keyboard[0][0].text)).text,"Ingreso registrado.");
@@ -492,12 +498,71 @@ test("guided private visit, mixed collection, shift isolation, repeat delivery a
     assert.match(shift.text,/Cambio en efectivo · 15,00 USD/);
     assert.match(shift.text,/40,00 USD/);
     assert.match(shift.text,/Último movimiento vigente en esta caja · 5,00 USD/);
-    assert.doesNotMatch((await send(14,boxes.reply_markup.keyboard[1][0].text.replace("/atencion","/turno"))).text,/40,00/);
+    assert.doesNotMatch((await send(14,"/turno tienda "+other)).text,/40,00/);
     assert.match((await send(15,"/resumen tienda hoy")).text,/no disponible/);
-    await send(16,selected+" 50 efectivo");
+    assert.match((await send(16,"/atencion tienda "+cash+" "+service+" 50 efectivo")).text,/50,00/);
     sql.exec("UPDATE cashier_grants SET revoked_at=1 WHERE id='desk'");
     await send(17,"/confirmar 16 "+cash);
     assert.equal(sql.prepare("SELECT COUNT(*) n FROM journal_entries").get()?.n,2);
     assert.equal((await telegramContext(db,13,Date.now()))?.books.length,0);
+  }finally{sql.close();}
+});
+
+test("linked private chat answers greetings, ordinary expense questions and unsupported text safely",async()=>{
+  const {sql,db,call}=await setup();
+  const config={TELEGRAM_ENABLED:"true",TELEGRAM_COMMANDS_ENABLED:"true",TELEGRAM_WEBHOOK_SECRET:"s".repeat(48),TELEGRAM_BOT_USERNAME:"testingbot"};
+  async function send(id:number,text:string,patch:Record<string,unknown>={}){
+    const req=new Request("https://app.test/api/v1/telegram/webhook",{
+      method:"POST",headers:{"content-type":"application/json","x-telegram-bot-api-secret-token":config.TELEGRAM_WEBHOOK_SECRET},
+      body:JSON.stringify({update_id:id,message:{message_id:id,text,date:Math.floor(Date.now()/1000),
+        from:{id:11,is_bot:false},chat:{id:11,type:"private"},...patch}})});
+    const res=await telegramLinkRoute(req,db,new Headers(),config);
+    assert.equal(res?.status,200);
+    return res!.json();
+  }
+  try{
+    assert.match((await send(1,"Hola")).text,/Mi Telegram/);
+    assert.equal((await call("a",save)).status,200);
+    const greeting=await send(2,"¡Hola!");
+    assert.equal(greeting.method,"sendMessage");
+    assert.equal(greeting.protect_content,true);
+    assert.match(greeting.text,/Hola/);
+    assert.match(JSON.stringify(greeting.reply_markup),/Ver resumen/);
+    const phrase="Q quiero que me ayudes con un resumen de los gastos ingresados hasta el momento";
+    const reply=await send(3,phrase);
+    assert.deepEqual(reply.reply_markup.keyboard.flat().map((b:{text:string})=>b.text),
+      ["Hoy","Esta semana","Este mes","Ayer","Semana pasada","Mes pasado","Menú"]);
+    assert.deepEqual(await send(3,phrase),{ok:true});
+    const summary=await send(4,reply.reply_markup.keyboard.flat()[2].text);
+    assert.match(summary.text,/Gastos/);
+    const fallback=await send(5,"TextoPrivado sin comando");
+    assert.match(fallback.text,/ayuda/);
+    assert.doesNotMatch(JSON.stringify(fallback),/TextoPrivado/);
+    assert.doesNotMatch(String(sql.prepare("SELECT state_json value FROM telegram_state").get()!.value),/TextoPrivado/);
+    for(const patch of [{forward_origin:{}},{chat:{id:11,type:"group"}},{edit_date:1},{from:{id:11,is_bot:true}}])
+      assert.deepEqual(await send(6,"Hola",patch),{ok:true});
+    const buttons=(r:{reply_markup:{keyboard:{text:string}[][]}})=>r.reply_markup.keyboard.flat().map(b=>b.text);
+    assert.ok(greeting.reply_markup.is_persistent);
+    assert.doesNotMatch(JSON.stringify(greeting.reply_markup),/\//);
+    const purchase=await send(7,"Hoy hice una compra de insumos");
+    assert.match(buttons(purchase)[0],/Shop/);
+    const box=await send(8,buttons(purchase)[0]);
+    const category=await send(9,buttons(box)[0]);
+    const methods=await send(10,buttons(category)[0]);
+    assert.ok(buttons(methods).includes("Depósito"));
+    assert.match((await send(11,"25,20")).text,/método/);
+    const first=await send(12,"Depósito");
+    assert.match(first.text,/25,20 USD/);
+    assert.doesNotMatch(first.text,/\/confirmar/);
+    const change=await send(13,buttons(first)[1]);
+    assert.ok(buttons(change).includes("Transferencia"));
+    assert.match((await send(14,"Transferencia")).text,/importe/);
+    const second=await send(15,"30");
+    assert.match(second.text,/30,00 USD/);
+    assert.notEqual(buttons(first)[0],buttons(second)[0]);
+    assert.doesNotMatch((await send(16,buttons(first)[0])).text,/Gasto registrado/);
+    await send(17,"Cancelar");
+    await send(18,buttons(second)[0]);
+    assert.equal(sql.prepare("SELECT COUNT(*) n FROM journal_entries").get()!.n,0);
   }finally{sql.close();}
 });

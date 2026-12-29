@@ -103,3 +103,14 @@ Las capturas proceden de una cuenta local sintética. Las dos vistas de escritor
 | ![Inicio](capturas/mobile.png) | ![Ocho personajes](capturas/characters.png) | ![Ayuda de caja](capturas/guide.png) |
 
 Para repetir las capturas, iniciar un Worker privado con datos exclusivamente sintéticos en localhost y ejecutar `FINANSAS_SMOKE_PORT=18973 node scripts/screens-local.mjs` indicando el puerto local utilizado. Los archivos quedan bajo `.wrangler/screens`. Revisarlos antes de incluirlos en Git.
+
+## Telegram con botones
+
+1. En **Mi Telegram**, termina la vinculación y guarda los permisos en cada espacio. Para registrar compras activa **Registrar gastos**. Para ventas y atenciones activa **Registrar ingresos y atenciones**. Cada usuario verá solo las tareas habilitadas para su rol.
+2. Envía **Hola** o **Menú** en el chat privado. Si los botones están ocultos, toca el icono de teclado del bot junto al campo de escritura. **Ayuda** muestra ejemplos. Si falta una tarea, revisa los permisos en el espacio correspondiente.
+3. Para registrar, elige **Registrar compra o gasto**, **Registrar venta o ingreso** o **Registrar atención**. También puedes escribir «Pagué la luz» o «Hice una venta». Solo la atención cuenta una visita. Elige espacio, caja y rubro por nombre. Si hay más opciones, toca **Ver más**.
+4. Elige el método y escribe el importe, por ejemplo 30,50. También puedes indicar primero el importe. En un ingreso o atención con dos métodos, elige **Pago mixto** y escribe, por ejemplo, «35 efectivo 15 transferencia 20». Un gasto mixto se registra en la web.
+5. Revisa el detalle. **Cambiar importe o método** permite corregirlo. Solo **Confirmar** guarda el movimiento. El número del botón identifica el borrador, basta con tocarlo. **Cancelar** lo descarta. Si vence después de cinco minutos, empieza otra vez. Si dudas de si se guardó, revisa el diario antes de repetirlo.
+6. Con **Consultar resúmenes** habilitado, pide «¿Cuánto gastamos esta semana?» o toca **Ver resumen** y selecciona espacio y período. El resultado muestra ingresos, gastos y resultado del espacio en su moneda. Semana empieza en lunes. Mes pasado y semana pasada abarcan períodos completos. **Mi turno** se limita a tus propios registros vigentes de hoy por caja.
+
+Las frases se interpretan mediante reglas locales. Si hay dudas, elige una opción del menú. Evita nombres de personas atendidas, datos clínicos y claves.
