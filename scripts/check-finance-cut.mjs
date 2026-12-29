@@ -101,6 +101,7 @@ export async function checkFinanceCut(page, today) {
 
   const nav = page.locator("#navigation");
   if (!await nav.evaluate(el => el.open)) await page.locator("#nav-toggle").click();
+  if(!await nav.locator('[data-target="cash-cut"]').isVisible()) await nav.locator('[data-nav-label="analysis"]').click();
   await nav.locator('[data-target="cash-cut"]').click();
   const panel = page.locator("#cash-cut");
   await panel.waitFor({ state: "visible" });

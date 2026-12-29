@@ -15,11 +15,18 @@ export async function checkNavigation(page) {
   await menu.waitFor({state:"hidden"});
   assert.equal(await active(),"nav-toggle");
   await mobile();
+  assert.equal(await menu.locator("details[open]").count(),0);
+  await page.click('[data-nav-label="home"]');
+  await page.click('[data-nav-label="analysis"]');
+  assert.equal(await menu.locator("details[open]").count(),1);
   await page.click('[data-target="budgets"]');
   assert.ok(await menu.isHidden());
   assert.ok(await page.locator("#budgets").evaluate(el=>el.open));
   assert.equal(await page.evaluate(()=>document.activeElement.parentElement.id),"budgets");
-  await page.click("#budgets > summary");
+  await mobile();
+  await page.click("#nav-home");
+  assert.ok(!await page.locator("#budgets").evaluate(el=>el.open));
+  assert.equal(await page.evaluate(()=>scrollY),0);
   for (const [width,height] of [[320,640],[375,820],[1024,768],[1440,900],[720,450]]) {
     await page.setViewportSize({width,height});
     await page.waitForFunction(desktop=>document.getElementById("navigation").open===desktop,width>=1152);
@@ -66,6 +73,7 @@ export async function checkNavigation(page) {
   assert.equal(await page.locator("#text-size option").last().textContent(),"Extra large");
   await mobile();
   assert.equal(await menu.getAttribute("aria-label"),"Navigation");
+  await page.click('[data-nav-label="home"]');
   await page.click('[data-target="entry"]');
   await page.waitForFunction(()=>document.activeElement.id==="entry");
   await setPreference(page,"#locale","es");

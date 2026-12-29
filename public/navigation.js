@@ -118,6 +118,37 @@ export function createNavigation() {
     remember("theme",theme.value);
   });
 
+  const homeButton=document.createElement("button");
+  homeButton.type="button";
+  homeButton.id="nav-home";
+  homeButton.style.width="100%";
+  nav.before(homeButton);
+
+  function compactGroups(){
+    homeButton.hidden=platform.matches;
+    for(const [i,group] of Array.from(nav.children).entries()){
+      const key=groups[i][0];
+      if(platform.matches){
+        group.removeAttribute("name");
+        const saved=preference(key);
+        group.open=saved===null ? ["home","records","analysis"].includes(key) : saved==="true";
+      }else{
+        group.open=false;
+        group.name="mobile-navigation";
+      }
+    }
+  }
+  function foldPanels(target){
+    if(platform.matches)return;
+    for(const panel of workspace.querySelectorAll("details[open]")){
+      if(!panel.contains(target))panel.open=false;
+    }
+  }
+  function home(){
+    visit(get("workspace-title"));
+    window.scrollTo({top:0,behavior:"instant"});
+  }
+  homeButton.addEventListener("click",home);
   function updateLayout() {
     toggle.setAttribute("aria-expanded",String(menu.open));
     document.body.classList.toggle("with-rail",platform.matches && menu.open);
@@ -141,7 +172,7 @@ export function createNavigation() {
     if (!open) menu.close();
     else if (!menu.open && !workspace.hidden) {
       if (platform.matches) menu.show();
-      else menu.showModal();
+      else { compactGroups(); menu.showModal(); menu.scrollTop=nav.scrollTop=0; }
     }
     updateLayout();
   }
@@ -151,7 +182,7 @@ export function createNavigation() {
     for (const {link,target,section} of rows) {
       if (target.id===id) {
         link.setAttribute("aria-current","location");
-        section.open = true;
+        if(platform.matches)section.open = true;
       } else link.removeAttribute("aria-current");
     }
   }
@@ -159,6 +190,7 @@ export function createNavigation() {
   function visit(target) {
     if (!target || target.closest("[hidden]")) return;
     if (menu.matches(":modal")) setMenu(false);
+    foldPanels(target);
     for (let parent=target;parent;parent=parent.parentElement) {
       if (parent.tagName==="DETAILS") parent.open=true;
     }
@@ -178,7 +210,7 @@ export function createNavigation() {
     section.append(title);
     const saved = preference(key);
     section.open = saved===null ? ["home","records","analysis"].includes(key) : saved==="true";
-    section.addEventListener("toggle",()=>remember(key,section.open));
+    section.addEventListener("toggle",()=>{if(platform.matches)remember(key,section.open);});
     for (const id of ids) {
       const target = get(id);
       if (!target) continue;
@@ -210,10 +242,17 @@ export function createNavigation() {
   observer.observe(workspace,{attributes:true,subtree:true,attributeFilter:["hidden"]});
   observer.observe(get("entries"),{childList:true});
   toggle.addEventListener("click",()=>setMenu(!menu.open));
-  close.addEventListener("click",()=>{setMenu(false);toggle.focus();});
+  compactGroups();
+  close.addEventListener("click",()=>{
+    if(menu.matches(":modal"))return home();
+    setMenu(false);toggle.focus();
+  });
+  menu.addEventListener("cancel",event=>{
+    if(menu.matches(":modal")){event.preventDefault();home();toggle.focus({preventScroll:true});}
+  });
   menu.addEventListener("close",updateLayout);
   menu.addEventListener("click",event=>{
-    if (menu.matches(":modal") && event.target===menu && event.clientX>menu.getBoundingClientRect().right) setMenu(false);
+    if (menu.matches(":modal") && event.target===menu && event.clientX>menu.getBoundingClientRect().right) home();
   });
   document.addEventListener("keydown",event=>{
     if (event.key==="Escape" && menu.open && !menu.matches(":modal") && menu.contains(document.activeElement)) {
@@ -221,12 +260,19 @@ export function createNavigation() {
       toggle.focus();
     }
   });
-  platform.addEventListener("change",syncLayout);
+  platform.addEventListener("change",()=>{compactGroups();syncLayout();});
   shortcut.addEventListener("click",()=>visit(get("entry")));
   get("books").addEventListener("change",()=>highlight("workspace-title"));
   workspace.addEventListener("click",event=>{
     const details = event.target.closest("summary")?.parentElement;
-    if (details && rows.some(row=>row.target===details)) highlight(details.id);
+    if(details && rows.some(row=>row.target===details)){
+      if(!details.open && !platform.matches){
+        const top=details.getBoundingClientRect().top;
+        foldPanels(details);
+        window.scrollBy({top:details.getBoundingClientRect().top-top,behavior:"instant"});
+      }
+      highlight(details.id);
+    }
   });
   highlight(active);
   syncAccess();
@@ -236,6 +282,7 @@ export function createNavigation() {
     const words = text[locale];
     dashboard.sync(language,words);
     for (const node of document.querySelectorAll("[data-nav-label]")) node.textContent=words[node.dataset.navLabel];
+    homeButton.textContent=locale==="es"?"Volver al inicio":"Back to home";
     nav.setAttribute("aria-label",words.nav);
     menu.setAttribute("aria-label",words.nav);
     close.setAttribute("aria-label",words.close);

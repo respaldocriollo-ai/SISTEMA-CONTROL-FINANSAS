@@ -766,3 +766,7 @@ Permitir al titular eliminar definitivamente un rubro nunca utilizado, previa co
 Pendiente para la próxima actualización, junto a los diferidos de tarjetas. En Contratos de financiación → Préstamo recibido, permitir empezar desde una fecha de corte en contratos nuevos o existentes. Guardar capital pactado, plazo total, cuotas completas pagadas, total histórico pagado y capital pendiente según la entidad. Separar capital amortizado, intereses, seguros y comisiones cuando consten. Nunca restar el total pagado al capital original para deducir la deuda. Mostrar letras restantes, número, fecha e importe de la próxima y cronograma conciliado con el banco.
 
 La apertura no debe generar un desembolso nuevo, repetir gastos anteriores ni duplicar movimientos o vencimientos existentes. Revisar y confirmar el saldo antes de pagar. Probar en móvil un crédito de 48 letras con 25 pagadas. Deben quedar 23, empezando por la 26. Un abono parcial no completa la letra. Al completarla quedan 22 y sigue la 27. Verificar reversos, anticipos, reintentos, desglose y ayuda contextual.
+
+### Menú móvil compacto · pendiente de publicación
+
+El menú abre con sus grupos replegados. Al cambiar de sección desde el menú se cierran los paneles anteriores. Volver al inicio o cerrar el menú móvil regresa arriba sin recargar. En Chromium local se comprobó navegación, teclado, idiomas, tamaños de pantalla y conservación de una nota en el formulario al pasar por Gestión y Presupuesto. Falta probar en teléfono físico.
