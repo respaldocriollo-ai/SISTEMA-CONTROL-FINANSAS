@@ -248,3 +248,54 @@ test("closed shifts, revoked access, another operator's sale and outstanding cha
     assert.equal(sql.prepare("SELECT count(*) n FROM visit_adjustments").get()!.n,0);
   }finally{sql.close()}
 });
+
+test("dismissal retires the code without recording a visit or changing income, even after a close",async()=>{
+  const {sql,request,call,payment,date}=await setup();
+  try{
+    const entryId=(await call("entries","POST",payment,"c","sale")).body.entry.id;
+    const deferred=await request("adjustments",{entryId,operation:"defer",billed:true,label:"Turno 01",reason:"Reschedule"});
+    const reference=deferred.data.reference;
+    const resolve={entryId,operation:"discard",reason:"Declined service",confirmed:true,evidence:""};
+    assert.equal((await request("adjustments",resolve,"c","staffclose")).status,409);
+    assert.equal((await request("adjustments",{...resolve,reason:""},"a","invalid01")).status,422);
+    assert.equal((await request("close",{date,openingCashMinor:"0",countedCashMinor:"3000"})).status,201);
+    const refund={...resolve,operation:"refund_ticket",evidence:"Refund receipt 25"};
+    assert.equal((await request("adjustments",refund,"a","refund001")).status,409);
+    assert.equal((await request("adjustments",resolve,"a","close001")).status,201);
+    assert.equal((await request("adjustments",resolve,"a","close001")).status,201);
+    assert.equal((await request("adjustments",resolve,"a","close002")).status,409);
+    assert.equal((await request("adjustments")).data.charges[0].discardedOn,date);
+    assert.deepEqual((await request("tickets",{})).data.tickets,[]);
+    assert.equal((await request("visits",{reason:"prepaid",reference,categoryId:"income"},"c","redeem04")).status,409);
+    assert.equal(sql.prepare("SELECT COUNT(*) n FROM free_visits").get()!.n,0);
+    assert.equal(sql.prepare("SELECT SUM(result_minor) n FROM result_lines_v2").get()!.n,3000);
+    sql.prepare("UPDATE ledger_accounts SET archived_at=1 WHERE id='income'").run();
+  }finally{sql.close()}
+});
+
+test("an authorized refund after the original close posts once on the later open date and preserves the prior count",async t=>{
+  const {sql,request,call,payment,date}=await setup();
+  try{
+    const entryId=(await call("entries","POST",payment,"c","sale")).body.entry.id;
+    const deferred=await request("adjustments",{entryId,operation:"defer",billed:true,label:"Turno 01",reason:"Reschedule"});
+    const reference=deferred.data.reference;
+    assert.equal((await request("close",{date,openingCashMinor:"0",countedCashMinor:"3000"})).status,201);
+    const tomorrow=new Date(Date.parse(date)+86400000).toISOString().slice(0,10);
+    sql.exec("UPDATE sessions SET expires_at=expires_at+172800000");
+    t.mock.timers.enable({apis:["Date"],now:Date.parse(tomorrow+"T12:00:00Z")});
+    const refund={entryId,operation:"refund_ticket",reason:"Funds returned",confirmed:true,evidence:"Refund receipt 25"};
+    const send=(body:object,key:string)=>request("adjustments",body,"a",key,"cash",tomorrow);
+    assert.equal((await send({...refund,evidence:""},"noevidence")).status,422);
+    assert.equal((await send({...refund,confirmed:false},"notconfirmed")).status,422);
+    assert.equal((await send({...refund,operation:"discard",evidence:""},"discard01")).status,201);
+    assert.equal((await send(refund,"refund01")).status,201);
+    assert.equal((await send(refund,"refund01")).status,201);
+    assert.equal((await send(refund,"refund02")).status,409);
+    assert.equal((await request("visits",{reason:"prepaid",reference,categoryId:"income"},"c","redeem04","cash",tomorrow)).status,409);
+    assert.equal((await request("adjustments")).data.charges[0].refundedOn,tomorrow);
+    assert.equal(sql.prepare("SELECT SUM(result_minor) n FROM result_lines_v2").get()!.n,0);
+    assert.deepEqual(sql.prepare("SELECT effective_date,kind,amount_minor FROM journal_entries ORDER BY effective_date").all().map(r=>[r.effective_date,r.kind,r.amount_minor]),
+      [[date,"income",3000],[tomorrow,"expense",3000]]);
+    assert.equal(sql.prepare("SELECT COUNT(*) n FROM free_visits").get()!.n,0);
+  }finally{sql.close()}
+});

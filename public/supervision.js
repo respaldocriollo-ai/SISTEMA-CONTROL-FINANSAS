@@ -3,7 +3,7 @@ import {buildCashCutFile,validateCashCutPart,cashCutVisitTotals} from "./cash-cu
 import {decimalAmount,save} from "./report-export.js";
 
 const labels={
-  es:{deferred:"Reprogramada",title:"Supervisión de cajas",scope:"Solo lectura · Una caja y un día por consulta",desk:"Caja o profesional",date:"Fecha",read:"Consultar corte",
+  es:{discarded:"Descartada",deferred:"Reprogramada",title:"Supervisión de cajas",scope:"Solo lectura · Una caja y un día por consulta",desk:"Caja o profesional",date:"Fecha",read:"Consultar corte",
     loading:"Verificando el acceso y el corte…",error:"No se pudo validar el corte. Comprueba la conexión y vuelve a consultar.",
     total:"Cobros",notes:"Cobros y egresos del diario, sin financiación ni traslados. El efectivo esperado procede del cierre guardado.",
     cashIn:"Cobrado en efectivo",otherIn:"Otros medios",out:"Egresos",expected:"Efectivo esperado al cierre",opening:"Apertura",
@@ -12,7 +12,7 @@ const labels={
     visits:"Atenciones",reversed:"Anulada",share:"Descargar",net:"Efectivo neto",internal:"Traslados netos",unknown:"Sin clasificar",methods:"Por medio de pago",
     change:"Cambio neto incluido en efectivo",credit_applied:"Saldo aplicado",cash:"Efectivo",transfer:"Transferencia",deposit:"Depósito",credit_card:"Tarjeta de crédito",debit_card:"Tarjeta de débito",card:"Tarjeta",other:"Otro",
     warning:"No sumes los cierres de turno al cierre diario. Solo se muestran turnos atribuibles a esta caja.", time:"Registrado",guide:"Guía de supervisión"},
-  en:{deferred:"Rescheduled",title:"Cash supervision",scope:"Read only · One account and one day at a time",desk:"Account or professional",date:"Date",read:"View report",
+  en:{discarded:"Dismissed",deferred:"Rescheduled",title:"Cash supervision",scope:"Read only · One account and one day at a time",desk:"Account or professional",date:"Date",read:"View report",
     loading:"Checking access and loading report…",error:"Unable to verify this report. Check your connection and try again.",
     total:"Collections",notes:"Journal collections and expenses exclude financing and transfers. Expected cash comes from the saved close.",
     cashIn:"Cash received",otherIn:"Other methods",out:"Expenses",expected:"Expected cash at close",opening:"Opening",
@@ -115,7 +115,7 @@ export function createSupervision(locale,changed){
       const block=el("details"),items=el("ol");
       block.append(el("summary",w.visits),items);
       for(const visit of report.attendances){
-        const line=el("li",amount(visit.signedMinor)+(visit.isDeferred?" · "+w.deferred:visit.isReversal||visit.isReversed?" · "+w.reversed:""));
+        const line=el("li",amount(visit.signedMinor)+(visit.isReversal||visit.isReversed?" · "+w.reversed:visit.isDiscarded?" · "+w.discarded:visit.isDeferred?" · "+w.deferred:""));
         for(const payment of visit.payments)line.append(el("div",(w[payment.method]??w.unknown)+" · "+amount(payment.signedMinor)));
         items.append(line);
       }

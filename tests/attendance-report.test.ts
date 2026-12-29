@@ -155,14 +155,14 @@ test("paid professional attentions keep mixed methods linked, scoped and reversi
     const legacyRows = sql.prepare(attendanceReportSql).all(
       "family", "book", "doctor-a", yesterday, today, "family", "book", "doctor-a", yesterday, today) as {
         id: string; date: string; amountMinor: string; currency: string; recordedAt: number;
-        deferred: number; isReversed: number; isReversal: number; originalId: string; paymentsJson: string;
+        discarded: number; deferred: number; isReversed: number; isReversal: number; originalId: string; paymentsJson: string;
       }[];
-    const legacyAttendances = legacyRows.map(({paymentsJson, isReversed, isReversal, deferred, amountMinor, ...item}) => {
+    const legacyAttendances = legacyRows.map(({paymentsJson, isReversed, isReversal, discarded, deferred, amountMinor, ...item}) => {
       const reversalFlag = isReversal === 1;
       const sign = reversalFlag ? "-" : "";
       const payments = JSON.parse(paymentsJson) as {method: string; amountMinor: number}[];
       return {...item, amountMinor, signedMinor: sign + amountMinor, isReversed: isReversed === 1,
-        isDeferred: deferred === 1, isReversal: reversalFlag, payments: payments.map(payment => ({method: payment.method,
+        isDiscarded: discarded === 1, isDeferred: deferred === 1, isReversal: reversalFlag, payments: payments.map(payment => ({method: payment.method,
           amountMinor: String(payment.amountMinor), signedMinor: sign + String(payment.amountMinor)}))};
     });
     assert.equal(boundaryReport.attendances.length, 251);

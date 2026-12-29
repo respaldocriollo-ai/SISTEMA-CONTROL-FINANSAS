@@ -96,7 +96,7 @@ export async function deskEvents(req:Request, db:Database, headers:Headers, mode
         (family_id,book_id,account_id,effective_date,id,category_id,category_name,reason,reference,authorized_by,
           note,late_reason,actor_id,created_at,prepaid_entry)
         SELECT j.family_id,j.book_id,j.cash_account_id,?,?,a.category,a.name,'prepaid',?,'',?,?,?,?,v.entry_id
-        FROM visit_adjustments v JOIN journal_entries j ON j.family_id=v.family_id AND j.book_id=v.book_id AND j.id=v.entry_id
+        FROM open_visit_tickets v JOIN journal_entries j ON j.family_id=v.family_id AND j.book_id=v.book_id AND j.id=v.entry_id
         JOIN allowed a ON a.category=j.category_account_id
         WHERE v.family_id=? AND v.book_id=? AND j.cash_account_id=? AND v.reference=? AND v.operation='defer'
           AND j.effective_date<=? AND a.category=?

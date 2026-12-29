@@ -56,6 +56,10 @@ const feed=`WITH notices AS MATERIALIZED (
   ) UNION ALL SELECT * FROM (
     SELECT * FROM (${cashSources.join(" UNION ALL ")})
     UNION ALL SELECT * FROM (
+      SELECT 'resolution:'||v.rowid,'visit_'||v.action,v.recorded_at,v.effective_date,NULL,NULL,NULL,NULL,e.cash_account_id
+      FROM visit_resolutions v JOIN journal_entries e ON e.family_id=v.family_id AND e.book_id=v.book_id AND e.id=v.entry_id
+      WHERE v.family_id=? AND v.book_id=? ORDER BY v.recorded_at DESC LIMIT 10
+    ) UNION ALL SELECT * FROM (
       SELECT 'visit:'||v.entry_id,'visit_'||v.operation,v.recorded_at,e.effective_date,NULL,NULL,NULL,NULL,e.cash_account_id
       FROM visit_adjustments v JOIN journal_entries e ON e.family_id=v.family_id AND e.book_id=v.book_id AND e.id=v.entry_id
       WHERE v.family_id=? AND v.book_id=? ORDER BY v.recorded_at DESC LIMIT 10
@@ -74,7 +78,7 @@ WHERE EXISTS (SELECT 1 FROM family_memberships m WHERE m.family_id=? AND m.user_
 ORDER BY n.createdAt DESC,n.entryId DESC LIMIT 10`;
 
 export async function journalNotices(db:Database,family:string,book:string,user:string) {
-  const pairs=Array.from({length:7+cashSources.length},()=>[family,book]).flat();
+  const pairs=Array.from({length:8+cashSources.length},()=>[family,book]).flat();
   const {results}=await db.prepare(feed).bind(...pairs,family,user).all();
   return results;
 }

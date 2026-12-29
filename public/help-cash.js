@@ -93,6 +93,13 @@ export function extendCash(words, {role, kind, es, rights}) {
     ...(income ? [t("Para detallar los pagos, registra un ingreso por atención y márcalo como atención profesional. Si el pago es mixto, usa la misma caja para ambas partes y métodos distintos.",
       "For itemized payments, record one income entry per visit and mark it as a professional visit. For split payments, keep both parts in the same account and use different methods.")] : [])
   ]];
+  if(!cashier)words.activity[1].push(
+    t("Si no vuelve, en Códigos de consulta abre el pendiente y pulsa Cerrar sin atención. Para mantener el dinero elige Descartar sin devolución. Explica y confirma. El código sale de pendientes sin contar un servicio.",
+      "If the person never returns, open the code and select Close without visit. Choose Dismiss without refund to keep the funds. Explain and confirm. No visit is counted."),
+    t("Si devolviste todo, selecciona Registrar devolución. Verifica los métodos originales y el ajuste con tu facturador. Registra fecha real, referencia y motivo. No repitas el egreso. Si ya se descartó, busca el cobro original por fecha y pulsa Devolver un pago descartado.",
+      "If fully refunded, choose Record refund. Verify original methods and any invoice adjustment. Record actual date, reference and reason. Avoid another expense. For a dismissed code, find the original payment by date and choose Refund a dismissed payment."));
+  else if(income)words.activity[1].push(t("Si no regresó o pide devolución, avisa al titular. Usar este código es solo para una atención realizada.",
+    "If the person never returns or requests a refund, contact a manager. Only use a code for a completed visit."));
   words.close = [kind==="project"?t("Corte individual o de turno","Individual account or shift close"):words.close[0], [
     ...(kind==="project"?[t("¿Un solo cajón para varios profesionales? Usa Recepción para abrir y cerrar ese dinero. Aquí solo se hacen cortes independientes. No repitas el fondo en cada caja.",
       "One drawer for several professionals? Open and close that money in Reception. Use this section only for separate counts. Never repeat the shared float.")]:[]),

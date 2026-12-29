@@ -31,7 +31,8 @@ export function visitAdjustments(panel,container,book,cash,today,locale,signal){
   const query=field(search,"visitSearch",t("Buscar por anotación o código","Search by label or code"),"search");
   query.maxLength=80;
   search.append(el("button",t("Buscar pendientes","Find pending visits")));
-  pending.append(el("summary",t("Códigos de consulta","Visit codes")),search,notice,matches);
+  const outcome=el("p");outcome.setAttribute("role","status");
+  pending.append(el("summary",t("Códigos de consulta","Visit codes")),search,outcome,notice,matches);
   container.prepend(card,pending);
   const account=field(filter,"visitCash",t("Caja o profesional","Cash account or professional"));
   if(cash.length!==1)account.add(new Option(t("Elige la caja","Choose account"),""));
@@ -80,6 +81,7 @@ export function visitAdjustments(panel,container,book,cash,today,locale,signal){
           redeem(ticket);
           result.scrollIntoView({block:"center"});
         };
+        resolution(row,{...ticket,payments:JSON.parse(ticket.lines)});
         matches.append(row);
       }
       notice.textContent=matches.childElementCount?t("Pendientes de usar","Pending visits"):
@@ -95,15 +97,15 @@ export function visitAdjustments(panel,container,book,cash,today,locale,signal){
   }
   search.onsubmit=e=>{e.preventDefault();void loadPending();};
   query.oninput=resetSearch;
-  pending.ontoggle=()=>{if(pending.open)void loadPending();else resetSearch();};
+  pending.ontoggle=()=>{outcome.textContent="";if(pending.open)void loadPending();else resetSearch();};
   document.addEventListener("open-visit-tickets",()=>{
     if(panel.hidden)return;
     panel.open=true;card.open=false;query.value="";
     if(pending.open)void loadPending();else pending.open=true;
     pending.scrollIntoView({block:"start"});
   },{signal});
-  const url=(kind,day,ref="")=>"/api/v1/books/"+encodeURIComponent(book.id)+"/cash-activity?"+
-    new URLSearchParams({familyId:book.familyId,accountId:account.value,date:day,mode:kind,reference:ref});
+  const url=(kind,day,ref="",accountId=account.value)=>"/api/v1/books/"+encodeURIComponent(book.id)+"/cash-activity?"+
+    new URLSearchParams({familyId:book.familyId,accountId,date:day,mode:kind,reference:ref});
   function clear(){
     ++seq;filter.hidden=false;result.replaceChildren();status.textContent="";
     const redeem=mode.value==="redeem";
@@ -124,6 +126,7 @@ export function visitAdjustments(panel,container,book,cash,today,locale,signal){
   const failure=t("No se pudo comprobar. Revisa la conexión y vuelve a consultar antes de repetir.",
     "Could not verify. Check your connection and look up the record before retrying.");
   const error=key=>({
+    RESOLUTION_UNAVAILABLE:t("Revisa el estado del código, tus permisos, los saldos vinculados y si el día de la devolución está abierto.","Check the code status, permissions, linked balances and whether the refund date is open."),
     SAME_PAYMENT:t("El método sigue igual. Selecciona el pago correcto.","Payment is unchanged. Select the correct method."),
     VISIT_PROTECTED:t("Cobro protegido. Comprueba la factura y usa Reprogramar.","Protected payment. Check the invoice and reschedule."),
     VISIT_CLOSED:t("El día ya terminó o la caja está cerrada. Consulta al titular.","This day has ended or is closed. Contact a manager."),
@@ -133,7 +136,8 @@ export function visitAdjustments(panel,container,book,cash,today,locale,signal){
     LINKED_BALANCE_CONFLICT:t("El cobro tiene un vale o una obligación asociada. Consulta al titular.","Linked credit or obligation. Ask the manager.")
   })[key]??failure;
   function tell(message){status.textContent=message;status.scrollIntoView({block:"nearest"});}
-  async function send(path,body){
+  async function send(path,body,target=status){
+    const feedback=message=>{target.textContent=message;target.scrollIntoView({block:"nearest"});};
     if(busy||signal.aborted)return;
     const payload=JSON.stringify(body);
     if(retry?.path!==path||retry.payload!==payload)retry={path,payload,id:crypto.randomUUID()};
@@ -142,18 +146,77 @@ export function visitAdjustments(panel,container,book,cash,today,locale,signal){
       const res=await apiFetch(path,{method:"POST",headers:{"content-type":"application/json","idempotency-key":retry.id},body:payload});
       const data=await res.json();
       if(signal.aborted)return;
-      if(!res.ok)return tell(error(data.code));
+      if(!res.ok)return feedback(error(data.code));
       retry=null;clear();code.value="";
       resetSearch();query.value="";
       if(pending.open)void loadPending();
-      const message=data.reference?t("Pago conservado. Guardado en Códigos de consulta","Payment retained. Saved in Visit codes")+" · "+data.reference:
+      const message=body.operation==="discard"?t("Código descartado. Se conservó el dinero sin contar una atención.","Code dismissed. Payment retained without counting a visit."):
+        body.operation==="refund_ticket"?t("Devolución registrada. El código quedó anulado. No registres otro egreso.","Refund recorded and code voided. Do not add another expense."):
+        data.reference?t("Pago conservado. Guardado en Códigos de consulta","Payment retained. Saved in Visit codes")+" · "+data.reference:
         body.reason==="prepaid"&&!body.operation?t("Atención registrada. Cobro de hoy","Visit recorded. Collected today")+" · "+money(0):
         body.operation==="method"?t("Método corregido. El ingreso total se conserva.","Payment corrected. Total income retained."):
         t("Devolución registrada. Se conserva el cobro original y su reverso.","Refund recorded. Original and reversal retained.");
-      tell(message);
+      feedback(message);
       document.querySelector("#entry").dispatchEvent(new Event("visit-changed"));
-    }catch{if(!signal.aborted)tell(failure);}
+    }catch{if(!signal.aborted)feedback(failure);}
     finally{busy=pending.inert=card.inert=false;}
+  }
+  function resolution(parent,ticket,discarded=false){
+    if(!["owner","administrator"].includes(book.role))return;
+    const box=el("details"),form=el("form");
+    box.append(el("summary",discarded?t("Devolver un pago descartado","Refund a dismissed payment"):
+      t("Cerrar sin atención","Close without visit")),form);
+    parent.append(box);
+    const action=field(form,"visitResolution",t("Destino del pago","Payment outcome"));
+    if(!discarded){
+      action.add(new Option(t("Elige una opción","Choose an option"),""));
+      action.add(new Option(t("Descartar sin devolución","Dismiss without refund"),"discard"));
+    }
+    action.add(new Option(t("Registrar devolución","Record refund"),"refund_ticket"));
+    action.required=true;
+    const info=el("p");
+    form.append(info);
+    const day=field(form,"visitRefundDay",t("Fecha real de devolución","Actual refund date"),"date");
+    day.min=ticket.day;day.max=day.value=today;
+    const proof=field(form,"visitProof",t("Referencia del reintegro o ajuste","Refund or adjustment reference"),"text");
+    proof.minLength=3;proof.maxLength=120;
+    const why=field(form,"visitCloseReason",t("Motivo obligatorio","Required reason"),"text");
+    why.required=true;why.minLength=3;why.maxLength=240;
+    const verified=field(form,"visitConfirmed","","checkbox");
+    verified.required=true;
+    const button=el("button");
+    form.append(button);
+    const split=ticket.payments.map(p=>methods[p.method]+" "+money(p.amountMinor)).join(" + ");
+    function display(){
+      const refund=action.value==="refund_ticket";
+      for(const input of [day,proof]){
+        input.parentElement.hidden=input.disabled=!refund;
+        input.required=refund;
+      }
+      info.textContent=!action.value?"":refund?
+        t("Registra la salida completa una sola vez por los métodos originales. Verifica el ajuste con tu facturador si existe factura. La aplicación no transfiere dinero ni modifica facturas.",
+          "Record the full outflow once using the original payment methods. Check any invoice adjustment with your billing provider. This does not transfer money or change invoices.")+" "+split:
+        t("El dinero se conserva. Se retira el código sin contar una atención. Esta acción no reactiva el código.",
+          "Keep the funds and remove the code without counting a visit. This does not reactivate the code.");
+      verified.parentElement.querySelector("span").textContent=refund?
+        t("Ya devolví el total y revisé la facturación","I refunded the full amount and checked billing"):
+        t("Confirmo el descarte sin devolver dinero","I confirm closing without refund");
+      verified.checked=false;
+      button.textContent=action.selectedOptions[0].textContent;
+      button.hidden=verified.parentElement.hidden=why.parentElement.hidden=!action.value;
+    }
+    action.onchange=display;display();
+    day.oninput=proof.oninput=why.oninput=()=>{verified.checked=false;};
+    form.onsubmit=e=>{
+      e.preventDefault();
+      const refund=action.value==="refund_ticket",dateValue=refund?day.value:today;
+      if(!action.value||!verified.checked||!form.reportValidity())return;
+      if(!confirm([button.textContent,ticket.label,ticket.reference,money(ticket.amountMinor),dateValue,
+        refund?split:"",why.value.trim()].filter(Boolean).join("\n")))return;
+      void send(url("adjustments",dateValue,"",ticket.accountId),
+        {entryId:ticket.entryId,operation:action.value,confirmed:true,evidence:refund?proof.value.trim():"",reason:why.value.trim()},
+        pending.contains(parent)?outcome:status);
+    };
   }
   function redeem(ticket){
     const form=el("form");
@@ -190,7 +253,13 @@ export function visitAdjustments(panel,container,book,cash,today,locale,signal){
       box.append(el("strong",labels[r.operation]+" · "+r.changedBy),el("p",r.reason),
         el("p",new Date(r.changedAt).toLocaleString(locale(),{timeZone:book.timeZone})));
       if(r.label)box.append(el("p",r.label));
-      if(r.reference)box.append(el("b",r.reference+" · "+(r.used?t("Usado","Used"):t("Pendiente","Pending"))+(r.scheduled?" · "+r.scheduled:"")));
+      if(r.reference){
+        const state=r.refundedOn?t("Devuelto","Refunded"):r.discardedOn?t("Descartado","Dismissed"):r.used?t("Usado","Used"):t("Pendiente","Pending");
+        box.append(el("b",r.reference+" · "+state+(r.scheduled?" · "+r.scheduled:"")));
+        if(r.discardedOn)box.append(el("p",t("Descarte","Dismissal")+" · "+r.discardedOn+" · "+r.discardReason));
+        if(r.refundedOn)box.append(el("p",[t("Devolución","Refund"),r.refundedOn,r.refundReason,r.refundEvidence].filter(Boolean).join(" · ")));
+        else if(r.discardedOn)resolution(box,{...r,accountId:account.value,entryId:r.id,day:r.discardedOn},true);
+      }
       return;
     }
     if(r.reversed||r.closed||date.value!==today){

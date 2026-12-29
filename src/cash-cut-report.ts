@@ -96,6 +96,8 @@ export const attendanceReportSql = `SELECT entry.id AS id, entry.effective_date 
     entry.id AS originalId, 0 AS isReversal,
     EXISTS (SELECT 1 FROM journal_entries reversal WHERE reversal.family_id = entry.family_id
       AND reversal.book_id = entry.book_id AND reversal.reversal_of_entry_id = entry.id) AS isReversed,
+    EXISTS(SELECT 1 FROM visit_resolutions r WHERE r.family_id=entry.family_id AND r.book_id=entry.book_id
+      AND r.entry_id=entry.id AND r.action='discard') AS discarded,
     EXISTS(SELECT 1 FROM visit_adjustments v WHERE v.family_id=entry.family_id AND v.book_id=entry.book_id
       AND v.entry_id=entry.id AND v.operation='defer') AS deferred,
     ${paymentDetail("entry")} AS paymentsJson
@@ -108,7 +110,7 @@ export const attendanceReportSql = `SELECT entry.id AS id, entry.effective_date 
   UNION ALL
   SELECT reversal.id, reversal.effective_date AS date, CAST(reversal.amount_minor AS TEXT), reversal.currency,
     reversal.created_at, original.id AS originalId, 1 AS isReversal, 1 AS isReversed,
-    0 AS deferred, ${paymentDetail("reversal")}
+    0 AS discarded, 0 AS deferred, ${paymentDetail("reversal")}
   FROM journal_entries reversal JOIN journal_entries original
     ON original.family_id = reversal.family_id AND original.book_id = reversal.book_id
       AND original.id = reversal.reversal_of_entry_id
@@ -135,6 +137,7 @@ export const attendanceReportBatchesSql = `WITH source AS (${attendanceReportSql
         AND length(date) = 10 AND length(amountMinor) <= 13 AND length(paymentsJson) <= 4096
         AND json_array_length(paymentsJson) BETWEEN 1 AND 10 THEN json_object(
           'id', id, 'date', date, 'amountMinor', amountMinor,
+          'isDiscarded', json(CASE WHEN discarded=1 THEN 'true' ELSE 'false' END),
           'isDeferred', json(CASE WHEN deferred=1 THEN 'true' ELSE 'false' END),
           'signedMinor', CASE WHEN isReversal = 1 THEN '-' || amountMinor ELSE amountMinor END,
           'currency', currency, 'recordedAt', recordedAt, 'originalId', originalId,
