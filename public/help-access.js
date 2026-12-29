@@ -63,15 +63,13 @@ export function extendAccess(words, {role, es, rights}) {
   if (words.telegram && (manager || role==="cashier")) {
     const steps=words.telegram[1];
     steps.push(...(es ? [
-      "Activa Ingresos y atenciones y Mi turno por separado si tienes permiso. En /ayuda selecciona espacio, caja y rubro. Elige atención para contar una visita o ingreso para cobrar sin sumar visitas.",
-      "Ejemplo de un solo cobro mixto de 35. Escribe 35 efectivo 15 transferencia 20. Verifica el borrador y confirma una sola vez. Para cambiarlo, cancela y vuelve a empezar.",
-      "Consulta /turno tienda c1 con tus alias. Solo incluye tu actividad de hoy en esa caja. El cierre definitivo y las fechas anteriores se gestionan en la aplicación.",
-      ...(manager?["Para revisar todo el equipo por método, habilita gastos y resúmenes y usa /pagos tienda c1 hoy. Para el mes usa /resumen tienda mes."]:[])
+      "Para ver tu turno, activa Consultar mis movimientos del día por caja. Pulsa Mi turno y elige la caja. El cierre definitivo y las fechas anteriores se gestionan en la aplicación.",
+      "Para un cobro mixto de 35, escribe 35 efectivo 15 transferencia 20. Si repites una atención en la misma caja y rubro, toca Otra atención aquí y escribe el nuevo importe y método.",
+      ...(manager?["Para revisar el equipo por método, activa Registrar gastos y Consultar resúmenes. Toca Ver métodos de pago y elige espacio, caja y Hoy. Para el mes, elige Ver resumen y Este mes."]:[])
     ] : [
-      "Enable income and visits and your shift separately if authorized. In /help choose the workspace, account and category. Choose visit to count one visit or income for a collection without a visit.",
-      "Example of one split payment of 35. Enter 35 cash 15 transfer 20. Review the draft and confirm once. To correct it, cancel and start over.",
-      "Use /shift tienda c1 with your aliases. It only shows your own activity today at that register. Use the app for the final close and earlier dates.",
-      ...(manager?["For team totals by method, enable expenses and summaries and use /payments tienda c1 today. For the month use /summary tienda month."]:[])
+      "To review your own shift, enable shift queries, tap My shift and select the account. Use the app for the final close and earlier dates.",
+      "For a split collection of 35, enter 35 cash 15 transfer 20. For another visit with the same account and category, tap Another visit here and enter the new amount and method.",
+      ...(manager?["For team totals by method, enable expenses and summaries. Tap View payment methods and choose workspace, account and Today. For monthly totals choose View summary and This month."]:[])
     ]));
   }
   if (!local) return;
@@ -109,11 +107,11 @@ export const accessQuestions = [
     es:["¿Puedo pedirle el código a la persona que perdió su teléfono?", "Nunca. Verifica su identidad, bloquea el equipo perdido y comparte el enlace de reemplazo en privado. La persona completa el proceso en su navegador."],
     en:["Should I ask someone who lost their phone for a code?", "Never. Verify their identity, block the lost device and share the replacement link privately. They complete the process in their own browser."]},
   {key:"telegram",roles:["owner","administrator","cashier"],
-    es:["¿Mi turno sustituye al cierre de la caja?", "No. /turno muestra tu actividad del día en una caja. No suma a tus compañeros. Un pago mixto cuenta una sola vez. Cierra desde Finansas."],
-    en:["Does my shift replace the register close?", "No. /shift shows your own activity today at one register. It excludes coworkers. A split payment counts once. Close in Finansas."]},
+    es:["¿Mi turno sustituye al cierre de la caja?", "Mi turno muestra tu actividad del día en una caja. No suma a tus compañeros. Un pago mixto cuenta una sola vez. Cierra desde Finansas."],
+    en:["Does my shift replace the register close?", "My shift shows your own activity today at one register. It excludes coworkers. A split payment counts once. Close in Finansas."]},
   {key:"telegram", roles:["owner","administrator","reader","cashier"],
-    es:["¿Por qué el bot está vinculado pero no aparecen mis opciones?", "En Mi Telegram revisa el alias y los permisos de cada espacio. Guarda la selección y envía /ayuda en tu chat privado. El bot respeta los permisos de tu usuario."],
-    en:["Why is the bot linked but my options are missing?", "In My Telegram, check each workspace alias and its permissions. Save your selection and send /help in your private chat. The bot respects your account permissions."]},
+    es:["¿Por qué el bot está vinculado pero no aparecen mis opciones?", "En Mi Telegram revisa el alias y los permisos de cada espacio. Guarda la selección y envía Hola en tu chat privado. Si ocultaste los botones, pulsa el teclado del bot. El bot respeta los permisos de tu usuario."],
+    en:["Why is the bot linked but my options are missing?", "In My Telegram, check each workspace alias and its permissions. Save your selection and send Hello in your private chat. If you hid the buttons, tap the bot keyboard. The bot respects your account permissions."]},
   {key:"offline", roles:["owner","administrator","cashier"],
     es:["¿El icono instalado basta para registrar sin internet?", "Prepara la caja con internet en cada dispositivo y navegador que utilizarás. Conserva tu clave local. Borrar los datos del navegador elimina los registros sin enviar."],
     en:["Is installing the icon enough to record entries offline?", "Prepare the register online in each device and browser you will use. Keep your local key. Clearing browser data removes unsent entries."]},

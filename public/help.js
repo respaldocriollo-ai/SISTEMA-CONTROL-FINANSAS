@@ -66,7 +66,7 @@ const topics = {
     telegram:["Vincular mi Telegram",[
       "Si la integración está disponible, genera el enlace desde tu perfil. Ábrelo en tu chat privado con el bot y confirma aquí el código en cinco minutos.",
       "Elige un alias para cada espacio y habilita solo las operaciones necesarias. Puedes retirar los permisos o desvincular Telegram en cualquier momento.",
-      "Consulta /ayuda en el chat cuando estén habilitados los comandos. Nunca envíes tu contraseña, códigos de autenticación ni información clínica.",
+      "Envía Hola en el chat privado y toca Ayuda para ver ejemplos. Nunca envíes tu contraseña, códigos de autenticación ni información clínica.",
     ]],
     fiscal:["Preparar la revisión mensual por RUC",[
       "Elige el titular de Ecuador y el mes. Comprueba el RUC de 13 dígitos antes de pulsar Preparar revisión.",
@@ -252,7 +252,7 @@ const topics = {
     telegram:["Link my Telegram",[
       "When available, create a link from your profile. Open it in your private bot chat and confirm the code here within five minutes.",
       "Choose a workspace alias and enable only the actions you need. You can remove permissions or unlink Telegram at any time.",
-      "When commands are enabled use /help in chat. Never send passwords, authentication codes or patient details.",
+      "Send Hello in your private chat and tap Help for examples. Never send passwords, authentication codes or patient details.",
     ]],
     fiscal:["Prepare a monthly review by RUC",[
       "Choose the Ecuadorian entity and month. Check the 13-digit RUC before selecting Prepare review.",

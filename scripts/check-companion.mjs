@@ -29,7 +29,11 @@ export async function checkCompanion(page) {
   assert.match(await box.innerText(),/Registrar un cobro o egreso/);
   const faq = box.getByText("Preguntas frecuentes",{exact:true});
   await faq.click();
-  assert.equal(await box.locator("[data-companion-topic=activity]").count(),2);
+  assert.deepEqual((await box.locator("[data-companion-topic=activity] > summary").allTextContents()).sort(),[
+    "¿Cómo separo las atenciones de cada profesional?",
+    "¿El conteo modifica el dinero de caja?",
+    "¿Cómo registro un control sin costo?"
+  ].sort());
   assert.equal(await box.locator("[data-companion-topic=cut]").count(),2);
   for(const key of ["calendar","obligations","finance","contracts"])
     assert.equal(await box.locator("[data-companion-topic="+key+"]").count(),1);
