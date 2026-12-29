@@ -58,3 +58,5 @@ La consulta de avisos agrupa las fuentes de cierre y operaciones posteriores en 
 ### Correcciones de atenciones
 
 El titular ve los avisos de cambio de método, devolución y reprogramación sin exponer la anotación. El importe de caja se calcula con los métodos netos. El cobro reprogramado conserva el ingreso del día original y figura como reprogramado en el detalle del corte. Cuenta como atención pagada antes el día que se utiliza. Un reverso y su original no son atenciones vigentes. El conteo manual debe reflejar lo efectivamente atendido. [Guía de cobros](guia-cambios-atenciones.pdf).
+
+Un descarte conserva el pago y no cuenta como una atención. Un reintegro de un código pendiente o descartado usa la fecha efectiva de devolución y se refleja como un reverso del ingreso en los métodos originales. Si el cobro fue ayer y se reintegra hoy, el corte de ayer conserva sus importes y el de hoy refleja la salida. El detalle distingue el descarte de la devolución. No se crea un gasto adicional.

@@ -122,3 +122,5 @@ Las frases se interpretan mediante reglas locales. Si hay dudas, elige una opci�
 ### Revisar una atención pagada
 
 Entra al proyecto y abre **Registros → Atenciones → Corregir, devolver o reprogramar**. Revisa los cobros del profesional y del día correspondiente para consultar el motivo, la persona que hizo el ajuste y su fecha. Los titulares administradores pueden intervenir en cobros del equipo. Cada colaborador corrige solo sus cobros del acceso vigente. La anotación de un pago reprogramado queda disponible en **Códigos de consulta** para quien tenga permiso sobre esa caja y rubro, aunque haya cambiado el turno. Coteja la referencia con tu agenda antes de confirmar. [Guía con capturas](guia-cambios-atenciones.pdf).
+
+Si la persona no vuelve, en **Códigos de consulta → Cerrar sin atención** puedes descartar el pendiente conservando el dinero o registrar un reintegro completo en su fecha real. Ambas opciones exigen motivo. Si el pago ya fue descartado y después se devuelve, busca el día del cobro en **Revisar cobros → Devolver un pago descartado**. [Paso a paso y restricciones](guia-caja-compras.md#si-no-regresa-o-solicita-un-reintegro-más-adelante).

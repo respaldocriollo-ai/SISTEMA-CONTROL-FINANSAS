@@ -25,6 +25,15 @@ En **Recepción → Revisar cobros** o **Registros → Atenciones → Corregir, 
 5. **Cuando regrese**, abre **Recepción → Códigos de consulta** o **Registros → Atenciones → Códigos de consulta**. Sin escribir nada verás los pendientes de las cajas autorizadas del proyecto. Busca por parte de la anotación y pulsa **Buscar pendientes**. Comprueba la referencia en tu agenda, el profesional, el rubro y el monto. Toca **Usar este código**. Si te equivocas, pulsa **Volver a pendientes**.
 6. **Solo después de atender**, pulsa **Registrar atención sin volver a cobrar**. Al confirmar se registra la atención por $0 de cobro nuevo, sale de pendientes y se conserva el pago inicial. Puedes revisar el historial en el día del cobro. Si un titular cancela un uso equivocado con motivo, vuelve a estar pendiente.
 
+### Si no regresa o solicita un reintegro más adelante
+
+La licenciada avisa al titular. Un titular o administrador de la familia abre **Códigos de consulta**, busca la anotación, verifica el importe y despliega **Cerrar sin atención**. No se descarta nada automáticamente por el paso del tiempo.
+
+- **Descartar sin devolución** retira el código, conserva el pago y no suma una atención. Comprueba lo acordado con la persona, anota el motivo y confirma. Se puede hacer aunque el día original ya esté cerrado.
+- **Registrar devolución** retira el código y registra la salida total en la fecha en que realmente se entregó el dinero por los mismos medios del cobro. Comprueba el reintegro y, si hay factura, gestiona el ajuste en tu facturador. Anota la referencia del reintegro o del ajuste, el motivo y la fecha real. Si es un registro tardío, explica también el retraso. Confirma solo cuando se haya devuelto. No registres otro egreso.
+- **Si ya se descartó** y después procede la devolución, desde **Revisar cobros** busca el día del pago original y abre **Devolver un pago descartado**. Se conserva el historial de ambas decisiones. Si archivaste la cuenta o el rubro, restáuralos primero.
+- Si ya se prestó el servicio, el día de devolución está cerrado, hay un vale o una obligación asociados, la devolución es parcial o cambia el medio, no fuerces el registro ni cambies la fecha. Revisa el caso con el responsable. El programa no ejecuta pagos ni actuaciones fiscales.
+
 La reprogramación cubre una sola atención en la misma caja y rubro. No es un vale de cambio ni una cortesía. En el conteo manual incluye únicamente las atenciones realizadas en esa fecha. Finansas no mueve fondos bancarios, anula facturas ni cambia la agenda clínica. Si se pierde la conexión, consulta el cobro y los pendientes antes de repetir una acción.
 
 ## Al recibir un cajón compartido
