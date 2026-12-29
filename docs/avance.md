@@ -779,3 +779,11 @@ El menú abre con sus grupos replegados. Al cambiar de sección desde el menú s
 - Pruebas reproducibles en scripts/check-start-guide.mjs, scripts/check-finance-opening.mjs, tests/catalog-removal.test.ts y tests/finance-events.test.ts. Corregida la consulta de 0060 que superaba cinco ramas en D1 local. La validación con teléfonos físicos sigue a cargo de los usuarios.
 
 La ayuda de los campos se incluye en el paquete público de caja local. Se puede consultar sin conexión una vez actualizado el paquete. Cerrar la explicación conserva el monto y las casillas. Los dispositivos con un paquete anterior pueden seguir abriendo su caja aunque falte ese recurso. Para actualizar, sincroniza lo pendiente, guarda el formulario y vuelve a abrir la aplicación con conexión. No borres datos del navegador.
+
+### Piloto actualizado · 29 de diciembre de 2026 UTC · migración 0060
+
+Publicación comprobada en sistema-control-finansas-piloto con Wrangler 4.176.0. Código 32c6d72fdd48e9384e5adb60e315f08c0b8de7f7, versión de Cloudflare 73947b44-9ade-4f3a-b775-fe49d7d4abb7 al 100 %. [Verificación en GitHub](https://github.com/respaldocriollo-ai/SISTEMA-CONTROL-FINANSAS/actions/runs/52423680285) con los cuatro trabajos aprobados y 412 pruebas unitarias y de integración. Los recorridos vuelven a abrir el panel al regresar de otra sección del móvil.
+
+Respaldo previo verificado por SHA-256, restauración aislada y ensayo. Segunda exportación restaurada tras aplicar 0060. Coinciden el esquema previsto y los datos originales de las 75 tablas. D1 sin migraciones pendientes. Se verificaron salud, manifiesto, 111 archivos publicados, denegación de rutas privadas, PWA anónima en español e inglés y acceso sintético con contraseña y autenticador, sin asientos financieros remotos. Sesión de prueba revocada. Chromium usó la CA del entorno en perfiles aislados según la guía operativa.
+
+Los flujos de alta, deudas, cuotas, eliminación de rubros, caja cifrada y sincronización se ensayaron con datos sintéticos locales. Queda comprobar la experiencia en teléfonos físicos. Para corregir un saldo ya incorporado, revisar movimientos y reversos antes de volver a cargarlo.
