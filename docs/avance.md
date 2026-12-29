@@ -751,3 +751,12 @@ La fecha de compatibilidad 2025-04-01 del piloto rechaza el modo de redirección
 ### Pendiente para la próxima actualización · eliminación de rubros sin uso
 
 Permitir al titular eliminar definitivamente un rubro nunca utilizado, previa confirmación. Verificar en el servidor el espacio y la ausencia de historial o referencias activas, incluidos acuerdos, presupuestos, permisos y registros anulados. Proteger frente a operaciones simultáneas. Si tiene uso, conservar el historial y ofrecer archivar o reactivar. Probar desde móvil con rubros manuales y sugeridos. No ejecutar limpieza automática.
+
+### Urgente · diferidos de tarjetas con cuotas ya pagadas
+
+**Estado pendiente para la próxima actualización.** En Contratos de financiación → Tarjeta propia → Movimientos → Pago, «Revisar movimiento» bloquea la confirmación si el pago supera la deuda registrada. Una tarjeta recién creada parte de cero aunque el usuario ya tenga diferidos. El aviso debe mostrar el saldo registrado y ofrecer configurar la deuda anterior.
+
+- Al crear una tarjeta o abrir una existente, permitir añadir varios diferidos independientes con descripción, fecha de referencia, saldo pendiente, letras restantes, importe por cuota y próximo vencimiento. Admitir el total original, plazo y cuotas pagadas cuando se conozcan. Si se conocen los tres conteos, comprobar que pagadas más pendientes sumen el total. Mostrar el calendario mensual y los totales por tarjeta antes de confirmar.
+- Conciliar el saldo inicial con movimientos existentes sin duplicarlos. Separar cupo, deuda, intereses y comisiones. No inventar compras, descontar pagos históricos del banco ni cargar la deuda anterior como gasto actual.
+- Al pagar, seleccionar cuenta de origen y diferido, mostrar saldos y cuotas antes y después, admitir abonos parciales y anticipos. Solo al confirmar descontar una vez el pago de la cuenta, actualizar la deuda y avanzar los vencimientos cubiertos. Mantener trazabilidad y permitir reversos.
+- Prueba móvil pendiente. De 24 cuotas de 50 USD sin intereses, 9 pagadas dejan 15 pendientes y 750 USD. Tras confirmar 50 USD deben quedar 14 y 700 USD. Verificar también alta directa con 14 pendientes, abono parcial, reintento, reverso y otro diferido sin cambios. Actualizar la ayuda contextual.
