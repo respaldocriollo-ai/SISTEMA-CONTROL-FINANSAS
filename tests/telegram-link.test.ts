@@ -235,3 +235,40 @@ test("private /start offers safe navigation without binding, disclosing data or 
     assert.match((await webhook(message(token,124),secret,enabled)).body.text,/\d{8}/);
   }finally{sql.close();}
 });
+
+test("a busy private chat explains the switch without disclosing or transferring either profile",async()=>{
+  const {sql,profile,webhook,start,state,confirm}=await setup();
+  try{
+    const original=await start("a");
+    const first=await webhook(message(original.token,610));
+    const pin=first.body.text.match(/\b\d{8}\b/)[0];
+    assert.equal((await confirm(original.id,pin)).status,200);
+    const other=await start("b");
+    const linked=state(),pending=state("b");
+    const attempt=message(other.token,611);
+    const warning=(await webhook(attempt)).body;
+    assert.equal(warning.method,"sendMessage");
+    assert.equal(warning.chat_id,attempt.message.chat.id);
+    assert.equal(warning.protect_content,true);
+    assert.match(warning.text,/Desvincular Telegram/);
+    assert.doesNotMatch(warning.text,/\d{8}|https?:|@/);
+    for(const value of [original.id,original.token,other.id,other.token])assert.ok(!warning.text.includes(value));
+    const english=message(other.token,612);
+    Object.assign(english.message.from,{language_code:"en"});
+    assert.match((await webhook(english)).body.text,/Unlink Telegram/);
+    assert.deepEqual(state(),linked);
+    assert.deepEqual(state("b"),pending);
+    assert.equal((await profile("b","DELETE",{id:original.id})).status,404);
+    assert.deepEqual((await webhook(message("b".repeat(64),613))).body,{ok:true});
+    assert.equal((await profile("b","DELETE",{id:other.id})).status,200);
+    assert.equal((await profile("a","DELETE",{id:original.id})).status,200);
+    assert.equal((await profile("a")).body.status,"unlinked");
+    const fresh=await start("b");
+    const code=(await webhook(message(fresh.token,614))).body.text.match(/\b\d{8}\b/)[0];
+    assert.equal((await confirm(fresh.id,code,"b")).status,200);
+    assert.equal(state("b")?.chat_id,linked?.chat_id);
+    assert.equal(sql.prepare("SELECT COUNT(*) n FROM telegram_book_permissions WHERE link_id=?").get(fresh.id)?.n,0);
+    assert.equal(state(),undefined);
+    assert.deepEqual((await webhook(message(other.token,615))).body,{ok:true});
+  }finally{sql.close();}
+});

@@ -104,7 +104,22 @@ async function handleStart(db:Database,secret:string,update:Record<string,unknow
       AND NOT EXISTS (SELECT 1 FROM telegram_links WHERE chat_id=? AND linked_at IS NOT NULL AND revoked_at IS NULL)
     RETURNING language`)
     .bind(chatId,updateId,codeHash,pending.id,tokenDigest,Date.now(),chatId).first<{language:string}>();
-  if (!claimed) return;
+  if (!claimed) {
+    // Only warn the owner of the private chat, on a still-valid challenge.
+    // Do not identify either profile, modify consent, or claim the new link.
+    const occupied=await db.prepare(`SELECT 1 FROM telegram_links t
+      JOIN users u ON u.id=t.user_id AND u.disabled_at IS NULL
+      WHERE t.id=? AND t.challenge_hash=? AND t.revoked_at IS NULL AND t.linked_at IS NULL
+        AND t.challenge_expires_at>unixepoch('subsec')*1000
+        AND EXISTS(SELECT 1 FROM telegram_links active WHERE active.chat_id=?
+          AND active.linked_at IS NOT NULL AND active.revoked_at IS NULL)`)
+      .bind(pending.id,tokenDigest,chatId).first();
+    if(!occupied)return;
+    const text=start.spanish
+      ? "Este Telegram ya está vinculado a otro usuario de Finansas. Si ambos usuarios son tuyos, entra con el anterior y abre Ayuda y acceso → Mi Telegram → Desvincular Telegram. Después entra con el nuevo y genera un enlace nuevo. Si no reconoces la solicitud, ignórala. Tu vínculo sigue igual."
+      : "This Telegram chat is already linked to another Finansas account. If both accounts are yours, sign in to the previous one and open Help and access → My Telegram → Unlink Telegram. Then sign in to the new account and create a fresh link. If you didn’t request this, ignore it. Your link is unchanged.";
+    return {method:"sendMessage",chat_id:chatId,text,protect_content:true};
+  }
   const text=claimed.language==="es"
     ? "Código de vinculación: "+code+". Escríbelo únicamente en tu perfil de Finansas si tú iniciaste la solicitud. No lo compartas."
     : "Link code: "+code+". Enter it only in your Finansas profile if you started this request. Do not share it.";

@@ -106,6 +106,8 @@ Para repetir las capturas, iniciar un Worker privado con datos exclusivamente si
 
 ## Telegram con botones
 
+Si usaste Telegram con otro usuario de Finansas, primero [desvincúlalo desde ese perfil](telegram.md#cambiar-de-usuario-en-el-mismo-teléfono). Al cambiar de usuario tendrás que configurar de nuevo los permisos de cada espacio.
+
 1. En **Mi Telegram**, termina la vinculación y guarda los permisos en cada espacio. Para registrar compras activa **Registrar gastos**. Para ventas y atenciones activa **Registrar ingresos y atenciones**. Cada usuario verá solo las tareas habilitadas para su rol.
 2. Envía **Hola** o **Menú** en el chat privado. Si los botones están ocultos, toca el icono de teclado del bot junto al campo de escritura. **Ayuda** muestra ejemplos. Si falta una tarea, revisa los permisos en el espacio correspondiente.
 3. Para registrar, elige **Registrar compra o gasto**, **Registrar venta o ingreso** o **Registrar atención**. También puedes escribir «Pagué la luz» o «Hice una venta». Solo la atención cuenta una visita. Elige espacio, caja y rubro por nombre. Si hay más opciones, toca **Ver más**.

@@ -3,7 +3,7 @@ import {apiFetch} from "./diagnostic-log.js";
 
 const copy = {
   es: {
-    title:"Mi Telegram", scope:"El vínculo es personal. Solo puedes conectar tu propio chat privado con el bot de Finansas.",
+    title:"Mi Telegram", scope:"Cada Telegram se vincula a un solo usuario de Finansas a la vez. Para cambiar de usuario, primero pulsa Desvincular Telegram en el perfil anterior.",
     pilot:"Guarda los permisos de cada espacio. Escribe Hola en tu chat privado para ver los botones o toca Ayuda para ver ejemplos. No envíes datos personales.",
     disabled:"La integración con Telegram está desactivada en este entorno.",
     loading:"Consultando el vínculo…", saving:"Procesando…", unlinked:"Sin vincular.", linked:"Chat privado vinculado.",
@@ -12,7 +12,7 @@ const copy = {
     reload:"Actualizar estado", confirm:"Confirmar vínculo", code:"Código de ocho dígitos del bot", until:"Válido hasta",
     private:"Escanea el QR o abre el chat en este dispositivo. Pulsa Iniciar. Escribe aquí el código que recibas en tu chat privado. No compartas el QR, el enlace ni el código.",
     resume:"Si no abriste el chat antes de cerrar el panel, cancela la solicitud y crea otra.",
-    remove:"¿Desvincular el chat de tu usuario de Finansas?", cancelled:"Solicitud cancelada.", revoked:"Chat desvinculado.",
+    remove:"¿Desvincular Telegram de este usuario? Se descartarán los borradores del chat. Tus movimientos guardados se conservarán.", cancelled:"Solicitud cancelada.", revoked:"Chat desvinculado.",
     invalid:"Código incorrecto o caducado. Revisa el mensaje del bot.", limit:"Demasiados intentos. Espera antes de volver a intentarlo.",
     changed:"El estado cambió. Pulsa Actualizar estado.", error:"No se pudo verificar el vínculo. Pulsa Actualizar estado.",
     signIn:"Vuelve a iniciar sesión para gestionar Telegram.",
@@ -24,7 +24,7 @@ const copy = {
     scopeError:"No se pudieron verificar los permisos de este espacio. Pulsa Actualizar estado.",
   },
   en: {
-    title:"My Telegram", scope:"Your connection is personal. Only link your own private chat with the Finansas bot.",
+    title:"My Telegram", scope:"You can link your Telegram to one Finansas account at a time. To switch accounts, select Unlink Telegram in the previous profile first.",
     pilot:"Save permissions for each workspace. Send Hello in private chat for buttons or tap Help for examples. Avoid personal data.",
     disabled:"Telegram integration is disabled in this environment.",
     loading:"Checking connection…", saving:"Processing…", unlinked:"Not linked.", linked:"Private chat linked.",
@@ -33,7 +33,7 @@ const copy = {
     reload:"Refresh status", confirm:"Confirm link", code:"Eight-digit code from the bot", until:"Valid until",
     private:"Scan the QR code or open the chat on this device. Press Start. Enter the code from your private chat here. Keep the QR code, link and private code secret.",
     resume:"If you closed this panel without opening the chat, cancel the request and create a new one.",
-    remove:"Unlink this chat from your Finansas account?", cancelled:"Request cancelled.", revoked:"Chat unlinked.",
+    remove:"Unlink Telegram from this account? Chat drafts will be discarded. Saved entries will be kept.", cancelled:"Request cancelled.", revoked:"Chat unlinked.",
     invalid:"Incorrect or expired code. Check the bot message.", limit:"Too many attempts. Wait before trying again.",
     changed:"The connection changed. Select Refresh status.", error:"Unable to verify the connection. Select Refresh status.",
     signIn:"Sign in again to manage Telegram.",

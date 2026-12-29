@@ -39,6 +39,7 @@ export function extendAccess(words, {role, es, rights}) {
   ]]);
 
   if (manager || role === "reader" || role === "cashier") put("telegram", ["Conectar mi chat privado de Telegram", [
+    "Si vinculaste Telegram con otro usuario tuyo, entra en ese perfil y pulsa Ayuda y acceso → Mi Telegram → Desvincular Telegram. Cierra sesión y entra con el usuario que quieres usar.",
     "En Mi Telegram pulsa Vincular Telegram. Escanea el QR o abre el enlace y pulsa Iniciar en el chat privado.",
     "En cinco minutos, escribe en Finansas los ocho dígitos que envió el bot y pulsa Confirmar vínculo. Si venció la solicitud, actualiza el estado y genera otra.",
     "Asigna un alias a cada espacio y activa solo los permisos necesarios. Guarda los permisos. Envía Hola para abrir los botones o toca Ayuda para ver ejemplos. Si ocultaste el teclado, toca el icono del teclado del bot junto al espacio para escribir.",
@@ -49,6 +50,7 @@ export function extendAccess(words, {role, es, rights}) {
        "Revisa la vista previa. Toca Confirmar para guardar, Cambiar importe o método para corregir o Cancelar para descartar. El borrador dura cinco minutos."]),
     "Nunca envíes datos personales o clínicos ni claves al bot. Si pierdes el teléfono, desvincula Telegram y protege tu cuenta antes de volver a conectarla."
   ]], ["Connect my private Telegram chat", [
+    "If your Telegram is linked to another account of yours, sign in to that account and select Help and access → My Telegram → Unlink Telegram. Sign out and switch to the account you want to use.",
     "In My Telegram, select Link Telegram. Scan the QR code or open the link and press Start in the private chat.",
     "Within five minutes, enter the eight digits sent by the bot in Finansas and confirm the link. If it expires, refresh the status and start again.",
     "Assign an alias to each workspace and enable only the permissions you need. Save permissions. Send Hello for buttons or tap Help for examples. If the buttons are hidden, tap the bot keyboard icon by the message box.",
@@ -106,6 +108,9 @@ export const accessQuestions = [
   {key:"recover", roles:["owner","administrator"],
     es:["¿Puedo pedirle el código a la persona que perdió su teléfono?", "Nunca. Verifica su identidad, bloquea el equipo perdido y comparte el enlace de reemplazo en privado. La persona completa el proceso en su navegador."],
     en:["Should I ask someone who lost their phone for a code?", "Never. Verify their identity, block the lost device and share the replacement link privately. They complete the process in their own browser."]},
+  {key:"telegram",roles:["owner","administrator","reader","cashier"],
+    es:["¿Cómo cambio del administrador a mi usuario familiar?", "En Mi Telegram del administrador pulsa Desvincular Telegram. Entra con tu usuario familiar, pulsa Actualizar estado y cancela cualquier solicitud anterior. Pulsa Vincular Telegram y confirma el nuevo código en Finansas. Vuelve a elegir y guardar los permisos por espacio."],
+    en:["How do I switch from the administrator to my family account?", "In the administrator’s My Telegram panel, select Unlink Telegram. Sign in to your family account, refresh the status and cancel any previous request. Select Link Telegram and confirm the new code in Finansas. Choose and save permissions for each workspace again."]},
   {key:"telegram",roles:["owner","administrator","cashier"],
     es:["¿Mi turno sustituye al cierre de la caja?", "Mi turno muestra tu actividad del día en una caja. No suma a tus compañeros. Un pago mixto cuenta una sola vez. Cierra desde Finansas."],
     en:["Does my shift replace the register close?", "My shift shows your own activity today at one register. It excludes coworkers. A split payment counts once. Close in Finansas."]},

@@ -71,6 +71,7 @@ export async function checkTelegramProfile(page) {
     await part("reload").click();
     await part("start").click();
     await part("chat").waitFor();
+    assert.match(await part("scope").innerText(),/un solo usuario.*Desvincular Telegram/);
     const qr=panel.locator(".telegram-qr");
     await qr.waitFor();
     assert.ok(await qr.evaluate(el=>el.width>150 && el.width===el.height && el.getContext("2d").getImageData(16,16,1,1).data[0]===0));

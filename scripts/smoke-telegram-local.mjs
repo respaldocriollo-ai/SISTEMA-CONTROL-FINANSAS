@@ -142,6 +142,10 @@ try {
   const chat=(id,text)=>hook(id,text,secret,200,987654);
   const invitation=await cashier(link,"POST",{language:"es"},201);
   const start=new URL(invitation.url).searchParams.get("start");
+  const occupied=await hook(19,"/start "+start);
+  assert.match(occupied.text,/Desvincular Telegram/);
+  assert.doesNotMatch(occupied.text,/\d{8}|https?:|Local shop/);
+  assert.equal(occupied.protect_content,true);
   const proof=await chat(101,"/start "+start);
   const pin=proof.text.match(/\b\d{8}\b/)?.[0];
   assert.ok(pin);

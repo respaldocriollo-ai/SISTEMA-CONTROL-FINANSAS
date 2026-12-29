@@ -4,6 +4,15 @@
 
 El módulo `src/integrations/telegram.ts` interpreta mensajes de un chat privado ya vinculado. Produce texto o una propuesta de trabajo. El motor está aislado de la red. El adaptador HTTP, la persistencia en D1 y Mi Telegram se prueban con mensajes sintéticos. La conexión está habilitada en el piloto. La prueba local comprueba la respuesta del webhook. Solo la recepción en un chat real confirma la entrega de Telegram.
 
+## Cambiar de usuario en el mismo teléfono
+
+El chat privado está asociado a un único usuario de Finansas a la vez. Cambiar de sesión en el navegador no cambia el vínculo. Si el mismo usuario de Finansas ya tiene varios espacios, basta con seleccionar cada espacio y configurar sus permisos.
+
+1. Si usaste otro usuario tuyo, entra con ese usuario y abre **Menú → Ayuda y acceso → Mi Telegram**. Pulsa **Desvincular Telegram**. Los movimientos ya guardados permanecen. Se descartan los borradores del chat.
+2. Cierra la sesión, entra con el usuario de destino y vuelve a **Mi Telegram**. Pulsa **Actualizar estado**. Cancela una solicitud anterior si sigue pendiente. Elige **Vincular Telegram** y abre el chat desde el enlace recién generado.
+3. Pulsa **Iniciar** en Telegram y confirma los ocho dígitos únicamente en Finansas antes de cinco minutos. Guarda los permisos de cada espacio y prueba con **Hola**.
+4. Si el chat está ocupado, el bot avisa en privado sin identificar al otro perfil ni aprobar la solicitud. Si no reconoces el intento, ignóralo. Los permisos y el vínculo existente se conservan.
+
 ## Menú de conversación
 
 Envía **Hola** o **Menú** para ver los botones de tu perfil. Si Telegram oculta el teclado, usa el icono de teclado del bot junto al campo de escritura. **Ayuda** ofrece ejemplos. Si no aparece una tarea, revisa los permisos del espacio. Los comandos de referencia siguen disponibles como atajos.
