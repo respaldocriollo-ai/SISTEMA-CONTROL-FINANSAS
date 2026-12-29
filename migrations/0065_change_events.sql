@@ -58,6 +58,9 @@ CREATE TRIGGER change_events_reverse AFTER INSERT ON journal_entries WHEN NEW.re
 END;
 DROP VIEW book_postings_v2;
 CREATE VIEW book_postings_v2 AS
+-- D1 limits compound SELECTs to five terms. Keep the five existing legs
+-- separate from the two change legs and allow filters to reach their indexes.
+WITH original_postings AS NOT MATERIALIZED (
 SELECT e.family_id,e.book_id,'entry' AS source_kind,e.id AS source_id,p.ordinal,
   'ledger:'||p.account_id AS account_id,'cash' AS account_kind,p.amount_minor,
   CASE e.kind WHEN 'income' THEN 'debit' ELSE 'credit' END AS side,
@@ -83,6 +86,8 @@ SELECT p.family_id,p.book_id,'finance',p.event_id,p.ordinal,
 FROM finance_postings p JOIN finance_events e ON e.family_id=p.family_id AND e.book_id=p.book_id AND e.id=p.event_id
 LEFT JOIN ledger_accounts a ON a.family_id=p.family_id AND a.book_id=p.book_id AND a.id=p.account_id
 LEFT JOIN finance_contracts c ON c.family_id=p.family_id AND c.book_id=p.book_id AND c.id=p.contract_id
+)
+SELECT * FROM original_postings
 UNION ALL
 SELECT x.family_id,x.book_id,'change',x.id,0,'ledger:'||x.account_id,'cash',abs(x.delta_minor),
   CASE WHEN x.delta_minor>0 THEN 'debit' ELSE 'credit' END,x.effective_date,x.created_at,b.currency,'cash'

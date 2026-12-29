@@ -226,13 +226,17 @@ export async function cashCutReportRoute(request: Request, db: Database, headers
     LEFT JOIN cash_account_closures c ON c.family_id=e.family_id AND c.book_id=e.book_id
       AND c.account_id=e.account_id AND c.effective_date=e.effective_date
     WHERE e.effective_date BETWEEN ? AND ? GROUP BY e.effective_date
-  ), days AS (
+  ), desk_days AS (
+    -- Keep each compound under D1's five-term limit. The outer UNION
+    -- deduplicates dates even if a visit, a credit and a close coincide.
     SELECT effective_date FROM visits WHERE active > 0
-    UNION
+    UNION ALL
     SELECT effective_date FROM change_by_day
-    UNION
+    UNION ALL
     SELECT c.effective_date FROM cash_account_closures c JOIN permitted USING(family_id,book_id,account_id)
       WHERE c.effective_date BETWEEN ? AND ?
+  ), days AS (
+    SELECT effective_date FROM desk_days
     UNION
     SELECT a.effective_date FROM cash_activity a JOIN permitted USING(family_id,book_id,account_id)
       WHERE a.effective_date BETWEEN ? AND ?

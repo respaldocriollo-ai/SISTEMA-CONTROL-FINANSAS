@@ -8,6 +8,18 @@ upgrade = run_path(str(Path(__file__).resolve().parents[1]/"scripts/rehearse-upg
 
 
 class InterruptionTests(unittest.TestCase):
+    def test_d1_compound_limit_on_schema_and_cash_cut(self):
+        root = Path(__file__).resolve().parents[1]
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.setlimit(sqlite3.SQLITE_LIMIT_COMPOUND_SELECT, 5)
+            for migration in upgrade["MIGRATIONS"]:
+                db.executescript(migration.read_text())
+            db.execute("SELECT * FROM book_postings_v2 LIMIT 0")
+            source = (root/"src/cash-cut-report.ts").read_text()
+            start = source.index("WITH permitted AS MATERIALIZED (")
+            query = source[start:source.index("`", start)]
+            db.execute("EXPLAIN " + query, [None] * query.count("?"))
+
     def test_trigger_and_quoted_semicolons(self):
         with closing(sqlite3.connect(":memory:")) as db:
             db.execute("PRAGMA foreign_keys=ON")
