@@ -760,3 +760,9 @@ Permitir al titular eliminar definitivamente un rubro nunca utilizado, previa co
 - Conciliar el saldo inicial con movimientos existentes sin duplicarlos. Separar cupo, deuda, intereses y comisiones. No inventar compras, descontar pagos históricos del banco ni cargar la deuda anterior como gasto actual.
 - Al pagar, seleccionar cuenta de origen y diferido, mostrar saldos y cuotas antes y después, admitir abonos parciales y anticipos. Solo al confirmar descontar una vez el pago de la cuenta, actualizar la deuda y avanzar los vencimientos cubiertos. Mantener trazabilidad y permitir reversos.
 - Prueba móvil pendiente. De 24 cuotas de 50 USD sin intereses, 9 pagadas dejan 15 pendientes y 750 USD. Tras confirmar 50 USD deben quedar 14 y 700 USD. Verificar también alta directa con 14 pendientes, abono parcial, reintento, reverso y otro diferido sin cambios. Actualizar la ayuda contextual.
+
+### Urgente · incorporar préstamos recibidos en curso
+
+Pendiente para la próxima actualización, junto a los diferidos de tarjetas. En Contratos de financiación → Préstamo recibido, permitir empezar desde una fecha de corte en contratos nuevos o existentes. Guardar capital pactado, plazo total, cuotas completas pagadas, total histórico pagado y capital pendiente según la entidad. Separar capital amortizado, intereses, seguros y comisiones cuando consten. Nunca restar el total pagado al capital original para deducir la deuda. Mostrar letras restantes, número, fecha e importe de la próxima y cronograma conciliado con el banco.
+
+La apertura no debe generar un desembolso nuevo, repetir gastos anteriores ni duplicar movimientos o vencimientos existentes. Revisar y confirmar el saldo antes de pagar. Probar en móvil un crédito de 48 letras con 25 pagadas. Deben quedar 23, empezando por la 26. Un abono parcial no completa la letra. Al completarla quedan 22 y sigue la 27. Verificar reversos, anticipos, reintentos, desglose y ayuda contextual.
