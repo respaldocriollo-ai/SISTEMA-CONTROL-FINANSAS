@@ -1,3 +1,4 @@
+import {projectedCosts} from "../public/loan-cycle.js";
 import {readOpening,openingPlans} from "./finance-opening.ts";
 import {contractStatement} from "./contract-statement.ts";
 import type {Database} from "./database.ts";
@@ -72,7 +73,7 @@ export async function financeEventRoute(request:Request,db:Database,headers:Head
     )
     SELECT id,sequence,effective_date effectiveDate,recorded_at recordedAt,
       reversal_of_event_id reversalOf,reason,external_reference reference,${projection},
-      plan_id planId,obligation_id obligationId,obligation_revision obligationRevision,latest.balanceMinor,latest.drawnMinor
+      loan_action loanAction,revised_minor revisedMinor,insurance_minor insuranceMinor,plan_id planId,obligation_id obligationId,obligation_revision obligationRevision,latest.balanceMinor,latest.drawnMinor
       FROM finance_events LEFT JOIN latest ON 1
       WHERE family_id=? AND book_id=? AND contract_id=? AND sequence<? ORDER BY sequence DESC LIMIT 51`)
       .bind(...scope,Number(first),...scope,Number(cursor))
@@ -93,12 +94,23 @@ export async function financeEventRoute(request:Request,db:Database,headers:Head
   const allowed=common.concat(reversalOf===null?["operation","principalMinor","interestMinor","feeMinor","cashId",
     "purchaseId","interestId","feeId","method","purchaseEventId"]:["reversalOf"]);
   let planId:string|null=null;
-  if(body.operation==="opening")allowed.push("plan");
+  const newLoan=body.operation==="disbursement" && terms.kind==="borrowed" && Object.hasOwn(body,"plan");
+  if(body.operation==="opening" || newLoan)allowed.push("plan");
   if(Object.hasOwn(body,"planId")){
     if(body.operation!=="payment" || typeof body.planId!=="string" || !id.test(body.planId)
         || Object.hasOwn(body,"obligationId"))return error("FINANCE_PLAN_INVALID",422);
     planId=body.planId;
     allowed.push("planId");
+  }
+  const {loanAction,revisedMinor,insuranceMinor}=body;
+  const amount=(n:unknown)=>typeof n==="string" && /^[1-9]\d{0,12}$/.test(n) && Number(n)<=1e12;
+  if(loanAction!==undefined || revisedMinor!==undefined || insuranceMinor!==undefined){
+    if(terms.kind!=="borrowed" || body.operation!=="payment" || reversalOf!==null
+      || (loanAction!==undefined && (!planId || !["shorten","reduce","payoff"].includes(String(loanAction)) || typeof loanAction!=="string"))
+      || (loanAction==="reduce"?!amount(revisedMinor):revisedMinor!==undefined)
+      || (insuranceMinor!==undefined && (!amount(insuranceMinor)||Number(insuranceMinor)>Number(body.feeMinor??0))))
+      return error("FINANCE_PLAN_INVALID",422);
+    allowed.push("loanAction","revisedMinor","insuranceMinor");
   }
   // Preserve the exact pre-0040 fingerprint for every unallocated operation.
   let obligationId:string|null=null,obligationRevision:number|null=null;
@@ -114,9 +126,12 @@ export async function financeEventRoute(request:Request,db:Database,headers:Head
     typeof sequence!=="number" || !Number.isSafeInteger(sequence) || sequence<1 ||
     (reversalOf!==null && (typeof reversalOf!=="string" || !id.test(reversalOf)))) return error("INVALID_INPUT");
   let planTerms:string|null=null;
-  if(body.operation==="opening"){
+  if(body.operation==="opening" || newLoan){
     const plan=readOpening(body.plan,effectiveDate,terms.kind==="borrowed"?terms.limitMinor:undefined);
     if(!plan || terms.kind==="lent")return error("FINANCE_PLAN_INVALID",422);
+    if(newLoan && (plan.loanDate!==effectiveDate || plan.firstDue<effectiveDate ||
+      body.principalMinor!==terms.limitMinor || plan.paid || BigInt(plan.paidMinor??0)))
+      return error("FINANCE_PLAN_INVALID",422);
     planTerms=JSON.stringify(plan);
   }
   const {reason="",reference=""}=body;
@@ -153,6 +168,18 @@ export async function financeEventRoute(request:Request,db:Database,headers:Head
     planId=original.planId;
   }else part=parse(body);
   if(!part) return error("INVALID_OPERATION",422);
+  if(planTerms && terms.kind==="borrowed"){
+    const opening=JSON.parse(planTerms);
+    if(projectedCosts(opening,part.principalMinor)>=BigInt(opening.installmentMinor))
+      return error("FINANCE_PLAN_INVALID",422);
+  }
+  if(loanAction==="reduce"){
+    const [plan]=await openingPlans(db,scope,sequence-1);
+    if(!plan || !("progress" in plan) || plan.id!==planId ||
+      BigInt(String(revisedMinor))>=BigInt(plan.progress.unit) ||
+      BigInt(String(revisedMinor))<=projectedCosts(plan,BigInt(plan.balanceMinor)-BigInt(part.principalMinor)))
+      return error("FINANCE_PLAN_INVALID",422);
+  }
   const base={familyId:family,bookId:book,currency};
   const account=(value:string|null,kind:"income"|"expense"|"cash")=>value ? {...base,id:value,kind} : undefined;
   const category=terms.kind==="lent"?"income":"expense";
@@ -169,12 +196,12 @@ export async function financeEventRoute(request:Request,db:Database,headers:Head
       (family_id,book_id,id,contract_id,sequence,currency,operation,effective_date,recorded_at,actor_id,reason,
        external_reference,idempotency_key,fingerprint,principal_minor,interest_minor,fee_minor,cash_account_id,
        purchase_account_id,interest_category_id,fee_category_id,method,purchase_event_id,reversal_of_event_id,local_today,
-       obligation_id,obligation_revision,plan_id,plan_terms)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`)
+       obligation_id,obligation_revision,plan_id,plan_terms,loan_action,revised_minor,insurance_minor)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`)
       .bind(family,book,event,contract,sequence,currency,part.operation,effectiveDate,now,user.id,reason.trim()||null,
         reference.trim()||null,key,fingerprint,part.principalMinor,part.interestMinor,part.feeMinor,part.cashId,
         part.purchaseId,part.interestId,part.feeId,part.method,part.purchaseEventId,reversalOf,today,
-        obligationId,obligationRevision,planId,planTerms).first<{id:string}>();
+        obligationId,obligationRevision,planId,planTerms,typeof loanAction==="string"?loanAction:null,Number(revisedMinor)||null,Number(insuranceMinor)||0).first<{id:string}>();
     if(result?.id===event) return json({id:event,sequence},201);
   } catch(cause) {
     if(!(cause instanceof Error) || !/FINANCE_|UNIQUE constraint failed|CHECK constraint failed|FOREIGN KEY constraint failed/.test(cause.message)) throw cause;

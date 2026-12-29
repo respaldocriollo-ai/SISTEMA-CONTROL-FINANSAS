@@ -27,3 +27,8 @@
 #card-dates li {padding:.65rem .9rem;margin:.5rem 0;background:var(--bg);border-inline-start:.25rem solid var(--accent)}
 #card-dates li[data-urgency=overdue],#card-dates li[data-urgency=today] {border-inline-start-color:var(--warning)}
 #finance-events .card-cycle-hint {font-weight:650;border-inline-start:.24rem solid var(--accent);padding-inline-start:.8rem}
+#finance-events form :is(details,fieldset,.loan-toggle) {grid-column:1/-1;min-width:0}
+#finance-events form fieldset {border:1px solid var(--line);border-radius:.85rem;padding:.85rem;margin:0}
+#finance-events form :is(details,fieldset) label {margin-block:.8rem}
+#finance-events form .loan-toggle {display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}
+#finance-events form .loan-toggle input {width:1.45rem;accent-color:var(--accent);order:-1}

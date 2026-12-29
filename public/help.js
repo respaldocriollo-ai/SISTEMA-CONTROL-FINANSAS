@@ -522,10 +522,18 @@ export function createHelp(locale) {
           "Purchase before setup? In Transactions → Add existing card plan select Original purchase date. If starting today, keep today as the opening date. Copy only the outstanding balance and prior installment count. Saving debt does not withdraw money."),
         step("Comprueba el vencimiento de la primera cuota sin pagar. Puede ser una fecha pasada. El día de corte y el día límite sugieren las fechas. Revisa el calendario con el banco. No repitas esas cuotas en Por cobrar y pagar.",
           "Check the first unpaid due date, even if overdue. Dates use the statement and payment days. Compare with your bank. Do not repeat these installments under Receivables and payables."),
-        step("En Inicio, abre Tarjetas para ver el pendiente mensual del espacio y los avisos de atraso o vencimiento en 7 días. Solo después de pagar al banco usa Registrar pago realizado. Revisa el método y la cuenta y pulsa Confirmar registro.",
-          "In Home, open Cards to see the monthly amount for this workspace, overdue items and payments due within 7 days. Only after paying the bank, use Record completed payment. Review the method and account and confirm."),
+        step("En Inicio, abre Compromisos para ver el pendiente mensual del espacio y los avisos de atraso o vencimiento en 7 días. Solo después de pagar al banco usa Registrar pago realizado. Revisa el método y la cuenta y pulsa Confirmar registro.",
+          "In Home, open Commitments to see the monthly amount for this workspace, overdue items and payments due within 7 days. Only after paying the bank, use Record completed payment. Review the method and account and confirm."),
         step("¿Ya estás pagando? Guarda el contrato con el capital original o el cupo. En Movimientos elige Registrar préstamo en curso o Añadir diferido anterior. Registra cada diferido de la tarjeta por separado.",
           "Already making payments? Save the original loan principal or card limit. Open Transactions and choose Add existing loan balance or Add existing card plan. Enter each plan separately."),
+        step("Si recibiste hoy todo el crédito, en Desembolso marca Programar cuotas mensuales. Escribe el número de cuotas, importe total de cada una y primer vencimiento. No añadas un saldo inicial por ese crédito.",
+          "For a new full loan use Disbursement and select Schedule monthly installments. Enter the number of installments, monthly amount and first due date. Do not add an opening balance for the same loan."),
+        step("En Registrar préstamo en curso, indica cuándo recibiste el crédito. Si empiezas hoy, deja hoy como fecha del saldo inicial. El vencimiento es el de la primera cuota sin pagar, incluso si ya pasó.",
+          "In Add existing loan balance, enter the original loan date. Keep today as the opening date if starting today. Enter the first unpaid due date even if overdue."),
+        step("En la cuota mensual incluye intereses, seguro y gastos. Para ver el desglose estimado, abre Interés, seguro y gastos mensuales e indica la tasa nominal anual. Abre Historial y fechas estimadas para comparar con el banco.",
+          "Include interest, insurance and fees in the monthly payment. Enter the nominal annual rate under Interest, insurance and monthly fees to see the estimate. Compare History and estimated dates with your bank."),
+        step("Para abonar a capital en un préstamo en curso, elige Registrar pago realizado. Indica si el banco redujo plazo o cuota. Si redujo cuota, copia el nuevo valor. Para liquidar ingresa todo el capital y separa los gastos finales.",
+          "For extra principal, choose Record completed payment. Select a shorter term or a lower payment and enter any revised amount. For payoff enter all remaining principal and separate final fees."),
         step("Copia el saldo pendiente del extracto. Si pagaste 25 de 48 letras, quedan 23 y sigue la 26. Indica cuota de referencia y próxima fecha. Revisa y confirma el saldo inicial antes de pagar. Las fechas son estimadas. No vuelvas a registrar la compra.",
           "Copy the outstanding balance from the statement. After 25 of 48 payments, 23 remain and number 26 is next. Enter the reference installment and next date. Review and confirm the opening before paying. Dates are estimates. Do not repeat the purchase.")]];
       if(role==="owner") words.catalog=[words.catalog[0],[...words.catalog[1],
@@ -548,7 +556,7 @@ export function createHelp(locale) {
     if (words.canPostFinance) {
       const [title,steps]=words.transactions;
       words.transactions=[title,steps.concat(es?[
-        "En Registrar pago realizado, Pago o Cobro selecciona un vencimiento abierto si aparece. Puedes abonar una parte. Respeta el saldo y los límites de capital, intereses y comisiones de la cuota.",
+        "En Registrar pago realizado o Cobro selecciona un vencimiento abierto si aparece. Puedes abonar una parte. Respeta el saldo y los límites de capital, intereses y comisiones de la cuota.",
         "Revisa caja, saldo y resultado antes de confirmar. No dupliques el pago en el diario. Un reverso requiere motivo y restituye el importe al vencimiento original.",
       ]:[
         "For a payment or collection choose one open installment if prompted. Partial payments must respect the remaining balance and principal, interest and fee limits.",

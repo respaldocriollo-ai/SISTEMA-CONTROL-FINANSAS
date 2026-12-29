@@ -1,3 +1,5 @@
+import {newLoanFields} from "./loan-fields.js";
+import {loanProgress,loanDates,projectedCosts} from "./loan-cycle.js";
 import {cardDates,purchaseDue} from "./card-cycle.js";
 import {openingFields,planPanel} from "./finance-opening.js";
 import {contractStatementPanel} from "./contract-statement.js";
@@ -64,7 +66,7 @@ export function createFinanceEvents(locale,parseAmount,formatAmount,route,lock,o
       purchase:t("Compra","Purchase"),charge:t("Intereses y comisiones","Interest and fees"),
       refund:t("Devolución","Refund"),reverse:t("Reverso","Reversal"),
       principalMinor:card?t("Importe","Amount"):t("Capital","Principal"),interestMinor:t("Intereses","Interest"),
-      feeMinor:t("Comisiones","Fees"),cash:t("Efectivo","Cash"),transfer:t("Transferencia","Transfer"),deposit:t("Depósito","Deposit"),
+      feeMinor:!card&&!lent?t("Gastos y seguro","Fees and insurance"):t("Comisiones","Fees"),cash:t("Efectivo","Cash"),transfer:t("Transferencia","Transfer"),deposit:t("Depósito","Deposit"),
     };
     const balanceLabel=lent?t("Por cobrar","Receivable"):t("Por pagar","Payable");
     const heading=node("h4",t("Movimientos","Transactions")+" · "+row.name);
@@ -85,7 +87,13 @@ export function createFinanceEvents(locale,parseAmount,formatAmount,route,lock,o
     const savedLabel=t("Movimiento registrado.","Transaction posted.");
     message.textContent=loading;
     let balance,drawn,sequence,cursor,accounts=[],events=[],plans=[],pending,canOpen=false;
-    const payTitle=card?t("Registrar pago realizado","Record completed payment"):labels.payment;
+    const payTitle=!lent?t("Registrar pago realizado","Record completed payment"):labels.payment;
+    const loanActions={
+      regular:t("Cuota o abono parcial","Installment or partial payment"),
+      shorten:t("Abono a capital · reducir plazo","Extra principal · shorten term"),
+      reduce:t("Abono a capital · reducir cuota","Extra principal · lower payment"),
+      payoff:t("Liquidación anticipada","Early payoff")
+    };
     const openTitle=card?t("Añadir diferido anterior","Add existing card plan"):t("Registrar préstamo en curso","Add existing loan balance");
     const unassigned=()=>plans.reduce((total,p)=>total-BigInt(p.balanceMinor),balance);
     const accountName=id=>accounts.find(a=>a.id===id)?.name||id;
@@ -93,6 +101,9 @@ export function createFinanceEvents(locale,parseAmount,formatAmount,route,lock,o
     const components=["principalMinor","interestMinor","feeMinor"];
     function describe(event) {
       const parts=components.filter(k=>BigInt(event[k])).map(k=>labels[k]+" · "+money(event[k]));
+      if(event.loanAction)parts.unshift(loanActions[event.loanAction]);
+      if(event.revisedMinor)parts.push(t("Nueva cuota","New installment")+" · "+money(event.revisedMinor));
+      if(event.insuranceMinor)parts.push(t("Seguro incluido en gastos","Insurance included in fees")+" · "+money(event.insuranceMinor));
       if(event.method) parts.push(labels[event.method]);
       for(const key of ["cashId","purchaseId","interestId","feeId"]) if(event[key]) parts.push(accountName(event[key]));
       const plan=plans.find(p=>p.id===event.planId);
@@ -186,6 +197,9 @@ export function createFinanceEvents(locale,parseAmount,formatAmount,route,lock,o
       focus(title);
       const reverse=operation==="reverse",pay=operation==="payment";
       let dues=[];
+      if(pay && !card && !lent)editor.append(node("p",t(
+        "Usa esta opción solo si ya pagaste. Para ingresar una deuda pendiente, vuelve a Registrar préstamo en curso. Confirmar el pago descontará dinero de tu cuenta.",
+        "Only for payments already made. Use Add existing loan balance to track debt. Confirming this payment will deduct money from your account.")));
       if(pay && card)editor.append(node("p",t(
         "Solo si ya pagaste al banco. Al confirmar se descontará el importe de tu cuenta y bajará la deuda. Para cuotas pendientes usa Añadir diferido anterior.",
         "Only if you already paid the bank. Confirming reduces your account balance and card debt. Use Add existing card plan for unpaid installments.")));
@@ -235,11 +249,32 @@ export function createFinanceEvents(locale,parseAmount,formatAmount,route,lock,o
         form.append(guidance);
         const show=()=>{
           const plan=available.find(p=>p.id===pick.value);
-          guidance.textContent=plan ? [plan.name,t("Cuotas pendientes","Remaining installments")+" · "+plan.remainingNow,
-            (card?t("Pendiente de la cuota","Installment still due"):t("Cuota de referencia","Reference installment"))+" · "+money(card?cardDates(plan,row)[0].amount:plan.installmentMinor),plan.nextDue].join(" · ") : "";
+          guidance.textContent=plan ? [plan.name,t("Cuotas pendientes","Remaining installments")+" · "+(card?plan.remainingNow:loanDates(plan).length),
+            t("Pendiente de la cuota","Installment still due")+" · "+money((card?cardDates(plan,row):loanDates(plan))[0].amount),plan.nextDue].join(" · ") : "";
         };
         pick.addEventListener("change",show);
         show();
+      }
+      if(pay && !card && !lent && available.length){
+        const choice=field("loanAction",t("Tipo de pago realizado","Completed payment type"),{},
+          Object.entries(loanActions).map(([id,name])=>({id,name})));
+        choice.value="regular";
+        const revised=field("revisedMinor",t("Nueva cuota indicada por el banco","New bank installment")+" · "+book.currency,
+          {inputMode:"decimal",maxLength:20});
+        const note=node("p");
+        form.append(note);
+        const changeAction=()=>{
+          revised.disabled=revised.parentElement.hidden=choice.value!=="reduce";
+          note.textContent=choice.value==="payoff"?t(
+            "Indica todo el capital pendiente. Separa los intereses y gastos finales según la liquidación del banco.",
+            "Enter the entire outstanding principal. Separate final interest and costs per your payoff statement."):
+            choice.value==="regular"?t("Desglosa el importe del recibo. Puedes registrar un pago parcial.",
+              "Split the receipt into its components. Partial payments are allowed."):
+            t("Ingresa solo capital. Este abono conserva el próximo vencimiento. Registra la cuota regular por separado.",
+              "Enter principal only. Your next due date stays the same. Record the regular installment separately.");
+        };
+        choice.addEventListener("change",changeAction);
+        changeAction();
       }
       if(dues.length) {
         form.append(node("p",t("Selecciona un vencimiento. Puedes abonar una parte sin superar el saldo ni el capital, los intereses o las comisiones pendientes.","Choose one installment. A partial payment cannot exceed the remaining balance or its outstanding principal, interest or fees.")));
@@ -249,22 +284,28 @@ export function createFinanceEvents(locale,parseAmount,formatAmount,route,lock,o
       }
       if(pay || operation==="disbursement") {
         field("cashId",t("Cuenta de caja o banco","Cash or bank account"),{},categories("cash"));
-        const method=field("method",card?t("Método usado para pagar","Method used to pay"):t("Método de pago","Payment method"),{},["cash","transfer","deposit"].map(id=>({id,name:labels[id]})));
-        if(card)method.dataset.helpKey="cardMethod";
+        const method=field("method",pay && !lent?t("Método usado para pagar","Method used to pay"):t("Método de pago","Payment method"),{},["cash","transfer","deposit"].map(id=>({id,name:labels[id]})));
+        if(pay&&!lent)method.dataset.helpKey=card?"cardMethod":"loanMethod";
       }
       if(operation==="purchase") field("purchaseId",t("Rubro de compra","Purchase category"),{},categories("expense"));
       const costs=operation==="charge" || (pay && !card);
       if(!reverse && !opening) for(const name of components) {
         const principal=name==="principalMinor";
         if(principal?operation==="charge":!costs) continue;
-        const amount=field(name,labels[name]+" · "+book.currency,{inputMode:"decimal",maxLength:20,required:!costs});
+        const loanFee=name==="feeMinor" && pay && !card && !lent;
+        const amount=field(name,(loanFee?t("Gastos administrativos y comisiones","Administrative costs and fees"):labels[name])+" · "+book.currency,{inputMode:"decimal",maxLength:20,required:!costs});
         if(!principal) {
+          const insurance=loanFee?field("insuranceMinor",t("Seguro de este pago","Insurance for this payment")+" · "+book.currency,
+            {inputMode:"decimal",maxLength:20,required:false}):null;
           const category=field(name.replace("Minor","Id"),t("Rubro","Category")+" · "+labels[name],{},categories(lent?"income":"expense"));
-          const toggle=()=>{category.parentElement.hidden=category.disabled=!BigInt(parseAmount(amount.value,book.currency,true)||"0");};
+          const toggle=()=>{category.parentElement.hidden=category.disabled=!(BigInt(parseAmount(amount.value,book.currency,true)||"0")||BigInt(parseAmount(insurance?.value||"0",book.currency,true)||"0"));};
           toggle();
           amount.addEventListener("input",toggle);
+          insurance?.addEventListener("input",toggle);
         }
       }
+      const newSchedule=operation==="disbursement" && !lent && !drawn
+        ?newLoanFields({form,field,t,book,row,date,parseAmount}):null;
       const reason=field("reason",t("Motivo (obligatorio en reversos y fechas anteriores)","Reason (required for reversals and earlier dates)"),{maxLength:180,required:reverse});
       date.addEventListener("change",()=>{reason.required=reverse || date.value<today;});
       field("reference",t("Referencia opcional","Optional reference"),{maxLength:80,required:false});
@@ -292,10 +333,38 @@ export function createFinanceEvents(locale,parseAmount,formatAmount,route,lock,o
             if(!payload.plan)return;
             if(!card)payload.plan.originalMinor=String(row.limitMinor);
           }
+          if(newSchedule && fields.scheduleLoan){
+            payload.plan=newSchedule(fields,fail);
+            if(!payload.plan)return;
+          }
           if(pay && selected)payload.planId=selected.id;
           for(const key of components) {
             payload[key]=parseAmount(fields[key]||"0",book.currency,true);
             if(payload[key]==null) return fail("Revisa los decimales.","Check currency decimals.");
+          }
+          if(fields.insuranceMinor){
+            const insurance=parseAmount(fields.insuranceMinor,book.currency,true);
+            if(insurance==null)return fail("Revisa el importe del seguro.","Check the insurance amount.");
+            if(BigInt(insurance)){
+              payload.insuranceMinor=insurance;
+              payload.feeMinor=String(BigInt(payload.feeMinor)+BigInt(insurance));
+            }
+          }
+          if(fields.loanAction && fields.loanAction!=="regular"){
+            payload.loanAction=fields.loanAction;
+            if(fields.loanAction==="payoff"){
+              if(payload.principalMinor!==selected.balanceMinor)
+                return fail("Para liquidar indica todo el capital pendiente, "+money(selected.balanceMinor)+".","Enter the full principal to close this loan, "+money(selected.balanceMinor)+".");
+            }else{
+              if(BigInt(payload.interestMinor)||BigInt(payload.feeMinor)||!BigInt(payload.principalMinor)||BigInt(payload.principalMinor)>=BigInt(selected.balanceMinor))
+                return fail("Ingresa solo un abono a capital menor que el saldo. Para pagar todo usa Liquidación anticipada.","Enter principal only, below the balance. To pay in full select Early payoff.");
+              if(fields.loanAction==="reduce"){
+                const value=parseAmount(fields.revisedMinor,book.currency);
+                if(!value||BigInt(value)>=BigInt(selected.progress?.unit??selected.installmentMinor)||BigInt(value)<=projectedCosts(selected,BigInt(selected.balanceMinor)-BigInt(payload.principalMinor)))
+                  return fail("La nueva cuota debe ser menor que la anterior y cubrir intereses, gastos y parte del capital.","Enter the lower payment from your bank.");
+                payload.revisedMinor=value;
+              }
+            }
           }
           for(const key of ["cashId","method","purchaseId","interestId","feeId"]) if(fields[key]) payload[key]=fields[key];
           if(original) Object.assign(payload,{purchaseEventId:original.id,purchaseId:original.purchaseId});
@@ -320,7 +389,7 @@ export function createFinanceEvents(locale,parseAmount,formatAmount,route,lock,o
         form.hidden=true;
         const heading=node("h5",t("Antes de registrar","Before posting")+" · "+money(change.total));
         review.replaceChildren(heading,node("p",date.value+" · "+describe(reverse?original:payload)));
-        if(opening){
+        if(payload.plan){
           const plan=payload.plan;
           review.append(planPanel({...plan,balanceMinor:payload.principalMinor,principalMinor:payload.principalMinor,
             paidSinceMinor:"0",remainingNow:plan.remaining,nextDue:plan.firstDue},{t,money,row,today}));
@@ -333,7 +402,7 @@ export function createFinanceEvents(locale,parseAmount,formatAmount,route,lock,o
             node("p",t("Cuotas pendientes estimadas","Estimated installments left")+" · "+selected.remainingNow+" → "+left));
         }
         if(due) review.append(node("p",t("Vencimiento","Due date")+" · "+due.dueDate+" · "+money(due.remainingMinor)+" → "+money(BigInt(due.remainingMinor)-change.total)));
-        if(pay && card)review.append(node("strong",t("Confirma solo si el dinero ya salió de tu cuenta. No se enviará dinero al banco.","Confirm only if money has already left your account. No money is sent to your bank.")));
+        if(pay && !lent)review.append(node("strong",t("Confirma solo si el dinero ya salió de tu cuenta. No se enviará dinero al banco.","Confirm only if money has already left your account. No money is sent to your bank.")));
         if(payload.reason) review.append(node("p",payload.reason));
         if(payload.reference) review.append(node("p",payload.reference));
         review.append(node("p",balanceLabel+" · "+money(balance)+" → "+money(projected)),

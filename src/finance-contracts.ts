@@ -66,9 +66,12 @@ export async function financeContractsRoute(request:Request,db:Database,headers:
   if (!access) return error("NOT_FOUND",404);
   const {role,currency,zone}=access;
   if (request.method==="GET") {
-    if (!id && params.get("view")==="card-dates") {
+    if (!id && ["card-dates","commitments"].includes(params.get("view")??"")) {
       if(!financeEventsEnabled || !["owner","administrator","reader"].includes(role))return error("NOT_FOUND",404);
-      const facts=await cardSchedule(db,family,book);
+      const period=params.get("view")==="commitments"
+        ?new Intl.DateTimeFormat("sv-SE",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit"}).format(Date.now()).slice(0,7)
+        :undefined;
+      const facts=await cardSchedule(db,family,book,period);
       return facts?json({currency,facts}):error("CARD_SCHEDULE_CAPACITY",422);
     }
     if (id) {

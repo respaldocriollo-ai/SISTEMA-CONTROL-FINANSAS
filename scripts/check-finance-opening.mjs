@@ -48,7 +48,17 @@ export async function checkFinanceOpening(page,today) {
       await field("firstDue").fill(previous);
       assert.equal(await field("firstDue").evaluate(el=>el.validity.valid),true);
       assert.match(await events.innerText(),/Vencida/);
-    } else await field("firstDue").fill(today);
+    } else {
+      const before=days=>new Date(Date.parse(today)-days*86400000).toISOString().slice(0,10);
+      await field("loanDate").fill(before(850));
+      await field("firstDue").fill(before(4));
+      await field("loanDueDay").fill("31");
+      assert.equal(await field("firstDue").evaluate(el=>el.validity.valid),true);
+      assert.match(await events.innerText(),/Vencida/);
+      await events.locator("form details summary").click();
+      await field("loanRate").fill("0");
+      await events.locator("form details summary").click();
+    }
     if(paid){
       await field("paid").fill(String(paid));
       await field("paidMinor").fill(String(paid*50));
@@ -84,7 +94,7 @@ export async function checkFinanceOpening(page,today) {
     await saved(number);
   };
   const pay=async (amount,n,name)=>{
-    await click(name?"Registrar pago realizado":"Pago");
+    await click("Registrar pago realizado");
     if(name){
       const value=await field("planId").locator("option").filter({hasText:name}).getAttribute("value");
       await field("planId").selectOption(value);
@@ -104,6 +114,64 @@ export async function checkFinanceOpening(page,today) {
   assert.match(await text("Préstamo"),/Cuota 26/);
   await pay("30",3);
   assert.match(await text("Préstamo"),/Cuota 27/);
+  await page.locator("#card-dates").getByText(/Préstamo · Cuota 27/).waitFor({state:"attached"});
+  await click("Registrar pago realizado");
+  await field("loanAction").selectOption("shorten");
+  await field("principalMinor").fill("100");
+  await field("cashId").selectOption("test-cash");
+  await field("method").selectOption("transfer");
+  await click("Revisar movimiento");
+  assert.match(await events.innerText(),/22 → 20/);
+  await click("Confirmar registro");
+  await saved(4);
+  assert.match(await text("Préstamo"),/Cuota 27/);
+  await events.locator('[data-sequence="4"] button').click();
+  await field("reason").fill("Corrección");
+  await click("Revisar movimiento");
+  await click("Confirmar registro");
+  await saved(5);
+  const created=await page.evaluate(async day=>{
+    const response=await fetch("/api/v1/books/synthetic-home/finance/contracts?familyId=synthetic-family",{
+      method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":crypto.randomUUID()},
+      body:JSON.stringify({kind:"borrowed",currency:"USD",startDate:day,counterparty:"Banco local",name:"Crédito nuevo",limitMinor:"120000"})});
+    return response.status;
+  },today);
+  assert.equal(created,201);
+  await panel.getByRole("button",{name:"Actualizar",exact:true}).click();
+  await panel.getByRole("button",{name:"Movimientos · Crédito nuevo",exact:true}).click();
+  await click("Desembolso");
+  await field("cashId").selectOption("test-cash");
+  await field("method").selectOption("transfer");
+  await field("principalMinor").fill("1200");
+  await field("scheduleLoan").check();
+  await field("remaining").fill("12");
+  await field("installmentMinor").fill("110");
+  await field("firstDue").fill(today);
+  await events.locator("form details summary").click();
+  await field("loanRate").fill("12");
+  await field("monthlyInsurance").fill("2");
+  await field("monthlyAdmin").fill("1");
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"New loan form overflow");
+  await click("Revisar movimiento");
+  await events.locator(".finance-plan:visible summary").last().click();
+  const first=events.locator(".finance-dates:visible li").first();
+  await first.waitFor();
+  assert.match(await first.innerText(),/Capital · 95,00/);
+  assert.match(await first.innerText(),/Intereses · 12,00/);
+  assert.match(await first.innerText(),/Seguro y gastos · 3,00/);
+  await click("Confirmar registro");
+  await saved(1);
+  assert.match(await text("Crédito nuevo"),/Cuota 1/);
+  await click("Registrar pago realizado");
+  await field("loanAction").selectOption("reduce");
+  await field("principalMinor").fill("200");
+  await field("revisedMinor").fill("95");
+  await field("cashId").selectOption("test-cash");
+  await field("method").selectOption("transfer");
+  await click("Revisar movimiento");
+  await click("Confirmar registro");
+  await saved(2);
+  assert.match(await text("Crédito nuevo"),/Cuota 1 .*95,00/);
   await show("card");
   await click("Registrar pago realizado");
   await field("principalMinor").fill("50");

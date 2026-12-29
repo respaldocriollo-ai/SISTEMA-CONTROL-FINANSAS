@@ -1,11 +1,17 @@
+import {commitmentsSql} from "./commitments.ts";
 import type {Database} from "./database.ts";
 
 // One read snapshot per book, independent of pagination of the contract list.
 // Return compact facts, never expand a 600-month plan into D1 rows.
-export async function cardSchedule(db:Database,family:string,book:string) {
-  const {results}=await db.prepare(`WITH cards AS MATERIALIZED (
+export async function cardSchedule(db:Database,family:string,book:string,period?:string) {
+  const {results}=await db.prepare(`WITH scope AS (SELECT ? family,? book,? period),
+    loans AS (
+      SELECT c.* FROM finance_contracts c JOIN scope s ON c.family_id=s.family AND c.book_id=s.book
+      WHERE c.kind='borrowed' AND NOT EXISTS(SELECT 1 FROM finance_contract_history h WHERE h.family_id=c.family_id
+        AND h.book_id=c.book_id AND h.contract_id=c.id AND h.action='archive')
+    ), cards AS MATERIALIZED (
       SELECT id,name,cut_day cutDay,due_day dueDay,family_id,book_id
-      FROM finance_contracts c WHERE family_id=? AND book_id=? AND kind='card'
+      FROM finance_contracts c JOIN scope s ON c.family_id=s.family AND c.book_id=s.book WHERE kind='card'
       AND NOT EXISTS(SELECT 1 FROM finance_contract_history h WHERE h.family_id=c.family_id
         AND h.book_id=c.book_id AND h.contract_id=c.id AND h.action='archive')
     ), facts AS (
@@ -31,6 +37,7 @@ export async function cardSchedule(db:Database,family:string,book:string) {
     )
     SELECT c.id,c.name,c.cutDay,c.dueDay,f.kind,f.day,f.terms,
       CAST(f.amount AS TEXT) amount,CAST(f.paid AS TEXT) paid
-      FROM facts f JOIN cards c ON c.id=f.id LIMIT 1001`).bind(family,book).all();
+      FROM facts f JOIN cards c ON c.id=f.id
+      ${period?commitmentsSql:""} LIMIT 1001`).bind(family,book,period??null).all();
   return results.length>1000?null:results;
 }

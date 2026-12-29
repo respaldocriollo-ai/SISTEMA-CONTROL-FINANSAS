@@ -1,7 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {usageLevel} from "../src/usage.ts";
-// @ts-expect-error Native browser module, same policy as installed devices.
 import {pollMinutes} from "../public/offline-package.js";
 
 test("account pressure applies the highest ratio and only slows background checks",()=>{

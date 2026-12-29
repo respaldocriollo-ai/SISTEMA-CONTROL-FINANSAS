@@ -109,13 +109,18 @@ const moneyQuestions = [
   },
   {
     key:"transactions",
-    es:["¿El pago de la tarjeta vuelve a contar como gasto?","Añadir diferido anterior guarda solo la deuda. Consulta las cuotas en Inicio → Tarjetas. Registrar pago realizado reduce la deuda y el dinero disponible cuando confirmas. No repitas el gasto."],
-    en:["Does a card payment count as another expense?","Add existing card plan saves only the debt. Review installments in Home → Cards. Record completed payment reduces debt and cash when confirmed. Do not repeat the expense."],
+    es:["¿El pago de la tarjeta vuelve a contar como gasto?","Añadir diferido anterior guarda solo la deuda. Consulta las cuotas en Inicio → Compromisos. Registrar pago realizado reduce la deuda y el dinero disponible cuando confirmas. No repitas el gasto."],
+    en:["Does a card payment count as another expense?","Add existing card plan saves only the debt. Review installments in Home → Commitments. Record completed payment reduces debt and cash when confirmed. Do not repeat the expense."],
   },
   {
     key:"transactions", write:true,
-    es:["¿Cómo hago un abono parcial?","Selecciona Pago o Cobro. Si aparecen cuotas, elige solo una. Por ejemplo, un abono de 95 sobre una cuota de 110 deja 15 pendientes. Revisa el desglose y confirma una sola vez."],
-    en:["How do I make a partial payment?","Select Payment or Collection. If installments appear, choose just one. A payment of 95 on an installment of 110 leaves 15 outstanding. Review the breakdown and confirm only once."],
+    es:["¿Cómo empiezo con un crédito que ya estoy pagando?","En Movimientos, selecciona Registrar préstamo en curso. Copia del banco el capital pendiente y la primera cuota sin pagar. Si pagaste 25 de 48, escribe 23 pendientes y 25 pagadas. La siguiente será la 26. No repitas el desembolso."],
+    en:["How can I add an existing loan?","Under Transactions select Add existing loan balance. Copy the principal and first unpaid due date. If 25 of 48 have been paid, enter 23 remaining and 25 paid. Next is number 26. Do not repeat the disbursement."],
+  },
+  {
+    key:"transactions", write:true,
+    es:["¿Cómo hago un abono parcial?","Selecciona Registrar pago realizado o Cobro. Si aparecen cuotas, elige solo una. Por ejemplo, un abono de 95 sobre una cuota de 110 deja 15 pendientes. Revisa el desglose y confirma una sola vez."],
+    en:["How do I make a partial payment?","Select Record completed payment or Collection. If installments appear, choose just one. A payment of 95 on an installment of 110 leaves 15 outstanding. Review the breakdown and confirm only once."],
   },
   {
     key:"obligations",

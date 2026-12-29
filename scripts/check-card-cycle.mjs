@@ -23,3 +23,32 @@ assert.equal(summarize([manual,bill,credit],"2024-02-23").month,500n);
 assert.equal(summarize([credit,bill,{...bill,day:"2024-01-04",amount:"5000"}],"2024-02-23").month,7500n);
 assert.equal(summarize([bill,{...credit,amount:"-7500"}],"2024-02-23").items.length,0);
 console.log("Card cycles, leap day, partial payments, alerts, manual priority and monthly totals OK");
+
+import {loanDates,loanProgress} from "../public/loan-cycle.js";
+const loan={firstDue:"2024-02-29",dueDay:31,remaining:3,paid:25,name:"Test loan",installmentMinor:"3500",
+  rateUnits:120000,insuranceMinor:"50",adminMinor:"25",balanceMinor:"10000"};
+const forecast=loanDates(loan);
+assert.deepEqual(forecast.map(r=>r.due),["2024-02-29","2024-03-31","2024-04-30"]);
+assert.deepEqual(forecast.map(r=>r.number),[26,27,28]);
+assert.deepEqual([forecast[0].amount,forecast[0].interest,forecast[0].principal,forecast[0].fees],[3500n,100n,3325n,75n]);
+assert.equal(forecast.reduce((n,r)=>n+r.principal,0n),10000n);
+assert.equal(forecast.at(-1).balance,0n);
+const payments=[[3,"reduce",3000,500],[2,null,null,3500]];
+const progress=loanProgress(loan,payments,"6175");
+assert.deepEqual([progress.done,progress.unit],[1,"3000"]);
+const schedule=summarize([
+  {kind:"loan",name:"Banco",amount:"6175",terms:JSON.stringify(loan),paid:JSON.stringify(payments)},
+  {kind:"bill",day:"2024-03-15",name:"Luz",amount:"650",paid:"200"},
+  {kind:"loanBill",day:"2024-03-30",name:"Caja",amount:"125",paid:"0"},
+  {...bill,day:"2024-03-15"}, {kind:"paid",amount:"4000",day:"2024-03"},
+  {kind:"unscheduled",name:"Sin plazo",amount:"5000"}
+],"2024-03-28");
+assert.deepEqual(schedule.totals,{card:7500n,loan:3125n,bill:650n});
+assert.deepEqual([schedule.month,schedule.overdue,schedule.soon,schedule.paidThisMonth],[11275n,650n,10625n,4000n]);
+assert.equal(schedule.unscheduled.length,1);
+const zero={...loan,rateUnits:0,insuranceMinor:"0",adminMinor:"0",installmentMinor:"5000"};
+const partial=loanProgress(zero,[[2,null,null,2000]],"13000");
+const prepaid=loanProgress(zero,[[3,"shorten",null,5000]],"8000",partial);
+assert.deepEqual(loanDates({...zero,progress:prepaid,balanceMinor:"8000"}).map(x=>[x.number,x.amount]),[[26,3000n],[27,5000n]]);
+assert.deepEqual(loanDates({...loan,balanceMinor:"0"}),[]);
+console.log("Loan dates, allocation, amortization, prepayment and combined commitments OK");

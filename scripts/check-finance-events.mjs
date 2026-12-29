@@ -37,7 +37,7 @@ export async function checkFinanceEvents(page,today) {
   await field("method").selectOption("deposit");
   await field("principalMinor").fill("1000");
   await posted(1,/1\.?000,00/);
-  await click("Pago");
+  await click("Registrar pago realizado");
   await field("obligationId").selectOption({index:1});
   await field("cashId").selectOption("test-cash");
   await field("method").selectOption("transfer");

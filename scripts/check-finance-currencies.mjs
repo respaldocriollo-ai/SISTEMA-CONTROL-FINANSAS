@@ -97,7 +97,7 @@ export async function checkFinanceCurrency(page,{code,digits,locale}) {
   assert.equal((await read(loan)).events.length,0);
   const borrowed=8n*scale+1n,repaid=2n*scale+1n;
   await record(loan,"disbursement",1,borrowed,0n,borrowed);
-  await click("Pago","Payment");
+  await click("Registrar pago realizado","Record completed payment");
   await cash("transfer");
   await field("interestMinor").fill(amount(1n));
   await field("interestId").selectOption({label:"expense "+code});
