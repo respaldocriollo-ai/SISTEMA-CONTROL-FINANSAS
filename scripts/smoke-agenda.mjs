@@ -62,6 +62,8 @@ try {
     const {checkFiscal,checkPortfolio}=await import("./check-fiscal.mjs");
     await checkFiscal(page);
     await checkPortfolio(page);
+    const {checkFinanceOpening}=await import("./check-finance-opening.mjs");
+    await checkFinanceOpening(page,await page.inputValue("#entry [name=date]"));
     assert.deepEqual(errors,[]);
   } else {
   await checkNavigation(page);

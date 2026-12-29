@@ -266,7 +266,7 @@ export function createNavigation() {
   workspace.addEventListener("click",event=>{
     const details = event.target.closest("summary")?.parentElement;
     if(details && rows.some(row=>row.target===details)){
-      if(!details.open && !platform.matches){
+      if(!details.open && !platform.matches && !details.parentElement.closest("details")){
         const top=details.getBoundingClientRect().top;
         foldPanels(details);
         window.scrollBy({top:details.getBoundingClientRect().top-top,behavior:"instant"});
@@ -291,5 +291,6 @@ export function createNavigation() {
     dashboard.selectBook(book);
     dashboard.sync(language,text[language]);
   };
+  renderNavigation.visit=visit;
   return renderNavigation;
 }

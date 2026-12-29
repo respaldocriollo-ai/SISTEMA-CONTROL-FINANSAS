@@ -24,8 +24,8 @@ export const trial=`WITH access AS MATERIALIZED (
     SUM(CASE WHEN effective_date>=? AND side='credit' THEN amount_minor ELSE 0 END) AS credit
   FROM lines GROUP BY account_id
 )
-SELECT b.name AS bookName,b.currency,v.account_id AS id,COALESCE(a.name,c.name) AS name,
-   COALESCE(a.kind,CASE WHEN c.kind='lent' THEN 'asset' ELSE 'liability' END) AS kind,
+SELECT b.name AS bookName,b.currency,v.account_id AS id,COALESCE(a.name,c.name,CASE WHEN v.account_id='equity:opening' THEN 'Apertura' END) AS name,
+   COALESCE(a.kind,CASE WHEN v.account_id='equity:opening' THEN 'equity' WHEN c.kind='lent' THEN 'asset' ELSE 'liability' END) AS kind,
    (a.archived_at IS NOT NULL OR h.revision IS NOT NULL) AS archived,
    (SELECT COALESCE(SUM(n),0) FROM balances) AS total,v.n AS count,CAST(v.opening AS TEXT) AS opening,
    CAST(v.debit AS TEXT) AS debit,CAST(v.credit AS TEXT) AS credit

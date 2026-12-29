@@ -18,10 +18,10 @@ export function extendCash(words, {role, kind, es, rights}) {
   const income = !cashier || rights.income;
   if (income || rights.expense) {
     words.entry = [words.entry[0], [
-      t("Elige caja, rubro y método de pago. Escribe el importe total una sola vez. Para dividir 35 entre efectivo y transferencia, selecciona efectivo y pulsa Añadir un segundo pago.",
-        "Choose the account, category and payment method. Enter the full amount once. To split 35 between cash and a bank transfer, select cash and choose Add a second payment."),
-      t("Para el segundo pago elige la cuenta, selecciona transferencia e indica 20. Quedan 15 en efectivo. Comprueba ambos importes y la fecha antes de guardar. Si la fecha es anterior, indica el motivo.",
-        "Choose the second account, select bank transfer and enter 20. That leaves 15 in cash. Check both amounts and the date before saving. Give a reason for a backdated entry.")
+      t("Elige la cuenta que recibió o pagó el dinero, el rubro y el método de pago. Escribe el monto total, revisa la fecha y pulsa Registrar. La nota es opcional. Si la fecha es anterior, indica por qué lo registras hoy.",
+        "Choose the account, category and payment method. Enter the total, check the date and save. The note is optional. Explain late entries."),
+      t("Solo si dividiste el pago, pulsa Añadir un segundo pago antes de registrar. Para un total de 35, elige efectivo primero y transferencia por 20 en la segunda cuenta. Quedan 15 en efectivo.",
+        "For split payments only, before saving, choose cash, enter a total of 35 and choose Add a second payment. Select the second account and bank transfer and enter 20. That leaves 15 in cash. Check both amounts and the date before saving. Give a reason for a backdated entry.")
     ]];
   }
   words.activity = [words.activity[0], [

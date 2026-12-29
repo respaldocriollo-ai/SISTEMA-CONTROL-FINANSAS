@@ -88,7 +88,7 @@ const copy = {
     reportTitle: "Informe de finanzas", reportFile: "informe-finanzas",
     reportRefund:"Devolución", reportKindIncome: "Ingreso", reportKindExpense: "Egreso",
     "kind-label": "Movimiento", "cash-label": "Cuenta", "category-label": "Rubro",
-    "amount-label": "Importe", "date-label": "Fecha efectiva", "reason-label": "Motivo del registro tardío",
+    "amount-label": "Monto", "date-label": "Fecha efectiva", "reason-label": "Motivo si registras un día anterior",
     "method-label": "Método de pago", "mixed-label": "Añadir un segundo pago", "second-payment-label": "Segundo pago",
     "second-account-label": "Cuenta", "second-method-label": "Método", "second-amount-label": "Importe del segundo pago",
     "attendance-record-label": "Marcar este ingreso como atención profesional",
@@ -126,7 +126,7 @@ const copy = {
     syncBeforeClose:"Conéctate y sincroniza la caja local antes del cierre.",
     reverseButton: "Guardar reverso", reverseSaved: "Reverso guardado.", reversed: "Asiento revertido",
     reversal: "Reverso de", reversalConflict: "Este asiento ya tiene un reverso.",
-    "note-label": "Nota", "entry-button": "Registrar", "more-entries": "Ver más movimientos",
+    "note-label": "Nota (opcional)", "entry-button": "Registrar", "more-entries": "Ver más movimientos",
     late_finance: "Financiación registrada con retraso", finance_reversal:"Reverso de financiación",
     late_finance_reversal:"Reverso de financiación tardío", recordedOn:"Registrado el",
     "notice-title": "Avisos del diario", lateRecord: "Registro tardío del",
@@ -312,7 +312,7 @@ export function formatAmount(minor, locale, currency) {
     .join("");
 }
 
-export function createJournal(locale,hasPending=()=>false) {
+export function createJournal(locale,hasPending=()=>false,steps) {
   const cashActivity = createCashActivity(locale);
   const fees = createFees(locale);
   const cashCut = createCashCut(locale);
@@ -974,6 +974,7 @@ export function createJournal(locale,hasPending=()=>false) {
     render();
   }
   async function open(opened) {
+    steps?.reset();
     serverRevision=undefined;
     refreshTurn++;
     const receipts=document.querySelector("#sync-receipts");
@@ -1075,6 +1076,7 @@ export function createJournal(locale,hasPending=()=>false) {
       reconciliationForm.elements.periodStart.value = from;
       await Promise.all([refresh(opened), refreshTransfers(opened), refreshReconciliations(cash[0]?.id, opened),
         refreshImportHistory(opened)]);
+      if (opened===book)steps?.loaded(book,accounts,entries.length>0);
       if (opened === book && !accounts.length) message = "empty";
     } catch {
       if (opened === book) message = "error";

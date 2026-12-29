@@ -20,7 +20,7 @@ export function validateContractStatement(data,{from,to,currency}) {
     lastDate=line.effectiveDate;
     lastSequence=line.sequence;
     const [principal,interest,fee,delta,next,movement]=columns.map(k=>amount(line[k]));
-    const expected={charge:interest+fee,purchase:principal,refund:-principal,disbursement:principal,payment:-principal};
+    const expected={opening:principal,charge:interest+fee,purchase:principal,refund:-principal,disbursement:principal,payment:-principal};
     if(expected[line.operation]!==delta || balance+delta!==next) throw Error();
     if(delta>0n) up+=delta;
     else down-=delta;

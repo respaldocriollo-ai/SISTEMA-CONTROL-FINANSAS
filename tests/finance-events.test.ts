@@ -258,3 +258,115 @@ test("contract statements separate loan balance from cash including partial prin
     }finally{sql.close();}
   }
 });
+
+const opening={...common,operation:"opening",principalMinor:"75000",plan:{
+  name:"Already financing",firstDue:"2024-01-31",remaining:15,total:40,paid:25,paidMinor:"52000",installmentMinor:"5000"
+}};
+
+test("existing loan opens against equity, updates installment 26 only once and reverses without duplicating cash",async()=>{
+  const {sql,send,call}=await setup();
+  try{
+    for(const plan of [{remaining:16},{remaining:0},{total:601},{paid:-1},{firstDue:"2024-02-30"},
+      {firstDue:"2023-01-31"},{name:""},{name:"4444 4444 4444 4444"},{installmentMinor:"0"},{originalMinor:"100"}]){
+      assert.equal((await send({...opening,plan:{...opening.plan,...plan}})).body.code,"FINANCE_PLAN_INVALID");
+    }
+    for(const actor of ["b","c"]) assert.equal((await send(opening,"unauthorized",actor)).status,404);
+    const start=await send(opening,"open");
+    assert.equal(start.status,201,JSON.stringify(start));
+    assert.deepEqual(await send(opening,"open"),start);
+    assert.equal((await send({...opening,plan:{...opening.plan,paidMinor:"51000"}},"open")).status,409);
+    const planId=start.body.id;
+    const read=async()=> (await send()).body;
+    const initial=await read();
+    assert.equal(initial.drawnMinor,"100000");
+    assert.equal(initial.balanceMinor,"75000");
+    assert.equal(initial.plans[0].originalMinor,"100000");
+    assert.equal(initial.plans[0].paidNow,25);
+    assert.equal(initial.events[0].planId,planId);
+    assert.equal(initial.plans[0].remainingNow,15);
+    assert.equal(initial.plans[0].nextDue,"2024-01-31");
+    assert.equal(sql.prepare("SELECT COUNT(*) n FROM result_lines_v2").get()?.n,0);
+    assert.equal(sql.prepare("SELECT COUNT(*) n FROM cash_lines_v2").get()?.n,0);
+    const trial=await call("trial-balance?from=2024-01-01&to=2024-01-31");
+    assert.equal(trial.body.totals.closingCreditMinor,"75000");
+    assert.equal(trial.body.rows.find((r:{kind:string})=>r.kind==="equity").closingDebitMinor,"75000");
+    assert.equal((await send({...principal,sequence:2,principalMinor:"1"},"extra")).status,422);
+    const part={...common,sequence:2,operation:"payment",planId,principalMinor:"2000",method:"transfer",cashId:"cash"};
+    const a=await send(part,"a");
+    assert.equal(a.status,201);
+    assert.equal((await read()).plans[0].paidNow,25);
+    const b=await send({...part,sequence:3,interestMinor:"1000",interestId:"expense"},"b");
+    assert.equal(b.status,201);
+    const p=(await read()).plans[0];
+    assert.deepEqual([p.balanceMinor,p.paidSinceMinor,p.remainingNow,p.paidNow,p.nextDue],["71000","5000",14,26,"2024-02-29"]);
+    const c=await send({...part,sequence:4,principalMinor:"5000"},"c");
+    assert.equal((await read()).plans[0].nextDue,"2024-03-31");
+    const statement=(await send(undefined,"read","a",true,undefined,"one","&from=2024-01-01&to=2024-12-31")).body;
+    assert.equal(statement.lines[0].operation,"opening");
+    assert.equal(statement.cashMinor,"-10000");
+    assert.equal(statement.closingMinor,"66000");
+    const reverse=(sequence:number,reversalOf:string)=>send({...common,sequence,reversalOf},"rev"+sequence);
+    assert.equal((await reverse(5,planId)).status,409);
+    assert.equal((await reverse(5,c.body.id)).status,201);
+    assert.equal((await reverse(6,b.body.id)).status,201);
+    assert.equal((await reverse(7,a.body.id)).status,201);
+    assert.deepEqual((await read()).plans,initial.plans);
+    assert.equal((await reverse(8,planId)).status,201);
+    assert.deepEqual((await read()).plans,[]);
+    assert.equal((await read()).balanceMinor,"0");
+    assert.equal((await read()).drawnMinor,"0");
+    assert.equal((await send({...opening,sequence:9},"reopen")).status,201);
+  }finally{sql.close();}
+});
+
+test("two card opening plans cannot pay each other or fund unrelated spending",async()=>{
+  const {sql,send}=await setup("card");
+  try{
+    const first=await send(opening);
+    const second=await send({...opening,sequence:2,principalMinor:"14000",plan:{
+      name:"Second",firstDue:"2024-01-31",remaining:14,installmentMinor:"1000"
+    }},"second");
+    assert.equal(first.status,201);
+    assert.equal(second.status,201);
+    const part={...common,sequence:3,operation:"payment",principalMinor:"15000",cashId:"cash",method:"deposit"};
+    assert.equal((await send(part,"unassigned")).body.code,"FINANCE_PLAN_BALANCE");
+    assert.equal((await send({...part,planId:second.body.id},"wrong")).body.code,"FINANCE_PLAN_BALANCE");
+    assert.equal((await send({...part,planId:"other"},"unknown")).body.code,"FINANCE_PLAN_INVALID");
+    const valid={...part,planId:first.body.id};
+    const receipt=await send(valid,"valid");
+    assert.equal(receipt.status,201);
+    assert.deepEqual(await send(valid,"valid"),receipt);
+    const [a,b]=(await send()).body.plans;
+    assert.equal(a.remainingNow,12);
+    assert.equal(a.paidNow,28);
+    assert.equal(b.remainingNow,14);
+    assert.equal(b.paidNow,null);
+    assert.equal((await send({...common,sequence:4,operation:"purchase",principalMinor:"10000",purchaseId:"expense"},"purchase")).status,201);
+    assert.equal((await send({...part,principalMinor:"10000",sequence:5},"payPurchase")).status,201);
+    assert.deepEqual((await send()).body.plans,[a,b]);
+    assert.equal((await send({...part,principalMinor:"14000",sequence:6,planId:b.id},"payoff")).status,201);
+    assert.equal((await send()).body.plans[1].nextDue,null);
+    assert.equal((await send()).body.plans[1].remainingNow,0);
+    assert.equal(sql.prepare("SELECT SUM(result_minor) n FROM result_lines_v2").get()?.n,-10000);
+  }finally{sql.close();}
+});
+
+test("opening plan rejects active manual obligations, lent principal and previous disbursements",async()=>{
+  for(const kind of ["lent","borrowed"]){
+    const {send,call,id,sql}=await setup(kind);
+    try{
+      if(kind==="lent"){
+        assert.equal((await send(opening)).status,422);
+        continue;
+      }
+      const due={kind:"loan",direction:"payable",contractId:id,currency:"USD",counterparty:"Bank",amountMinor:"10000",dueDate:"2024-02-01"};
+      assert.equal((await call("obligations","POST",due)).status,201);
+      assert.equal((await send(opening)).body.code,"FINANCE_PLAN_SCHEDULE");
+    }finally{sql.close();}
+  }
+  const {send,sql}=await setup();
+  try{
+    assert.equal((await send(principal)).status,201);
+    assert.equal((await send({...opening,sequence:2},"bad")).status,409);
+  }finally{sql.close();}
+});

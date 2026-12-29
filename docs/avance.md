@@ -770,3 +770,10 @@ La apertura no debe generar un desembolso nuevo, repetir gastos anteriores ni du
 ### Menú móvil compacto · pendiente de publicación
 
 El menú abre con sus grupos replegados. Al cambiar de sección desde el menú se cierran los paneles anteriores. Volver al inicio o cerrar el menú móvil regresa arriba sin recargar. En Chromium local se comprobó navegación, teclado, idiomas, tamaños de pantalla y conservación de una nota en el formulario al pasar por Gestión y Presupuesto. Falta probar en teléfono físico.
+
+### Actualización 0060 · implementación de los pendientes anteriores
+
+- En Inicio → Mis espacios → Primeros pasos se comprueban cuentas y rubros del espacio activo. La guía lleva a crear una cuenta, añadir solo los rubros necesarios y abrir el registro. No hace falta un proyecto para los gastos del hogar. Ayuda en español e inglés junto a los campos, sin enviar ni guardar lo escrito. Las guías de catálogo, registro y financiación explican los nuevos pasos.
+- El menú móvil se repliega al navegar. El titular puede cambiar el nombre del hogar y eliminar con confirmación un rubro sin uso. Sincronizar primero todos los dispositivos. Con dependencias se conserva el rubro y se ofrece archivarlo. No hay borrado automático.
+- En Contratos de financiación → Movimientos se puede añadir un diferido anterior por cada compra o registrar un préstamo en curso. Copiar el capital pendiente del extracto, las cuotas restantes y la próxima fecha. El importe ya pagado puede incluir intereses. La apertura reconoce deuda contra patrimonio, sin nuevos cobros ni gastos. Confirmar cada pago por separado. El calendario estima cuotas por importe acumulado y cuota de referencia, sin importar el cuadro bancario ni ejecutar pagos automáticos.
+- Pruebas reproducibles en scripts/check-start-guide.mjs, scripts/check-finance-opening.mjs, tests/catalog-removal.test.ts y tests/finance-events.test.ts. Corregida la consulta de 0060 que superaba cinco ramas en D1 local. La validación con teléfonos físicos sigue a cargo de los usuarios.

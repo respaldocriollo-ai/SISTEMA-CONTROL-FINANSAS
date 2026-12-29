@@ -33,6 +33,7 @@
   <link rel="stylesheet" href="/supervisor-management.css">
   <link rel="stylesheet" href="/supervision.css">
   <script src="/app.js" type="module"></script>
+  <link rel="stylesheet" href="/field-help.css">
 </head>
 <body>
   <header>
@@ -155,6 +156,7 @@
         <label><span id="book-label">Espacio</span> <select id="books"></select></label>
         <button id="quick-entry" data-nav-label="shortcut" type="button" hidden>+ Registrar</button>
       </div>
+      <details id="first-run" hidden></details>
       <section id="supervision" hidden aria-labelledby="supervision-title"></section>
       <details id="sync-receipts" hidden><summary>Mis últimos registros confirmados</summary><ul></ul></details>
       <section id="overview" hidden>
@@ -284,7 +286,7 @@
         <form id="account-create">
           <label><span id="account-name-label">Nombre de cuenta o rubro</span><input name="name" required maxlength="120"></label>
           <label><span id="account-kind-label">Tipo</span><select name="kind">
-            <option value="cash">Cuenta de efectivo</option><option value="income">Rubro de ingreso</option><option value="expense">Rubro de egreso</option>
+            <option value="cash">Cuenta de dinero (banco o efectivo)</option><option value="income">Rubro de ingreso</option><option value="expense">Rubro de egreso</option>
           </select></label>
           <button id="account-create-button" type="submit">Crear cuenta o rubro</button>
         </form>

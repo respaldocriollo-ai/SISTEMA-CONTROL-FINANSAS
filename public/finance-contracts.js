@@ -12,9 +12,10 @@ const copy = {
     name:"Nombre del contrato", counterparty:"Contraparte o entidad", startDate:"Fecha de inicio", principal:"Capital pactado",
     limit:"Cupo de crédito", cutDay:"Día de corte", dueDay:"Día límite de pago", last4:"Últimos cuatro dígitos (opcional)",
     privacy:"Usa un alias para tu tarjeta. Nunca escribas el número completo, el PIN ni el código de seguridad.",
+    existing:"¿Ya pagaste cuotas? Guarda el contrato con el capital o cupo original. Luego abre Movimientos para ingresar el saldo y las cuotas que quedan. Evita registrar otro desembolso o compra.",
     save:"Guardar contrato", archive:"Archivar contrato", reason:"Motivo del archivo", confirm:"Confirmar archivo",
     archivedReason:"Archivado", empty:"No hay contratos con este filtro.", next:"Siguiente", prev:"Anterior",
-    loading:"Consultando contratos…", saving:"Guardando…", saved:"Contrato guardado.", removed:"Contrato archivado.",
+    loading:"Consultando contratos…", saving:"Guardando…", saved:"Contrato guardado.", savedOpening:"Contrato guardado. Para incorporar una deuda anterior, pulsa Movimientos en el contrato y elige la apertura correspondiente.", removed:"Contrato archivado.",
     invalid:"Revisa el importe y los decimales de la moneda.", required:"Escribe un texto.", private:"Omite los números de tarjeta.",
     conflict:"El contrato ya existe o cambió. Actualiza la lista y revisa las condiciones antes de continuar.",
     loadError:"No se pudieron consultar los contratos. Pulsa Actualizar.",
@@ -29,9 +30,10 @@ const copy = {
     name:"Contract name", counterparty:"Counterparty or institution", startDate:"Start date", principal:"Agreed principal",
     limit:"Credit limit", cutDay:"Statement day", dueDay:"Payment due day", last4:"Last four digits (optional)",
     privacy:"Use an alias for your card. Never enter the full number, PIN or security code.",
+    existing:"Already paid installments? Save the original principal or limit. Then open Transactions to add the outstanding balance and remaining installments. Avoid posting another disbursement or purchase.",
     save:"Save contract", archive:"Archive contract", reason:"Reason for archiving", confirm:"Confirm archive",
     archivedReason:"Archived", empty:"No contracts match this filter.", next:"Next", prev:"Previous",
-    loading:"Loading contracts…", saving:"Saving…", saved:"Contract saved.", removed:"Contract archived.",
+    loading:"Loading contracts…", saving:"Saving…", saved:"Contract saved.", savedOpening:"Contract saved. For an existing balance, open Transactions on the contract and choose the opening option.", removed:"Contract archived.",
     invalid:"Check the amount and currency decimals.", required:"Enter text.", private:"Omit card numbers.",
     conflict:"The contract already exists or has changed. Refresh and review the terms before continuing.",
     loadError:"Unable to load contracts. Select Refresh.",
@@ -122,7 +124,10 @@ export function createFinanceContracts(locale,parseAmount,formatAmount,route,onC
     const day = {type:"number",min:"1",max:"31",step:"1"};
     const cut = field(card,"cutDay",day), due = field(card,"dueDay",day);
     const digits = field(card,"last4",{inputMode:"numeric",pattern:"[0-9]{4}",required:false});
+    const hint=label(node("p"),"existing");
+    form.append(hint);
     const toggle = () => {
+      hint.hidden=kind.value==="lent" || !rows?.financeEventsWritable;
       card.hidden = card.disabled = kind.value!=="card";
       label(amountLabel,card.hidden?"principal":"limit");
     };
@@ -208,6 +213,8 @@ export function createFinanceContracts(locale,parseAmount,formatAmount,route,onC
       if (result.currency!==book.currency || !Array.isArray(result.contracts)) throw Error();
       offset = start;
       rows = result;
+      const hint=create.querySelector('[data-contract-label="existing"]');
+      if(hint)hint.hidden=!rows.financeEventsWritable || create.querySelector('[name=kind]').value==="lent";
       renderRows();
       create.hidden = !manager();
       if (success) label(message,success);
@@ -256,7 +263,7 @@ export function createFinanceContracts(locale,parseAmount,formatAmount,route,onC
       if (!contractId) newContract();
       status.value = contractId ? "archived" : "active";
       lock(false);
-      await load(0,contractId?"removed":"saved");
+      await load(0,contractId?"removed":rows.financeEventsWritable && payload.kind!=="lent"?"savedOpening":"saved");
     } catch {
       if (id===request) label(message,"saveError");
     } finally {

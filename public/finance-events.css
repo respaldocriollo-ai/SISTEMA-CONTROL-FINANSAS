@@ -13,3 +13,8 @@
 .contract-statement .table-scroll { overflow:auto; max-height:60vh; }
 .contract-statement :is(td,th) { white-space:nowrap; padding:.6rem; }
 .contract-statement td:nth-child(n+4) { text-align:end; font-variant-numeric:tabular-nums; }
+#finance-events .finance-plan progress {width:100%; accent-color:var(--accent)}
+#finance-events .finance-plan details {margin-block:.65rem 0;min-width:0}
+#finance-events .finance-dates {max-height:14rem;overflow:auto;padding-inline-start:3rem}
+#finance-events .finance-dates li {padding-block:.35rem}
+#finance-events .finance-dates li + li {border-top:1px solid var(--line)}

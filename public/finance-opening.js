@@ -1,0 +1,93 @@
+// The API supplies current balances and counters. Future dates are estimates,
+// anchored to the first due day, not to the last short month.
+const el=(name,text="")=>Object.assign(document.createElement(name),{textContent:text});
+
+function dueDate(firstDue,offset){
+  const [year,month,day]=firstDue.split("-").map(Number);
+  const date=new Date(Date.UTC(year,month+offset,0));
+  date.setUTCDate(Math.min(day,date.getUTCDate()));
+  return date.toISOString().split("T")[0];
+}
+
+export function openingFields({form,field,t,book,row,date,parseAmount}){
+  const card=row.kind==="card";
+  const currency=" · "+book.currency;
+  form.append(el("p",t(
+    "Usa el extracto anterior al primer pago que vas a registrar. Incluye solo deuda que no figure ya en Finansas. Esta apertura no mueve dinero ni registra gastos anteriores.",
+    "Use the statement before the first payment you will record. Include only balances missing from Finansas. Opening a balance does not move cash or record previous expenses.")));
+  field("planName",t("Nombre del plan","Plan name"),{maxLength:80,value:card?"":row.name,placeholder:card?t("Ej. Refrigeradora","e.g. Refrigerator"):""});
+  const amount={inputMode:"decimal",maxLength:20};
+  field("principalMinor",t(card?"Saldo de este diferido":"Capital pendiente",card?"Balance of this plan":"Outstanding principal")+currency,amount);
+  const count={type:"number",min:1,max:600,step:1,inputMode:"numeric"};
+  field("remaining",t("Cuotas pendientes","Installments left"),count);
+  field("installmentMinor",t("Cuota mensual de referencia","Estimated monthly installment")+currency,amount);
+  const due=field("firstDue",t("Próximo vencimiento","Next due date"),{type:"date",min:date.value,max:"9999-12-31"});
+  date.addEventListener("change",()=>{due.min=date.value;});
+  form.append(el("p",t(
+    "Historial opcional. Si ya pagaste 25 de 48 cuotas, quedan 23. El total pagado puede incluir intereses y gastos. Copia el capital pendiente del extracto.",
+    "Optional history. If you paid 25 of 48 installments, 23 remain. Total paid may include interest and fees. Copy the outstanding principal from your statement.")));
+  field("paid",t("Cuotas ya pagadas","Installments already paid"),{...count,min:0,max:599,required:false});
+  field("total",t("Plazo original en cuotas","Original installment count"),{...count,required:false});
+  field("paidMinor",t("Total pagado antes de empezar","Total previously paid")+currency,{...amount,required:false});
+  if(card)field("originalMinor",t("Importe de la compra original","Original purchase amount")+currency,{...amount,required:false});
+  return (values,fail)=>{
+    const plan={name:values.planName.trim(),firstDue:values.firstDue,remaining:Number(values.remaining),
+      installmentMinor:parseAmount(values.installmentMinor,book.currency)};
+    if(!plan.name || /[\p{Cc}\p{Cf}]|(?:\p{Nd}[ ./-]*){12}/u.test(plan.name.normalize("NFKC")))
+      return fail("Revisa el nombre. Omite números de tarjeta.","Check the name. Omit card numbers.");
+    if(values.total || values.paid){
+      plan.total=values.total?Number(values.total):Number(values.paid)+plan.remaining;
+      plan.paid=values.paid?Number(values.paid):plan.total-plan.remaining;
+      if(plan.paid<0 || plan.total>600 || plan.total!==plan.remaining+plan.paid)
+        return fail("Pagadas más pendientes debe coincidir con el plazo original (máximo 600).","Paid plus remaining must equal the original count (maximum 600).");
+    }
+    for(const key of ["paidMinor","originalMinor"]){
+      if(!values[key])continue;
+      plan[key]=parseAmount(values[key],book.currency,key==="paidMinor");
+      if(plan[key]==null)return fail("Revisa los importes del historial.","Check previous amounts.");
+    }
+    if(!plan.installmentMinor)return fail("Indica una cuota mensual positiva.","Enter a positive monthly installment.");
+    if(plan.firstDue<date.value || plan.firstDue.length!==10 || dueDate(plan.firstDue,plan.remaining-1).length!==10)
+      return fail("Revisa la fecha del próximo vencimiento.","Check the next due date.");
+    return plan;
+  };
+}
+
+export function planPanel(plan,{t,money}){
+  const panel=el("article");
+  panel.className="finance-plan";
+  const done=plan.remaining-plan.remainingNow;
+  const index=(plan.paid??0)+done;
+  const progress=el("progress");
+  progress.max=plan.total??plan.remaining;
+  progress.value=index;
+  progress.setAttribute("aria-label",t("Cuotas cubiertas","Installments covered"));
+  panel.append(el("h5",plan.name),el("strong",t("Saldo del plan","Plan balance")+" · "+money(plan.balanceMinor)),progress,
+    el("p",(plan.paid==null?t("Cubiertas desde la apertura","Covered since opening"):t("Pagadas","Paid"))+" · "+index+" / "+progress.max+
+      " · "+t("Pendientes","Remaining")+" · "+plan.remainingNow));
+  if(plan.remainingNow)panel.append(el("b",(plan.paid==null?t("Próxima cuota","Next installment"):t("Cuota","Installment")+" "+(index+1))+" · "+plan.nextDue+" · "+money(plan.installmentMinor)));
+  const details=el("details");
+  details.append(el("summary",t("Historial y fechas estimadas","History and estimated dates")));
+  for(const [key,label] of [
+    ["originalMinor",t("Monto original","Original amount")],["paidMinor",t("Pagado antes","Previously paid")],
+    ["principalMinor",t("Saldo al empezar","Opening balance")],["paidSinceMinor",t("Pagado desde entonces","Paid since then")],
+    ["installmentMinor",t("Cuota de referencia","Reference installment")]]){
+    if(plan[key]!=null)details.append(el("p",label+" · "+money(plan[key])));
+  }
+  if(plan.remainingNow){
+    details.append(el("p",t(
+      "Las fechas son mensuales. Las cuotas cubiertas se estiman según el importe abonado y la cuota de referencia. Verifica los abonos parciales y anticipos con el banco. No se crean pagos automáticos.",
+      "Dates recur monthly. Covered installments are estimated from payments and the reference amount. Verify partial and advance payments with the bank. No payments are made automatically.")));
+    const list=el("ol");
+    list.start=index+1;
+    list.className="finance-dates";
+    list.tabIndex=0;
+    details.append(list);
+    details.addEventListener("toggle",()=>{
+      if(!details.open || list.childElementCount)return;
+      for(let i=done;i<plan.remaining;i++)list.append(el("li",dueDate(plan.firstDue,i)));
+    });
+  }
+  panel.append(details);
+  return panel;
+}

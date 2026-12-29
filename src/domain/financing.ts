@@ -6,7 +6,7 @@ type Scope = {familyId:string; bookId:string; currency:string};
 type Contract = Scope & {id:string; kind:"borrowed"|"lent"|"card"};
 type Ordinary = Scope & {id:string;kind:"cash"|"income"|"expense"};
 type Command = {
-  operation:"disbursement"|"payment"|"purchase"|"charge"|"refund";
+  operation:"opening"|"disbursement"|"payment"|"purchase"|"charge"|"refund";
   principal:bigint; interest:bigint; fee:bigint;
   cash?:Ordinary; purchase?:Ordinary; interestCategory?:Ordinary; feeCategory?:Ordinary;
 };
@@ -39,7 +39,10 @@ export function financingEntry(contract:Contract, input:Command):JournalEntry {
     used.add(key);
     line({bookId,currency,id:"ledger:"+account.id,kind:expected==="cash"?"asset":expected},signed);
   }
-  if(operation==="disbursement" && !card && principal===total) {
+  if(operation==="opening" && !lent && principal===total) {
+    line({id:"equity:opening",bookId,currency,kind:"equity"},total);
+    line(sub,-total);
+  } else if(operation==="disbursement" && !card && principal===total) {
     ordinary("cash",lent?-total:total);
     line(sub,lent?total:-total);
   } else if (operation==="payment" && (!card || principal===total)) {
@@ -76,7 +79,7 @@ export function financingEffects(entry:JournalEntry, reverse=false) {
       else if(account.kind==="income") income-=signed;
       else if(account.kind==="expense") expense+=signed;
       else throw Error("INVALID_LEDGER_ACCOUNT");
-    } else throw Error("UNKNOWN_ACCOUNT_NAMESPACE");
+    } else if(account.kind!=="equity" || account.id!=="equity:opening") throw Error("UNKNOWN_ACCOUNT_NAMESPACE");
   }
   return {cash,payable,receivable,income,expense,result:income-expense};
 }

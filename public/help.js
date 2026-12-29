@@ -86,7 +86,11 @@ const topics = {
     transfers: ["Mover dinero entre cuentas", ["Elige cuentas distintas de origen y destino dentro del mismo espacio.", "Verifica fecha e importe. Una transferencia interna no es una venta ni un gasto."]],
     reconcile: ["Conciliar con el estado de cuenta", ["Elige la cuenta e indica las fechas del estado bancario. Copia los saldos inicial y final.", "Compara la diferencia con el diario antes de registrar correcciones. Evita duplicar movimientos."]],
     csv: ["Importar movimientos", ["Descarga la plantilla. Usa hasta 100 ingresos o egresos del mismo proyecto en su moneda.", "Revisa fechas, importes y posibles duplicados en la vista previa antes de confirmar."]],
-    catalog: ["Preparar las cajas y los rubros", ["Crea una cuenta para cada caja que deba tener un corte propio. Usa nombres fáciles de reconocer.", "Crea rubros de ingreso y gasto. Al invitar a personal, autoriza únicamente los necesarios."]],
+    catalog: ["Primeros pasos · Cuenta, rubros y registro", [
+      "En tu hogar crea una cuenta de dinero para cada banco o billetera. Escribe Banco principal, elige Cuenta de dinero (banco o efectivo) y pulsa Crear cuenta o rubro. Sirve para pagar y cobrar.",
+      "En el mismo formulario crea Internet como Rubro de egreso o Sueldo como Rubro de ingreso. También puedes marcar Sugerencias de rubros y pulsar Añadir seleccionados. No necesitas crear otro proyecto.",
+      "Vuelve a Primeros pasos y pulsa Registrar gasto o Registrar ingreso. Selecciona cuenta, rubro y método. Escribe el monto, revisa la fecha y pulsa Registrar. Toca ? para ver ejemplos."
+    ]],
     recover: ["Ayudar a recuperar el acceso", ["Confirma la identidad de la persona y revisa los dispositivos. Bloquea el equipo perdido.", "Genera un enlace de reemplazo para su usuario y entrégalo en privado. Nunca pidas su contraseña ni sus códigos."]],
     guide:"Iniciar recorrido", next:"Siguiente", back:"Anterior", finish:"Finalizar", exit:"Salir de la guía",
     family:["Abrir otra familia",[
@@ -266,7 +270,11 @@ const topics = {
     transfers: ["Move funds between accounts", ["Choose distinct source and destination accounts in the same workspace.", "Check date and amount. Internal transfers are neither sales nor expenses."]],
     reconcile: ["Reconcile a bank statement", ["Select the account and statement dates. Enter the opening and closing balances.", "Compare differences against the journal before correcting entries. Avoid duplicates."]],
     csv: ["Import transactions", ["Download the template. Use up to 100 income or expense records in the same project currency.", "Review dates, amounts and potential duplicates in the preview before confirming."]],
-    catalog: ["Set up cash accounts and categories", ["Create one account for each cash desk that needs its own report. Choose recognizable names.", "Set up income and expense categories. Grant staff only the ones required."]],
+    catalog: ["Getting started · Account, categories and first entry", [
+      "In your household, create one money account per bank or wallet. Enter Main bank, choose the bank or cash type and create the account. Use it to pay and receive.",
+      "Use the same form to add Internet as an expense category or Salary as income. You can also pick suggested categories. You do not need another project.",
+      "Return to Getting started and choose Record expense or Record income. Choose the account, category and payment method. Enter the amount, check the date and save. Tap ? for examples."
+    ]],
     recover: ["Help someone recover access", ["Verify their identity and review the devices. Block the lost device.", "Generate a replacement link and share it privately. Never request passwords or codes."]],
     guide:"Start tour", next:"Next", back:"Previous", finish:"Finish", exit:"Exit tour",
     family:["Start a separate family",[
@@ -373,7 +381,7 @@ const destinations = {
   shortcuts:"#dashboard-shortcuts",
   fiscalProfile:"#fiscal-profile", fiscalPeriod:"#fiscal-period", filings:"#fiscal-filings",
   deliveries:"#invoice-deliveries", matches:"#invoice-matches",
-  schedule:"#loan-schedule", statement:"#account-statement", fiscal:"#fiscal-workpaper", transactions:"#finance-events", balance:"#trial-balance", inbox:"#invoice-inbox", telegram:"#telegram-profile", trusted:"#devices-panel", install:"#install-panel", transfers:"#transfer-panel", reconcile:"#reconciliation-panel", csv:"#history-import-panel", catalog:"#catalog-panel", recover:"#family-devices",
+  schedule:"#loan-schedule", statement:"#account-statement", fiscal:"#fiscal-workpaper", transactions:"#finance-events", balance:"#trial-balance", inbox:"#invoice-inbox", telegram:"#telegram-profile", trusted:"#devices-panel", install:"#install-panel", transfers:"#transfer-panel", reconcile:"#reconciliation-panel", csv:"#history-import-panel", catalog:"#account-create", recover:"#family-devices",
   contracts:"#finance-contracts", project:"#manage-panel",family:"#new-family",team:"#cashier-access",finance:"#finance-preview", savings:"#savings", obligations:"#obligations", outlook:"#outlook", inventory:"#inventory",
   entry: "#entry", activity: "#cash-activity", close: "#closure-panel",
   budgets: "#budgets", suppliers: "#suppliers-panel", calendar: "#money-calendar", small: "#report-panel", cut: "#cash-cut", invite: "#invite-panel", consolidated: "#consolidation",
@@ -506,6 +514,18 @@ export function createHelp(locale) {
       if(!rights.income) words.activity=[words.activity[0],words.activity[1].slice(0,2)];
     }
     const manager=["owner","administrator"].includes(role);
+    if(manager) {
+      const step=(a,b)=>es?a:b;
+      const [title,steps]=words.contracts;
+      words.contracts=[title,[...steps,
+        step("¿Ya estás pagando? Guarda el contrato con el capital original o el cupo. En Movimientos elige Registrar préstamo en curso o Añadir diferido anterior. Registra cada diferido de la tarjeta por separado.",
+          "Already making payments? Save the original loan principal or card limit. Open Transactions and choose Add existing loan balance or Add existing card plan. Enter each plan separately."),
+        step("Copia el saldo pendiente del extracto. Si pagaste 25 de 48 letras, quedan 23 y sigue la 26. Indica cuota de referencia y próxima fecha. Revisa y confirma el saldo inicial antes de pagar. Las fechas son estimadas. No vuelvas a registrar la compra.",
+          "Copy the outstanding balance from the statement. After 25 of 48 payments, 23 remain and number 26 is next. Enter the reference installment and next date. Review and confirm the opening before paying. Dates are estimates. Do not repeat the purchase.")]];
+      if(role==="owner") words.catalog=[words.catalog[0],[...words.catalog[1],
+        step("Puedes renombrar el hogar. En Editar cuentas y rubros, sincroniza primero todos tus dispositivos y elimina solo rubros sin uso. Para conservar el historial, usa Archivar.",
+          "You can rename the household. Under Edit accounts and categories, sync every device first and only delete unused categories. Archive to keep history.")]];
+    }
     // Fiscal choices are filtered to EC holders by the management panel itself.
     const fiscalPanel=document.querySelector(destinations.fiscal);
     const fiscal=manager && !!fiscalPanel?.querySelector("select[name=holder] option") && !fiscalPanel.closest("[hidden]");
@@ -542,7 +562,7 @@ export function createHelp(locale) {
     caption.textContent=es?"Buscar en la ayuda":"Search help";
     const instruction=role==="cashier"?
       (es?"Comprueba el proyecto y la caja asignada antes de empezar el turno.":"Check the project and assigned account before starting your shift."):
-      manager?(es?"Empieza por las cajas y los rubros del espacio seleccionado.":"Start with the accounts and categories in the selected workspace."):
+      manager?(es?"En Inicio abre Primeros pasos. Crea tu cuenta de dinero, elige rubros y registra tu primer movimiento. Toca ? junto a un campo si tienes dudas.":"Open Getting started in Home. Add an account, choose categories and record your first transaction. Tap ? for field help."):
         (es?"Comprueba el espacio y el período antes de consultar informes.":"Check your workspace and dates before viewing reports.");
     intro.textContent=instruction+" "+(es?"Abre un tema para iniciar su recorrido. El personaje también te orienta en cada pantalla.":"Open a topic for a guided tour. Your guide also offers help on each screen.");
     panel.querySelector("summary").textContent = words.title;

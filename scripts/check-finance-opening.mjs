@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import {setPreference} from "./preference-control.mjs";
+
+// Disposable local household only. Run after existing finance assertions.
+export async function checkFinanceOpening(page,today) {
+  assert.equal(new URL(page.url()).hostname,"127.0.0.1");
+  await setPreference(page,"#locale","es");
+  await page.selectOption("#books","synthetic-family:synthetic-home");
+  await page.waitForFunction(()=>document.querySelector("#entry [name=cash] option[value=test-cash]"));
+  today=await page.inputValue("#entry [name=date]");
+  const ids=await page.evaluate(async day=>{
+    const ids=[];
+    for(const kind of ["borrowed","card"]){
+      const response=await fetch("/api/v1/books/synthetic-home/finance/contracts?familyId=synthetic-family",{
+        method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":crypto.randomUUID()},
+        body:JSON.stringify({kind,currency:"USD",counterparty:"Banco local",startDate:day,name:"Anterior "+kind,limitMinor:"240000",
+          ...(kind==="card"?{cutDay:10,dueDay:25}:{})})});
+      if(!response.ok) throw Error("Contract creation failed "+response.status);
+      ids.push((await response.json()).id);
+    }
+    return ids;
+  },today);
+  const panel=page.locator("#finance-contracts"),events=panel.locator("#finance-events");
+  if(!await panel.evaluate(el=>el.open)) await panel.locator(":scope > summary").click();
+  await panel.getByRole("button",{name:"Actualizar",exact:true}).click();
+  const show=kind=>panel.getByRole("button",{name:"Movimientos · Anterior "+kind,exact:true}).click();
+  const click=name=>events.getByRole("button",{name,exact:true}).click();
+  const field=name=>events.locator('[name="'+name+'"]');
+  const saved=n=>events.locator('[data-sequence="'+n+'"]').waitFor();
+  const card=events.locator(".finance-plans .finance-plan");
+  const text=async name=>card.filter({hasText:name}).innerText();
+  const open=async (loan,name,count,paid,number)=>{
+    await click(loan?"Registrar préstamo en curso":"Añadir diferido anterior");
+    await field("planName").fill(name);
+    await field("principalMinor").fill(String(count*50));
+    await field("remaining").fill(String(count));
+    await field("installmentMinor").fill("50");
+    await field("firstDue").fill(today);
+    if(paid){
+      await field("paid").fill(String(paid));
+      await field("paidMinor").fill(String(paid*50));
+      if(loan){
+        await field("total").fill("47");
+        await click("Revisar saldo inicial");
+        assert.match(await events.innerText(),/Pagadas más pendientes/);
+      }
+      await field("total").fill(String(count+paid));
+    }
+    await click("Revisar saldo inicial");
+    assert.match(await events.innerText(),/Cambio en caja · 0,00\sUSD/);
+    assert.match(await events.innerText(),/Cambio en el resultado · 0,00\sUSD/);
+    await events.locator(".finance-plan:visible summary").last().click();
+    await events.locator(".finance-dates:visible li").first().waitFor();
+    assert.equal(await events.locator(".finance-dates:visible li").count(),count);
+    if(loan){
+      // Lost confirmation must never double a pre-existing debt.
+      await page.evaluate(()=>{
+        const fetch=window.fetch;
+        window.fetch=async (url,options)=>{
+          if(options?.method!=="POST" || !String(url).includes("/events?"))return fetch(url,options);
+          window.fetch=fetch;
+          const response=await fetch(url,options);
+          if(response.status===201)throw new TypeError("Lost response");
+          return response;
+        };
+      });
+      await click("Confirmar saldo inicial");
+      await events.getByText(/Sin confirmación/).waitFor();
+    }
+    await click("Confirmar saldo inicial");
+    await saved(number);
+  };
+  const pay=async (amount,n,name)=>{
+    await click("Pago");
+    if(name){
+      const value=await field("planId").locator("option").filter({hasText:name}).getAttribute("value");
+      await field("planId").selectOption(value);
+    }
+    await field("principalMinor").fill(amount);
+    await field("cashId").selectOption("test-cash");
+    await field("method").selectOption("transfer");
+    await click("Revisar movimiento");
+    await click("Confirmar registro");
+    await saved(n);
+  };
+  await page.setViewportSize({width:320,height:720});
+  await show("borrowed");
+  await open(true,"Préstamo",23,25,1);
+  assert.match(await text("Préstamo"),/Cuota 26/);
+  await pay("20",2);
+  assert.match(await text("Préstamo"),/Cuota 26/);
+  await pay("30",3);
+  assert.match(await text("Préstamo"),/Cuota 27/);
+  await show("card");
+  await click("Pago");
+  await field("principalMinor").fill("50");
+  await field("cashId").selectOption("test-cash");
+  await field("method").selectOption("transfer");
+  await click("Revisar movimiento");
+  assert.match(await events.innerText(),/supera el saldo registrado de 0,00/);
+  await open(false,"Muebles",15,9,1);
+  await open(false,"Electrodomésticos",14,null,2);
+  await pay("50",3,"Muebles");
+  assert.match(await text("Muebles"),/700,00\sUSD/);
+  assert.match(await text("Muebles"),/10 \/ 24/);
+  assert.match(await text("Electrodomésticos"),/0 \/ 14/);
+  await events.locator('[data-sequence="3"] button').click();
+  await field("reason").fill("Corrección");
+  await click("Revisar movimiento");
+  await click("Confirmar registro");
+  await saved(4);
+  assert.match(await text("Muebles"),/750,00\sUSD/);
+  const data=await page.evaluate(async ([id,day])=>(await fetch("/api/v1/books/synthetic-home/finance/contracts/"+id+
+    "/events?familyId=synthetic-family&from="+day+"&to="+day)).json(),[ids[1],today]);
+  assert.equal(data.cashMinor,"0");
+  assert.equal(data.closingMinor,"145000");
+  await setPreference(page,"#locale","en");
+  await events.getByText("Add existing card plan",{exact:true}).waitFor();
+  for(const width of [320,844,1280,390]){
+    await page.setViewportSize({width,height:844});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Opening overflow "+width);
+  }
+  await setPreference(page,"#locale","es");
+  console.log("Opening balances verified: loan, prior installments, partial payments, two card plans, reversal and statements.");
+}

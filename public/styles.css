@@ -490,3 +490,9 @@ body.access-covered > :not(#resume-access) { visibility:hidden !important; }
   text-underline-offset: .18em;
   color: inherit;
 }
+
+/* Long translated account labels stack above the editable name on phones. */
+@media (max-width: 36rem) {
+  #catalog-list .catalog-row label {display:grid;grid-template-columns:minmax(0,1fr);min-width:0;overflow-wrap:anywhere}
+  #catalog-list .catalog-row input {width:100%}
+}

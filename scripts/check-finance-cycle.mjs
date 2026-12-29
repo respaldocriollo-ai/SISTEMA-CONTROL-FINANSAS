@@ -150,6 +150,8 @@ async function browserReports(page,{id,currency,cashId,minor},date) {
   await trial.locator("form button").click();
   await trial.getByText("Debe y haber coinciden.",{exact:true}).waitFor();
   const table=(await trial.locator("table").innerText()).replace(/\s+/g," ");
+  const balances={};
+  for(const type of ["xlsx","pdf"]) balances[type]=await download(page,trial.getByRole("button",{name:type==="xlsx"?"Excel":"PDF",exact:true}),type);
   const cut=await open("#cash-cut");
   await cut.locator("[name=account]").selectOption(cashId);
   await cut.locator("[name=period]").selectOption("daily");
@@ -160,7 +162,7 @@ async function browserReports(page,{id,currency,cashId,minor},date) {
   assert.equal(await details.locator("li").count(),2);
   const visible=await details.innerText();
   for(const type of ["xlsx","pdf"]) {
-    const balance=await download(page,trial.getByRole("button",{name:type==="xlsx"?"Excel":"PDF",exact:true}),type);
+    const balance=balances[type];
     const daily=await download(page,cut.locator('[data-cut-format="'+type+'"]'),type);
     assert.ok(balance.includes(currency) && daily.includes(currency));
     const has=(file,n)=>file.includes(type==="xlsx"?"<v>"+value(n)+"</v>":value(n));

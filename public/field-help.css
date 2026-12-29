@@ -1,0 +1,14 @@
+#first-run {overflow-wrap:anywhere}
+#first-run > div {display:grid;gap:.8rem;margin-top:.6rem}
+#first-run section {padding:.85rem;background:var(--bg);border-radius:.8rem}
+#first-run p {margin:.35rem 0 .6rem}
+#first-run button {width:100%; margin-top:.35rem}
+#first-run section button + button {background:var(--panel);color:var(--accent)}
+label.field-help-label {position:relative;padding-inline-end:2.1rem;min-width:0}
+.field-hint {position:absolute;inset-inline-end:0;top:0;display:grid;place-items:center;width:2rem;height:2rem;text-decoration:none;border-radius:50%;color:var(--accent);font-weight:800;cursor:pointer}
+.field-hint::before {content:"?";display:grid;place-items:center;border:2px solid currentColor;border-radius:50%;width:1.2rem;height:1.2rem;line-height:1}
+.field-hint:focus-visible {outline:3px solid var(--focus)}
+#field-explanation {width:min(24rem,90vw);padding:1.3rem;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:1rem;overflow-wrap:anywhere}
+#field-explanation::backdrop {background:#0c202d91}
+#field-explanation h2 {font-size:1.25rem;margin:0}
+#field-explanation button {width:100%}

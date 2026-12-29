@@ -42,9 +42,13 @@ const translations = {
     "authenticator-help": "¿Perdiste tu autenticador? Desde la pantalla de ingreso elige Recuperar acceso. Necesitas tu usuario, un código de respaldo y una contraseña nueva. Escanea el QR privado con el teléfono nuevo o introduce la clave manual. Confirma los seis dígitos y guarda los ocho códigos nuevos.",
     "account-create-button": "Crear cuenta o rubro", "devices-title": "Dispositivos de confianza",
     "catalog-title": "Editar cuentas y rubros", catalogHelp: "Renombrar conserva el historial. Archivar impide nuevos registros; puedes reactivar el rubro después.",
+    homeName:"Nombre del hogar activo",removeCategory:"Eliminar",removeHint:"Solo el titular puede eliminar rubros sin uso. Antes, sincroniza los registros pendientes de todos tus dispositivos.",
+    removeConfirm:"¿Eliminar definitivamente este rubro? No podrás recuperarlo. Si tienes registros sin sincronizar, cancela primero.",
+    removeBlocked:"El rubro ha cambiado o tiene registros, permisos o dependencias. Actualiza la lista. Si ya se utilizó, puedes archivarlo.",
+    removedCategory:"Rubro eliminado.",discardEdit:"Guarda o descarta el cambio de nombre antes de eliminar.",
     catalogName: "Nombre de cuenta o rubro", catalogSave: "Guardar", catalogArchive: "Archivar", catalogRestore: "Reactivar",
     catalogLoading: "Cargando catálogo…", catalogEmpty: "Todavía no hay cuentas ni rubros.", catalogLimit: "El catálogo excede 1.000 elementos.", catalogError: "No se pudo cargar el catálogo.",
-    cash: "Cuenta de efectivo", income: "Rubro de ingreso", expense: "Rubro de egreso",
+    cash: "Cuenta de dinero (banco o efectivo)", income: "Rubro de ingreso", expense: "Rubro de egreso",
     "family-devices-title": "Dispositivos de la familia y del equipo", "device-recovery-user": "Usuario que necesita recuperar el acceso",
     "device-recovery-button": "Generar enlace de reemplazo", "device-recovery-label": "Copia el enlace de un solo uso",
     saved: "Cambios guardados.", failed: "No se pudo completar la operación.",
@@ -86,9 +90,13 @@ const translations = {
     "authenticator-help": "Lost your authenticator? Choose Recover access on the sign-in screen. Enter your username, a backup code and a new password. Scan the private QR code on your new phone or type the setup key. Confirm the six digits and save your eight new codes.",
     "account-create-button": "Create account or category", "devices-title": "Trusted devices",
     "catalog-title": "Edit accounts and categories", catalogHelp: "Renaming preserves history. Archiving prevents new entries; you can restore it later.",
+    homeName:"Active household name",removeCategory:"Delete",removeHint:"Only the owner can delete unused categories. Sync pending entries on all devices first.",
+    removeConfirm:"Permanently delete this category? You cannot undo this. Cancel if there are unsynced entries.",
+    removeBlocked:"The category changed or has records, permissions or dependencies. Refresh the list. You can archive a used category.",
+    removedCategory:"Category deleted.",discardEdit:"Save or discard the name change before deleting.",
     catalogName: "Account or category name", catalogSave: "Save", catalogArchive: "Archive", catalogRestore: "Restore",
     catalogLoading: "Loading catalog…", catalogEmpty: "There are no accounts or categories yet.", catalogLimit: "The catalog exceeds 1,000 items.", catalogError: "Could not load the catalog.",
-    cash: "Cash account", income: "Income category", expense: "Expense category",
+    cash: "Money account (bank or cash)", income: "Income category", expense: "Expense category",
     "family-devices-title": "Family and team devices", "device-recovery-user": "Username needing access recovery",
     "device-recovery-button": "Generate replacement link", "device-recovery-label": "Copy the one-time link",
     saved: "Changes saved.", failed: "Could not complete the request.",
@@ -188,7 +196,8 @@ export function createManagement({ locale, refresh }) {
       const element = document.getElementById(id);
       if (element) element.textContent = text;
     }
-    document.querySelector("#catalog-help").textContent = words.catalogHelp;
+    if (selected?.kind==="household")document.querySelector("#project-rename-label").textContent=words.homeName;
+    document.querySelector("#catalog-help").textContent = words.catalogHelp+(selected?.role==="owner"?" "+words.removeHint:"");
     document.querySelector("#project-currency-help").textContent = words.projectCurrencyHelp;
     document.querySelector("#legal-entity-help").textContent = words.legalEntityHelp;
     for (const option of account.elements.kind.options) option.textContent = words[option.value];
@@ -272,6 +281,38 @@ export function createManagement({ locale, refresh }) {
       });
       if (entry.archivedAt) item.classList.add("is-archived");
       item.append(label, save, archive);
+      if(selected?.role==="owner" && ["expense","income"].includes(entry.kind)){
+        const book=selected;
+        const remove=document.createElement("button");
+        remove.type="button";
+        remove.className="secondary";
+        remove.textContent=words.removeCategory;
+        remove.setAttribute("aria-label",words.removeCategory+" · "+entry.name);
+        remove.addEventListener("click",async()=>{
+          if(book!==selected)return;
+          if(name.value!==entry.name){name.setCustomValidity(words.discardEdit);name.reportValidity();name.setCustomValidity("");return;}
+          if(!window.confirm(words.removeConfirm+"\n"+book.name+" · "+words[entry.kind]+" · "+entry.name))return;
+          remove.disabled=true;
+          try{
+            await api(path(book)+"/accounts/"+encodeURIComponent(entry.id)+scope(book),"DELETE",
+              {name:entry.name,archivedAt:entry.archivedAt??null});
+            if(book!==selected)return;
+            await refresh(book);
+            if(selected?.familyId!==book.familyId || selected?.id!==book.id)return;
+            message="removedCategory";
+            panel.open=catalogPanel.open=true;
+            render();
+            catalogPanel.querySelector("summary").focus();
+          }catch(error){
+            if(book!==selected)return;
+            remove.disabled=false;
+            catalogMessage=error.message==="CATEGORY_IN_USE_OR_CHANGED"?"removeBlocked":"failed";
+            catalogStatus.textContent=words[catalogMessage];
+            catalogStatus.scrollIntoView({block:"center"});
+          }
+        });
+        item.append(remove);
+      }
       return item;
     }));
     legalStatus.textContent = legalPending ? words.legalLoading : legalMessage ? words[legalMessage] ?? words.legalError :
@@ -478,7 +519,12 @@ export function createManagement({ locale, refresh }) {
     archivedList.replaceChildren();
     panel.hidden = !book || !["owner", "administrator"].includes(book.role);
     templatePanel.hidden = !book || !["owner", "administrator"].includes(book.role);
-    rename.hidden = book?.kind !== "project";
+    const homeOwner=book?.kind==="household" && book.role==="owner";
+    rename.hidden = book?.kind !== "project" && !homeOwner;
+    for(const field of [projectEntitySelect,rename.elements.reason]){
+      field.closest("label").hidden=homeOwner;
+      field.disabled=homeOwner;
+    }
     projectEntityHistory.hidden = book?.kind !== "project" || !["owner", "administrator"].includes(book?.role);
     projectEntityHistory.open = false;
     projectEntityEvents = [];
@@ -594,8 +640,11 @@ export function createManagement({ locale, refresh }) {
       await api(path(book) + "/category-templates?" + query, "POST", { templateKeys: keys });
       if (book !== selected) return;
       templateSelection.clear();
-      await Promise.all([loadCatalog(book), loadCategoryTemplates(book)]);
-      if (book === selected) templateMessage = "templateSaved";
+      await refresh(book,true);
+      if (book.familyId===selected?.familyId && book.id===selected.id) {
+        templateMessage="templateSaved";
+        render();
+      }
     } catch {
       if (book === selected) templateMessage = "templateError";
     } finally {
@@ -671,6 +720,10 @@ export function createManagement({ locale, refresh }) {
     }],
     [rename, async (book, values) => {
       const update = { name: values.get("name") };
+      if(book.kind==="household"){
+        await api(path(book)+scope(book),"PATCH",{...update,household:true,previousName:book.name});
+        return book;
+      }
       const legalEntityId = values.get("legalEntityId") || null;
       if (legalEntityId !== (book.legalEntityId ?? null)) {
         update.legalEntityId = legalEntityId;
@@ -705,7 +758,7 @@ export function createManagement({ locale, refresh }) {
         if (selected !== book) return;
         form.reset();
         if (form === create) form.elements.currency.value = book.currency;
-        await refresh(next);
+        await refresh(next,form===account);
         message = "saved";
       } catch (error) {
         message = ({ CHANGE_REASON_REQUIRED: "changeReasonRequired", PROJECT_ENTITY_HISTORY_LOCKED: "projectHistoryLocked",

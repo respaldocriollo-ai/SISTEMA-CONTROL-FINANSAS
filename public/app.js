@@ -1,3 +1,5 @@
+import {firstRun} from "./first-run.js";
+import {fieldHelp} from "./field-help.js";
 import {createSupervision} from "./supervision.js";
 import {profile} from "./offline-store.js";
 import {watchRelease} from "./offline-package.js";
@@ -159,10 +161,16 @@ let invitationOnly=false;
 const familyPanel=createFamilyPanel(()=>locale.value,book=>showWorkspace(bookKey(book)));
 const cashierAccess = createCashierAccess(() => locale.value);
 const help = createHelp(() => locale.value);
-const journal = createJournal(() => locale.value,offlinePending);
+const steps=firstRun(()=>locale.value,renderNavigation.visit);
+fieldHelp(()=>locale.value);
+const journal = createJournal(() => locale.value,offlinePending,steps);
 const management = createManagement({
   locale: () => locale.value,
-  refresh: book => showWorkspace(bookKey(book)),
+  refresh: async (book,accountChange=false) => {
+    const resume=accountChange && steps.guiding(book);
+    await showWorkspace(bookKey(book));
+    if(resume)steps.resume(book);
+  },
 });
 const supervision=createSupervision(()=>locale.value,()=>recheckSession());
 function selectBook(chosen) {
@@ -225,6 +233,7 @@ function render() {
   pendingLinks.render();
   familyMembers.render();
   renderNavigation(locale.value);
+  steps.render();
   const offlineTitle=locale.value==="es"?"Funcionamiento sin conexión":"Offline mode";
   for(const link of document.querySelectorAll("#offline-settings,#offline-link")){
     link.textContent=offlineTitle;

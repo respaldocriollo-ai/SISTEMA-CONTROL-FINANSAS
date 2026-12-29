@@ -1,7 +1,7 @@
 import {bookHasActivity} from "./book-activity.ts";
 import type { Database } from "./database.ts";
 import { readJsonObject } from "./http.ts";
-import { authenticatedUser } from "./identity/routes.ts";
+import { authenticatedUser, authenticatedSessionHash, authenticatedUserSql } from "./identity/routes.ts";
 
 const ids = /^[A-Za-z0-9_-]{1,128}$/;
 
@@ -12,7 +12,8 @@ export async function catalogRoute(request: Request, db: Database, headers: Head
   const [, bookId, accounts, accountId] = path;
   const json = (value: unknown, status = 200) => Response.json(value, { status, headers });
   const error = (code: string, status: number) => json({ code, requestId: headers.get("x-request-id") }, status);
-  if (request.method !== (accounts && !accountId ? "POST" : "PATCH")) return error("METHOD_NOT_ALLOWED", 405);
+  const removing = request.method === "DELETE" && !!accountId;
+  if (!removing && request.method !== (accounts && !accountId ? "POST" : "PATCH")) return error("METHOD_NOT_ALLOWED", 405);
   if (request.headers.get("origin") !== url.origin) return error("ORIGIN_REQUIRED", 403);
   const actor = await authenticatedUser(request, db);
   if (!actor) return error("AUTH_REQUIRED", 401);
@@ -34,6 +35,58 @@ export async function catalogRoute(request: Request, db: Database, headers: Head
     return error("INVALID_INPUT", 400);
   }
   const targetLegalEntityId: string | null = legalEntityId ?? null;
+
+  if (removing) {
+    if (!name || (input.archivedAt !== null && !Number.isSafeInteger(input.archivedAt)) ||
+        Object.keys(input).some(key=>key!=="name" && key!=="archivedAt")) return error("INVALID_INPUT",400);
+    const eligible = `SELECT a.id FROM ledger_accounts a JOIN books b ON b.family_id=a.family_id AND b.id=a.book_id
+      JOIN family_memberships member ON member.family_id=b.family_id
+      WHERE a.family_id=? AND a.book_id=? AND a.id=? AND a.kind IN ('income','expense')
+        AND b.archived_at IS NULL AND member.user_id=? AND member.role='owner' AND member.revoked_at IS NULL
+        AND EXISTS(SELECT 1 FROM (${authenticatedUserSql}) live WHERE live.id=member.user_id)`;
+    const scope = [family,bookId,accountId,actor.id,await authenticatedSessionHash(request),Date.now()];
+    if (!await db.prepare(eligible).bind(...scope).first()) return error("NOT_FOUND",404);
+
+    // Every rubro has a generated Telegram alias. Remove it only alongside the
+    // matching account, without recycling its AUTOINCREMENT id. D1 batches are
+    // transactional: any relational reference (including a reversed entry or
+    // a retired budget) fails the FK check and rolls back BOTH statements.
+    // These other references live inside JSON and have no foreign key.
+    const allowed = eligible + `
+        AND a.name=? AND a.archived_at IS ?
+        AND NOT EXISTS (SELECT 1 FROM fee_agreements f, json_tree(f.terms) j
+          WHERE f.family_id=a.family_id AND f.book_id=a.book_id AND j.atom=a.id)
+        AND NOT EXISTS (SELECT 1 FROM journal_import_batches i, json_tree(i.payload_json) j
+          WHERE i.family_id=a.family_id AND i.book_id=a.book_id AND i.status<>'applied'
+            AND i.expires_at>? AND j.atom=a.id)
+        AND NOT EXISTS (SELECT 1 FROM telegram_book_permissions p JOIN telegram_state t ON p.link_id=t.link_id
+          WHERE p.family_id=a.family_id AND p.book_id=a.book_id AND t.expires_at>?
+            AND (EXISTS(SELECT 1 FROM json_tree(t.state_json) WHERE atom=a.id)
+              OR EXISTS(SELECT 1 FROM json_tree(t.pending_json) WHERE atom=a.id)))`;
+    const now=Date.now();
+    const args=[family,bookId,...scope,name,input.archivedAt as number|null,now,now];
+    try {
+      const [,deleted]=await db.batch([
+        db.prepare(`DELETE FROM telegram_account_aliases WHERE family_id=? AND book_id=? AND account_id IN (${allowed})`).bind(...args),
+        db.prepare(`DELETE FROM ledger_accounts WHERE family_id=? AND book_id=? AND id IN (${allowed})`).bind(...args)
+      ]);
+      return deleted.meta.changes===1 ? json({deleted:true}) : error("CATEGORY_IN_USE_OR_CHANGED",409);
+    } catch (failure) {
+      if (failure instanceof Error && /foreign key constraint|SQLITE_CONSTRAINT_FOREIGNKEY/i.test(failure.message))
+        return error("CATEGORY_IN_USE_OR_CHANGED",409);
+      throw failure;
+    }
+  }
+
+  if (!accounts && input.household === true) {
+    if (!name || typeof input.previousName!=="string" ||
+        Object.keys(input).some(key=>!["household","name","previousName"].includes(key))) return error("INVALID_INPUT",400);
+    const book=await db.prepare(`UPDATE books SET name=? WHERE family_id=? AND id=? AND kind='household'
+      AND name=? AND archived_at IS NULL AND EXISTS (SELECT 1 FROM family_memberships member
+        WHERE member.family_id=books.family_id AND member.user_id=? AND member.role='owner' AND member.revoked_at IS NULL)
+      RETURNING id,name`).bind(name,family,bookId,input.previousName,actor.id).first();
+    return book ? json({book}) : error("NOT_FOUND",404);
+  }
 
   if (accounts && !accountId) {
     const { kind } = input;
