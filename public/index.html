@@ -747,6 +747,14 @@
             <ol id="cash-cut-attendances"></ol>
           </details>
         </details>
+        <section id="journal-search" data-route="entries" hidden>
+          <label for="journal-query" id="journal-query-label">Buscar por nota, rubro o cuenta</label>
+          <div>
+            <input id="journal-query" type="search" autocomplete="off" maxlength="500" spellcheck="false" aria-controls="entries" />
+            <button id="journal-clear" type="button" hidden>Limpiar</button>
+          </div>
+          <p role="status"></p>
+        </section>
         <ol id="entries" tabindex="-1" aria-labelledby="journal-title"></ol>
         <button id="more-entries" type="button" hidden>Ver más movimientos</button>
       </section>

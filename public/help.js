@@ -571,9 +571,11 @@ export function createHelp(locale) {
     ]];
     words.history=es?["Ver los últimos movimientos",[
       "Comprueba en Inicio el espacio que quieres revisar. En el diario compara fecha, importe y rubro.",
+      "En Buscar escribe una parte de la nota, el rubro o la cuenta. Limpiar recupera la lista. La búsqueda cubre los movimientos cargados.",
       "Usa Ver más movimientos si aparece. Para revisar otro período ve a Análisis y selecciona Informe por rubro."
     ]]:["Review recent transactions",[
       "Check the selected workspace in Home. Compare date, amount and category in your journal.",
+      "Search for part of a note, category or account. Clear restores the list. Only loaded transactions are searched.",
       "Use Show more transactions when available. To review another period go to Analysis and select Category report."
     ]];
     words.notices=es?["Consultar avisos del espacio",["Revisa los cambios del espacio y sus fechas. Comprueba el asiento antes de corregirlo."]]:
@@ -616,16 +618,20 @@ export function createHelp(locale) {
           "El resultado del día resta los gastos a los ingresos. El dinero de apertura no es una venta. Para ver más días abre Ver período.",
         cashier?"El gráfico y las atenciones cuentan tus registros confirmados. La caja compartida puede incluir a otras personas. Si aparece un aviso de datos parciales, revisa la libreta.":
           "Las barras comparan ingresos y gastos de hoy. Consulta Ver todos para revisar el diario. Para examinar una categoría abre Menú → Gráficas.",
+        "En Movimientos de hoy toca una fila para leer su nota y el desglose del pago. Tócala de nuevo para cerrarla.",
+        "Mostrar notas permite comparar varias referencias. Usa Ocultar notas antes de compartir la pantalla. Las vistas previas se ocultan al salir de Inicio.",
         cashier?"Ver todos abre la libreta con caja, método de pago y nota. Si falta un cobro, revisa la sincronización antes de repetirlo.":
-          "Para cambiar de hogar o proyecto, pulsa Inicio y elige el espacio en la parte superior."
+          "Ver todos abre el diario. Busca por nota, rubro o cuenta. Para cambiar de hogar o proyecto, pulsa Inicio y elige el espacio en la parte superior."
       ]]:[cashier?"Read My shift and expected cash":"Read today’s overview",[
         "Home follows the day in the selected workspace. Tap the circular arrow by the date to refresh it. Back returns to the previous screen.",
         cashier?"Opening is the full amount counted at the start. Expected cash includes the float and cash movements in the shared drawer. Card and bank transfer payments do not add cash.":
           "Net today subtracts expenses from income. The opening balance is not a sale. Select View period for more days.",
         cashier?"The chart and visit count cover your confirmed records. The shared drawer can include other people. If results are partial, check the notebook.":
           "The bars compare today’s income and expenses. View all opens the journal. Explore categories under Menu → Charts.",
+        "Under Today’s entries, tap a row to read its note and payment details. Tap it again to close it.",
+        "Show notes lets you compare references. Hide notes before sharing your screen. Previews are hidden when you leave Home.",
         cashier?"View all opens the notebook with the cash account, payment method and note. Check sync before repeating a payment.":
-          "To switch households or projects, tap Home and select the workspace at the top."
+          "View all opens the journal. Search by note, category or account. To switch households or projects, tap Home and select the workspace at the top."
       ]];
     }
     if(role==="platform")keys=["trusted","install"];

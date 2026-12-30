@@ -1,5 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {fixture} from "./planning-fixture.ts";
 const {drawerSnapshot,chartScale,confirmedDay}=await import("../public/daily-home.js" as string);
 
 test("the shared drawer is independent of the operator's own income and expenses",()=>{
@@ -40,4 +41,26 @@ test("daily chart compares exact minor units and does not misrepresent a negativ
     assert.ok(max>=amount);
     assert.equal(max%4n,0n);
   }
+});
+
+
+test("journal authors are only identified to the managers of the selected family",async()=>{
+  const {sql,call}=await fixture();
+  try{
+    const body={currency:"USD",kind:"expense",amountMinor:"450",effectiveDate:"2024-02-28",
+      lateReason:"Historical posting",cashAccountId:"cash",categoryAccountId:"expense",note:"Turno A-042"};
+    assert.equal((await call("entries","POST",body)).status,201);
+    const path="entries?from=2024-02-28&to=2024-02-28";
+    const current=async(user:string)=>(await call(path,"GET",undefined,user)).body.entries[0];
+    assert.equal((await current("a")).recordedBy,"Owner");
+    const reader=await current("b");
+    assert.equal(reader.note,body.note);
+    assert.equal("recordedBy" in reader,false);
+    assert.equal("actorId" in reader,false);
+    assert.equal((await call(path,"GET",undefined,"c")).status,404);
+    sql.exec("INSERT INTO cashier_grants VALUES ('g','home','one','c','a',1,NULL)");
+    assert.equal((await call(path,"GET",undefined,"c")).status,404);
+    sql.exec("UPDATE family_memberships SET role='administrator' WHERE user_id='b' AND family_id='home'");
+    assert.equal((await current("b")).recordedBy,"Owner");
+  }finally{sql.close();}
 });

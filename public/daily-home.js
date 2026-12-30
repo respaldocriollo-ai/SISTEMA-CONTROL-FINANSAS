@@ -66,6 +66,8 @@ export function createDailyHome({locale,route,dayInZone,formatAmount,methodName,
   const shared=()=>book.kind==="project"&&(manager()||cashier());
   let book,accounts,day,request,result,language,dirty=false,lastRead=0,receiptVersion;
   let records=[],count=7,listPartial=false;
+  // Note visibility is ephemeral. Never carry it into another space, day or session.
+  let conceal;
   const heading=el("div",null,"dh-heading"),title=el("h2"),stamp=el("time");
   const refresh=button("",()=>load(true),"dh-refresh");
   refresh.append(icon("M20 4v6h-6m6 0a8.5 8.5 0 1 0-.9 6"));
@@ -75,9 +77,12 @@ export function createDailyHome({locale,route,dayInZone,formatAmount,methodName,
   if(root){
     root.setAttribute("aria-labelledby",title.id);
     root.append(heading,body);
+    document.addEventListener("visibilitychange",()=>{if(document.hidden)conceal?.();});
+    window.addEventListener("pagehide",()=>conceal?.());
     document.addEventListener("screen-changed",({detail})=>{
       if(!book)return;
       if(detail.id!=="workspace-title"){
+        conceal?.();
         if(["entry","cash-activity","reception","finance-contracts","fees","obligations","history-import-panel","transfer-panel"].includes(detail.id))dirty=true;
         return;
       }
@@ -89,6 +94,7 @@ export function createDailyHome({locale,route,dayInZone,formatAmount,methodName,
     if(!root)return;
     request?.abort();
     request=result=day=receiptVersion=undefined;
+    conceal=undefined;
     book=current;
     accounts=list;
     records=entries;
@@ -203,6 +209,7 @@ export function createDailyHome({locale,route,dayInZone,formatAmount,methodName,
     refresh.disabled=!!request;
     stamp.dateTime=day;
     stamp.textContent=new Intl.DateTimeFormat(locale(),{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"}).format(new Date(day));
+    conceal=undefined;
     body.replaceChildren();
     if(!result){
       const waiting=el("p",t("Consultando el día…","Loading today…"));
@@ -284,7 +291,30 @@ export function createDailyHome({locale,route,dayInZone,formatAmount,methodName,
     }
     card.append(row);
   }
-  function activity(data){
+  function movementDetail(row,note,name,paymentName){
+    const panel=el("div",null,"dh-detail");
+    const memo=el("div",null,"dh-memo");
+    memo.append(el("strong",t("Nota","Note")),el("p",note||t("Sin nota registrada","No note recorded")));
+    const fields=el("dl");
+    function field(label,value){
+      if(value)fields.append(el("dt",label),el("dd",value));
+    }
+    const date=new Intl.DateTimeFormat(locale(),{dateStyle:"medium",timeZone:"UTC"});
+    const when=new Intl.DateTimeFormat(locale(),{dateStyle:"medium",timeStyle:"short",timeZone:book.timeZone});
+    field(t("Fecha del movimiento","Transaction date"),date.format(new Date(row.effectiveDate??day)));
+    field(t("Registro","Recorded"),when.format(row.at??row.createdAt));
+    field(t("Registrado por","Recorded by"),cashier()?t("Tú","You"):manager()?row.recordedBy:null);
+    field(t("Proveedor","Supplier"),row.supplierName);
+    for(const line of row.payments??[]){
+      const account=line.accountId&&line.accountId!==row.cashAccountId?name(line.accountId):null;
+      field([paymentName(line),account].filter(Boolean).join(" · "),money(line.amountMinor));
+    }
+    field(t("Motivo del reverso","Reason for reversal"),row.reversalReason);
+    field(t("Registro tardío","Late entry"),row.lateReason);
+    panel.append(memo,fields);
+    return panel;
+  }
+  function activity(data,previews=false){
     const block=el("section",null,"dh-journal"),head=el("div",null,"dh-section");
     head.append(el("h3",t("Movimientos de hoy","Today’s entries")));
     const notebook=cashier()&&document.getElementById("cash-notebook")?.hidden===false;
@@ -306,11 +336,53 @@ export function createDailyHome({locale,route,dayInZone,formatAmount,methodName,
     if(!cashier()&&!result.stale&&listPartial&&rows.length===records.length)block.append(el("p",t("Hay más movimientos en el diario. Pulsa Ver todos para consultarlos.",
       "More entries are available in the journal. Tap View all to see them."),"dh-warning"));
     const name=id=>accounts.find(a=>a.id===id)?.name;
+    const paymentName=line=>line.method==="credit_applied"?t("Saldo aplicado","Applied credit"):methodName(line.method);
+    const cards=[];
+    const toggle=button("",()=>setPreviews(!previews),"dh-toggle");
+    let expanded;
+    function updateHint({control,hint,note}){
+      const open=expanded?.control===control;
+      hint.classList.toggle("dh-preview",!!note&&previews&&!open);
+      hint.textContent=open?t("Cerrar detalle","Close details"):
+        !note?t("Ver detalle","View details"):previews?note:t("Ver nota","View note");
+    }
+    function closeDetail(){
+      if(!expanded)return;
+      expanded.control.setAttribute("aria-expanded","false");
+      expanded.panel.remove();
+      const previous=expanded;
+      expanded=undefined;
+      updateHint(previous);
+    }
+    function setPreviews(show){
+      previews=show;
+      if(!show)closeDetail();
+      toggle.replaceChildren(icon(show?"M3 3l18 18M9 5.5q1.5-.5 3-.5 6 0 10 7l-2 3M5 6.5 2 12q4 7 10 7 3 0 5-1.5M9 9a4 4 0 0 0 6 6":
+        "M2 12Q6 5 12 5t10 7q-4 7-10 7T2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"),document.createTextNode(
+        show?t("Ocultar notas","Hide notes"):t("Mostrar notas","Show notes")));
+      for(const card of cards)updateHint(card);
+    }
+    conceal=()=>setPreviews(false);
     for(const row of rows.slice(0,count)){
-      const item=el("li"),details=el("div");
+      const item=el("li");
+      const note=row.note?.trim()||"";
+      const control=button("",()=>{
+        const wasOpen=expanded?.control===control;
+        closeDetail();
+        if(wasOpen)return;
+        const panel=movementDetail(row,note,name,paymentName);
+        item.append(panel);
+        control.setAttribute("aria-expanded","true");
+        expanded={control,panel,hint,note};
+        updateHint(expanded);
+        // Reveal the note even when the tapped card was just above the mobile menu.
+        const tall=item.offsetHeight>window.innerHeight-120;
+        item.scrollIntoView({block:tall?"start":"nearest",behavior:"instant"});
+      },"dh-movement");
+      control.setAttribute("aria-expanded","false");
       const time=el("time",clock.format(row.at??row.createdAt));
       const category=row.category??name(row.categoryAccountId)??t("Movimiento","Transaction");
-      const method=(row.payments??[]).map(p=>p.method==="credit_applied"?t("Saldo aplicado","Applied credit"):methodName(p.method)).filter(Boolean).join(" + ");
+      const method=(row.payments??[]).map(paymentName).filter(Boolean).join(" + ");
       const kind=row.isReversal||row.reversalOfEntryId?t("Reverso","Reversal"):
         row.reversedByEntryId?t("Reversado","Reversed"):
         row.kind==="free"?t("Sin cobro","Free visit"):row.kind==="prepaid"?t("Pagada antes","Prepaid"):
@@ -318,21 +390,35 @@ export function createDailyHome({locale,route,dayInZone,formatAmount,methodName,
       const status=({reversed:t("Anulado","Reversed"),refunded:t("Devuelto","Refunded"),deferred:t("Reprogramada","Rescheduled"),
         used:t("Código usado","Redeemed"),discarded:t("Descartado","Dismissed"),corrected:t("Sustituido","Replaced"),
         cancelled:t("Cancelada","Cancelled")})[row.status];
-      details.append(el("strong",category),el("span",[row.accountName??name(row.cashAccountId),status||kind,method].filter(Boolean).join(" · ")));
+      const meta=[row.accountName??name(row.cashAccountId),status||kind,method].filter(Boolean).join(" · ");
       const debit=row.kind==="expense";
       const sign=row.countsMoney===false?"":debit?"−":"+";
-      item.append(time,details,el("b",sign+money(row.amountMinor),debit?"dh-out":"dh-in"));
+      const amount=el("b",sign+money(row.amountMinor),debit?"dh-out":"dh-in");
+      const hint=el("span",t("Ver detalle","View details"),"dh-hint");
+      cards.push({control,hint,note});
+      control.append(time,el("strong",category),amount,el("span",meta,"dh-meta"),hint,icon("M6 9l6 6 6-6"));
+      item.append(control);
       list.append(item);
     }
+    if(cards.some(card=>card.note)){
+      block.append(toggle);
+      setPreviews(previews);
+    }
+    list.addEventListener("keydown",event=>{
+      if(event.key==="Escape"&&expanded){
+        event.stopPropagation();
+        expanded.control.focus();
+        closeDetail();
+      }
+    });
     block.append(list);
     if(rows.length>count)block.append(button(t("Mostrar más","Show more"),()=>{
       const index=count;
       count+=10;
-      const next=activity(data);
+      const next=activity(data,previews);
       block.replaceWith(next);
       const first=next.querySelectorAll("li")[index];
-      first.tabIndex=-1;
-      first.focus();
+      first.querySelector("button").focus();
     },"dh-link"));
     return block;
   }

@@ -12,7 +12,7 @@ export function openSection(target) {
 
 // These are destinations for individual steps, never selectors for reading field values.
 const points={
-  daily:[".dh-refresh",".dh-balance, .dh-values",".dh-chart",".dh-journal"],
+  daily:[".dh-refresh",".dh-balance, .dh-values",".dh-chart",".dh-movement",".dh-toggle",".dh-journal .dh-link"],
   catalog:["[name=name]","[name=kind]",null],project:["#project-create [name=name]","#project-create [name=currency]","#project-create-button"],
   entry:["[name=cash]","[name=mixed]","[name=amount]","[name=method]"],
   transfers:["[name=fromAccount]","[name=amount]"],reconcile:["[name=account]","#reconciliation-button"],

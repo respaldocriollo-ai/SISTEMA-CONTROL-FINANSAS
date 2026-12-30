@@ -68,3 +68,11 @@ body[data-screen] #workspace > #guide-progress:empty {display:none}
 }
 @media(max-height:25rem){body[data-screen] #screen-bar {position:static}}
 @media print {#screen-bar,#home-actions {display:none!important}}
+
+#journal-search {max-width:38rem; margin-block:1rem}
+#journal-search label {font-weight:650}
+#journal-search div {display:flex;gap:.4rem;margin-block-start:.35rem}
+#journal-search input {min-width:0;flex:1;min-height:44px}
+#journal-search p {font-size:.92rem;margin:.45rem 0}
+#journal-search p:empty {display:none}
+@media print {#journal-search {display:none}}

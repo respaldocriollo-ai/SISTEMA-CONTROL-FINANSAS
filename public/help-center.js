@@ -38,7 +38,7 @@ export function action(title,fn,cls){
   return Object.assign(node("button",title,cls),{type:"button",onclick:fn});
 }
 const aliases={
-  daily:"inicio mi jornada hoy pantalla principal panel resumen grafica efectivo esperado atenciones dashboard today shift overview home",
+  daily:"mostrar ocultar notas nota privado privacidad desplegar cobro detalle buscar nombre ver desglose hide show notes privacy details inicio mi jornada hoy pantalla principal panel resumen grafica efectivo esperado atenciones dashboard today shift overview home",
   first:"primeros pasos empezar inicio configurar como funciona first time start basics",
   catalog:"crear cuenta banco efectivo categorias crear rubros gastos ingresos pasos empiezo wallet cash account categories",
   expense:"agua electricidad luz internet pagar pague colegiatura pension matricula supermercado alquiler pago gasto egreso fijo factura hogar casa compra limpieza general servicios recibo utilities water bill pay rent electricity expense",

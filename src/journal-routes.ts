@@ -24,6 +24,7 @@ interface Entry {
   note: string;
   supplierId?: string | null;
   supplierName?: string | null;
+  recordedBy?: string | null;
   lateReason: string | null;
   cashAccountId: string;
   categoryAccountId: string;
@@ -293,7 +294,11 @@ export async function journalRoute(request: Request, db: Database, headers: Head
     if (cursor && (!validDate(afterDate) || !idPattern.test(afterId) || cursor !== afterDate + ":" + afterId)) {
       return error("INVALID_CURSOR", 400);
     }
-    const { results } = await db.prepare(`SELECT ${entryFields} FROM journal_entries
+    // Only the family managers can identify the author. Never expose an actor ID
+    // or a separate user directory to the reader or the cashier.
+    const author = ["owner", "administrator"].includes(book.role)
+      ? ", (SELECT username FROM users WHERE id = journal_entries.actor_id) AS recordedBy" : "";
+    const { results } = await db.prepare(`SELECT ${entryFields}${author} FROM journal_entries
       WHERE family_id = ? AND book_id = ? AND effective_date BETWEEN ? AND ?
       AND (effective_date, id) < (?, ?)
       ORDER BY effective_date DESC, id DESC LIMIT 51`)

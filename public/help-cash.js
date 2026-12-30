@@ -149,8 +149,8 @@ export function extendCash(words, {role, kind, es, rights}) {
 
 export const cashQuestions = [
   {key:"notebook",income:true,
-    es:["¿Dónde veo la nota del cobro?","En Registros → Movimientos de caja elige el día y usa Buscar y filtrar. La nota aparece debajo del pago. Para evitar duplicados comprueba el registro antes de volver a cobrar."],
-    en:["Where can I see the payment note?","Open Records → Cash movements, select the date and use Search and filter. Check the note below the payment before recording it again."]},
+    es:["¿Dónde veo la nota del cobro?","En Inicio toca el movimiento para ver su nota. Para otro día, ve a Registros → Movimientos de caja y usa Buscar y filtrar. Para evitar duplicados comprueba el registro antes de volver a cobrar."],
+    en:["Where can I see the payment note?","Tap the entry on Home to read its note. For another day, open Records → Cash movements, choose the date and use Search and filter. Check before charging again."]},
   {key:"reception",income:true,
     es:["¿Se retiró después de pagar?","En Revisar cobros comprueba la factura y escribe el motivo. Si no hay factura y ya devolviste todo, anula. Si guardas el pago, reprograma con una anotación. Al regresar búscala en Códigos de consulta y confirma el uso una vez atendida la persona."],
     en:["Left after paying?","Review payments, check for an invoice and enter the reason. Without an invoice, cancel after returning all funds. If keeping the payment, reschedule and add a label. Find it in Visit codes on return and confirm after the visit."]},

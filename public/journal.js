@@ -465,6 +465,32 @@ export function createJournal(locale,hasPending=()=>false,steps,session) {
     reportPanel.querySelector("summary").focus();
   });
   const more = document.querySelector("#more-entries");
+  const searchPanel=document.getElementById("journal-search");
+  const query=document.getElementById("journal-query");
+  const clearQuery=document.getElementById("journal-clear");
+  const fold=text=>text.toLowerCase().normalize("NFD").replace(/\p{M}/gu,"");
+  function filterEntries(){
+    const es=locale()==="es";
+    const terms=fold(query.value.trim()).split(/\s+/).filter(Boolean);
+    const items=document.getElementById("entries").children;
+    let matches=0;
+    for(const item of items){
+      // Never read a reversal draft, search only the confirmed entry description.
+      const text=terms.length?fold(item.firstElementChild.textContent):"";
+      item.hidden=!terms.every(term=>text.includes(term));
+      if(!item.hidden)matches++;
+    }
+    clearQuery.hidden=!query.value;
+    const count=es?`Coincidencias en los movimientos cargados: ${matches} de ${items.length}.`:
+      `Matches in loaded transactions: ${matches} of ${items.length}.`;
+    const hint=next?(es?" Pulsa Ver más movimientos para ampliar la búsqueda.":" Select Show more transactions to search further."):"";
+    searchPanel.querySelector("p").textContent=terms.length?count+hint:"";
+  }
+  query.addEventListener("input",filterEntries);
+  clearQuery.onclick=()=>{query.value="";filterEntries();query.focus();};
+  document.addEventListener("screen-changed",({detail})=>{
+    if(detail.id!=="entries"&&query.value){query.value="";filterEntries();}
+  });
   const closurePanel = document.querySelector("#closure-panel");
   const shifts=createShifts(closurePanel,get,formatAmount,copy);
   const closureForm = document.querySelector("#closure-form");
@@ -914,11 +940,13 @@ export function createJournal(locale,hasPending=()=>false,steps,session) {
       row.append(date,detail,value);
       return row;
     }));
+    const byId=new Map(accounts.map(account=>[account.id,account.name]));
     document.querySelector("#entries").replaceChildren(...entries.map(entry => {
       const element = document.createElement("li");
       const line = document.createElement("span");
       line.textContent = [entry.effectiveDate, entry.reversalOfEntryId ? words.reversal : words[entry.kind],
         entry.attendanceRecord ? words.reportAttendance : "",
+        byId.get(entry.categoryAccountId), byId.get(entry.cashAccountId),
         display(entry.amountMinor), entry.supplierName, entry.note, entry.reversalReason, entry.lateReason].filter(Boolean).join(" · ");
       element.append(line);
       if (entry.reversedByEntryId) {
@@ -975,6 +1003,10 @@ export function createJournal(locale,hasPending=()=>false,steps,session) {
       return element;
     }));
     more.hidden = !next;
+    searchPanel.hidden=!book||cashier||!entries.length;
+    document.getElementById("journal-query-label").textContent=locale()==="es"?"Buscar por nota, rubro o cuenta":"Search by note, category or account";
+    clearQuery.textContent=locale()==="es"?"Limpiar":"Clear";
+    filterEntries();
     form.hidden = book?.role === "reader" || !accounts.some(account => account.kind === "cash") ||
       !accounts.some(account => account.kind === "income" || account.kind === "expense");
     daily.translate();
@@ -1110,6 +1142,7 @@ export function createJournal(locale,hasPending=()=>false,steps,session) {
     totals = undefined;
     accounts = [];
     entries = [];
+    query.value="";
     notices = [];
     transfers = [];
     reconciliations = [];
