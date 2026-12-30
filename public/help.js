@@ -380,7 +380,7 @@ const topics = {
 const fiscalTopics=["fiscalProfile","fiscalPeriod","filings"];
 const invoiceTopics=["deliveries","matches"];
 const destinations = {
-  fees:"#fees", offline:"#install-panel", sync:"#install-panel",
+  charts:"#report-panel", fees:"#fees", offline:"#install-panel", sync:"#install-panel",
   supervision:"#supervision", supervisors:"#supervisor-management",
   shortcuts:"#dashboard-shortcuts",
   fiscalProfile:"#fiscal-profile", fiscalPeriod:"#fiscal-period", filings:"#fiscal-filings",
@@ -594,12 +594,23 @@ export function createHelp(locale) {
     }};
     extendAccess(words,context);
     extendFees(words,context);
+    words.charts=es?["Cómo ver las gráficas de ingresos y gastos",[
+      "Elige tu hogar o proyecto. En Análisis abre Informe por rubro. También puedes pulsar Informe en Inicio.",
+      "Elige Desde y Hasta. Pulsa Generar informe y luego Ver gráficos, debajo del resumen. Si faltan movimientos, revisa las fechas y el proyecto.",
+      "Elige Egresos o Ingresos. Según los datos verás gráficos de pasteles, anillos o barras. Toca un rubro para ver el detalle de sus movimientos.",
+      "En Frecuencia compara cuántas veces compras y el importe medio. Pulsa Cerrar para volver al balance."]]:
+      ["How to view income and expense charts",[
+      "Choose your household or project. Under Analysis open Category report or choose Report on Home.",
+      "Select From and To. Run the report and choose View charts under the summary. If empty, check the dates and workspace.",
+      "Select Expenses or Income. Depending on the data, see a pie, doughnut or bar chart. Select a category to see its entries.",
+      "Choose Frequency to compare how often you spend and average amounts. Close the chart to return."]];
     extendCash(words,context);
     const keys = role==="supervisor" ? ["supervision"] : role === "cashier" ? (rights?.cash ?
       [...(rights.income||rights.expense?["entry"]:[]),"activity","close","cut"] : []) :
       ["owner", "administrator"].includes(role) ?
         [...(role==="owner"?["family"]:[]), "project", "entry", "activity", "close", "cut", ...(kind === "project" ? ["invite","team"] : []), "budgets", "savings", "obligations", "outlook", "contracts", "finance", "inventory", "calendar", "suppliers", "small", "consolidated"] :
         ["budgets", "savings", "obligations", "outlook", "contracts", "finance", "inventory", "calendar", "small", "consolidated"];
+    if(role&&role!=="cashier"&&role!=="supervisor")keys.push("charts");
     if(words.reception) keys.push("reception");
     if(words.fees) keys.push("fees");
     if(words.offline) keys.push("offline","sync");
@@ -617,14 +628,14 @@ export function createHelp(locale) {
       words.recover=[words.recover[0],[hint,...words.recover[1]]];
     }
     if(shortcuts) keys.push("shortcuts");
-    const order=role==="supervisor"?["supervision","install","trusted"]:manager?["catalog","project","reception","invite","team","shortcuts","entry","install"]:
-      role==="cashier"?["reception","entry","activity","close","cut","install"]:["small","statement","calendar","install"];
+    const order=role==="supervisor"?["supervision","install","trusted"]:manager?["catalog","project","charts","fees","reception","invite","team","shortcuts","entry","install"]:
+      role==="cashier"?["reception","entry","activity","close","cut","install"]:["charts","small","statement","calendar","install"];
     const rank=key=>order.includes(key)?order.indexOf(key):order.length;
     keys.sort((a,b)=>rank(a)-rank(b));
     updateCompanion(words,keys,role);
     for(const a of document.querySelectorAll("[data-context-guide]"))a.remove();
     if(role) for(const key of keys){
-      if(!["reception","suppliers","fees","install","trusted","recover","telegram","entry","activity","close","cut","team","invite","supervisors","offline","sync"].includes(key))continue;
+      if(!["charts","reception","suppliers","fees","install","trusted","recover","telegram","entry","activity","close","cut","team","invite","supervisors","offline","sync"].includes(key))continue;
       const target=document.querySelector(destinations[key]);
       if(!target)continue;
       const link=document.createElement("a");

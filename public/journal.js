@@ -738,6 +738,20 @@ export function createJournal(locale,hasPending=()=>false,steps) {
     const cashier = book?.role === "cashier";
     document.querySelector("#overview").hidden = !book || cashier || !totals;
     renderFlowChart(!book || cashier ? null : totals);
+    document.getElementById("fee-summary")?.remove();
+    if(totals?.fees&&book?.kind==="project"&&["owner","administrator"].includes(book.role)){
+      const box=document.createElement("article");
+      box.id="fee-summary";
+      const wording=locale()==="es"?["Resultado del período con honorarios aprobados","Pendiente de pago acumulado","Anticipos disponibles","Solo incluye liquidaciones aprobadas. Los pagos se descuentan una vez."]:
+        ["Period result with approved fees","Outstanding across all dates","Available advances","Only approved settlements are included. Payments count once."];
+      for(const [index,key] of ["adjusted","due","advance"].entries()){
+        const item=document.createElement(index?"p":"strong");
+        item.textContent=wording[index]+" · "+display(totals.fees[key]);
+        box.append(item);
+      }
+      box.append(document.createTextNode(wording[3]));
+      document.querySelector("#overview > .totals").after(box);
+    }
     document.querySelector("#net-label").textContent = words.reportTotalNet;
     document.querySelector("#net-total").textContent = display(totals?.netMinor);
     document.querySelector("#overview-period").textContent = totals ? new Intl.DateTimeFormat(locale(), {

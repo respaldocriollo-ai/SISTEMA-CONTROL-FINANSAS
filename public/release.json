@@ -1,5 +1,5 @@
 {
-  "version": "4251541763cae67d336f2a2a7c1c4d9ace91099779883d7b6e030cd7d95dd0a6",
+  "version": "c7692e23604d8e3f6564ec4900395fab4f000c38df1e69da48064601b0c681db",
   "files": {
     "/offline": "sha256-hO78+v94vbqH1THL//LjCwk8C40UvC9cGgV9dWvYfb0=",
     "/offline.js": "sha256-V39RwtQZEIdHfwDA3RTNAKd6YOr8C4HG7Fpe93o/WX4=",
@@ -7,7 +7,7 @@
     "/offline-package.js": "sha256-9bvdn1CgZoSYwcujVZm0aQhRZvBls4Soau/1qmN4nMI=",
     "/offline.css": "sha256-y2IBeJlS2TiUgHl8FqZcHaBCdzp++ng5Tdex8tSWnRE=",
     "/field-help.css": "sha256-L72LHbUyjcGGK3xJDfXveET6k+8diluUDTPfDzo2whE=",
-    "/field-help.js": "sha256-c6JK3Ad+u9O0+unp7ToCLUP3vBS3JICrN+w6TocvGRU=",
+    "/field-help.js": "sha256-7NGy1pzMkvNGuJ2RxuAfBF+sG0ibR4BqQ8vpXP3H7f4=",
     "/icon.png": "sha256-+yXV5WV9lCrRi4onzP2nen8ZeuVu0BbQ7oIFkBAc/YA=",
     "/book-pages.js": "sha256-x0Isim95nrVLiYhVQ6ZdKH/QNZcwqwVlSkGvDbZQGEw=",
     "/diagnostic-log.js": "sha256-/JtODdodXt+bHkz9oAqsQv1903wNqhIedNG3BrYYhnc=",

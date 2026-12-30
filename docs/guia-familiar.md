@@ -2,6 +2,21 @@
 
 **¿Es tu primer turno?** Abre la [guía paso a paso de caja y compras](guia-caja-compras.md) o descarga el [recorrido móvil con capturas](guia-primer-turno.pdf).
 
+## Tu propia caja, honorarios y gráficas
+
+Puedes trabajar sin asistente como titular o administrador de familia. Elige el proyecto y entra en **Gestión → Cuentas y rubros**. Crea una cuenta de dinero por profesional y los rubros. Para abrir y cerrar el efectivo en **Registros → Recepción**, configura una cuenta general para el cajón y marca la caja profesional. Hay una recepción por proyecto. Si manejan cajones independientes, usa los cortes individuales por cuenta. [Ver la configuración de recepción](guia-recepcion.pdf).
+
+**[Guía móvil de honorarios y gráficas con capturas](guia-honorarios.pdf)**
+
+1. En **Análisis → Honorarios por profesional** elige caja y mes. Pulsa **Consultar**. En **Configurar acuerdo** reserva un rubro de egreso, añade los ingresos y sus porcentajes. Puedes crear una plantilla de descuentos por atención. Guarda el acuerdo desde el mes correspondiente.
+2. Abre **Liquidar por fechas · anticipos y pagos**. Pulsa **Revisar período**. En **Revisar y ajustar** comprueba la base, vincula gastos reales o explica el costo manual. Los descuentos reducen el honorario. Registra cada compra real una sola vez en el diario. Revisa importes y motivos antes de aprobar. No incluyas datos de pacientes en el desglose compartido.
+3. **Guardar borrador** o **Guardar revisión** permite retomar la selección desde el historial. **Aprobar liquidación** fija el desglose. La aprobación es definitiva. Comprueba los datos antes de confirmarla.
+4. En **Registrar pago o anticipo** anota el dinero entregado, fecha real, método y referencia. La salida se registra en la cuenta profesional. Si la anotaste antes, elige **Vincular egreso existente** en el período de la entrega. Debe pertenecer a esa caja y al rubro de pago reservado para la fecha.
+5. En **Historial y descargas** abre la aprobación para comprobar pagos aplicados, saldo y descargar PDF o Excel. Cada pago cubre primero lo aprobado más antiguo de esa caja. El saldo y los anticipos pasan al mes siguiente. Si quedaron atenciones pendientes o hubo cobros tardíos, vuelve a revisar ese período. El botón **Continuar desde** empieza al día siguiente.
+6. En el inicio del proyecto revisa el neto del diario y el resultado con honorarios aprobados. El segundo reconoce el honorario por la fecha del servicio y evita restarlo otra vez al pagar. Vincula los pagos anteriores para que el sistema pueda reconocerlos. Los pendientes y anticipos son acumulados de todas las fechas, por caja. La estimación mensual por rubro es orientativa.
+
+Para ver las gráficas abre **Análisis → Informe por rubro → Desde y Hasta → Generar informe → Ver gráficos**. Elige **Egresos**, **Ingresos** o **Frecuencia**. Si no ves el botón, busca un período con movimientos. En **Ayuda** busca «gráficas» o «pasteles».
+
 ## Dar acceso a una colaboradora
 
 El titular o un administrador de la familia pueden dar acceso de caja desde el proyecto. No hace falta acudir al administrador de la plataforma ni dar acceso al hogar. Si la otra persona responsable todavía no participa en la gestión familiar, el titular puede invitarla desde **Gestión → Invitar → Administración de toda la familia**. Tanto la administración como la lectura familiar abarcan el hogar y los proyectos. Reserva esos permisos para personas de confianza.

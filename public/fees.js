@@ -1,3 +1,4 @@
+import {costList,settlementPanel} from "./fee-settlements.js";
 import {apiFetch} from "./diagnostic-log.js";
 import {buildTablePdf,buildTableXlsx,decimalAmount,save} from "./report-export.js";
 
@@ -68,6 +69,7 @@ export function createFees(locale){
       }
     }
     function show(data){
+      if(data.since)settlementPanel(view,book,{...data,cash:account.value},date,t,task.signal);
       const {totals,terms,currency}=data;
       const expenses=totals.filter(r=>r.kind==="expense"),incomes=totals.filter(r=>r.kind==="income");
       const find=id=>totals.find(r=>r.id===id);
@@ -80,7 +82,12 @@ export function createFees(locale){
       const diff=BigInt(data.difference)<0n?String(-BigInt(data.difference)):data.difference;
       const note=t("Solo este mes y esta caja. Se excluyen los registros anulados. Sin arrastre de saldos.","Only this month and account. Reversed entries excluded. No carry-forward.");
       if(data.since){
-        view.append(node("h3",caption.join(" · ")),node("p",note));
+        const monthly=node("details");
+        monthly.open=!data.hasEvents;
+        monthly.append(node("summary",t("Estimación mensual por rubro","Monthly estimate by category")),
+          node("p",t("Referencia independiente de las liquidaciones por fecha. Para pagar, usa el saldo acumulado de Liquidar por fechas.",
+          "Separate from itemized settlements. Use the running balance in Settle by date for payments.")),node("h3",caption.join(" · ")),node("p",note));
+        view.append(monthly);
         for(const line of data.lines){
           const card=node("article");
           const name=find(line.income).name;
@@ -93,16 +100,16 @@ export function createFees(locale){
             card.append(node("p",item.name+" · "+amount(item.amount)));
             rows.push(["↳ "+item.name,"",money(item.amount)]);
           }
-          view.append(card);
+          monthly.append(card);
         }
         for(const [label,value] of [[heading[5],data.earned],[paid+" · "+find(terms.payment).name,data.paid],[balance,diff]]){
           rows.push([label,money(value)]);
-          view.append(node("h4",label+" · "+amount(value)+" "+currency));
+          monthly.append(node("h4",label+" · "+amount(value)+" "+currency));
         }
         rows.push([note]);
         if(data.unassigned.length){
           const warning=t("Fuera del acuerdo","Outside agreement");
-          view.append(node("p",warning+" · "+data.unassigned.map(r=>r.name+" "+amount(r.amount)).join(", ")));
+          monthly.append(node("p",warning+" · "+data.unassigned.map(r=>r.name+" "+amount(r.amount)).join(", ")));
           for(const row of data.unassigned)rows.push([warning,row.name,money(row.amount)]);
         }
         const downloads=node("div");
@@ -111,7 +118,7 @@ export function createFees(locale){
           const file=ext==="pdf"?buildTablePdf(title,rows):buildTableXlsx(rows,{columns:6,widths:[42,22,22,22,16,22]});
           save(file,"finansas-"+data.month+"-"+account.value+"."+ext);
         }));
-        view.append(downloads);
+        monthly.append(downloads);
       }
       const edit=node("details"),settings=node("form");
       edit.open=!data.since;
@@ -122,10 +129,10 @@ export function createFees(locale){
         return;
       }
       const payment=select(expenses,terms.payment),list=node("div"),error=node("p");
-      const guidance=t("Registra los cobros, costos y pagos como movimientos de esta caja. Reserva un rubro de gasto solo para los pagos de honorarios. Este cálculo no crea egresos.",
-        "Record receipts, costs and payouts in this account. Reserve an expense category for fee payments. This calculation does not create expenses.");
-      edit.append(node("p",guidance),node("p",t("Sin costos se usa el cobro total. Cada gasto se descuenta de un solo rubro. Si los costos superan al cobro, la base es cero.",
-        "Without costs the full amount is used. Each cost applies to one category only. The minimum base is zero.")),settings);
+      const guidance=t("Registra los cobros y pagos en la caja profesional. En Liquidar por fechas puedes descontar gastos de otras cajas del proyecto. Reserva un rubro de gasto solo para los pagos de honorarios. Guardar el acuerdo no crea egresos.",
+        "Record receipts and payouts in this account. Settle by date can deduct expenses from other accounts within this project. Reserve an expense category for fee payments. Saving the agreement does not post expenses.");
+      edit.append(node("p",guidance),node("p",t("Sin costos se usa el cobro total. En la estimación mensual cada rubro de gasto solo puede marcarse una vez. Si los costos superan al cobro, la base es cero.",
+        "Without costs the full amount is used. In the monthly estimate each expense category can be selected once. The minimum base is zero.")),settings);
       function add(rule){
         const card=node("fieldset"),income=select(incomes,rule?.income);
         const rate=Object.assign(node("input"),{type:"number",required:true,min:"0",max:"100",step:"0.01",value:rule?String(rule.bps/100):""});
@@ -135,7 +142,12 @@ export function createFees(locale){
           const check=Object.assign(node("input"),{type:"checkbox",value:item.id,checked:!!rule?.costs.includes(item.id)});
           costs.append(field(item.name,check));
         }
-        card.append(field(heading[0],income),field("%",rate),costs,button(t("Quitar rubro","Remove category"),()=>card.remove()));
+        const template=node("details");
+        template.append(node("summary",t("Plantilla por atención","Per-service template")),
+          node("p",t("Estos costos se sugieren en cada liquidación por fechas. Las casillas de arriba afectan la estimación mensual y ordenan los gastos sugeridos.",
+          "These costs are suggested for every itemized settlement. The boxes above affect the monthly estimate and prioritize matching expenses.")));
+        card.readCosts=costList(template,t,currency,rule?.template);
+        card.append(field(heading[0],income),field("%",rate),costs,template,button(t("Quitar rubro","Remove category"),()=>card.remove()));
         list.append(card);
       }
       terms.rules.forEach(add);
@@ -148,6 +160,13 @@ export function createFees(locale){
         const rules=Array.from(list.children,card=>({income:card.querySelector("select").value,
           bps:Math.round(card.querySelector("input[type=number]").valueAsNumber*100),
           costs:Array.from(card.querySelectorAll("input:checked"),input=>input.value)}));
+        for(const [i,card] of [...list.children].entries()){
+          const template=card.readCosts();
+          if(template.some(c=>!c.amount||c.label.length<2)||template.length>30){
+            error.textContent=t("Revisa el concepto y valor de cada costo. Máximo 30 por plantilla.","Check each cost and amount. Maximum 30 per template.");return;
+          }
+          if(template.length)rules[i].template=template;
+        }
         const ids=[payment.value,...rules.flatMap(r=>[r.income,...r.costs])];
         if(new Set(ids).size!==ids.length){
           error.textContent=t("No repitas rubros ni uses el pago como costo.","Do not repeat categories or deduct the payout.");

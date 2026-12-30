@@ -1,9 +1,10 @@
+import {feeSettlements} from "./fee-settlements.ts";
 import type {Database} from "./database.ts";
 import {authenticatedUser} from "./identity/routes.ts";
 import {readJsonObject} from "./http.ts";
 
-type Rule={income:string;bps:number;costs:string[]};
-type Terms={payment:string;rules:Rule[]};
+type Rule={income:string;bps:number;costs:string[];template?:{label:string;amount:string}[]};
+export type Terms={payment:string;rules:Rule[]};
 type Total={id:string;name:string;kind:string;amount:string};
 const valid=(s:unknown):s is string=>typeof s==="string" && /^[\w-]{1,128}$/.test(s);
 
@@ -18,7 +19,17 @@ function normalize(input:Record<string,unknown>):Terms|null{
       if(!valid(key)||used.has(key))return null;
       used.add(key);
     }
-    clean.push({income:r.income,bps:r.bps,costs:r.costs});
+    const item:Rule={income:r.income,bps:r.bps,costs:r.costs};
+    if(r.template!==undefined){
+      if(!Array.isArray(r.template)||r.template.length>30)return null;
+      item.template=[];
+      for(const c of r.template){
+        if(typeof c?.label!=="string"||c.label.trim().length<2||c.label.length>90||
+          typeof c.amount!=="string"||!/^[1-9]\d{0,12}$/.test(c.amount)||BigInt(c.amount)>1000000000000n)return null;
+        item.template.push({label:c.label.trim(),amount:c.amount});
+      }
+    }
+    clean.push(item);
   }
   return {payment,rules:clean};
 }
@@ -53,14 +64,16 @@ export async function feesRoute(request:Request,db:Database,headers:Headers){
   if(!user)return fail("AUTH_REQUIRED",401);
   const book=match[1],family=url.searchParams.get("familyId"),cash=url.searchParams.get("cashId"),month=url.searchParams.get("month");
   if(!valid(family)||!valid(cash)||!month||!/^([1-9]\d{3})-(0[1-9]|1[0-2])$/.test(month))return fail("INVALID_INPUT");
-  const access=`SELECT b.currency,a.name FROM books b JOIN family_memberships m ON m.family_id=b.family_id
+  const access=`SELECT b.currency,a.name,b.time_zone zone,EXISTS(SELECT 1 FROM fee_events e
+    WHERE e.family_id=a.family_id AND e.book_id=a.book_id AND e.cash_id=a.id) hasEvents FROM books b JOIN family_memberships m ON m.family_id=b.family_id
     JOIN ledger_accounts a ON a.family_id=b.family_id AND a.book_id=b.id
     WHERE b.family_id=? AND b.id=? AND a.id=? AND m.user_id=? AND m.role IN ('owner','administrator')
     AND m.revoked_at IS NULL AND b.kind='project' AND b.archived_at IS NULL AND a.kind='cash'`;
   const keys=[family,book,cash];
-  const account=await db.prepare(access).bind(...keys,user.id).first<{currency:string;name:string}>();
+  const account=await db.prepare(access).bind(...keys,user.id).first<{currency:string;name:string;zone:string}>();
   if(!account)return fail("NOT_FOUND",404);
   const latest=`SELECT coalesce(max(revision),0) FROM fee_agreements WHERE family_id=? AND book_id=? AND cash_id=?`;
+  if(url.searchParams.get("mode")==="settlements")return feeSettlements(request,db,headers,keys,user.id,account,access,latest);
   if(request.method==="POST"){
     if(request.headers.get("origin")!==url.origin)return fail("ORIGIN_REQUIRED",403);
     const input=await readJsonObject(request,32000);

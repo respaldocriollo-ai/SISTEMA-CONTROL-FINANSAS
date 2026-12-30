@@ -888,3 +888,9 @@ Entrega en Git sobre la reforma de créditos de `523f9cf`. Sin publicación ni o
 - Pasaron la versión candidata y el Worker anterior `9fadec21d94dc542822120b4fba4e78ff43b9ac1` con el esquema nuevo en local. También pasaron smoke:desk, smoke:browser y el ensayo de actualización de recursos. Se comprobaron páginas de 30, 30 y 5 pendientes, aislamiento, carrera entre canje y reintegro y lectura independiente de PDF y Excel de pago mixto sin notas privadas.
 - Remoto tras propagación. Salud con SHA exacto y D1 disponible, manifiesto y 125 archivos comprobados. Usuario sintético existente con contraseña y TOTP, pendientes y cobros HTTP 200, caja ajena 404, cortes de 1, 31, 93 y 366 días, sesión revocada. Sin movimientos financieros de prueba en remoto.
 - Chromium requirió cargar la CA configurada del entorno en un perfil efímero. Sin desactivar TLS, pasaron la PWA publicada en español a 390 px e inglés a 1024 px, desconexión simulada, reintento, ausencia de datos privados en Cache Storage y denegación anónima. Queda la validación de uso en dispositivos físicos por el equipo.
+
+### 2026-12-30 · Liquidaciones por atención y guía de análisis
+
+- Titulares y administradores pueden revisar semanas o fechas, detallar costos de cada servicio, aprobar, pagar parcialmente y registrar anticipos. Los egresos anteriores se vinculan. El siguiente período respeta lo aprobado. Se conserva la estimación mensual.
+- [Guía ilustrada](guia-honorarios.pdf), [guía familiar](guia-familiar.md) y [contrato de liquidaciones](contratos-locales.md). La ayuda del programa incluye cómo encontrar los gráficos por rubro.
+- El recorrido móvil genera PDF y Excel y comprueba el saldo. La prueba D1 local cubre al titular sin asistente con apertura de 25, cobro de 60, anticipo en efectivo de 5, transferencia de 10 y cierre de 80. Datos sintéticos en entornos desechables.

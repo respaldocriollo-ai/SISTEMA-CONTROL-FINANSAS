@@ -105,17 +105,30 @@ export async function journalRoute(request: Request, db: Database, headers: Head
     if(!session) return error("AUTH_REQUIRED",401);
     const family=url.searchParams.get("familyId") ?? "";
     const access=await db.prepare(`WITH actor AS (${authenticatedUserSql})
-      SELECT books.currency FROM actor
+      SELECT books.currency,books.kind,m.role FROM actor
       LEFT JOIN family_memberships m ON m.user_id=actor.id AND m.family_id=? AND m.revoked_at IS NULL
       LEFT JOIN books ON books.family_id=m.family_id AND books.id=?`)
-      .bind(session,Date.now(),family,bookId).first<{currency:string|null}>();
+      .bind(session,Date.now(),family,bookId).first<{currency:string|null;kind:string;role:string}>();
     if(!access) return error("AUTH_REQUIRED",401);
     if(!idPattern.test(family)) return error("INVALID_INPUT",400);
     if(!access.currency) return error("NOT_FOUND",404);
     const from=url.searchParams.get("from") ?? "", to=url.searchParams.get("to") ?? "";
     if(!validDate(from) || !validDate(to) || from>to || Date.parse(to)-Date.parse(from)>366*86_400_000)
       return error("INVALID_DATE_RANGE",400);
-    return json(await journalSummary(db,family,bookId,access.currency,from,to));
+    const summary=await journalSummary(db,family,bookId,access.currency,from,to);
+    if(access.kind!=="project"||!["owner","administrator"].includes(access.role))return json(summary);
+    const fees=await db.prepare(`WITH movements AS (
+      SELECT cash_id,earned amount,CASE WHEN day BETWEEN ? AND ? THEN earned ELSE 0 END period
+        FROM fee_active_items WHERE family_id=? AND book_id=?
+      UNION ALL SELECT e.cash_id,CASE WHEN r.id IS NULL THEN -e.amount ELSE 0 END,
+        CASE WHEN r.effective_date BETWEEN ? AND ? THEN e.amount ELSE 0 END -
+        CASE WHEN e.to_day BETWEEN ? AND ? THEN e.amount ELSE 0 END
+        FROM fee_events e LEFT JOIN journal_entries r ON r.family_id=e.family_id AND r.book_id=e.book_id AND r.reversal_of_entry_id=e.payment_id
+        WHERE e.family_id=? AND e.book_id=? AND e.payment_id IS NOT NULL
+    ), by_cash AS (SELECT cash_id,sum(amount) balance,sum(period) movement FROM movements GROUP BY cash_id)
+    SELECT CAST(sum(max(balance,0)) AS TEXT) due,CAST(sum(max(-balance,0)) AS TEXT) advance,CAST(sum(movement) AS TEXT) delta FROM by_cash`)
+      .bind(from,to,family,bookId,from,to,from,to,family,bookId).first<{due:string;advance:string;delta:string}>();
+    return fees?.due?json({...summary,fees:{due:fees.due,advance:fees.advance,adjusted:String(BigInt(summary.netMinor)-BigInt(fees.delta))}}):json(summary);
   }
   const user = await authenticatedUser(request, db);
   if (!user) return error("AUTH_REQUIRED", 401);
@@ -148,10 +161,10 @@ export async function journalRoute(request: Request, db: Database, headers: Head
       const revision=await db.prepare(`SELECT count(*) + ${manager?`COALESCE((SELECT seq FROM reception_events
           WHERE family_id=? AND book_id=? ORDER BY seq DESC LIMIT 1),0) + COALESCE((SELECT rowid FROM visit_adjustments
           WHERE family_id=? AND book_id=? ORDER BY recorded_at DESC,rowid DESC LIMIT 1),0) + COALESCE((SELECT rowid FROM visit_resolutions
-          WHERE family_id=? AND book_id=? ORDER BY recorded_at DESC,rowid DESC LIMIT 1),0)`:"0"} AS n FROM journal_entries j
+          WHERE family_id=? AND book_id=? ORDER BY recorded_at DESC,rowid DESC LIMIT 1),0) + COALESCE((SELECT max(rowid) FROM fee_events WHERE family_id=? AND book_id=?),0)`:"0"} AS n FROM journal_entries j
         WHERE j.family_id=? AND j.book_id=? AND j.effective_date BETWEEN ? AND ?
         AND EXISTS(SELECT 1 FROM family_memberships WHERE family_id=? AND user_id=? AND revoked_at IS NULL)`)
-        .bind(...(manager?[familyId,bookId,familyId,bookId,familyId,bookId]:[]),familyId,bookId,from,to,familyId,user.id).first<{n:number}>();
+        .bind(...(manager?[familyId,bookId,familyId,bookId,familyId,bookId,familyId,bookId]:[]),familyId,bookId,from,to,familyId,user.id).first<{n:number}>();
       return json({revision:revision?.n});
     }
     // Only the acting user's receipts. Do not reveal another cashier's

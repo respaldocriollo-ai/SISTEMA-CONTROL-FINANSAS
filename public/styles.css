@@ -496,3 +496,16 @@ body.access-covered > :not(#resume-access) { visibility:hidden !important; }
   #catalog-list .catalog-row label {display:grid;grid-template-columns:minmax(0,1fr);min-width:0;overflow-wrap:anywhere}
   #catalog-list .catalog-row input {width:100%}
 }
+
+/* Fee reconciliation in a narrow workspace */
+#fee-settle, #fee-summary { margin-block:1rem; border:1px solid var(--line,currentColor); border-radius:1rem; padding:.85rem; overflow-wrap:anywhere; }
+#fee-settle details, #fees .fee-cost { margin-block:.75rem; border-top:1px solid var(--line,currentColor); padding-block:.6rem; }
+#fee-settle summary { padding-block:.5rem; line-height:1.45; cursor:pointer; }
+#fee-settle [role=status]:empty { display:none; }
+#fee-settle :is(article,form), #fees .fee-cost { display:grid; grid-template-columns:minmax(0,1fr); gap:.75rem; }
+#fee-settle button { margin:.25rem .25rem .25rem 0; white-space:normal; }
+#fee-settle > div > article, #fee-summary { background:color-mix(in srgb,currentColor 4%,transparent); }
+#fee-settle > div > article strong, #fee-summary strong { font-size:1.15em; }
+@media(min-width:48rem){ #fee-settle > form {grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;} }
+#fees label.field-help-label:not(:has(input[type=checkbox])) { display:grid; grid-template-columns:minmax(0,1fr); gap:.35rem; margin-block:.5rem; }
+#fees label.field-help-label > :is(input:not([type=checkbox]),select) { width:100%; }

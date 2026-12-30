@@ -1,5 +1,14 @@
 // Only static instructions reach the dialog. Do not copy field values or private account names.
 const tips={
+ deductionLabel:["Describe el material, insumo o envío descontado. Puede salir en el comprobante. Evita datos privados.","Describe the deduction. It may appear on the statement. Avoid private data."],
+ deductionAmount:["Se resta antes de calcular la comisión. No genera otro egreso ni descuenta existencias.","Deducted before applying the rate. No new expense or stock change."],
+ feeSource:["Elige un gasto de este proyecto en las fechas consultadas. Ajusta la parte que corresponde a esta atención.","Pick an expense in this project and period. Enter the portion for this service."],
+ feeSelect:["Solo se cierran las atenciones seleccionadas. Las demás siguen pendientes.","Only selected services close. Others remain open."],
+ feeRate:["Usa el porcentaje acordado. Explica el motivo si lo cambias para esta atención.","Use the agreed percentage. Explain any change for this service."],
+ feeReason:["Detalla el servicio y los ajustes sin nombres de pacientes. El desglose se comparte en PDF y Excel.","Describe services and adjustments without patient names. Details are shared in PDF and Excel."],
+ feeMemo:["Indica la referencia de pago y, si registras tarde, explica el retraso. El egreso aparece en el diario.","Enter the payout reference and explain late entries. The expense appears in the journal."],
+ feePayment:["Pago cubre deuda aprobada. Anticipo conserva el excedente. Vincular reconoce un gasto ya registrado.","Payment covers approved amounts. Advance carries surplus forward. Link uses an existing expense."],
+ feeExisting:["Verifica fecha, importe y referencia del egreso en el rubro reservado y la misma caja. No se vuelve a pagar.","Verify date, amount and expense reference in the reserved category for this account. No new payment."],
  visitResolution:["Descartar mantiene el ingreso y no cuenta una atención. Devolver registra una salida completa. Solo para titulares y administradores familiares.","Dismissal retains income without recording a visit. Refund records a full outflow. Family owners and managers only."],
  visitProof:["Anota el número del recibo de devolución o la referencia del ajuste del facturador si se emitió factura. Omite datos personales.","Enter the refund receipt number or the billing adjustment reference for an invoice. Omit personal data."],
  visitRefundDay:["Usa el día en que realmente entregaste el dinero. Puede ser posterior al cobro. No se permiten días ya cerrados ni fechas futuras.","Use the actual refund date, even if later than the payment. Closed and future days are not allowed."],
