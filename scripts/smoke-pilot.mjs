@@ -23,9 +23,9 @@ for (let attempt = 0; ; attempt++) {
   const state = await health.json();
   assert.deepEqual(state, { status: "ok", version: state.version, dependencies: { d1: "ok" } });
   if (state.version === expectedSha) break;
-  if (attempt >= 5) assert.equal(state.version, expectedSha, "Unexpected deployed version");
+  if (attempt >= 24) assert.equal(state.version, expectedSha, "Unexpected deployed version");
   console.log("Esperando la propagación de la versión del piloto.");
-  await new Promise(resolve=>setTimeout(resolve, 3000));
+  await new Promise(resolve=>setTimeout(resolve, 5000));
 }
 
 const home = await get("/");
@@ -154,7 +154,7 @@ assert.ok(lock.equals(readFileSync(new URL("../package-lock.json",import.meta.ur
 pending.set("vendor/qrcode.mjs",readFileSync(new URL("../node_modules/qrcode-generator/dist/qrcode.mjs",import.meta.url)));
 const assetCount=pending.size;
 // The release may propagate to the static asset network after the Worker becomes healthy.
-for (let attempt=0; pending.size && attempt<5; attempt++) {
+for (let attempt=0; pending.size && attempt<7; attempt++) {
   if (attempt) await new Promise(resolve=>setTimeout(resolve,3000*attempt));
   for (const [asset,expected] of pending) {
     const response = await get(asset==="index.html"?"/":asset==="offline.html"?"/offline":"/"+asset);
