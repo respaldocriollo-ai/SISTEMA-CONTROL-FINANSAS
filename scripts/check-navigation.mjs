@@ -73,6 +73,7 @@ export async function checkNavigation(page) {
   assert.equal(await page.locator("#text-size option").last().textContent(),"Extra large");
   await mobile();
   assert.equal(await menu.getAttribute("aria-label"),"Navigation");
+  assert.equal(await page.innerText("#nav-charts"),"Charts");
   await page.click('[data-nav-label="home"]');
   await page.click('[data-target="entry"]');
   await page.waitForFunction(()=>document.activeElement.id==="entry");

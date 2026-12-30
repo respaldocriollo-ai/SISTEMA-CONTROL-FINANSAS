@@ -85,6 +85,7 @@ const copy = {
     importErrLimit: "El archivo puede contener hasta 100 filas.", importErrCatalog: "Hay demasiadas cuentas o rubros para resolver el archivo.",
     importErrGeneric: "Fila no válida.",
     reportTotalIncome: "Ingresos totales", reportTotalExpense: "Egresos totales", reportTotalNet: "Neto del período",
+    chartLoading: "Preparando gráficas…", chartEmpty: "Sin movimientos para graficar. Cambia las fechas y pulsa Generar informe.",
     reportEmpty: "No hay movimientos en este período.", reportReady: "Informe actualizado.",
     reportInvalid: "Revisa el intervalo; debe ser de hasta 366 días.", reportError: "No se pudo generar el informe.",
     reportLimit: "Hay más de 1.000 rubros con actividad o movimientos en el intervalo. Divide las fechas para generar el informe.",
@@ -203,6 +204,7 @@ const copy = {
     importErrLimit: "The file can contain up to 100 rows.", importErrCatalog: "Too many accounts or categories to resolve this file.",
     importErrGeneric: "Invalid row.",
     reportTotalIncome: "Total income", reportTotalExpense: "Total expenses", reportTotalNet: "Period net",
+    chartLoading: "Preparing charts…", chartEmpty: "No transactions to chart. Change the dates and run the report.",
     reportEmpty: "There are no transactions in this period.", reportReady: "Report updated.",
     reportInvalid: "Review the date range; it must be no longer than 366 days.", reportError: "Could not generate the report.",
     reportLimit: "More than 1,000 categories with activity or transactions in this period. Narrow the date range to generate the report.",
@@ -1372,8 +1374,20 @@ export function createJournal(locale,hasPending=()=>false,steps) {
     render();
   });
 
-  reportForm.addEventListener("submit", async event => {
+  reportPanel.addEventListener("open-charts", () => {
+    if (reportPanel.closest("[hidden]") || !reportPanel.open) return;
+    const launch = reportPanel.querySelector(".chart-launch");
+    if (launch && report?.from === reportForm.elements.from.value && report.to === reportForm.elements.to.value) {
+      launch.click();
+      return;
+    }
+    void runReport(true);
+  });
+  reportForm.addEventListener("submit", event => {
     event.preventDefault();
+    void runReport(false);
+  });
+  async function runReport(openCharts) {
     if (!book || book.role === "cashier") return;
     const opened = book;
     const from = reportForm.elements.from.value;
@@ -1386,7 +1400,7 @@ export function createJournal(locale,hasPending=()=>false,steps) {
     }
     const revision = reportRevision;
     reportController = new AbortController();
-    reportMessage = undefined;
+    reportMessage = openCharts ? "chartLoading" : undefined;
     render();
     try {
       const response = await fetch(route("report", { from, to }), {signal:reportController.signal});
@@ -1394,7 +1408,7 @@ export function createJournal(locale,hasPending=()=>false,steps) {
       if (opened !== book || revision !== reportRevision) return;
       if (response.ok) {
         report = validateProjectReport(result, {from, to, currency: opened.currency});
-        reportMessage = result.categories.length ? "reportReady" : "reportEmpty";
+        reportMessage = openCharts && !report.transactions?.length ? "chartEmpty" : result.categories.length ? "reportReady" : "reportEmpty";
       } else reportMessage = ["REPORT_CATEGORY_LIMIT", "REPORT_ENTRY_LIMIT"].includes(result.code) ? "reportLimit" : "reportError";
     } catch {
       if (opened === book && revision === reportRevision) reportMessage = "reportError";
@@ -1402,9 +1416,14 @@ export function createJournal(locale,hasPending=()=>false,steps) {
       if (revision === reportRevision) {
         reportController = undefined;
         render();
+        // Do not pull the user back if they navigated away while waiting.
+        if (openCharts && reportPanel.open && !reportPanel.closest("[hidden]") &&
+            reportPanel.contains(document.activeElement) && !document.querySelector("dialog:modal")) {
+          reportPanel.querySelector(".chart-launch")?.click();
+        }
       }
     }
-  });
+  }
   reportForm.addEventListener("input", () => {
     invalidateReport();
     reportMessage = undefined;

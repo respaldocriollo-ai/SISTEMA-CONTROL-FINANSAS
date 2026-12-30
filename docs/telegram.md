@@ -23,6 +23,24 @@ Envía **Hola** o **Menú** para ver los botones de tu perfil. Si Telegram ocult
 
 El clasificador de `telegram-intent.ts` solo propone navegación o consultas. `telegram-keyboard.ts` asocia el teclado contextual a la selección vigente en el estado temporal del vínculo. La entrega original se conserva como huella para reintentos de una operación pendiente. Se vuelven a validar permisos, caja y borrador antes de escribir. Después de una publicación, envía un mensaje nuevo. Los mensajes descartados anteriormente no se recuperan.
 
+## Entender los importes sin memorizar comandos
+
+1. En **Mi Telegram** habilita el resumen del espacio y la operación que necesitas consultar. Los titulares y administradores con ambos permisos pueden ver su desglose. Un lector conserva su resumen. La asistente con permiso de turno solo accede a sus registros de caja.
+2. Escribe **Hola → Ver resumen**, elige espacio y período y pulsa **Ver desglose**. También puedes escribir «ver desglose». Si tienes ambos permisos, ese botón muestra ingresos y **Desglosar gastos** abre los egresos. Puedes continuar con «¿y ayer?» mientras siga vigente el contexto. Vuelve al menú si cambias de espacio o pasan cinco minutos.
+3. **Ingresos de hoy** distingue los movimientos con fecha de hoy de los registrados hoy con otra fecha. Para otra fecha puedes escribir «Ingresos registrados el 20/12/2025 en Tienda Norte». **Registrados hoy** filtra por cuándo se ingresaron al sistema. Por ejemplo, si hoy se anotan dos ventas de días anteriores, verás ambas con sus fechas reales. Los resultados de hoy no las vuelven a sumar. Una pregunta con una cifra solicita el detalle, sin filtrar automáticamente por ese importe.
+4. Prueba «¿qué se vendió hoy en Tienda Norte?», «¿en qué gastamos más este mes?» o «desglose de gastos de la semana pasada». El ranking agrupa por nombre de rubro. Se incluyen todas las cuentas del espacio. Importes netos de reversos, sin duplicar cobros mixtos. Cada página muestra hasta ocho líneas con totales completos. Si hay más de mil filas candidatas consulta un período menor en la aplicación.
+5. Pulsa **📊 Gráficas** en el bot y elige ingresos o gastos del mes, semana o día. El chat muestra importes por rubro y barras de participación si el total es positivo y no hay rubros negativos. Para explorar las gráficas interactivas, selecciona el espacio en Finansas y pulsa **Menú → Gráficas**. Usa las fechas del informe por rubro, inicialmente 30 días. Cierra la vista para cambiar el intervalo.
+
+## Para quien atiende la caja
+
+- **Guía de caja** ofrece pasos para abrir, recibir un turno, entregar efectivo, cerrar y atender casos especiales. Pregunta «¿qué hago si no tengo suelto?», «¿cómo registro una cortesía?» o «¿cómo corrijo el método de pago?».
+- **Mi turno** permite elegir caja para consultar tus cobros, gastos y atenciones de hoy. **Mi recepción de hoy** muestra hasta doce eventos propios del día, incluidos apertura, fondo, entrega y cierre. Respeta el acceso vigente y omite notas, destinatarios y movimientos ajenos. El importe previsto de entrega no acredita recepción.
+- Escribe «Conté 325 y dejo 40» para calcular la entrega de 285. Las cantidades requieren una sola moneda entre los espacios disponibles. Este cálculo no mueve dinero. Para comprobar el estado compartido y confirmar aperturas, entregas o cierres, entra en **Registros → Recepción**. Evita duplicar el fondo inicial como ingreso.
+
+## Pruebas reproducibles
+
+`npm run test:telegram-questions` comprueba un millón de combinaciones sintéticas de consultas, una muestra de 1.003 recorridos por el motor de conversación y 2.000 variantes de orientación a personal de caja. No equivale a un millón de mensajes reales ni mide la precisión ante preguntas libres. `npm run smoke:telegram` prueba el webhook y los permisos en D1 local. No se envían mensajes a usuarios ni se necesita IA externa.
+
 ## Configuración por permisos
 
 Disponible en el piloto desde 0d10d51 con las migraciones 0058 y 0059. Sin Mini App, IA, voz, fotos ni avisos programados. El bot responde a mensajes privados. No hay un proceso que revise saldos ni cronómetros en el Worker. Los teclados envían texto y el webhook existente admite message. No se requiere volver a registrar el bot en BotFather.

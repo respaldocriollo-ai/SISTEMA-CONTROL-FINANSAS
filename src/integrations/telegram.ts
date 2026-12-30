@@ -1,4 +1,5 @@
-import {understand,words} from "./telegram-intent.ts";
+import {guideTopic} from "./telegram-guides.ts";
+import {datedInquiry,inquiry,type Direction,understand,words} from "./telegram-intent.ts";
 import {selectedButton,shortcut,type MenuItem} from "./telegram-keyboard.ts";
 import { currencyDigits } from "../currency.ts";
 import { paymentLines, type paymentMethods } from "../domain/payment-splits.ts";
@@ -38,8 +39,9 @@ type Posting = Envelope & {
 type Draft = Omit<Posting,"kind"> & {kind:"draft"};
 export type TelegramAction =
   | (Posting & {confirmationUpdateId:number})
+  | (Envelope & {kind:"drawer";grantId:string|null;date:string})
   | (Envelope & {kind:"payments";own?:boolean;grantId?:string|null;accountId:string;accountAlias:string;date:string})
-  | (Envelope & {kind:"summary";from:string;to:string});
+  | (Envelope & {kind:"summary";from:string;to:string;detail?:"both"|"recorded"|"rank";direction?:Direction;detailPage?:number});
 export interface TelegramState {
   identity:Identity;
   lastMessageId:number;
@@ -163,6 +165,9 @@ function reportAllowed(book:TelegramBook) {
 function paymentsAllowed(book:TelegramBook) {
   return expenseAllowed(book) && reportAllowed(book);
 }
+function detailAllowed(book:TelegramBook,direction:Direction|undefined) {
+  return reportAllowed(book) && (direction==="income"?incomeAllowed(book):direction==="expense"&&expenseAllowed(book));
+}
 function projects(ctx:TelegramContext,link:TelegramLink) {
   return ctx.books.filter(book=>book.userId===link.userId && visible(book) && key.test(book.familyId)
     && currencyDigits(book.currency)!==undefined && (expenseAllowed(book) || reportAllowed(book) || incomeAllowed(book) || shiftAllowed(book)));
@@ -237,7 +242,7 @@ function unsafeNote(note:string) {
   return /@|https?:\/\/|(?:\d[ .()-]*){8}|\b(?:paciente|pacientes|patient|patients|diagn[oó]stico|diagnosis|c[eé]dula|pasaporte|passport|historia cl[ií]nica|medical record|contrase[nñ]a|password|cvv)\b/i.test(note);
 }
 
-function display(text:string,currency:string,language:Language) {
+export function display(text:string,currency:string,language:Language) {
   const digits = currencyDigits(currency)!;
   const raw = text.replace(/^-/,"").padStart(digits+1,"0");
   const fraction = digits ? (language==="es" ? "," : ".")+raw.slice(-digits) : "";
@@ -258,7 +263,11 @@ export function telegramActionAllowed(ctx:TelegramContext,action:TelegramAction)
   if (!book || book.currency!==action.currency || (action.kind==="payments"?book.alias:book.name)!==action.project || book.timeZone!==action.timeZone) return false;
   const today = civilDate(book,ctx.now);
   if (!validDate(today)) return false;
-  if (action.kind==="summary") return reportAllowed(book) && !!range([action.from,action.to],today);
+  if (action.kind==="drawer")return shiftAllowed(book) && book.grantId===action.grantId && today===action.date;
+  if (action.kind==="summary") return reportAllowed(book) && !!range([action.from,action.to],today) &&
+    (action.detail===undefined || (detailAllowed(book,action.direction) &&
+      (action.detail==="both" || action.detail==="rank" || (action.detail==="recorded" && action.from===action.to)) &&
+      Number.isInteger(action.detailPage) && action.detailPage!>=0 && action.detailPage!<125));
   if (action.kind==="payments") {
     const account=unique(book.accounts,a=>a.kind==="cash" && visible(a) && a.alias===action.accountAlias);
     return ctx.webhookVerified && (action.own ? shiftAllowed(book) && book.grantId===action.grantId && action.date===today : paymentsAllowed(book)) && validDate(action.date) && action.date<=today &&
@@ -280,7 +289,7 @@ export function telegramActionAllowed(ctx:TelegramContext,action:TelegramAction)
 
 /** Only authenticated, server-side summary results associated with this exact query are accepted. */
 export function telegramSummaryReply(ctx:TelegramContext,action:TelegramAction,answer:unknown):string|undefined {
-  if (action.kind!=="summary" || !telegramActionAllowed(ctx,action) || !record(answer) ||
+  if (action.kind!=="summary" || action.detail || !telegramActionAllowed(ctx,action) || !record(answer) ||
       answer.idempotencyKey!==action.idempotencyKey || answer.bookId!==action.bookId ||
       answer.familyId!==action.familyId || answer.currency!==action.currency ||
       answer.from!==action.from || answer.to!==action.to) return;
@@ -331,6 +340,7 @@ export function telegramPaymentsReply(ctx:TelegramContext,action:TelegramAction,
   }
   if(action.own && !seen.has("cash"))rows.push((lang==="es"?"Cambio en efectivo":"Cash change")+" · "+amount(0n));
   rows.push(w.credit+" · "+amount(incoming),w.debit+" · "+amount(outgoing),w.flowNet+" · "+amount(incoming-outgoing));
+  if(action.own)rows.push(lang==="es"?"Solo tus registros. Para ver el cajón completo, abre Recepción.":"Only your entries. See Reception for shared cash.");
   return rows.join("\n");
 }
 
@@ -391,7 +401,7 @@ export function telegramStep(ctx:TelegramContext,previous:TelegramState|null,upd
   const amountInput=prompt?.amount && methodTokenInput ? prompt.amount+" "+methodTokenInput :
     simpleAmount && prompt?.method ? simpleAmount+" "+prompt.method : raw;
   const text=prompt && /^\d/.test(amountInput) ? prompt.path+" "+amountInput : raw;
-  const page=/^\/(?:mas|more) ([1-9]\d?) (\/(?:ingreso|income|visit|atenci[oó]n|expense|gasto|pagos|payments|summary|resumen|turno|shift)(?: [a-z0-9_-]{1,32}){0,2})$/.exec(text);
+  const page=/^\/(?:mas|more) ([1-9]\d?) (\/(?:recepcion|drawer|detalle|registrados|egresos|anotados|ranking|principales|ingreso|income|visit|atenci[oó]n|expense|gasto|pagos|payments|summary|resumen|turno|shift)(?: [a-z0-9_-]{1,32}){0,2})$/.exec(text);
   const [verb,...args] = (page?.[2]??text).split(/ +/);
   let command = verb.toLowerCase();
   const reject = (code:"invalid"|"denied"|"expired"):TelegramStep=>{
@@ -401,7 +411,36 @@ export function telegramStep(ctx:TelegramContext,previous:TelegramState|null,upd
     }
     return {state,code,reply:w[code]};
   };
-  const proposal = (action:TelegramAction):TelegramStep=>({state,code:"proposal",action});
+  const details={
+    "/detalle":["income","both"],"/registrados":["income","recorded"],"/ranking":["income","rank"],
+    "/egresos":["expense","both"],"/anotados":["expense","recorded"],"/principales":["expense","rank"]
+  } as const;
+  const proposal = (action:TelegramAction):TelegramStep=>{
+    if(action.kind==="summary"){
+      const book=books.find(b=>b.familyId===action.familyId && b.id===action.bookId);
+      if(book){
+        const menu:MenuItem[]=[];
+        const add=(name:string,verb:string,more=false)=>{
+          const path=[verb,action.from,book.alias,action.to].join(" ");
+          menu.push({name,label:name,command:more?path+" "+(action.detailPage!+1):path});
+        };
+        const hasIncome=detailAllowed(book,"income"),hasExpense=detailAllowed(book,"expense");
+        if(action.detail){
+          const verb=Object.keys(details).find(v=>{
+            const [d,m]=details[v as keyof typeof details];
+            return d===action.direction && m===action.detail;
+          })!;
+          add(es?"Ver desglose":"View breakdown",verb);
+          add(action.direction==="expense"?(es?"Ver más gastos":"More expenses"):(es?"Ver más ingresos":"More income"),verb,true);
+        }else{
+          if(hasIncome||hasExpense)add(es?"Ver desglose":"View breakdown",hasIncome?"/detalle":"/egresos");
+          if(hasExpense&&hasIncome)add(es?"Desglosar gastos":"Expense breakdown","/egresos");
+        }
+        if(menu.length)state.menu=menu;
+      }
+    }
+    return {state,code:"proposal",action};
+  };
 
   const quick=/^(?:gast[eé]|spent) (\d+(?:[.,]\d+)?) (?:en|on) (.{1,70}) (?:con|en|by) ([\p{L}_]+)$/iu.exec(text);
   // A single named category and desk must match in exactly one authorized space.
@@ -423,18 +462,112 @@ export function telegramStep(ctx:TelegramContext,previous:TelegramState|null,upd
   }
   const natural=!text.startsWith("/") && !collection && !quick;
   const {intent,period}=natural ? understand(text) : {intent:"unknown" as const,period:undefined};
-  if(natural && books.some(b=>shiftAllowed(b)||reportAllowed(b)) &&
-      /\b(abrir caja|abrir la caja|apertura de caja|cerrar caja|cerrar la caja|entregar dinero|recibir fondo|dejar un fondo|confirmar entrega|revisar la caja|open drawer|close drawer|cash float)\b/.test(words(text))){
-    return {state,code:"list",reply:es?
-      "Para el cajón compartido abre Finansas → Registros → Recepción. Al cerrar, indica cuánto dejas. El titular revisa la entrega ahí. Al abrir, cuenta y confirma el fondo o escribe el total real.":
-      "For shared cash, open Finansas → Records → Reception. At close choose how much to leave. Managers review the handover there. At opening, count and confirm the float or enter actual cash."};
+  if(natural){
+    const phrase=words(text);
+    const drawer=books;
+    const mine=/\b(ya (?:abri|cerre)|mis (?:aperturas|cierres|entregas|fondos)|con cuanto (?:abri|cerre)|cuanto (?:deje|entregue)|mi (?:apertura|cierre|recepcion)|mi historial de caja|my drawer|my handovers)\b/.test(phrase);
+    if(mine && books.some(shiftAllowed) && !/\b(ayer|semana|mes|yesterday|month|week)\b/.test(phrase)){
+      const spaces=books.filter(shiftAllowed);
+      const choices=spaces.slice(0,12).map((b,i)=>({kind:es?"Espacio":"Workspace",index:i+1,name:b.name}));
+      return {state,code:"list",choices,reply:es?"Elige el espacio para consultar tus movimientos de recepción de hoy.":"Choose a workspace for your drawer events today.",
+        buttons:[...spaces.slice(0,12).map(b=>"/recepcion "+b.alias),...(spaces.length>12?["/mas 1 /recepcion"]:[]),w.cancel]};
+    }
+    if(/^(?:(?:ver|mostrar|show) )?(?:graficas?|graficos?|charts?)$/.test(phrase)){
+      const buttons:string[]=[];
+      for(const direction of ["expense","income"] as const){
+        if(!books.some(b=>detailAllowed(b,direction)))continue;
+        const topic=direction==="expense"?(es?"Gastos":"Expenses"):(es?"Ingresos":"Income");
+        for(const period of es?["este mes","esta semana","hoy"]:["this month","this week","today"])
+          buttons.push(topic+(es?" por rubro ":" by category ")+period);
+      }
+      if(buttons.length)return {state,code:"list",buttons,reply:es?
+        "📊 Elige qué comparar. Verás los importes por rubro en este chat. Para explorar los movimientos abre Menú → Gráficas en Finansas.":
+        "📊 Choose a comparison. See totals by category in this chat. Explore entries under Menu → Charts in Finansas."};
+      return {state,code:"denied",buttons:[es?"/ayuda":"/help"],reply:es?
+        "No tienes gráficas habilitadas en este chat. Revisa los permisos de Mi Telegram.":
+        "Charts are not enabled in this chat. Check My Telegram permissions."};
+    }
+    const guide=guideTopic(phrase,es);
+    const menu=/^(?:guia de caja|guia de recepcion|caja|recepcion|ayuda de caja|drawer guide|reception|cash desk)$/.test(phrase);
+    const math=/^(?:conte|contado|tengo|counted) (\d+(?:[.,]\d{1,4})?) (?:y |and )?(?:dejo|dejar|quiero dejar|leave) (\d+(?:[.,]\d{1,4})?)$/i.exec(text.normalize("NFD").replace(/\p{M}/gu,""));
+    if(drawer.length && (guide||menu||math)){
+      const drawerGuide=menu||math||/\b(caja|efectivo|cambio|turno|fondo|cierre|dinero|entrega|suelto|recepcion|drawer|cash|float|waived|control|cortesia|sin costo|gratis|mixto|reprogramar|free visit|visit codes|split payment|handoff)\b/.test(phrase);
+      if(guide&&!drawerGuide)return {state,code:"list",reply:guide,buttons:[es?"/ayuda":"/help"]};
+      const buttons=es?["Abrir caja","Cerrar caja","Entregar dinero","Recibir turno"]:["Open drawer","Close drawer","Hand over cash","Take over shift"];
+      if(!drawer.some(writer))buttons.length=0;
+      if(books.some(shiftAllowed))buttons.unshift(es?"/turno":"/shift",es?"/recepcion":"/drawer");
+      if(books.some(incomeAllowed))buttons.push(es?"/atencion":"/visit",...(es?["Sin costo","Pago mixto","Cambio pendiente","Reprogramar"]:["Free visit","Split payment","Change owed","Reschedule"]));
+      if(books.some(expenseAllowed))buttons.push(es?"Gasto general":"General expense",es?"/gasto":"/expense");
+      if(math){
+        const currencies=new Set(drawer.map(b=>b.currency));
+        const currency=drawer[0].currency;
+        const value=(v:string)=>/^0+(?:[.,]0+)?$/.test(v)?"0":parseAmount(v,currency);
+        const count=value(math[1]),keep=value(math[2]);
+        if(currencies.size!==1 || !count || !keep || BigInt(count)<BigInt(keep))return {state,code:"invalid",buttons,
+          reply:es?"Revisa la moneda y los importes. El fondo no puede superar lo contado.":"Check currency and amounts. The float cannot exceed the count."};
+        return {state,code:"list",buttons,reply:(es?"Para entregar · ":"To hand over · ")+display(String(BigInt(count)-BigInt(keep)),currency,lang)+
+          (es?"\nSolo cálculo. Confirma el cierre en Registros → Recepción.":"\nCalculation only. Confirm closing under Records → Reception.")};
+      }
+      return {state,code:"list",buttons,reply:guide??(es?
+        "Guía de caja · Elige una tarea. Mi turno muestra tus movimientos. Las aperturas, entregas y cierres se confirman en Finansas.":
+        "Drawer guide · Choose a task. My shift shows your own entries. Confirm opening, handovers and closing in Finansas.")};
+    }
   }
   const greeting=intent==="menu";
   const wantsReport=intent==="summary";
   const guide=natural && intent==="help";
   if(natural && prompt && ["unknown","help","menu"].includes(intent))state.prompt=prompt;
-  if(wantsReport && books.some(reportAllowed)){
-    const b=unique(books,reportAllowed);
+  const dated=natural?datedInquiry(text):undefined;
+  if(dated===null || (dated && !validDate(dated.period)))return {state,code:"invalid",buttons:[es?"/ayuda":"/help"],
+    reply:es?"Prueba una sola fecha válida. Por ejemplo, «Ingresos registrados el 20/12/2025».":"Use a single date, for example “Income recorded 2025-12-20”."};
+  const question=dated??(natural ? inquiry(text) : undefined);
+  const namedBook=(s:string)=>{
+    const candidates=books.filter(b=>reportAllowed(b) && [b.alias,b.name].some(label=>{
+      const name=words(label);
+      return !!name && (" "+s+" ").includes(" "+name+" ");
+    }));
+    if(candidates.length===1)return candidates[0];
+    if(!/\b(cuenta|espacio|proyecto|caja|workspace|account|project|register)\b/.test(s))return unique(books,reportAllowed);
+  };
+  const last=current && same(current.identity,link)?current.menu?.find(m=>m.label===(es?"Ver desglose":"View breakdown"))?.command.split(" "):undefined;
+  const followUp=natural&&last&&period&&/^(?:y |para |what about )?(?:hoy|ayer|esta semana|este mes|la semana pasada|semana pasada|el mes pasado|mes pasado|today|yesterday|this week|this month|last week|last month)$/.test(words(text));
+  if(natural && !books.some(reportAllowed) && books.some(shiftAllowed) &&
+      (wantsReport||question||intent==="shift"||intent==="payments"||/\b(cuanto cobre|cuanto llevo en efectivo|cuanto me pagaron|cuanto he cobrado|cuantas hice)\b/.test(words(text)))){
+    if((period && period!=="today") || (question && question.period!=="today") ||
+       /\b(ayer|semana|mes|antes|yesterday|week|month)\b/.test(words(text)))
+      return {state,code:"list",buttons:[es?"/turno":"/shift"],reply:es?
+        "Mi turno solo muestra tus registros de hoy. Para otras fechas abre Reportes de cortes por caja en Finansas.":
+        "My shift only shows your entries today. For other dates open cash close reports in Finansas."};
+    return {state,code:"list",buttons:[es?"/turno":"/shift",es?"Guía de caja":"Drawer guide"],reply:es?
+      "Mi turno muestra solo tus cobros, gastos y atenciones de hoy por caja. Para el saldo físico revisa Recepción.":
+      "My shift shows your own receipts, expenses and visits today by account. Check Reception for physical cash."};
+  }
+  if(natural && !books.some(reportAllowed) && question){
+    return {state,code:"denied",buttons:[es?"/ayuda":"/help"],reply:es?
+      "Tu acceso no permite este detalle. Revisa las opciones en Mi Telegram.":"This detail is not available. Check My Telegram."};
+  }
+  if(followUp){
+    command=last[0];
+    if(period!=="today"&&period!=="yesterday"){
+      if(command==="/registrados")command="/detalle";
+      if(command==="/anotados")command="/egresos";
+    }
+    args.splice(0,args.length,period!,last[2]);
+  }else if(question && books.some(reportAllowed)){
+    const typed=words(text);
+    const contextual=!dated && last && !/\b(hoy|ayer|semana|mes|week|month|today|yesterday|cuenta|espacio|proyecto)\b/.test(typed) &&
+      /^(?:y |el |ver |dame |muestrame )?(?:desglose|detalle|los gastos|los ingresos|por rubro|de que eran|de donde salieron)\b/.test(typed);
+    const b=namedBook(typed)??(contextual?unique(books,b=>b.alias===last[2]):undefined);
+    const canDetail=(item:TelegramBook)=>detailAllowed(item,question.direction);
+    if(!books.some(canDetail) || (b&&!canDetail(b)))return {state,code:"denied",
+      reply:es?"El detalle no está habilitado para este acceso. Consulta el diario en Finansas o revisa Mi Telegram.":
+        "Details unavailable. Check the Finansas journal or My Telegram."};
+    command=question.direction==="income"?(question.view==="recorded"?"/registrados":question.view==="rank"?"/ranking":"/detalle"):
+      question.view==="recorded"?"/anotados":question.view==="rank"?"/principales":"/egresos";
+    if(contextual && b?.alias===last[2])args.splice(0,args.length,last[1],last[2],last[3]);
+    else args.splice(0,args.length,question.period,...b?[b.alias]:[]);
+  } else if(wantsReport && books.some(reportAllowed)){
+    const b=namedBook(words(text));
     command=es?"/resumen":"/summary";
     args.length=0;
     if(b){
@@ -479,10 +612,14 @@ export function telegramStep(ctx:TelegramContext,previous:TelegramState|null,upd
       help.push(es?"/atencion cuenta una visita. /ingreso solo registra el cobro. Sin datos personales.":"/visit counts one visit. /income records only the collection. No personal details.");
     }
     if(books.some(shiftAllowed)){
-      buttons.push(es?"/turno":"/shift");
+      buttons.push(es?"/turno":"/shift",es?"/recepcion":"/drawer",es?"Guía de caja":"Drawer guide");
       help.push(es?"/turno · Mis registros de hoy por caja":"/shift · My entries today by account");
     }
     if(books.some(reportAllowed))buttons.push(es?"/resumen":"/summary");
+    if(books.some(b=>detailAllowed(b,"income")||detailAllowed(b,"expense")))buttons.push(es?"📊 Gráficas":"📊 Charts");
+    if(!books.some(shiftAllowed)&&books.some(writer))buttons.push(es?"Guía de caja":"Drawer guide");
+    if(books.some(b=>detailAllowed(b,"income")))buttons.push("/detalle","/registrados");
+    if(books.some(b=>detailAllowed(b,"expense")))buttons.push("/egresos");
     if(books.some(paymentsAllowed))buttons.push(es?"/pagos":"/payments");
     if(!books.length) help.push(es?"Guarda los permisos del espacio en Mi Telegram.":"Save workspace permissions in My Telegram.");
     if(conversational){
@@ -499,6 +636,7 @@ export function telegramStep(ctx:TelegramContext,previous:TelegramState|null,upd
         ...(books.some(expenseAllowed)?[es?"«Hice una compra» para registrar un gasto.":"“I bought something” records an expense."]:[]),
         ...(books.some(incomeAllowed)?[es?"«Hice una venta» para un cobro. «Atendí a alguien» también cuenta una atención.":"“I made a sale” for income. “Record visit” also counts a visit."]:[]),
         ...(books.some(reportAllowed)?[es?"«¿Cuánto gasté esta semana?» para ver el resumen.":"“How much did I spend this week?” for a summary."]:[]),
+        ...(books.some(b=>detailAllowed(b,"income"))?[es?"«Ingresos de hoy» por rubro. «Registrados hoy» incluye los anotados con fecha anterior.":"“Today's income” by category. “Recorded today” includes backdated entries."]:[]),
         ...(books.some(shiftAllowed)?[es?"«Mi turno» para ver tus registros de hoy.":"“My shift” to see today’s entries."]:[]),
         es?"No envíes datos personales ni claves.":"Never send personal details or passwords."
       ]:[];
@@ -542,8 +680,35 @@ export function telegramStep(ctx:TelegramContext,previous:TelegramState|null,upd
     if (args.length>1) return reject("invalid");
     return list(books,args[0],command);
   }
+  if(Object.hasOwn(details,command)){
+    const [direction,mode]=details[command as keyof typeof details];
+    const canDetail=(item:TelegramBook)=>detailAllowed(item,direction);
+    const [day="today",space,end,pageNumber="0"]=args;
+    if(args.length>4 || !/^\d{1,3}$/.test(pageNumber) || Number(pageNumber)>=125 ||
+       (!end && !validDate(day) && !["today","yesterday","hoy","ayer","week","month","lastweek","lastmonth"].includes(day)))return reject("invalid");
+    if(!space){
+      const rows=books.filter(canDetail);
+      const offset=Number(page?.[1]??0)*12;
+      const options=rows.slice(offset,offset+12);
+      if(!options.length)return reject("denied");
+      const path=command+" "+day;
+      const choices=options.map((b,i)=>({kind:es?"Espacio":"Workspace",index:offset+i+1,name:b.name}));
+      return {state,code:"list",choices,reply:es?"Elige un espacio. El detalle incluye todas sus cuentas.":"Choose a workspace. Details include all its accounts.",
+        buttons:[...options.map(b=>path+" "+b.alias),...(rows.length>offset+12?[(es?"/mas ":"/more ")+(offset/12+1)+" "+path]:[]),w.cancel]};
+    }
+    const b=unique(books,item=>item.alias===space && canDetail(item));
+    if(!b)return reject("denied");
+    const today=civilDate(b,ctx.now);
+    if(!validDate(today))return reject("denied");
+    const dates=range(end?[day,end]:validDate(day)?[day,day]:[day],today);
+    if(!dates || (mode==="recorded" && dates.from!==dates.to))return reject("invalid");
+    return proposal({...identity,kind:"summary",direction,detail:mode,...dates,detailPage:Number(pageNumber),
+      familyId:b.familyId,bookId:b.id,currency:b.currency,project:b.name,timeZone:b.timeZone,sourceUpdateId:input.id,
+      issuedAt:input.sentAt,expiresAt,idempotencyKey:actionKey(link,input.id,"summary")});
+  }
   const expense = command==="/gasto" || command==="/expense";
   const report = command==="/resumen" || command==="/summary";
+  const drawer=command==="/recepcion" || command==="/drawer";
   const own=command==="/turno" || command==="/shift";
   const payments = own || command==="/pagos" || command==="/payments";
   const visit=["/atencion","/atención","/visit"].includes(command);
@@ -551,8 +716,8 @@ export function telegramStep(ctx:TelegramContext,previous:TelegramState|null,upd
   const cash = command==="/cuentas" || command==="/accounts";
   const categories = command==="/rubros" || command==="/categories";
   if (expense || income) delete state.draft;
-  if (!(expense || income || report || payments || cash || categories)) return reject("invalid");
-  const allowed=own?shiftAllowed:payments?paymentsAllowed:report?reportAllowed:income?incomeAllowed:expenseAllowed;
+  if (!(expense || income || report || payments || cash || categories || drawer)) return reject("invalid");
+  const allowed=own||drawer?shiftAllowed:payments?paymentsAllowed:report?reportAllowed:income?incomeAllowed:expenseAllowed;
   const path=[command,...args.slice(0,3)].join(" ");
   const reviewButtons=(confirm:string)=>input.text.startsWith("/") ? [chooseAmount,confirm,w.cancel] :
     [es?"Revisa el detalle. Para guardar, toca Confirmar.":"Review the details. Tap Confirm to save."];
@@ -566,7 +731,7 @@ export function telegramStep(ctx:TelegramContext,previous:TelegramState|null,upd
     const hint=rows.length>offset+12 ? (es?"/mas ":"/more ")+(offset/12+1)+" "+path:"";
     const kind=!args.length?(es?"Espacio":"Workspace"):label;
     const choices=options.map((a,index)=>({kind,index:offset+index+1,name:a.name}));
-    const task=expense?(es?"Compra o gasto":"Purchase or expense"):visit?(es?"Atención":"Visit"):
+    const task=drawer?(es?"Mi recepción de hoy":"My drawer today"):expense?(es?"Compra o gasto":"Purchase or expense"):visit?(es?"Atención":"Visit"):
       income?(es?"Venta o ingreso":"Sale or income"):own?(es?"Mi turno":"My shift"):payments?w.paymentTitle:(es?"Resumen":"Summary");
     return {state,code:"list",choices,reply:[task+" · "+label,...choices.map(a=>a.index+" · "+a.name)].join("\n"),
       buttons:[...options.map(a=>path+" "+a.alias),...(hint?[hint]:[]),w.cancel]};
@@ -575,6 +740,13 @@ export function telegramStep(ctx:TelegramContext,previous:TelegramState|null,upd
     (es?"¿De qué espacio quieres el resumen?":"Which workspace should I summarize?"):w.project);
   const book = unique(books,b=>b.alias===args[0].toLowerCase());
   if (!book || !allowed(book)) return reject("denied");
+  if(drawer){
+    const date=civilDate(book,ctx.now);
+    if(args.length!==1 || !validDate(date))return reject("invalid");
+    return proposal({...identity,kind:"drawer",date,grantId:book.grantId,project:book.name,familyId:book.familyId,bookId:book.id,
+      currency:book.currency,timeZone:book.timeZone,issuedAt:input.sentAt,expiresAt,sourceUpdateId:input.id,
+      idempotencyKey:actionKey(link,input.id,"drawer")});
+  }
   if(report && args.length===1)return {state,code:"list",reply:book.name+" · "+(es?"Elige el período. El resumen incluye ingresos, gastos y resultado.":"Choose a period for income, expenses and net result."),
     buttons:(es?["hoy","semana","mes","ayer","lastweek","lastmonth"]:["today","week","month","yesterday","lastweek","lastmonth"]).map(p=>path+" "+p)};
   if((payments || expense || income) && args.length===1)

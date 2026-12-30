@@ -1,3 +1,5 @@
+import {personalDrawer} from "./telegram-drawer.ts";
+import {detailLines,detailReply} from "./telegram-detail.ts";
 import {keyboard} from "./telegram-keyboard.ts";
 import {livePending, sendReceipt, TelegramRetry, type ReceiptTransport} from "./telegram-receipt.ts";
 import {tokenHash} from "../identity/crypto.ts";
@@ -5,7 +7,7 @@ import type {Database} from "../database.ts";
 import {journalSummary,postJournalEntry} from "../journal-routes.ts";
 import {telegramPayments} from "./telegram-payments.ts";
 import {telegramContext} from "./telegram-permissions.ts";
-import {telegramActionAllowed,telegramPaymentsReply,telegramStep,telegramSummaryReply,type TelegramAction,type TelegramState} from "./telegram.ts";
+import {display,telegramActionAllowed,telegramPaymentsReply,telegramStep,telegramSummaryReply,type TelegramAction,type TelegramState} from "./telegram.ts";
 
 function privateSender(update:Record<string,unknown>) {
   if(Object.keys(update).some(k=>k!=="update_id" && k!=="message")) return;
@@ -102,12 +104,22 @@ async function transition(db:Database,update:Record<string,unknown>,headers:Head
   }
   const fresh=await telegramContext(db,chat,Date.now());
   let text:string|undefined;
+  let more=false;
   if(fresh && telegramActionAllowed(fresh,action)) {
     const {familyId,bookId,currency}=action;
-    if(action.kind==="payments") {
+    if(action.kind==="drawer"){
+      const result=await personalDrawer(db,action,es,s=>display(s,currency,link.language));
+      const checked=await telegramContext(db,chat,Date.now());
+      if(checked && telegramActionAllowed(checked,action))text=result;
+    } else if(action.kind==="payments") {
       const result=await telegramPayments(db,action);
       const checked=await telegramContext(db,chat,Date.now());
       if(checked) text=telegramPaymentsReply(checked,action,result);
+    } else if(action.kind==="summary" && action.detail) {
+      const rows=await detailLines(db,action);
+      more=!!rows && rows.length>(action.detailPage!+1)*8;
+      const checked=await telegramContext(db,chat,Date.now());
+      if(checked && telegramActionAllowed(checked,action))text=detailReply(action,rows,es,s=>display(s,currency,link.language));
     } else if(action.kind==="summary") {
       const summary=await journalSummary(db,familyId,bookId,currency,action.from,action.to);
       const checked=await telegramContext(db,chat,Date.now());
@@ -129,6 +141,25 @@ async function transition(db:Database,update:Record<string,unknown>,headers:Head
   const done=await db.prepare(`UPDATE telegram_state SET pending_json=NULL,revision=revision+1 WHERE ${livePending}`)
     .bind(link.id,revision,action.expiresAt,link.id,link.scopeVersion,chat).run();
   if(!done.meta.changes || external) return;
+  if(text && (action.kind==="drawer" || (action.kind==="payments" && action.own))){
+    const menu=navigation(es).reply_markup;
+    menu.keyboard.unshift([{text:es?"Guía de caja":"Drawer guide"},{text:es?"Mi turno":"My shift"}]);
+    return {...reply(chat,text),reply_markup:menu};
+  }
+  if(text && action.kind==="summary"){
+    const options=step.state.menu;
+    if(options?.length){
+      const menu=navigation(es).reply_markup;
+      if(!action.detail){
+        menu.keyboard.unshift(...options.map(({label})=>[{text:label}]));
+        const income=options[0].command.startsWith("/detalle ");
+        text+=es?"\nVer desglose muestra "+(income?"ingresos":"gastos")+" por fecha, rubro e importe.":
+          "\nView breakdown shows "+(income?"income":"expenses")+" by date, category and amount.";
+        if(income && action.from===action.to)text+=es?" Incluye aparte los ingresos anteriores registrados ese día.":" Older entries recorded that day appear separately.";
+      }else if(more && options[1])menu.keyboard.unshift([{text:options[1].label}]);
+      return {...reply(chat,text),reply_markup:menu};
+    }
+  }
   if(text && (action.kind==="income" || action.kind==="expense")){
     return {...reply(chat,text),reply_markup:markup};
   }

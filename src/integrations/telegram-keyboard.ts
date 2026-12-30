@@ -2,10 +2,14 @@ import type {TelegramStep} from "./telegram.ts";
 import {words} from "./telegram-intent.ts";
 
 const actions = [
+  ["/egresos","/egresos","Gastos de hoy","Today's expenses"],
+  ["/detalle","/detalle","Ingresos de hoy","Today's income"],
+  ["/registrados","/registrados","Registrados hoy","Recorded today"],
   ["/resumen","/summary","Ver resumen","View summary"],
   ["/gasto","/expense","Registrar compra o gasto","Record purchase or expense"],
   ["/ingreso","/income","Registrar venta o ingreso","Record sale or income"],
   ["/atencion","/visit","Registrar atención","Record visit"],
+  ["/recepcion","/drawer","Mi recepción de hoy","My drawer today"],
   ["/turno","/shift","Mi turno","My shift"],
   ["/pagos","/payments","Ver métodos de pago","View payment methods"],
   ["/proyectos","/projects","Mis espacios","My workspaces"],

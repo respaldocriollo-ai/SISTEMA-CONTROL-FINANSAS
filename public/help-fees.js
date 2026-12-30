@@ -28,8 +28,8 @@ export function extendFees(words,{role,kind,es,visible}){
 }
 
 export const feeQuestions=[
-  {key:"charts",es:["¿Dónde veo las gráficas de ingresos y gastos?","Análisis → Informe por rubro → elige fechas → Generar informe → Ver gráficos. Elige Egresos, Ingresos o Frecuencia. Sin movimientos no aparece el botón."],
-    en:["Where are my income and expense charts?","Analysis → Category report → select dates → run the report → View charts. Choose Expenses, Income or Frequency. Empty reports have no chart button."]},
+  {key:"charts",es:["¿Dónde veo las gráficas de ingresos y gastos?","Menú → Gráficas. Para cambiar el período usa Análisis → Informe por rubro → elige fechas → Generar informe → Ver gráficos. Elige Egresos, Ingresos o Frecuencia. Sin movimientos no aparece el botón."],
+    en:["Where are my income and expense charts?","Menu → Charts. For a different period use Analysis → Category report → select dates → run the report → View charts. Choose Expenses, Income or Frequency. Empty reports have no chart button."]},
   {key:"fees",es:["¿Cómo descuento un anticipo sin repetir el gasto?","En Liquidar por fechas entra a Registrar pago o anticipo. Si ya registraste el gasto, vincúlalo. Si aún no consta, registra el anticipo una vez. El saldo se aplica automáticamente a las aprobaciones más antiguas."],
     en:["How can I deduct an advance without duplicating expenses?","Open Settle by date and record an advance once or link the existing expense. Credit applies to oldest approvals first."]},
   {key:"fees",

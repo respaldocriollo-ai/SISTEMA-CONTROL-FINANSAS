@@ -178,7 +178,7 @@ const topics = {
       "Para dejar de usarlo, archívalo. El historial y los informes guardan el nombre que tenía al registrar la compra.",
     ]],
     small: ["Identificar gastos hormiga", [
-      "En Informe por rubro, selecciona las fechas, genera el informe y pulsa Ver gráficos. Elige un rubro en el gráfico para consultar sus movimientos. Frecuencia y gasto medio compara días de compra.",
+      "Ve a Menú → Gráficas. Para otro período, en Informe por rubro selecciona las fechas, genera el informe y pulsa Ver gráficos. Elige un rubro en el gráfico para consultar sus movimientos. Frecuencia y gasto medio compara días de compra.",
       "Abre Gastos hormiga e indica el máximo por compra en la moneda del proyecto. Revisa el neto y la lista por rubro.",
       "Elige un rubro y mueve el porcentaje para simular cuánto ahorrarías en esas fechas. La simulación no modifica los gastos guardados.",
       "El análisis usa las fechas de los reversos. El límite es temporal y se borra al cambiar de informe.",
@@ -364,7 +364,7 @@ const topics = {
       "Archive suppliers you no longer use. Journal entries and reports retain their names at the time of purchase.",
     ]],
     small: ["Identify small expenses", [
-      "Choose dates in the category report, run it and choose View charts. Select a chart category to see its entries. Frequency and average spending compares shopping days.",
+      "Open Menu → Charts. To change the period, choose dates in the category report, run it and choose View charts. Select a chart category to see its entries. Frequency and average spending compares shopping days.",
       "Open Small expenses and enter a maximum per purchase in the project currency. Review the net total and breakdown by category.",
       "Choose a category and adjust the percentage to simulate savings for those dates. Your recorded spending stays unchanged.",
       "Reversals use their recorded effective dates. The temporary limit resets when you change reports.",
@@ -595,12 +595,12 @@ export function createHelp(locale) {
     extendAccess(words,context);
     extendFees(words,context);
     words.charts=es?["Cómo ver las gráficas de ingresos y gastos",[
-      "Elige tu hogar o proyecto. En Análisis abre Informe por rubro. También puedes pulsar Informe en Inicio.",
+      "Elige tu hogar o proyecto y pulsa Menú → Gráficas. Se abre el período seleccionado, inicialmente los últimos 30 días. Para cambiarlo, cierra las gráficas y usa Informe por rubro.",
       "Elige Desde y Hasta. Pulsa Generar informe y luego Ver gráficos, debajo del resumen. Si faltan movimientos, revisa las fechas y el proyecto.",
       "Elige Egresos o Ingresos. Según los datos verás gráficos de pasteles, anillos o barras. Toca un rubro para ver el detalle de sus movimientos.",
       "En Frecuencia compara cuántas veces compras y el importe medio. Pulsa Cerrar para volver al balance."]]:
       ["How to view income and expense charts",[
-      "Choose your household or project. Under Analysis open Category report or choose Report on Home.",
+      "Choose your household or project and tap Menu → Charts. The selected period starts at the last 30 days. To change dates, close the charts and use Category report.",
       "Select From and To. Run the report and choose View charts under the summary. If empty, check the dates and workspace.",
       "Select Expenses or Income. Depending on the data, see a pie, doughnut or bar chart. Select a category to see its entries.",
       "Choose Frequency to compare how often you spend and average amounts. Close the chart to return."]];

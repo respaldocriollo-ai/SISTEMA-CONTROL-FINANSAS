@@ -13,7 +13,8 @@ const navIcons = {
   budgets:"M10 3a9 9 0 1 0 11 11H10ZM14 3v7h7a9 9 0 0 0-7-7Z",
   home:"M3 10 12 3l9 7v11h-6v-7H9v7H3Z",
   records:"M5 3h14v18H5zM9 8h6M9 12h6M9 16h3",
-  analysis:"M3 3v18h18M7 16v-4m6 4V5m6 11V9",
+  analysis:"M3 3v18h18M6 15l5-6 4 3 6-8m-5 0h5v5",
+  charts:"M3 3v18h18M7 16v-4m6 4V5m6 11V9",
   manage:"M3 7h4m4 0h10M3 17h10m4 0h4M7 4h4v6H7zM13 14h4v6h-4z",
   support:"M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 5 2.2c-1 .8-2 1.1-2 2.8M12 17v.1",
 };
@@ -32,7 +33,7 @@ function groupIcon(key) {
 const text = {
   es: {
     textSize:"Letra",normalText:"Normal",largeText:"Grande",largerText:"Muy grande",
-    menu:"Menú", close:"Cerrar menú", nav:"Navegación", "diagnostic-log":"Diagnóstico", home:"Inicio", records:"Registros",
+    charts:"Gráficas", menu:"Menú", close:"Cerrar menú", nav:"Navegación", "diagnostic-log":"Diagnóstico", home:"Inicio", records:"Registros",
     analysis:"Análisis", manage:"Gestión", support:"Ayuda y acceso", settings:"Configuración", theme:"Tema", porcelain:"Porcelana", forest:"Bosque",
     ocean:"Azul noche", ink:"Negro intenso", shortcut:"+ Registrar", "workspace-title":"Mis espacios",
     reception:"Recepción · abrir y cerrar caja", entry:"Registrar movimiento", entries:"Últimos movimientos", "money-calendar":"Calendario",
@@ -46,7 +47,7 @@ const text = {
   },
   en: {
     textSize:"Text",normalText:"Standard",largeText:"Large",largerText:"Extra large",
-    menu:"Menu", close:"Close menu", nav:"Navigation", "diagnostic-log":"Diagnostics", home:"Home", records:"Records", analysis:"Analysis",
+    charts:"Charts", menu:"Menu", close:"Close menu", nav:"Navigation", "diagnostic-log":"Diagnostics", home:"Home", records:"Records", analysis:"Analysis",
     manage:"Management", support:"Help and access", settings:"Settings", theme:"Theme", porcelain:"Porcelain", forest:"Forest", ocean:"Midnight blue",
     ink:"Deep black", shortcut:"+ Record", "workspace-title":"My spaces", reception:"Reception · open and close", entry:"Record transaction",
     entries:"Recent transactions", "money-calendar":"Calendar", "cash-activity":"Visits", "transfer-panel":"Transfers",
@@ -122,7 +123,22 @@ export function createNavigation() {
   homeButton.type="button";
   homeButton.id="nav-home";
   homeButton.style.width="100%";
-  nav.before(homeButton);
+  const charts=document.createElement("button");
+  charts.id="nav-charts";
+  charts.type="button";
+  charts.hidden=true;
+  charts.setAttribute("aria-haspopup","dialog");
+  charts.setAttribute("aria-controls","category-charts");
+  const chartLabel=document.createElement("span");
+  chartLabel.dataset.navLabel="charts";
+  charts.append(groupIcon("charts"),chartLabel);
+  const reportPanel=get("report-panel");
+  charts.addEventListener("click",()=>{
+    if (!reportPanel || reportPanel.closest("[hidden]")) return;
+    visit(reportPanel);
+    reportPanel.dispatchEvent(new Event("open-charts"));
+  });
+  nav.before(homeButton,charts);
 
   function compactGroups(){
     homeButton.hidden=platform.matches;
@@ -227,6 +243,7 @@ export function createNavigation() {
   const dashboard=createDashboardShortcuts(groups,visit,groupIcon);
   function syncAccess() {
     toggle.hidden = workspace.hidden;
+    charts.hidden = !reportPanel || !!reportPanel.closest("[hidden]");
     dashboard.sync(language,text[language]);
     const hideEntry = !!get("entry").closest("[hidden]");
     if (shortcut.hidden !== hideEntry) shortcut.hidden = hideEntry;

@@ -21,7 +21,7 @@ const env={PATH:process.env.PATH,HOME:dir,XDG_CONFIG_HOME:dir,WRANGLER_SEND_METR
   HTTP_PROXY:"http://127.0.0.1:1",HTTPS_PROXY:"http://127.0.0.1:1",NO_PROXY:"127.0.0.1,localhost,::1"};
 let server;
 try {
-  for(const name of ["src","shared","public/loan-cycle.js","migrations","node_modules/@noble/hashes"]) cpSync(join(root,name),join(dir,name),{recursive:true});
+  for(const name of ["src","shared","public/loan-cycle.js","public/opening-reasons.js","migrations","node_modules/@noble/hashes"]) cpSync(join(root,name),join(dir,name),{recursive:true});
   const write=(name,data)=>writeFileSync(join(dir,name),data,{mode:0o600});
   write("entry.ts",`globalThis.fetch=async()=>{throw new Error("Outbound fetch disabled in local test")};
     export {default,PasswordExecutor} from "./src/worker.ts";`);
@@ -94,7 +94,7 @@ try {
   await wait(1010-Date.now()%1000);
   const enable=async enabled=>{
     const {linkId,revision}=await web(permissions);
-    await web(permissions,"PUT",{linkId,revision,alias:"tienda",expense:enabled,report:enabled});
+    await web(permissions,"PUT",{linkId,revision,alias:"tienda",expense:enabled,report:enabled,income:enabled});
   };
   assert.doesNotMatch((await hook(3,"/proyectos")).text??"",/Local shop/);
   await enable(true);
@@ -208,6 +208,11 @@ try {
     assert.ok(key,String(find));
     return chat(id,key.text);
   };
+  const drawer=await chat(196,"Guía de caja");
+  const open=await tap(197,drawer,/Abrir caja/);
+  assert.match(open.text,/cuenta|Cuenta/);
+  assert.match((await tap(198,open,/Cerrar caja/)).text,/Sincroniza/);
+  assert.match((await chat(199,"Conté 325 y dejo 40")).text,/285,00 USD/);
   const sale=await chat(200,"Buenas, estoy haciendo una venta");
   const boxes=await tap(201,sale,/Local shop/);
   const items=await tap(202,boxes,/Second desk/);
@@ -223,12 +228,28 @@ try {
   assert.doesNotMatch((await chat(209,"/cuentas puesto")).text??"",/Second desk|Money/);
   assert.equal(await total(),"1475");
 
-  assert.match((await hook(22,draft)).text,/confirmar 22/);
+  const report=await hook(22,"/resumen tienda hoy");
+  assert.equal(report.reply_markup.keyboard[0][0].text,"Ver desglose");
+  const incomeDetail=await hook(23,"ver desglose");
+  assert.match(incomeDetail.text,/Consultas · 35,00 USD/);
+  assert.doesNotMatch(incomeDetail.text,/papel|Second desk|Hidden shop/);
+  assert.equal(incomeDetail.protect_content,true);
+  assert.match((await hook(24,"¿De qué eran los ingresos del día de hoy de la cuenta de tienda?")).text,/Consultas · 35,00 USD/);
+  assert.match((await hook(25,"Registrados hoy")).text,/espacio/);
+  assert.match((await hook(26,"Local shop")).text,/Consultas · 35,00 USD/);
+  assert.match((await hook(27,"Ingresos registrados el "+day+" en tienda")).text,/Consultas · 35,00 USD/);
+  const types=await hook(28,"📊 Gráficas");
+  const chartButton=types.reply_markup.keyboard.flat().find(b=>b.text==="Ingresos por rubro este mes");
+  assert.ok(chartButton);
+  const chart=await hook(29,chartButton.text);
+  assert.match(chart.text,/Consultas · 35,00 USD/);
+  assert.match(chart.text,/██████████  100 %/);
+  assert.match((await hook(30,draft)).text,/confirmar 30/);
   assert.equal((await web(link,"DELETE",{id:pending.id})).status,"unlinked");
-  assert.deepEqual(await hook(23,"/confirmar 22"),{ok:true});
-  assert.deepEqual(await hook(24,"/resumen tienda hoy"),{ok:true});
+  assert.deepEqual(await hook(31,"/confirmar 30"),{ok:true});
+  assert.deepEqual(await hook(32,"/resumen tienda hoy"),{ok:true});
   assert.equal(await total(),"1475");
-  console.log("Telegram local OK · saludo, resumen guiado, texto libre, vínculo, permisos, gasto confirmado una sola vez, resumen, dos cajas por alias, reintentos, retirada de asistente y desvinculación");
+  console.log("Telegram local OK · saludo, resumen guiado, gráficas, desglose por fecha, texto libre, vínculo, permisos, gasto confirmado una sola vez, resumen, dos cajas por alias, reintentos, retirada de asistente y desvinculación");
 } finally {
   if(server && server.exitCode===null && !server.signalCode){
     const closed=once(server,"exit");

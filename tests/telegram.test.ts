@@ -501,3 +501,61 @@ test("physical drawer questions point to reception and never create a financial 
     assert.equal(result.action,undefined);
   }
 });
+
+test("daily income recognizes the named workspace, scopes and local day and never creates an entry",()=>{
+  const first={...book,canIncome:true,alias:"hogar",name:"Mi hogar"};
+  const many={...ctx,books:[first,{...first,alias:"otra",id:"other",name:"Otra tienda"}]};
+  for(const phrase of ["¿De qué eran esos 140 en mi hogar?","Ingresos del día de hoy en hogar","De la cuenta de hogar","¿Qué ingresos registraron ayer en mi hogar?"]){
+    const action=step(phrase,null,101,many).action;
+    assert.ok(action?.kind==="summary",phrase);
+    assert.equal(action.bookId,first.id);
+    assert.equal(action.from,phrase.includes("ayer")?"2026-01-03":"2026-01-04");
+    assert.equal(action.detail,phrase.includes("registraron")?"recorded":"both");
+    assert.equal(telegramActionAllowed(many,action),true);
+    assert.equal(telegramActionAllowed(access({canIncome:false}),action),false);
+    assert.equal(telegramActionAllowed({...many,books:[{...first,role:"cashier",grantId:"g"}]},action),false);
+    assert.equal(telegramActionAllowed({...many,books:[{...first,canReport:false}]},action),false);
+  }
+  assert.equal(step("De qué eran los ingresos de hoy",null,101,many).code,"list");
+  assert.equal(step("Ingresos de hoy de la cuenta desconocida",null,101,{...many,books:[first]}).code,"list");
+  assert.equal(step("Ingresos de hoy y ayer",null,101,many).action,undefined);
+  assert.equal(step("Registrar ingreso",null,101,many).code,"list");
+  assert.equal(step("/registrados hoy hogar",null,101,{...many,books:[{...first,role:"reader"}]}).code,"denied");
+});
+
+test("cashier questions select practical guidance or personal reports without posting",()=>{
+  const staff=access({role:"cashier",grantId:"desk",canReport:false,canIncome:true,canShift:true});
+  const cases=[
+    ["¿Con cuánto abro la caja?",/40/],["Abrir caja",/lo de ayer/],["cerrar la caja",/Sincroniza/],
+    ["¿Cómo recibo el turno?",/Recibir turno/],["¿Cómo anoto un gasto general?",/cuenta general/],
+    ["¿Qué hago si no tengo suelto?",/Cambio y saldo/],["¿Cómo registro una cortesía?",/Sin costo/],
+    ["Ya cobré en efectivo y ahora quiere transferencia",/Corregir/],["¿Por qué no cuadra la caja?",/fondo/],
+    ["Pago mixto",/35 efectivo/],["Conté 325,50 y dejo 40",/285,50 USD/],["Conté 20 y dejo 40",/no puede superar/],
+    ["¿Cómo descargo el PDF?",/Recepción/],["Se fue la luz",/sincroniza/],["¿Cuánto cobré ayer?",/otras fechas/],
+    ["¿Cuántas atenciones llevo?",/Mi turno/],["¿Cómo veo mis entregas?",/recepción/]
+  ] as const;
+  for(const [phrase,answer] of cases){
+    const r=step(phrase,null,100,staff);
+    assert.match(r.reply!,answer,phrase);
+    assert.equal(r.action,undefined,phrase);
+    assert.equal(r.state?.draft,undefined);
+    assert.doesNotMatch(JSON.stringify(r.buttons),/resumen|detalle|egresos|pagos/);
+  }
+  assert.equal(step("/recepcion tienda",null,100,staff).action?.kind,"drawer");
+  assert.equal(step("/recepcion tienda",null,100,access({canShift:false})).code,"denied");
+});
+
+test("retrieving a single recorded day by date never defaults to a different day or posts",()=>{
+  const owner=access({canIncome:true});
+  for(const day of ["20/12/2025","2025-12-20","20 de diciembre de 2025"]){
+    const r=step("Ingresos registrados el "+day+" en tienda",null,100,owner);
+    assert.ok(r.action?.kind==="summary");
+    assert.equal(r.action.detail,"recorded");
+    assert.equal(r.action.from,"2025-12-20");
+    assert.equal(r.action.to,r.action.from);
+  }
+  for(const date of ["31/02/2025","02/11/2030","01/02/2025 al 15/03/2025","ayer y 20/12/2025"]){
+    assert.equal(step("Ingresos registrados el "+date,null,100,owner).action,undefined);
+  }
+  assert.equal(step("Gastos del 20/12/2025",null,100,access({role:"cashier",grantId:"g",canShift:true})).action,undefined);
+});

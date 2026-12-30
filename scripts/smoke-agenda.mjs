@@ -129,6 +129,15 @@ try {
   assert.doesNotMatch(await page.innerText("#recent-entries"),/Detalle exportado de prueba|Papel y tinta/);
   await page.click("#recent-open");
   assert.equal(await page.evaluate(()=>document.activeElement.id),"entries");
+  // Open the current interval with a single top-level menu action.
+  await page.click("#nav-toggle");
+  const charts = page.getByRole("button",{name:"Gráficas",exact:true});
+  assert.equal(await charts.locator("svg").count(),1);
+  await charts.click();
+  await page.locator("#category-charts dialog[open]").waitFor();
+  assert.ok(await page.isHidden("#navigation"));
+  assert.match(await page.innerText(".analysis-content"),/12,34/);
+  await page.click(".chart-close");
   await page.click("#overview-report");
   assert.ok(await page.locator("#report-panel").evaluate(el=>el.open));
   await page.locator("#report-panel > summary").click();

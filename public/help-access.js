@@ -43,6 +43,10 @@ export function extendAccess(words, {role, es, rights}) {
     "En Mi Telegram pulsa Vincular Telegram. Escanea el QR o abre el enlace y pulsa Iniciar en el chat privado.",
     "En cinco minutos, escribe en Finansas los ocho dígitos que envió el bot y pulsa Confirmar vínculo. Si venció la solicitud, actualiza el estado y genera otra.",
     "Asigna un alias a cada espacio y activa solo los permisos necesarios. Guarda los permisos. Envía Hola para abrir los botones o toca Ayuda para ver ejemplos. Si ocultaste el teclado, toca el icono del teclado del bot junto al espacio para escribir.",
+    ...(role==="reader"?[]:["Escribe «Guía de caja» para abrir o cerrar, revisar cambio, corregir cobros o aprender a registrar una cortesía. Confirma aperturas, entregas y cierres en Recepción. «Conté 325 y dejo 40» calcula cuánto entregar sin mover dinero.",
+      "Si habilitaste tu turno, toca Mi recepción de hoy para ver tus propios conteos, fondos y entregas. Mi turno resume tus cobros por caja. Para el cajón compartido entra en Registros → Recepción."]),
+    ...(manager?["En un espacio con resúmenes y registro de ingresos activos, pide un resumen y toca Ver desglose o escribe «ver desglose». Verás los ingresos de ese período por fecha, rubro e importe. Pulsa Ver más ingresos para continuar. Si también habilitaste gastos, prueba Desglosar gastos o «¿En qué gastamos más este mes?».",
+      "Pulsa 📊 Gráficas para comparar rubros en el chat. Para buscar otra fecha escribe «Ingresos registrados el 20/12/2025». Ingresos de hoy separa lo que corresponde al día de lo que se anotó hoy con otra fecha. Registrados hoy muestra todo lo anotado hoy. No sumes ambas vistas. Para revisar las notas, abre el diario de Finansas."]:[]),
     ...(role==="cashier" ? [] : ["Para ver tus gastos activa Consultar resúmenes. Envía «Resumen de gastos», elige el espacio si tienes varios y toca el período. Prueba también «¿Cuánto gasté la semana pasada?»."]),
     ...(role === "reader" ? ["Habilita los reportes del espacio para consultar su resumen."] :
       ["Según tus permisos, elige Registrar compra o gasto, Registrar venta o ingreso, o Registrar atención. Solo la atención cuenta una visita. Mi turno muestra tus registros de hoy por caja si lo tienes habilitado.",
@@ -54,6 +58,10 @@ export function extendAccess(words, {role, es, rights}) {
     "In My Telegram, select Link Telegram. Scan the QR code or open the link and press Start in the private chat.",
     "Within five minutes, enter the eight digits sent by the bot in Finansas and confirm the link. If it expires, refresh the status and start again.",
     "Assign an alias to each workspace and enable only the permissions you need. Save permissions. Send Hello for buttons or tap Help for examples. If the buttons are hidden, tap the bot keyboard icon by the message box.",
+    ...(role==="reader"?[]:["Send Drawer guide for opening, closing, change owed and free visits. Confirm physical operations in Reception. Type “Counted 325 leave 40” for a handover calculation only.",
+      "With shift access, My drawer today lists your own counts and handovers. My shift summarizes your entries per account. See Records → Reception for shared cash."]),
+    ...(manager?["With summaries and income enabled, request a summary, then tap or type View breakdown to see income dates, categories and amounts for the same period. Tap More income to continue. With expenses enabled try Expense breakdown or “Expenses by category this month”.",
+      "Choose 📊 Charts to compare categories in chat. Try “Income recorded 2025-12-20” for a date. Today's income separates income dated today from entries added today for other dates. Recorded today includes both. Do not add the two views. Check notes in the Finansas journal."]:[]),
     ...(role==="cashier" ? [] : ["To review expenses, turn on View summaries. Send “Expense summary”, choose a workspace if you have several, then tap a period. You can also ask “How much did I spend last week?”"]),
     ...(role === "reader" ? ["Enable reports for the workspace to view its summary."] :
       ["Depending on permissions, choose Record purchase or expense, Record sale or income, or Record visit. Only Record visit counts a visit. My shift shows your own entries today by account when enabled.",

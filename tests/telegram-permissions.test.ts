@@ -566,3 +566,152 @@ test("linked private chat answers greetings, ordinary expense questions and unsu
     assert.equal(sql.prepare("SELECT COUNT(*) n FROM journal_entries").get()!.n,0);
   }finally{sql.close();}
 });
+
+test("Telegram explains late family income without inflating today's balance, leaking notes or counting split payments twice",async()=>{
+  const {sql,db,call,ledger}=await setup();
+  try{
+    sql.exec(`INSERT INTO ledger_accounts(family_id,book_id,id,name,kind) VALUES ('home','one','sales','Servicios','income');
+      INSERT INTO family_memberships VALUES ('home','c','administrator',NULL);`);
+    assert.equal((await call("a",{...save,income:true})).status,200);
+    assert.equal((await call("a",{...save,alias:"cafe",revision:2,income:true},"two")).status,200);
+    const {telegramCommand}=await import("../src/integrations/telegram-commands.ts");
+    const post=(id:number,text:string)=>telegramCommand(db,{update_id:id,message:{message_id:id,date:Math.floor(Date.now()/1000),text,
+      chat:{id:11,type:"private"},from:{id:11,is_bot:false}}},new Headers());
+    const today=new Date().toISOString().slice(0,10);
+    async function add(day:string,amount:number,key:string){
+      const data={currency:"USD",kind:"income",amountMinor:String(amount),cashAccountId:"cash",categoryAccountId:"sales",
+        effectiveDate:day,lateReason:day===today?"":"PRIVATE REASON",note:"PRIVATE NOTE",payments:[
+          {accountId:"cash",method:"cash",amountMinor:String(amount-500)},{accountId:"cash",method:"transfer",amountMinor:"500"}]};
+      assert.equal((await ledger("entries","POST",data,"c",key)).status,201);
+    }
+    await add("2024-02-20",10000,"one");
+    await add("2024-02-26",4000,"two");
+    const menu=await post(1,"Hola");
+    assert.match(JSON.stringify(menu),/Ingresos de hoy.*Registrados hoy/);
+    const result=await post(2,"¿De qué eran los ingresos del día de hoy de la cuenta de tienda?");
+    assert.equal(result?.protect_content,true);
+    assert.match(result!.text,/Shop.*\n.*0,00 USD.*\n.*\n.*140,00 USD/);
+    assert.match(result!.text,/2024-02-20 · Servicios · 100,00 USD/);
+    assert.match(result!.text,/2024-02-26 · Servicios · 40,00 USD/);
+    assert.doesNotMatch(result!.text,/PRIVATE|Cash|Cafe/);
+    assert.equal((await ledger("summary?from="+today+"&to="+today)).body.incomeMinor,"0");
+    await add(today,2500,"three");
+    const prompt=await post(3,"Registrados hoy");
+    assert.match(prompt!.text,/espacio/);
+    const registered=await post(4,"Shop");
+    assert.match(registered!.text,/registrados ese día · 165,00 USD/);
+    assert.doesNotMatch(registered!.text,/PRIVATE/);
+    const detail=await post(5,"de la cuenta de tienda");
+    assert.match(detail!.text,/fecha de ese día · 25,00 USD/);
+    assert.match(detail!.text,/otra fecha · 140,00 USD/);
+    assert.equal((await post(6,"Ingresos de hoy en Cafe"))?.text.includes("Servicios"),false);
+    assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM journal_entries").get()?.n,3);
+    const summary=await post(7,"/resumen tienda 2024-02-01 2024-02-29");
+    assert.equal(summary!.reply_markup!.keyboard[0][0].text,"Ver desglose");
+    const drill=await post(8,"ver desglose");
+    assert.match(drill!.text,/Shop · 2024-02-01 – 2024-02-29/);
+    assert.match(drill!.text,/Ingresos del período · 140,00 USD/);
+    assert.doesNotMatch(drill!.text,/25,00 USD|PRIVATE/);
+    for(let i=0;i<7;i++)await add("2024-02-18",1000+i,"page"+i);
+    const first=await post(9,"Ver desglose");
+    assert.match(first!.text,/Página 1 \/ 2/);
+    assert.equal(first!.reply_markup!.keyboard[0][0].text,"Ver más ingresos");
+    const second=await post(10,"Ver más ingresos");
+    assert.match(second!.text,/Página 2 \/ 2/);
+    assert.equal((first!.text+second!.text).match(/Servicios/g)?.length,9);
+    assert.doesNotMatch(JSON.stringify(second!.reply_markup),/Ver más ingresos/);
+    const dated=await post(11,"Ingresos registrados el "+today+" en tienda");
+    assert.match(dated!.text,/registrados ese día · 235,21 USD/);
+    const datedMore=await post(12,"Ver más ingresos");
+    const allPages=dated!.text+datedMore!.text;
+    assert.match(datedMore!.text,/Página 2 \/ 2/);
+    assert.equal(allPages.match(/Servicios/g)?.length,10);
+    assert.match(allPages,/2024-02-20 · Servicios · 100,00 USD/);
+    assert.doesNotMatch(allPages,/PRIVATE/);
+    assert.equal((await call("a",{...save,revision:3,income:false})).status,200);
+    assert.doesNotMatch((await post(13,"/detalle today tienda"))!.text,/Servicios|140,00|Shop/);
+  }finally{sql.close();}
+});
+
+test("Telegram drawer reads only current grant and own physical counts without shared activity, reviewer or notes",async()=>{
+  const {sql,db,call}=await setup();
+  const {receptionRoute}=await import("../src/reception.ts");
+  const {telegramCommand}=await import("../src/integrations/telegram-commands.ts");
+  try{
+    sql.exec(`INSERT INTO cashier_grants VALUES ('desk','home','one','c','a',1,NULL);
+      INSERT INTO ledger_accounts(family_id,book_id,id,name,kind) VALUES('home','one','extra','PRIVATE BOX','cash');
+      INSERT INTO cashier_accounts VALUES ('desk','home','one','cash'),('desk','home','one','extra')`);
+    const perm={...save,linkId:"link_c",report:false,shift:true};
+    assert.equal((await call("c",perm)).status,200);
+    const send=(id:number,text:string)=>telegramCommand(db,{update_id:id,message:{message_id:id,date:Math.floor(Date.now()/1000),text,
+      chat:{id:13,type:"private"},from:{id:13,is_bot:false}}},new Headers());
+    async function event(user:string,body:object){
+      const result=await receptionRoute(new Request("https://app.test/api/v1/books/one/reception?familyId=home",{
+        method:"POST",headers:{origin:"https://app.test",cookie:"__Host-finansas_session="+user.repeat(64),"content-type":"application/json"},
+        body:JSON.stringify({note:"PRIVATE NOTE",...body})}),db,new Headers());
+      assert.equal(result?.status,201);
+    }
+    await event("a",{action:"configure",accounts:["cash","extra"],version:0});
+    await event("c",{action:"open",amount:"2500",version:1});
+    await event("a",{action:"fund",amount:"1500",version:2,expected:"2500"});
+    await event("c",{action:"close",amount:"4000",expected:"4000",reserve:"1000",version:3});
+    const prompt=await send(1,"¿Ya cerré la caja?");
+    assert.match(prompt!.text,/recepción/);
+    const history=await send(2,"Shop");
+    assert.match(history!.text,/Apertura · 25,00 USD/);
+    assert.match(history!.text,/Cierre contado · 40,00 USD/);
+    assert.match(history!.text,/Fondo previsto · 10,00 USD/);
+    assert.match(history!.text,/Entrega prevista · 30,00 USD/);
+    assert.doesNotMatch(history!.text,/PRIVATE|15,00|Owner|Fondo adicional/);
+    assert.equal((await call("c",{...perm,shift:false,revision:2})).status,200);
+    assert.doesNotMatch((await send(3,"/recepcion tienda"))!.text,/40,00|25,00|Shop/);
+    assert.equal(sql.prepare("SELECT COUNT(*) n FROM reception_events").get()!.n,4);
+  }finally{sql.close();}
+});
+
+test("expense detail, category ranking, follow-up dates and permission withdrawal are scoped to the selected space",async()=>{
+  const {sql,db,call,ledger}=await setup();
+  try{
+    const {telegramCommand}=await import("../src/integrations/telegram-commands.ts");
+    const post=(id:number,text:string)=>telegramCommand(db,{update_id:id,message:{message_id:id,date:Math.floor(Date.now()/1000),text,
+      chat:{id:11,type:"private"},from:{id:11,is_bot:false}}},new Headers());
+    assert.equal((await call("a",save)).status,200);
+    assert.equal((await call("a",{...save,alias:"cafe",revision:2},"two")).status,200);
+    const day=new Date().toISOString().slice(0,10);
+    sql.exec("INSERT INTO ledger_accounts(family_id,book_id,id,name,kind) VALUES('home','one','water','Water','expense')");
+    for(const [index,id] of ["water","expense","expense"].entries()){
+      const res=await ledger("entries","POST",{kind:"expense",categoryAccountId:id,cashAccountId:"cash",
+        effectiveDate:day,currency:"USD",amountMinor:"1500",note:"PRIVATE",payments:[{accountId:"cash",method:"cash",amountMinor:"1500"}]},"a","test"+index);
+      assert.equal(res.status,201);
+    }
+    const menu=await post(1,"Hola");
+    assert.match(JSON.stringify(menu?.reply_markup),/📊 Gráficas/);
+    const choices=await post(2,"📊 Gráficas");
+    assert.match(JSON.stringify(choices?.reply_markup),/Gastos por rubro este mes/);
+    assert.doesNotMatch(JSON.stringify(choices?.reply_markup),/Ingresos por rubro/);
+    const books=await post(3,"Gastos por rubro este mes");
+    assert.match(books!.text,/Elige un espacio/);
+    const chart=await post(4,"Shop");
+    const ranked=await post(5,"¿En qué gastamos más este mes en tienda?");
+    assert.equal(chart!.text,ranked!.text);
+    assert.match(ranked!.text,/Gastos por rubro.*45,00 USD\n• Goods · 30,00 USD\n███████░░░  66,7 %\n• Water · 15,00 USD\n███░░░░░░░  33,3 %/);
+    assert.doesNotMatch(ranked!.text,/PRIVATE/);
+    const previous=await post(6,"¿Y ayer?");
+    assert.match(previous!.text,/Shop.*\nGastos por rubro.*0,00 USD/);
+    const spending=await post(7,"¿En qué se nos fue la plata hoy en tienda?");
+    assert.match(spending!.text,/45,00 USD/);
+    assert.equal(spending!.text.match(/Goods/g)?.length,2);
+    const prepare=db.prepare.bind(db);
+    let revoked=false;
+    db.prepare=query=>{
+      if(!revoked && query.includes("WITH lines AS")){
+        sql.exec("UPDATE telegram_book_permissions SET expense=0 WHERE link_id='link_a'");
+        revoked=true;
+      }
+      return prepare(query);
+    };
+    const denied=await post(8,"Ver desglose");
+    assert.ok(revoked);
+    assert.equal(denied,undefined,"the invalidated Telegram session sends no reply");
+  }finally{sql.close();}
+});

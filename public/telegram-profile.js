@@ -272,9 +272,11 @@ function createPermissions(panel,locale) {
     const commands = es ? ["Hola","Ayuda"] : ["Hello","Help"];
     if (scope.expense) commands.push(es ? "Hice una compra" : "I made a purchase");
     if (scope.income) commands.push(es ? "Atendí a alguien" : "Record a visit",es ? "Hice una venta" : "I made a sale");
-    if (scope.shift) commands.push(es ? "Mi turno" : "My shift");
+    if (scope.shift) commands.push(es ? "Mi turno" : "My shift",es?"Mi recepción de hoy":"My drawer today",es?"Guía de caja":"Drawer guide");
     if (scope.report) commands.push(es ? "¿Cuánto gasté esta semana?" : "How much did I spend this week?");
-    if (scope.report && scope.expense) commands.push(es ? "Ver métodos de pago" : "View payment methods");
+    if (scope.report && scope.income) commands.push(es?"Ingresos de hoy":"Today's income",es?"Registrados hoy":"Recorded today",
+      es?"Después del resumen → Ver desglose":"After a summary → View breakdown");
+    if (scope.report && scope.expense) commands.push(es ? "Ver métodos de pago" : "View payment methods",es?"¿En qué gastamos más este mes?":"Expenses by category this month");
     const label = document.createElement("strong");
     label.textContent = es ? "Prueba en tu chat privado según los permisos guardados" : "Try in your private chat with saved permissions";
     examples.append(label);

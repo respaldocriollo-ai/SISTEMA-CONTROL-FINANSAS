@@ -191,10 +191,16 @@ summary { padding-block: .55rem; min-height: 44px; box-sizing: border-box; font-
   display:flex; align-items:center; gap:.55rem; list-style:none;
 }
 :is(#navigation details, #workspace > details, #journal > details) > summary::-webkit-details-marker { display:none; }
-#navigation summary svg {
+#nav-charts:not([hidden]) {
+  display:flex; align-items:center; gap:.55rem; width:100%; margin:.45rem 0 .65rem;
+  color:var(--accent); border:1px solid var(--line); background:var(--raised); box-shadow:none;
+}
+#nav-charts:not([hidden]):hover { background:var(--accent); color:var(--on-accent); }
+#navigation summary svg, #nav-charts svg {
   height:1.2rem; width:1.2rem; flex-shrink:0; fill:none; stroke:var(--accent);
   stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round;
 }
+#nav-charts svg {stroke:currentColor}
 :is(#navigation details, #workspace > details, #journal > details) > summary::after {
   content:""; width:.42rem; height:.42rem; flex-shrink:0; margin-inline:auto .35rem;
   border:solid currentColor; border-width:0 2px 2px 0; transform:rotate(-45deg);
