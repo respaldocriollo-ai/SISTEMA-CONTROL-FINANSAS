@@ -1,5 +1,5 @@
 {
-  "version": "c36b60c8bec94367f05a4e48e7a001f8f743bd1080b9432a1a61b718a6e125fa",
+  "version": "a79d33edff8d3121e9127970f07af28ae7fa23c5b27e6347efabd0100c524693",
   "files": {
     "/offline": "sha256-hO78+v94vbqH1THL//LjCwk8C40UvC9cGgV9dWvYfb0=",
     "/offline.js": "sha256-phvkgn539ThouAdw6RpL9SJaOfZuTzTAFhu++6VK26E=",
@@ -10,7 +10,7 @@
     "/field-help.js": "sha256-mFvSBOucEbWg1ZhXQ4tPdO57y1Qla2tQ3PfF9/jwhn4=",
     "/icon.png": "sha256-+yXV5WV9lCrRi4onzP2nen8ZeuVu0BbQ7oIFkBAc/YA=",
     "/book-pages.js": "sha256-x0Isim95nrVLiYhVQ6ZdKH/QNZcwqwVlSkGvDbZQGEw=",
-    "/diagnostic-log.js": "sha256-Pu0+oBV7OHYQfEMbkVRxO/wboxvl3bbKwepAPufHBQc=",
+    "/diagnostic-log.js": "sha256-aaACnixqJFspD3MLWsKm+++DJTESGd/6oKcr+TwLDLc=",
     "/report-export.js": "sha256-kBnlfqdr5XGGF1mBj5gptJFAlDiKwhlRfZUSHX4TDxU=",
     "/expense-analysis.js": "sha256-mSuKY5DLMLYX7de5aHpxpsS7Xi9SFX08yS9aTzepvqg=",
     "/portraits.js": "sha256-c4/N9gNhpq+NU9iA4oRIOy9Su7Ncs0qV37OvrvFc2+A=",

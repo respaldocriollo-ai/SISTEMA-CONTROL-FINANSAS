@@ -1,0 +1,70 @@
+/* One active destination, including when a dialog or a keyboard is in use. */
+body[data-screen] .screen-away,
+body[data-screen] #description,
+body[data-screen] :is(#status,#access-status):empty,
+body[data-screen]:not([data-screen="workspace-title"]) #workspace > :is(.workspace-heading,.book-actions,#home-actions,#first-run,#help-start,#sync-receipts,#daily-home,#dashboard-shortcuts,#supervision,#sync-tools),
+body[data-screen]:not([data-screen="workspace-title"]) #drawer-alert,
+body[data-screen="workspace-title"] .book-actions:not(:has(#books option)),
+body[data-screen] #workspace-help > summary {display:none!important}
+body[data-screen] #journal {padding:0;margin:0;border:0}
+body[data-screen] main {padding-top:0;min-inline-size:0}
+body[data-screen] #workspace {min-width:0;display:flex;flex-direction:column}
+body[data-screen] #workspace > * {min-width:0}
+body[data-screen] .book-actions {margin:.8rem 0 0;display:block}
+body[data-screen] .book-actions label {display:block}
+body[data-screen] #book-label, body[data-screen] #workspace-title {
+  position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;
+}
+body[data-screen] #books {width:100%; padding:.3rem .6rem;font-weight:650; border-color:var(--outline)}
+body[data-screen] .workspace-heading,body[data-screen] #sync-tools {order:4;justify-content:flex-start}
+body[data-screen] #logout-button {max-width:24rem;margin:1.5rem auto;width:100%}
+body[data-screen] #daily-home:not([hidden]):has(.dh-actions) ~ #home-actions #quick-entry {display:none}
+body[data-screen] #home-actions {display:flex;gap:.55rem;flex-wrap:wrap;margin:.85rem 0}
+body[data-screen] #home-actions:has(>button:not([hidden])) > button {flex:auto}
+body[data-screen] #home-actions:has(>button:not([hidden])) > button+button {background:var(--panel);color:var(--accent);border-color:var(--outline)}
+body[data-screen] #home-actions:not(:has(>button:not([hidden]))) {display:none}
+body[data-screen] #workspace-help {background:transparent; padding:0; border:0; box-shadow:none}
+body[data-screen] #entry {max-width:35rem; margin:.5rem auto 0; width:100%; border:0; padding-top:.5rem}
+body[data-screen] #screen-bar {
+  position:sticky;top:0;z-index:2;
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;
+  align-items:center;gap:.3rem; padding:.3rem 0;
+  border-bottom:1px solid var(--line);background:var(--panel);
+  box-shadow:0 4px 10px #0a373d06;
+  margin-bottom:.6rem;
+}
+#screen-bar button {
+  display:flex;align-items:center;justify-content:center;gap:.25rem;
+  padding:.35rem .5rem;border:0; background:transparent;color:var(--text);font-weight:600;min-width:44px
+}
+#screen-bar button:hover {background:var(--raised)}
+#screen-bar svg {display:block;flex:none;width:1.15rem;height:1.15rem;stroke:currentColor;stroke-width:2;fill:none;stroke-linejoin:round;stroke-linecap:round}
+#screen-title {font-size:1.19rem;text-align:center;line-height:1.16;margin:0;letter-spacing:-.02em;overflow-wrap:anywhere;text-wrap:balance}
+#screen-title:focus {outline:none}
+body[data-screen] #workspace [id] {scroll-margin-block-start:5rem}
+body[data-screen] #workspace :is(input,select,button,summary,textarea) {scroll-margin-top:5rem}
+body[data-screen] #workspace #screen-bar {scroll-margin-top:0}
+body[data-screen] #workspace > details:not(#first-run,#sync-receipts)[open] > summary::after,
+body[data-screen] #journal > details[open] > summary::after {transform:rotate(-135deg)}
+body[data-screen] #navigation button[aria-current] {background:var(--accent);color:var(--on-accent)}
+body[data-screen] #navigation {z-index:8}
+body[data-screen] #workspace > #guide-progress:empty {display:none}
+@media(prefers-reduced-motion:no-preference){
+  body[data-screen] :is(#workspace,#journal) > [data-route]:not(.screen-away) {animation:screen-reveal .15s ease-out}
+  @keyframes screen-reveal {from {opacity:.7;translate:0 3px}}
+}
+@media(max-width:71.99rem){
+  body[data-screen] #nav-toggle {z-index:6}
+  body[data-screen] > header {padding-block:.36rem;gap:.55rem}
+  body[data-screen] #preferences summary {border:0;padding:.3rem}
+  body[data-screen] #preferences summary svg {color:var(--text)}
+  body[data-screen] #screen-bar {margin-inline:-.45rem;padding-inline:.25rem}
+  body[data-screen] #screen-bar button {font-size:.92rem;padding-inline:.2rem}
+  body[data-screen] #workspace:has(#daily-home:not([hidden])) #first-run:not([open]) {order:3}
+}
+@media(max-width:24rem){
+  #screen-title {font-size:1.05rem}
+  #screen-bar button span {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+}
+@media(max-height:25rem){body[data-screen] #screen-bar {position:static}}
+@media print {#screen-bar,#home-actions {display:none!important}}

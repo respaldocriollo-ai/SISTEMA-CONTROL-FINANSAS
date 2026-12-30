@@ -1,3 +1,4 @@
+import {visitScreen, selectBook} from "./visit-screen.mjs";
 import assert from "node:assert/strict";
 import {setPreference} from "./preference-control.mjs";
 
@@ -5,7 +6,7 @@ import {setPreference} from "./preference-control.mjs";
 export async function checkFinanceOpening(page,today) {
   assert.equal(new URL(page.url()).hostname,"127.0.0.1");
   await setPreference(page,"#locale","es");
-  await page.selectOption("#books","synthetic-family:synthetic-home");
+  await selectBook(page,"synthetic-family:synthetic-home");
   await page.waitForFunction(()=>document.querySelector("#entry [name=cash] option[value=test-cash]"));
   today=await page.inputValue("#entry [name=date]");
   const ids=await page.evaluate(async day=>{
@@ -21,7 +22,7 @@ export async function checkFinanceOpening(page,today) {
     return ids;
   },today);
   const panel=page.locator("#finance-contracts"),events=panel.locator("#finance-events");
-  if(!await panel.evaluate(el=>el.open)) await panel.locator(":scope > summary").click();
+  await visitScreen(page,"finance-contracts");
   await panel.getByRole("button",{name:"Actualizar",exact:true}).click();
   const show=kind=>panel.getByRole("button",{name:"Movimientos · Anterior "+kind,exact:true}).click();
   const click=name=>events.getByRole("button",{name,exact:true}).click();
@@ -181,8 +182,11 @@ export async function checkFinanceOpening(page,today) {
   assert.match(await events.innerText(),/supera el saldo registrado de 0,00/);
   await open(false,"Muebles",15,9,1);
   await open(false,"Electrodomésticos",14,null,2);
+  await visitScreen(page,"overview");
   await page.locator("#card-dates").getByText(/Vencido ·/).waitFor();
   assert.match(await page.locator("#card-dates").textContent(),/Electrodomésticos/);
+  await visitScreen(page,"finance-contracts");
+  if(!await events.isVisible()) await show("card");
   await pay("50",3,"Muebles");
   assert.match(await text("Muebles"),/700,00\sUSD/);
   assert.match(await text("Muebles"),/10 \/ 24/);

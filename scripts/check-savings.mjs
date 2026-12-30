@@ -1,3 +1,4 @@
+import {visitScreen} from "./visit-screen.mjs";
 import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
 
@@ -9,7 +10,7 @@ export async function checkSavings(page,today) {
   const form = goals.locator("form:visible");
   const field = name => form.locator("[name="+name+"]");
   const status = goals.locator("[role=status]");
-  await goals.locator(":scope > summary").click();
+  await visitScreen(page,"savings");
   await goals.getByText("Crear meta",{exact:true}).click();
   await field("account").selectOption("test-cash");
   await field("name").fill("Fondo familiar");

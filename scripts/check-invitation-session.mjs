@@ -1,3 +1,4 @@
+import {visitScreen} from "./visit-screen.mjs";
 // Local Chromium + synthetic responses only. A shared "account" simulates a browser cookie.
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
@@ -63,7 +64,7 @@ try{
   await page.goto(origin);
   await ready(page,"Second");
   const platform=page.locator("#platform-panel");
-  await platform.locator(":scope > summary").click();
+  await visitScreen(page,"platform-panel");
   await platform.locator("[name=code]").fill("123456");
   page.once("dialog",dialog=>dialog.accept());
   await platform.locator("li button").first().click();

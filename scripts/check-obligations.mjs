@@ -1,3 +1,4 @@
+import {visitScreen} from "./visit-screen.mjs";
 import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
 
@@ -12,7 +13,7 @@ export async function checkObligations(page,today) {
   const row = panel.locator("article").filter({hasText:"Papelería de prueba"});
   const exact = (target,text) => target.getByText(text,{exact:true});
   const field = name => form.locator("[name="+name+"]");
-  await toggle.click();
+  await visitScreen(page,"obligations");
   await exact(panel,"Registrar obligación").click();
   await field("kind").selectOption("card");
   assert.equal(await form.locator(":scope > p").isVisible(),true);

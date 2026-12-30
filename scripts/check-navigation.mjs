@@ -16,13 +16,24 @@ export async function checkNavigation(page) {
   assert.equal(await active(),"nav-toggle");
   await mobile();
   assert.equal(await menu.locator("details[open]").count(),0);
-  await page.click('[data-nav-label="home"]');
-  await page.click('[data-nav-label="analysis"]');
+  await menu.locator('[data-nav-label="home"]').click();
+  await menu.locator('[data-nav-label="analysis"]').click();
   assert.equal(await menu.locator("details[open]").count(),1);
   await page.click('[data-target="budgets"]');
   assert.ok(await menu.isHidden());
   assert.ok(await page.locator("#budgets").evaluate(el=>el.open));
-  assert.equal(await page.evaluate(()=>document.activeElement.parentElement.id),"budgets");
+  assert.equal(await active(),"screen-title");
+  assert.ok(await page.isHidden("#books"));
+  assert.ok(await page.isHidden("#entry"));
+  assert.ok(await page.isHidden("#overview"));
+  assert.match(await page.innerText("#screen-title"),/Presupuesto/);
+  for (const close of [()=>page.keyboard.press("Escape"),()=>page.click("#nav-close")]) {
+    await mobile();
+    await close();
+    await menu.waitFor({state:"hidden"});
+    assert.ok(await page.locator("#budgets").isVisible());
+    assert.equal(await page.locator("body").getAttribute("data-screen"),"budgets");
+  }
   await mobile();
   await page.click("#nav-home");
   assert.ok(!await page.locator("#budgets").evaluate(el=>el.open));
@@ -39,9 +50,9 @@ export async function checkNavigation(page) {
       await trigger.click();
       await menu.waitFor();
       assert.equal(await menu.evaluate(el=>el.matches(":modal")),false);
-      await page.click('[data-nav-label="analysis"]');
+      await menu.locator('[data-nav-label="analysis"]').click();
       assert.ok(await page.locator('[data-target="budgets"]').isHidden());
-      await page.click('[data-nav-label="analysis"]');
+      await menu.locator('[data-nav-label="analysis"]').click();
     }
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Overflow at "+width);
   }
@@ -74,9 +85,14 @@ export async function checkNavigation(page) {
   await mobile();
   assert.equal(await menu.getAttribute("aria-label"),"Navigation");
   assert.equal(await page.innerText("#nav-charts"),"Charts");
-  await page.click('[data-nav-label="home"]');
+  await menu.locator('[data-nav-label="home"]').click();
   await page.click('[data-target="entry"]');
-  await page.waitForFunction(()=>document.activeElement.id==="entry");
+  await page.waitForFunction(()=>document.activeElement.id==="screen-title");
+  assert.equal(await page.locator("body").getAttribute("data-screen"),"entry");
+  await page.locator("#entry").waitFor();
+  assert.ok(await page.isHidden("#books"));
+  assert.ok(await page.isHidden("#budgets"));
+  assert.ok(await page.isHidden("#overview"));
   await setPreference(page,"#locale","es");
   await page.emulateMedia({reducedMotion:"no-preference"});
   console.log("Responsive menu, keyboard, reduced motion, languages and themes verified.");

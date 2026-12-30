@@ -1,3 +1,5 @@
+import {createGuideCenter} from "./help-center.js";
+import {createTour,openSection} from "./help-tour.js";
 import {extendAccess} from "./help-access.js";
 import {extendFees} from "./help-fees.js";
 import {extendCash} from "./help-cash.js";
@@ -89,7 +91,7 @@ const topics = {
     catalog: ["Primeros pasos · Cuenta, rubros y registro", [
       "En tu hogar crea una cuenta de dinero para cada banco o billetera. Escribe Banco principal, elige Cuenta de dinero (banco o efectivo) y pulsa Crear cuenta o rubro. Sirve para pagar y cobrar.",
       "En el mismo formulario crea Internet como Rubro de egreso o Sueldo como Rubro de ingreso. También puedes marcar Sugerencias de rubros y pulsar Añadir seleccionados. No necesitas crear otro proyecto.",
-      "Vuelve a Primeros pasos y pulsa Registrar gasto o Registrar ingreso. Selecciona cuenta, rubro y método. Escribe el monto, revisa la fecha y pulsa Registrar. Toca ? para ver ejemplos."
+      "En Registrar movimiento elige Egreso o Ingreso. Selecciona cuenta, rubro y método. Escribe el monto, revisa la fecha y pulsa Registrar. Toca ? para ver ejemplos."
     ]],
     recover: ["Ayudar a recuperar el acceso", ["Confirma la identidad de la persona y revisa los dispositivos. Bloquea el equipo perdido.", "Genera un enlace de reemplazo para su usuario y entrégalo en privado. Nunca pidas su contraseña ni sus códigos."]],
     guide:"Iniciar recorrido", next:"Siguiente", back:"Anterior", finish:"Finalizar", exit:"Salir de la guía",
@@ -275,7 +277,7 @@ const topics = {
     catalog: ["Getting started · Account, categories and first entry", [
       "In your household, create one money account per bank or wallet. Enter Main bank, choose the bank or cash type and create the account. Use it to pay and receive.",
       "Use the same form to add Internet as an expense category or Salary as income. You can also pick suggested categories. You do not need another project.",
-      "Return to Getting started and choose Record expense or Record income. Choose the account, category and payment method. Enter the amount, check the date and save. Tap ? for examples."
+      "Under Record transaction, choose Expense or Income. Choose the account, category and payment method. Enter the amount, check the date and save. Tap ? for examples."
     ]],
     recover: ["Help someone recover access", ["Verify their identity and review the devices. Block the lost device.", "Generate a replacement link and share it privately. Never request passwords or codes."]],
     guide:"Start tour", next:"Next", back:"Previous", finish:"Finish", exit:"Exit tour",
@@ -380,6 +382,9 @@ const topics = {
 const fiscalTopics=["fiscalProfile","fiscalPeriod","filings"];
 const invoiceTopics=["deliveries","matches"];
 const destinations = {
+  familyInvite:"#invite-panel", platform:"#platform-panel", diagnostics:"#diagnostic-log",
+  daily:"#daily-home",history:"#entries", editCatalog:"#catalog-panel", notices:"#notice-panel",
+
   charts:"#report-panel", fees:"#fees", offline:"#install-panel", sync:"#install-panel",
   supervision:"#supervision", supervisors:"#supervisor-management",
   shortcuts:"#dashboard-shortcuts",
@@ -415,29 +420,15 @@ export function createHelp(locale) {
   search.setAttribute("aria-controls",list.id);
   label.append(caption,search);
   list.before(intro,label,status);
-  const normalize=text=>text.normalize("NFD").replace(/\p{M}/gu,"").trim().toLowerCase();
-  function filter(){
-    const terms=normalize(search.value).split(/\s+/);
-    let count=0;
-    for(const item of list.children){
-      const content=normalize(item.querySelector("summary").textContent+" "+item.querySelector("ol").textContent);
-      item.hidden=!terms.every(term=>content.includes(term));
-      if(!item.hidden) count++;
-    }
-    status.textContent=!search.value.trim()?"":count?(locale()==="es"?"Temas encontrados: ":"Matching topics: ")+count:
-      (locale()==="es"?"No hay coincidencias. Prueba con otra palabra.":"No matches. Try another word.");
-  }
-  search.addEventListener("input",filter);
-  function resetSearch(){search.value="";filter();}
+  const tour=createTour({locale,panel,status,destinations});
+  const {start,stop}=tour;
+  const center=createGuideCenter({list,panel,status,label,search,locale,openSection,start});
   begin.addEventListener("click",()=>{
-    if(panel.hidden || welcome.hidden) return;
-    panel.open=true;
-    resetSearch();
-    panel.querySelector("summary").focus();
-    panel.scrollIntoView({block:"start"});
+    if(panel.hidden || welcome.hidden || !openSection(panel))return;
+    center.reset(true);
   });
-  panel.addEventListener("toggle",()=>{if(!panel.open) resetSearch();});
-  let role;
+  panel.addEventListener("toggle",()=>{if(!panel.open&&!tour.active())center.reset();});
+  let role,selectedRole,workspace;
   let kind;
   let renderedKey;
   let rights;
@@ -447,69 +438,14 @@ export function createHelp(locale) {
     renderedKey=undefined;
     render();
   });
-  const guide = document.createElement("aside");
-  guide.id = "guided-tour";
-  guide.tabIndex = -1;
-  guide.setAttribute("aria-labelledby","tour-heading");
-  function stop() {
-    guide.remove();
-    guide.replaceChildren();
-  }
-  function start(target, source, title, steps, words) {
-    stop();
-    if (!target || target.closest("[hidden]")) {
-      status.textContent = words.unavailable;
-      return;
-    }
-    status.textContent = "";
-    for (let parent=target.parentElement;parent;parent=parent.parentElement) {
-      if (parent.tagName==="DETAILS") parent.open=true;
-    }
-    if (target.tagName==="DETAILS") {
-      target.open = true;
-      target.querySelector("summary").after(guide);
-    } else target.before(guide);
-    guide.lang=locale();
-    const exit = () => {
-      stop();
-      if(source.isConnected) source.focus();
-      else target.querySelector("summary")?.focus();
-    };
-    guide.onkeydown = event => {
-      if (event.key==="Escape") { event.preventDefault(); exit(); }
-    };
-    function step(index) {
-      const heading = document.createElement("strong");
-      heading.id = "tour-heading";
-      heading.textContent = title+" · "+(index+1)+" / "+steps.length;
-      const description = document.createElement("div");
-      description.textContent = steps[index];
-      description.id = "tour-description";
-      guide.setAttribute("aria-describedby",description.id);
-      guide.replaceChildren(heading,description);
-      function action(label,fn) {
-        const control = document.createElement("button");
-        control.type = "button";
-        control.textContent = label;
-        control.onclick = fn;
-        guide.append(control);
-      }
-      if (index) action(words.back,()=>step(index-1));
-      if (index+1<steps.length) action(words.next,()=>step(index+1));
-      else action(words.finish,exit);
-      action(words.exit,exit);
-      guide.focus({preventScroll:true});
-      guide.scrollIntoView({block:"start"});
-    }
-    step(0);
-  }
-
   const updateCompanion = companion(locale,destinations,start);
   function syncWelcome(){ begin.hidden=!role || welcome.hidden; }
   new MutationObserver(syncWelcome).observe(welcome,{attributes:true,attributeFilter:["hidden"]});
   // Keep the restore control close to the instructions when the guide is hidden.
   label.before(document.getElementById("companion-reset"));
   function render() {
+    const platform=!document.getElementById("platform-panel").closest("[hidden]");
+    role=selectedRole || (platform?"platform":undefined);
     const words = {...topics[locale()]};
     const es=locale()==="es";
     if (role==="cashier" && rights && rights.income!==rights.expense) {
@@ -526,8 +462,8 @@ export function createHelp(locale) {
           "Purchase before setup? In Transactions → Add existing card plan select Original purchase date. If starting today, keep today as the opening date. Copy only the outstanding balance and prior installment count. Saving debt does not withdraw money."),
         step("Comprueba el vencimiento de la primera cuota sin pagar. Puede ser una fecha pasada. El día de corte y el día límite sugieren las fechas. Revisa el calendario con el banco. No repitas esas cuotas en Por cobrar y pagar.",
           "Check the first unpaid due date, even if overdue. Dates use the statement and payment days. Compare with your bank. Do not repeat these installments under Receivables and payables."),
-        step("En Inicio, abre Compromisos para ver el pendiente mensual del espacio y los avisos de atraso o vencimiento en 7 días. Solo después de pagar al banco usa Registrar pago realizado. Revisa el método y la cuenta y pulsa Confirmar registro.",
-          "In Home, open Commitments to see the monthly amount for this workspace, overdue items and payments due within 7 days. Only after paying the bank, use Record completed payment. Review the method and account and confirm."),
+        step("En Menú → Inicio → Balance del período, abre Compromisos para ver el pendiente mensual del espacio y los avisos de atraso o vencimiento en 7 días. Solo después de pagar al banco usa Registrar pago realizado. Revisa el método y la cuenta y pulsa Confirmar registro.",
+          "Go to Menu → Home → Period balance and open Commitments to see the monthly amount for this workspace, overdue items and payments due within 7 days. Only after paying the bank, use Record completed payment. Review the method and account and confirm."),
         step("¿Ya estás pagando? Guarda el contrato con el capital original o el cupo. En Movimientos elige Registrar préstamo en curso o Añadir diferido anterior. Registra cada diferido de la tarjeta por separado.",
           "Already making payments? Save the original loan principal or card limit. Open Transactions and choose Add existing loan balance or Add existing card plan. Enter each plan separately."),
         step("Si recibiste hoy todo el crédito, en Desembolso marca Programar cuotas mensuales. Escribe el número de cuotas, importe total de cada una y primer vencimiento. No añadas un saldo inicial por ese crédito.",
@@ -568,11 +504,12 @@ export function createHelp(locale) {
       ])];
     }
     const shortcuts=manager && visible("shortcuts");
-    const nextKey = [locale(), role, kind, visible("fees"), rights?.income,rights?.expense,rights?.cash, shortcuts, fiscal, ...localTax, ...billing, transactions,words.canPostFinance].join(":");
+    const nextKey = [locale(), role, kind, platform,visible("daily"),visible("notices"),visible("fees"), rights?.income,rights?.expense,rights?.cash, shortcuts, fiscal, ...localTax, ...billing, transactions,words.canPostFinance].join(":");
     if (renderedKey === nextKey) return;
-    // Opening the inbox loads its subpanels. Keep the introductory tour alive
-    // while their availability changes, but never across profile or locale changes.
-    if(!manager || guide.lang!==locale() || guide.parentElement?.id!=="invoice-inbox" || !visible("inbox")) stop();
+    // Dynamic controls (invoices, duties) may finish loading mid-tour.
+    // Retain an in-progress tour only while the profile and destination are allowed.
+    const active=tour.active();
+    if(active && (!role || active.guideLocale!==locale() || active.target.closest("[hidden]")))stop();
     renderedKey = nextKey;
     panel.hidden = !role;
     syncWelcome();
@@ -605,7 +542,43 @@ export function createHelp(locale) {
       "Select Expenses or Income. Depending on the data, see a pie, doughnut or bar chart. Select a category to see its entries.",
       "Choose Frequency to compare how often you spend and average amounts. Close the chart to return."]];
     extendCash(words,context);
-    const keys = role==="supervisor" ? ["supervision"] : role === "cashier" ? (rights?.cash ?
+    words.familyInvite=es?["Invitar a mi pareja o a un familiar",[
+      "Verifica la familia en Inicio. Elige Administración para compartir la gestión, o Lectura para consultar. Caja de este proyecto es para personal.",
+      "Genera el enlace de ocho días y compártelo en privado. La otra persona configura su usuario, contraseña y autenticador.",
+      "En Enlaces pendientes puedes cancelar una invitación sin usar. Si ya se aceptó, comprueba Miembros de la familia."
+    ]]:["Invite my partner or a family member",[
+      "Check the household in Home. Choose Administration to share management or Read only to allow viewing. Project cashier is for staff.",
+      "Generate the eight-day link and share it privately. The other person sets up their username, password and authenticator.",
+      "Cancel unused invitations under Pending links. For accepted invitations, check Family members."
+    ]];
+    words.platform=es?["Invitar y administrar familias",[
+      "Para abrir un hogar independiente utiliza el código actual de tu autenticador. Nunca lo envíes a la persona invitada.",
+      "Genera el enlace y compártelo en privado. Dura ocho días. Para otra persona del mismo hogar usa Invitar desde ese hogar.",
+      "En Familias registradas consulta integrantes y accesos. Comprueba la familia antes de cambiar permisos o retirar acceso.",
+      "En Consumo de Cloudflare pulsa Consultar consumo. La medición es una estimación con retraso."
+    ]]:["Invite and manage households",[
+      "To create a separate household, enter the current code from your authenticator. Never share the code with the invitee.",
+      "Generate a link and share it privately. It lasts eight days. To add someone to an existing home, use Invite in that household.",
+      "Check members and permissions under Registered families. Verify the household before changing access.",
+      "Use Check usage in Cloudflare usage. The measurement is a delayed estimate."
+    ]];
+    words.diagnostics=es?["Revisar un error de la aplicación",[
+      "Revisa la hora y el código del error. Si falló un registro, comprueba si ya aparece en el diario antes de repetirlo.",
+      "Si necesitas ayuda, comparte únicamente el código de error. Evita incluir notas, importes, claves o datos personales."
+    ]]:["Review an app error",[
+      "Check the time and error code. If an entry failed, check whether it is already recorded before trying again.",
+      "Share only the error code when requesting support. Omit amounts, notes, credentials and personal information."
+    ]];
+    words.history=es?["Ver los últimos movimientos",[
+      "Comprueba en Inicio el espacio que quieres revisar. En el diario compara fecha, importe y rubro.",
+      "Usa Ver más movimientos si aparece. Para revisar otro período ve a Análisis y selecciona Informe por rubro."
+    ]]:["Review recent transactions",[
+      "Check the selected workspace in Home. Compare date, amount and category in your journal.",
+      "Use Show more transactions when available. To review another period go to Analysis and select Category report."
+    ]];
+    words.notices=es?["Consultar avisos del espacio",["Revisa los cambios del espacio y sus fechas. Comprueba el asiento antes de corregirlo."]]:
+      ["Review workspace notices",["Check changes and their dates in this workspace. Review entries before correcting them."]];
+    let keys = role==="supervisor" ? ["supervision"] : role === "cashier" ? (rights?.cash ?
       [...(rights.income||rights.expense?["entry"]:[]),"activity","close","cut"] : []) :
       ["owner", "administrator"].includes(role) ?
         [...(role==="owner"?["family"]:[]), "project", "entry", "activity", "close", "cut", ...(kind === "project" ? ["invite","team"] : []), "budgets", "savings", "obligations", "outlook", "contracts", "finance", "inventory", "calendar", "suppliers", "small", "consolidated"] :
@@ -629,6 +602,37 @@ export function createHelp(locale) {
       words.recover=[words.recover[0],[hint,...words.recover[1]]];
     }
     if(shortcuts) keys.push("shortcuts");
+    if(role==="owner")keys.push("familyInvite");
+    if(manager || role==="reader"){
+      keys.push("history");
+      if(visible("notices"))keys.push("notices");
+    }
+    if((manager || role==="cashier" || role==="reader") && visible("daily")){
+      const cashier=role==="cashier";
+      keys.push("daily");
+      words.daily=es?[cashier?"Entender Mi jornada y el efectivo esperado":"Entender el resumen de hoy",[
+        "Inicio muestra el día del espacio elegido. Usa la flecha circular junto a la fecha para actualizarlo. Atrás vuelve a la pantalla anterior.",
+        cashier?"La apertura es todo el dinero contado al empezar. El efectivo esperado incluye el fondo y los movimientos en efectivo del cajón compartido. Un pago por tarjeta o transferencia no añade billetes.":
+          "El resultado del día resta los gastos a los ingresos. El dinero de apertura no es una venta. Para ver más días abre Ver período.",
+        cashier?"El gráfico y las atenciones cuentan tus registros confirmados. La caja compartida puede incluir a otras personas. Si aparece un aviso de datos parciales, revisa la libreta.":
+          "Las barras comparan ingresos y gastos de hoy. Consulta Ver todos para revisar el diario. Para examinar una categoría abre Menú → Gráficas.",
+        cashier?"Ver todos abre la libreta con caja, método de pago y nota. Si falta un cobro, revisa la sincronización antes de repetirlo.":
+          "Para cambiar de hogar o proyecto, pulsa Inicio y elige el espacio en la parte superior."
+      ]]:[cashier?"Read My shift and expected cash":"Read today’s overview",[
+        "Home follows the day in the selected workspace. Tap the circular arrow by the date to refresh it. Back returns to the previous screen.",
+        cashier?"Opening is the full amount counted at the start. Expected cash includes the float and cash movements in the shared drawer. Card and bank transfer payments do not add cash.":
+          "Net today subtracts expenses from income. The opening balance is not a sale. Select View period for more days.",
+        cashier?"The chart and visit count cover your confirmed records. The shared drawer can include other people. If results are partial, check the notebook.":
+          "The bars compare today’s income and expenses. View all opens the journal. Explore categories under Menu → Charts.",
+        cashier?"View all opens the notebook with the cash account, payment method and note. Check sync before repeating a payment.":
+          "To switch households or projects, tap Home and select the workspace at the top."
+      ]];
+    }
+    if(role==="platform")keys=["trusted","install"];
+    if(platform)keys.unshift("platform");
+    if(role && role!=="supervisor")keys.push("diagnostics");
+    if(!role)keys=[];
+    if(tour.active() && !keys.includes(tour.active().key))stop();
     const order=role==="supervisor"?["supervision","install","trusted"]:manager?["catalog","project","charts","fees","reception","notebook","invite","team","shortcuts","entry","install"]:
       role==="cashier"?["reception","notebook","entry","activity","close","cut","install"]:["charts","small","statement","calendar","install"];
     const rank=key=>order.includes(key)?order.indexOf(key):order.length;
@@ -636,22 +640,16 @@ export function createHelp(locale) {
     updateCompanion(words,keys,role);
     for(const a of document.querySelectorAll("[data-context-guide]"))a.remove();
     if(role) for(const key of keys){
-      if(!["charts","reception","notebook","suppliers","fees","install","trusted","recover","telegram","entry","activity","close","cut","team","invite","supervisors","offline","sync"].includes(key))continue;
+      // Only one local help link per destination. Never inject into controls or tables.
+      if(["daily","history","transactions","supervision","shortcuts","diagnostics"].includes(key))continue;
       const target=document.querySelector(destinations[key]);
-      if(!target)continue;
+      if(!target || target.querySelector(":scope > [data-context-guide]"))continue;
       const link=document.createElement("a");
       link.dataset.contextGuide=key;
       link.href="#workspace-help";
-      link.textContent=(es?"Guía · ":"Guide · ")+words[key][0];
-      link.onclick=event=>{
-        event.preventDefault();
-        const item=list.querySelector('[data-help-topic="'+key+'"]');
-        if(!item || panel.hidden)return;
-        resetSearch();
-        panel.open=item.open=true;
-        item.querySelector("summary").focus();
-        item.scrollIntoView({block:"start"});
-      };
+      link.textContent=es?"Ver guía paso a paso":"Step-by-step guide";
+      link.setAttribute("aria-label",link.textContent+" · "+words[key][0]);
+      link.onclick=event=>{event.preventDefault();center.reveal(key);};
       const summary=target.querySelector(":scope > summary");
       if(summary)summary.after(link);
       else target.prepend(link);
@@ -670,34 +668,26 @@ export function createHelp(locale) {
       button.type = "button";
       button.textContent = words.open;
       button.addEventListener("click", () => {
-        const target = document.querySelector(destinations[key]);
-        if (!target || target.closest("[hidden]")) {
-          status.textContent = words.unavailable;
-          return;
-        }
-        status.textContent = "";
-        for (let parent=target.parentElement;parent;parent=parent.parentElement) {
-          if (parent.tagName==="DETAILS") parent.open=true;
-        }
-        if (target.tagName === "DETAILS") {
-          target.open = true;
-          target.querySelector("summary").focus();
-        } else target.querySelector("input, select, button")?.focus();
+        const target=document.querySelector(destinations[key]);
+        if(!openSection(target)){status.textContent=words.unavailable;status.scrollIntoView({block:"center"});return;}
+        status.textContent="";
       });
       const walk = document.createElement("button");
       walk.type = "button";
       walk.textContent = words.guide;
-      walk.addEventListener("click",()=>start(document.querySelector(destinations[key]),walk,title,steps,words));
-      section.append(summary, instructions, button, walk);
+      walk.addEventListener("click",()=>start(document.querySelector(destinations[key]),walk,title,steps,words,key));
+      const actions = document.createElement("div");
+      actions.append(button,walk);
+      section.append(summary,actions,instructions);
       return section;
     }));
-    filter();
+    center.render(context,keys,words,destinations);
   }
 
   // These panels are created after help and change asynchronously within a workspace.
   queueMicrotask(()=>{
-    const observer=new MutationObserver(()=>{if(role) render();});
-    const conditional=["fees","shortcuts","fiscal",...fiscalTopics,"inbox",...invoiceTopics].map(key=>destinations[key]);
+    const observer=new MutationObserver(render);
+    const conditional=["daily","platform","notices","fees","shortcuts","fiscal",...fiscalTopics,"inbox",...invoiceTopics].map(key=>destinations[key]);
     for(const selector of [...conditional,"#manage-panel","#finance-contracts","#journal"]) {
       const section=document.querySelector(selector);
       if(section) observer.observe(section,{attributes:true,attributeFilter:["hidden"]});
@@ -713,10 +703,11 @@ export function createHelp(locale) {
     render,
     open(book) {
       renderedKey = undefined;
-      stop();
+      const sameBook=book && workspace && workspace.familyId===book.familyId && workspace.id===book.id && workspace.role===book.role;
+      if(!sameBook){stop();center.reset();}
+      workspace=book;
       rights = null;
-      search.value="";
-      role = book?.role;
+      role=selectedRole=book?.role;
       kind = book?.kind;
       if (!role) panel.open = false;
       status.textContent = "";

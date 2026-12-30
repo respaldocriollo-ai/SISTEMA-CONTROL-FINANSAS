@@ -1,3 +1,4 @@
+import {visitScreen, selectBook, assertUnavailable} from "./visit-screen.mjs";
 import {setPreference} from "./preference-control.mjs";
 import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
@@ -26,6 +27,7 @@ async function activateNewUser(issuer, username) {
     await page.click("#activation-confirm");
     await page.click("#activation-done");
     await page.locator("#books option").first().waitFor({ state:"attached" });
+    await page.locator("#install-welcome").waitFor();
     return page;
   } catch (error) {
     await page.close();
@@ -40,7 +42,7 @@ async function checkDelegation(owner,manager,username,fixture,loginStep) {
   let lastStep=loginStep;
   const ownerForm=owner.locator("#delegation-form");
   const managerForm=manager.locator("#device-recovery-form");
-  const toggle=page=>page.locator("#family-devices > summary");
+  const close=page=>page.locator("#family-devices > summary").click();
   const request=async(page,path,method,action)=>{
     const [response]=await Promise.all([
       page.waitForResponse(r=>r.request().method()===method && new URL(r.url()).pathname==="/api/v1/"+path),
@@ -62,11 +64,11 @@ async function checkDelegation(owner,manager,username,fixture,loginStep) {
     },code);
     await request(owner,"device-delegations","PUT",()=>ownerForm.locator("button").click());
   };
-  await toggle(owner).click();
+  await visitScreen(owner,"family-devices");
   await ownerForm.locator("select[name=username]").selectOption(username);
   await change();
   await ownerForm.getByRole("button",{name:"Retirar permiso",exact:true}).waitFor();
-  await toggle(manager).click();
+  await visitScreen(manager,"family-devices");
   const choices=managerForm.locator("select[name=username]");
   await choices.selectOption("piloto");
   assert.ok(await manager.locator("#delegation-form").isHidden());
@@ -75,15 +77,15 @@ async function checkDelegation(owner,manager,username,fixture,loginStep) {
   await link.waitFor();
   assert.ok(await link.evaluate(el=>el.readOnly && el.value.startsWith(location.origin+"/#device-recovery=") &&
     new URL(el.value).hash.length>"#device-recovery=".length));
-  await toggle(manager).click();
+  await close(manager);
   await change();
-  await request(manager,"device-delegations","GET",()=>toggle(manager).click());
+  await request(manager,"device-delegations","GET",()=>visitScreen(manager,"family-devices"));
   await manager.locator("#delegation-info").filter({hasText:"Ningún titular ha autorizado tu ayuda."}).waitFor();
   await managerForm.waitFor({state:"hidden"});
   assert.ok(await link.isHidden());
   assert.ok(await link.evaluate(el=>el.value===""));
-  await toggle(manager).click();
-  await toggle(owner).click();
+  await close(manager);
+  await close(owner);
   console.log("Owner delegation, administrator recovery link and revocation verified.");
 }
 
@@ -114,19 +116,19 @@ async function cancelPendingLink(page) {
 }
 
 export async function checkProjectInvitation(page,fixture,loginStep) {
-  await page.selectOption("#books","synthetic-family:synthetic-home");
-  await page.click("#invite-title");
+  await selectBook(page,"synthetic-family:synthetic-home");
+  await visitScreen(page,"invite-panel");
   await page.selectOption("#invite-form select", "administrator");
   await cancelPendingLink(page);
   const username="manager-"+crypto.randomUUID();
   const manager = await activateNewUser(page,username);
   try {
-    await manager.selectOption("#books","synthetic-family:synthetic-home");
-    assert.ok(await manager.isHidden("#invite-panel"));
+    await selectBook(manager,"synthetic-family:synthetic-home");
+    await assertUnavailable(manager,"invite-panel");
     await checkDelegation(page,manager,username,fixture,loginStep);
-    await manager.selectOption("#books","synthetic-family:synthetic-shop");
-    assert.ok(await manager.isVisible("#cashier-access"));
-    await manager.click("#invite-title");
+    await selectBook(manager,"synthetic-family:synthetic-shop");
+    await visitScreen(manager,"cashier-access");
+    await visitScreen(manager,"invite-panel");
     assert.equal(await manager.inputValue("#invite-form select"), "cashier");
     assert.equal(await manager.locator("#invite-form option:enabled").count(), 1);
     await manager.check('#invite-accounts [value="shop-cash"]');
@@ -136,18 +138,18 @@ export async function checkProjectInvitation(page,fixture,loginStep) {
     try {
       assert.equal(await employee.locator("#books option").count(), 1);
       assert.equal(await employee.inputValue("#books"), "synthetic-family:synthetic-shop");
-      assert.ok(await employee.isHidden("#invite-panel"));
-      assert.ok(await employee.isHidden("#overview"));
+      await assertUnavailable(employee,"invite-panel");
+      await assertUnavailable(employee,"overview");
       assert.equal(await employee.locator("#recent-entries li").count(),0);
-      assert.ok(await employee.isHidden("#cashier-access"));
+      await assertUnavailable(employee,"cashier-access");
       await employee.locator("#install-welcome").waitFor();
       await employee.click("#install-title");
       await employee.click("#quick-install");
       await employee.locator("#install-help").waitFor();
       assert.equal(await employee.getAttribute("#stable-login-link","href"),"/");
-      assert.ok(await employee.isHidden("#platform-panel"));
+      await assertUnavailable(employee,"platform-panel");
       await employee.click("#install-title");
-      await employee.locator("#entry").waitFor();
+      await visitScreen(employee,"entry");
       assert.equal(await employee.inputValue("#entry [name=kind]"),"income");
       assert.equal(await employee.locator("#entry [name=kind] option:enabled").count(),1);
       assert.equal(await employee.inputValue("#entry [name=category]"),"shop-income");
@@ -161,12 +163,13 @@ export async function checkProjectInvitation(page,fixture,loginStep) {
       assert.doesNotMatch(topics, /Dar acceso a una asistente|Crear un proyecto/);
       await employee.click("#companion-toggle");
       await checkLateShift(employee,manager);
+      await visitScreen(manager,"invite-panel");
     } finally { await employee.close(); }
     await manager.uncheck('#invite-accounts [value="shop-income"]');
     assert.ok(await manager.isHidden("#invite-link"));
     assert.equal(await manager.inputValue("#invite-link"), "");
   } finally { await manager.close(); }
-  await page.click("#invite-title");
+  await visitScreen(page,"workspace-title");
   console.log("Family administrator activation, project invitation and isolated employee workspace verified.");
 }
 
@@ -174,9 +177,9 @@ export async function checkTeam(page,fixture,loginStep) {
   assert.equal(new URL(page.url()).hostname,"127.0.0.1");
   await checkProjectInvitation(page,fixture,loginStep);
   const team=page.locator("#cashier-access");
-  assert.ok(await team.isHidden());
-  await page.selectOption("#books","synthetic-family:synthetic-shop");
-  await team.locator("summary").click();
+  await assertUnavailable(page,"cashier-access");
+  await selectBook(page,"synthetic-family:synthetic-shop");
+  await visitScreen(page,"cashier-access");
   await team.locator("[name=username]").fill("caja-piloto");
   await team.locator('[value="shop-cash"]').check();
   await team.locator("form button").click();
@@ -195,8 +198,8 @@ export async function checkTeam(page,fixture,loginStep) {
   await user.getByText("Retirar acceso").click();
   await team.getByText("Acceso retirado.").waitFor();
   assert.ok(await user.isHidden());
-  await page.selectOption("#books","synthetic-family:synthetic-home");
-  assert.ok(await team.isHidden());
+  await selectBook(page,"synthetic-family:synthetic-home");
+  await assertUnavailable(page,"cashier-access");
   assert.doesNotMatch(await team.textContent(),/caja-piloto/);
   console.log("Owner grant, scope, confirmation, cancellation, revocation and book switch verified.");
 }
@@ -205,7 +208,7 @@ export async function checkFamily(page) {
   assert.equal(new URL(page.url()).hostname,"127.0.0.1");
   const panel=page.locator("#new-family");
   const count=await page.locator("#books option").count();
-  await panel.locator("summary").click();
+  await visitScreen(page,"new-family");
   await panel.locator('[name=familyName]').fill("Nuevo hogar independiente");
   await panel.locator('[name=currency]').selectOption("PEN");
   await panel.locator('[name=zone]').selectOption("America/Lima");
@@ -217,7 +220,7 @@ export async function checkFamily(page) {
   await page.waitForFunction(()=>document.querySelector("#books option:checked")?.textContent==="Nuevo hogar independiente · PEN" && !document.querySelector("#books").disabled);
   assert.equal(await page.locator("#books option").count(),count+1);
   assert.equal(await page.locator("#books option:checked").evaluate(el=>el.parentElement.label),"Nuevo hogar independiente");
-  assert.ok(await page.isHidden("#cashier-access"));
+  await assertUnavailable(page,"cashier-access");
   assert.equal(await page.locator("#entry [name=cash] option").count(),0);
   const devicePanel=page.locator("#devices-panel");
   assert.equal(await devicePanel.evaluate(el=>el.open),false);
@@ -230,7 +233,7 @@ export async function checkFamily(page) {
 
 async function checkLateShift(employee,manager){
   const form=employee.locator("#closure-form");
-  await employee.click("#closure-title");
+  await visitScreen(employee,"closure-panel");
   assert.ok(await employee.locator("#shift-history").isHidden());
   const field=name=>form.locator('[name="'+name+'"]');
   await field("account").selectOption({value:""});
@@ -250,13 +253,13 @@ async function checkLateShift(employee,manager){
   await checkReceiptFiles(employee,employee.locator("#closure-files"));
   await manager.uncheck('#invite-accounts [value="shop-income"]');
   const feed=manager.waitForResponse(r=>r.url().includes("/notifications?") && r.url().includes("synthetic-shop"));
-  await manager.selectOption("#books","synthetic-family:synthetic-home");
-  await manager.selectOption("#books","synthetic-family:synthetic-shop");
+  await selectBook(manager,"synthetic-family:synthetic-home");
+  await selectBook(manager,"synthetic-family:synthetic-shop");
   const response=await feed;
   assert.equal(response.status(),200);
   assert.doesNotMatch(await response.text(),/Nota interna de turno/);
   const row=manager.locator("#notices li").filter({hasText:"Cierre de ensayo tardío"}).first();
-  await manager.click("#notice-title");
+  await visitScreen(manager,"notice-panel");
   await row.getByRole("button").click();
   const shifts=manager.locator("#shift-history");
   await shifts.locator("[data-receipt=pdf]").waitFor();

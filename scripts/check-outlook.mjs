@@ -1,3 +1,4 @@
+import {visitScreen} from "./visit-screen.mjs";
 import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
 import {analyzeOutlook} from "../public/outlook.js";
@@ -26,7 +27,7 @@ export async function checkOutlook(page,today) {
   const select = panel.locator("select");
   const active = loc=>loc.evaluate(el=>el===document.activeElement);
   const state = key=>panel.locator('[data-capacity="'+key+'"]');
-  await toggle.click();
+  await visitScreen(page,"outlook");
   await state("negative").waitFor();
   await panel.getByText("Revisar obligaciones",{exact:true}).click();
   const obligations = page.locator("#obligations");
@@ -45,7 +46,7 @@ export async function checkOutlook(page,today) {
   await form.locator(":scope > button").click();
   await obligations.getByText(/Saldo al corte después.*75,00/).waitFor();
   assert.ok(await panel.evaluate(el=>!el.open));
-  await toggle.click();
+  await visitScreen(page,"outlook");
   await state("short").waitFor();
   assert.match(await state("short").innerText(),/37,34/);
   assert.match(await panel.locator(".outlook-payable").innerText(),/Tarjetas\s+25,00/);
@@ -70,7 +71,7 @@ export async function checkOutlook(page,today) {
   await card.locator("textarea:visible").fill("Fin de la prueba");
   await card.locator("button:visible").click();
   await card.waitFor({state:"hidden"});
-  await toggle.click();
+  await visitScreen(page,"outlook");
   await state("negative").waitFor();
 
   // Intercept only the next local read for each fallback, then restore real data.

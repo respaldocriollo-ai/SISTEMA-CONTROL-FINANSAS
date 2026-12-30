@@ -1,10 +1,10 @@
+import {visitScreen, selectBook} from "./visit-screen.mjs";
 import assert from "node:assert/strict";
 export async function checkImportRefresh(page,today) {
   assert.equal(new URL(page.url()).hostname,"127.0.0.1");
-  await page.selectOption("#books","synthetic-family:synthetic-shop");
+  await selectBook(page,"synthetic-family:synthetic-shop");
   await page.waitForFunction(()=>document.querySelector("#net-total").textContent.includes("0,00"));
-  const panel=page.locator("#history-import-panel");
-  if(!await panel.evaluate(el=>el.open)) await panel.locator(":scope > summary").click();
+  await visitScreen(page,"history-import-panel");
   const previous=new Date(Date.parse(today)-86400000).toISOString().slice(0,10);
   const upload=async amount=>{
     const csv="date;kind;amount;currency;cash_account;category;payment_method;note;late_reason\n"+
@@ -24,7 +24,7 @@ export async function checkImportRefresh(page,today) {
   try {
     assert.ok(await page.isDisabled("#import-file"));
     assert.doesNotMatch(await page.innerText("#import-status"),/Se importaron/);
-    assert.ok(await page.isHidden("#overview"));
+    assert.ok(await page.locator("#overview").evaluate(node=>node.hidden));
   } finally {respond();}
   await page.locator("#import-status").filter({hasText:"Se importaron"}).waitFor();
   assert.match(await page.innerText("#net-total"),/1,25/);
@@ -32,12 +32,13 @@ export async function checkImportRefresh(page,today) {
   await page.route(summary,r=>r.fulfill({status:503,json:{code:"TEMPORARY"}}),{times:1});
   await page.click("#import-confirm-button");
   await page.locator("#import-status").filter({hasText:"ya se importó"}).waitFor();
-  assert.ok(await page.isHidden("#overview"));
+  assert.ok(await page.locator("#overview").evaluate(node=>node.hidden));
   assert.ok(await page.isDisabled("#import-confirm-button"));
-  await page.selectOption("#books","synthetic-family:synthetic-home");
+  await selectBook(page,"synthetic-family:synthetic-home");
   assert.equal(await page.inputValue("#import-file"),"");
-  await page.selectOption("#books","synthetic-family:synthetic-shop");
+  await selectBook(page,"synthetic-family:synthetic-shop");
+  await visitScreen(page,"overview");
   await page.locator("#net-total").filter({hasText:/4,00/}).waitFor();
-  await page.selectOption("#books","synthetic-family:synthetic-home");
+  await selectBook(page,"synthetic-family:synthetic-home");
   console.log("Import success waits for refreshed totals. A failed read preserves the committed expense and the file resets on book change.");
 }

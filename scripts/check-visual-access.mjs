@@ -1,5 +1,6 @@
 // Run with node scripts/check-visual-access.mjs. Exercise the real shell
 // with a synthetic workspace, no login, live credentials, database or network.
+import {visitScreen} from "./visit-screen.mjs";
 import {setPreference} from "./preference-control.mjs";
 import {createRequire} from "node:module";
 import {readFileSync} from "node:fs";
@@ -58,52 +59,63 @@ try{
   });
   await page.goto("http://127.0.0.1/");
   const cashier=page.locator("#cashier-access");
+  const screens=["workspace-title","overview","invite-panel","family-devices","cashier-access"];
+  await visitScreen(page,"cashier-access");
   await cashier.locator("li button").first().waitFor();
   await page.emulateMedia({reducedMotion:"reduce"});
   for(const theme of ["porcelain","forest","ocean","ink"]){
     await setPreference(page,"#appearance",theme);
-    const measurements=await page.evaluate(()=>{
-      const lum=rgb=>{
-        const [r,g,b]=rgb.match(/\d+/g).slice(0,3).map(n=>Number(n)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
-        return r*.2126+g*.7152+b*.0722;
-      };
-      const ratio=(a,b)=>Math.round(100*(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05))/100;
-      const background=el=>{
-        while(el && getComputedStyle(el).backgroundColor==="rgba(0, 0, 0, 0)") el=el.parentElement;
-        return getComputedStyle(el).backgroundColor;
-      };
-      const target=document.querySelector(".shortcut-links button");
-      target.focus();
-      const style=getComputedStyle(target);
-      const details=Array.from(document.querySelectorAll("#overview *,#invite-panel *,#cashier-access *,#family-devices *,#books,#quick-entry"))
-        .filter(el=>el.offsetWidth && Array.from(el.childNodes).some(ch=>ch.nodeType===3 && ch.textContent.trim()));
-      const checkbox=document.querySelector("#invite-accounts input");
-      return {
-        text:Math.min(...details.map(el=>ratio(getComputedStyle(el).color,background(el)))),
-        font:Math.min(...details.map(el=>parseFloat(getComputedStyle(el).fontSize))),
-        border:ratio(style.borderColor,background(target.parentElement)),
-        focus:ratio(style.outlineColor,background(target.parentElement)),
-        checkbox:Math.round(checkbox.getBoundingClientRect().width),
-        height:Math.min(...Array.from(document.querySelectorAll("#invite-accounts label,#cashier-access .checkbox,#dashboard-shortcuts button,#quick-entry"))
-           .filter(el=>el.offsetWidth).map(el=>el.offsetHeight)),
-        reduced:style.transitionDuration==="0s" && getComputedStyle(document.querySelector("#cashier-access form")).animationName==="none",
-      };
-    });
-    console.log(theme,JSON.stringify(measurements));
-    assert.ok(measurements.text>=4.5 && measurements.border>=3 && measurements.focus>=3,theme);
-    assert.ok(measurements.font>=18 && measurements.checkbox>=24 && measurements.height>=44,theme);
-    assert.equal(measurements.reduced,true);
+    for(const id of screens){
+      await visitScreen(page,id);
+      const measurements=await page.evaluate(()=>{
+        const lum=rgb=>{
+          const [r,g,b]=rgb.match(/\d+/g).slice(0,3).map(n=>Number(n)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
+          return r*.2126+g*.7152+b*.0722;
+        };
+        const ratio=(a,b)=>Math.round(100*(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05))/100;
+        const background=el=>{
+          while(el && getComputedStyle(el).backgroundColor==="rgba(0, 0, 0, 0)") el=el.parentElement;
+          return getComputedStyle(el).backgroundColor;
+        };
+        const target=document.querySelector(".shortcut-links button");
+        const atHome=document.body.dataset.screen==="workspace-title";
+        if(atHome)target.focus();
+        const style=getComputedStyle(target);
+        const details=Array.from(document.querySelectorAll("#overview *,#invite-panel *,#cashier-access *,#family-devices *,#books,#quick-entry"))
+          .filter(el=>el.offsetWidth && Array.from(el.childNodes).some(ch=>ch.nodeType===3 && ch.textContent.trim()));
+        const checkbox=document.querySelector("#invite-accounts input");
+        return {
+          text:Math.min(...details.map(el=>ratio(getComputedStyle(el).color,background(el)))),
+          font:Math.min(...details.map(el=>parseFloat(getComputedStyle(el).fontSize))),
+          border:atHome && ratio(style.borderColor,background(target.parentElement)),
+          focus:atHome && ratio(style.outlineColor,background(target.parentElement)),
+          checkbox:Math.round(checkbox.getBoundingClientRect().width),
+          height:Math.min(...Array.from(document.querySelectorAll("#screen-bar button,#invite-accounts label,#cashier-access .checkbox,#dashboard-shortcuts button,#quick-entry"))
+             .filter(el=>el.offsetWidth).map(el=>el.offsetHeight)),
+          reduced:style.transitionDuration==="0s" && getComputedStyle(document.querySelector("#cashier-access form")).animationName==="none",
+        };
+      });
+      console.log(theme,id,JSON.stringify(measurements));
+      assert.ok([measurements.text,measurements.font,measurements.height].every(Number.isFinite),theme+" measurements on "+id);
+      assert.ok(measurements.text>=4.5 && measurements.font>=18 && measurements.height>=44,theme+" "+id);
+      if(id==="workspace-title")assert.ok(measurements.border>=3 && measurements.focus>=3,theme);
+      if(id==="invite-panel")assert.ok(measurements.checkbox>=24,theme);
+      assert.equal(measurements.reduced,true);
+    }
   }
   for(const size of ["normal","large","larger"]){
     await setPreference(page,"#text-size",size);
     for(const [width,height] of [[320,640],[390,844],[780,360],[1024,768],[1440,900]]){
       await page.setViewportSize({width,height});
-      const wide=await page.evaluate(()=>({
-        overflow:document.documentElement.scrollWidth-innerWidth,
-        out:[...document.querySelectorAll("#invite-panel *,#cashier-access *,#family-devices *,#overview *")]
-          .filter(e=>e.offsetWidth && e.getBoundingClientRect().right>innerWidth+1).map(e=>e.id||e.tagName).slice(0,7)
-      }));
-      assert.deepEqual(wide,{overflow:0,out:[]},size+" "+width);
+      for(const id of screens){
+        await visitScreen(page,id);
+        const wide=await page.evaluate(()=>({
+          overflow:document.documentElement.scrollWidth-innerWidth,
+          out:[...document.querySelectorAll("#invite-panel *,#cashier-access *,#family-devices *,#overview *")]
+            .filter(e=>e.offsetWidth && e.getBoundingClientRect().right>innerWidth+1).map(e=>e.id||e.tagName).slice(0,7)
+        }));
+        assert.deepEqual(wide,{overflow:0,out:[]},id+" "+size+" "+width);
+      }
     }
   }
   // Resize can complete asynchronously between focus and a keystroke.

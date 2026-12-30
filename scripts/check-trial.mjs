@@ -1,10 +1,10 @@
+import {visitScreen} from "./visit-screen.mjs";
 import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 
 export async function checkTrialBalance(page,today) {
-  const panel=page.locator("#trial-balance");
-  await panel.locator("summary").click();
+  const panel=await visitScreen(page,"trial-balance");
   await panel.locator("[name=from]").fill(today);
   await panel.locator("[name=to]").fill(today);
   await panel.locator("form button").click();
@@ -32,8 +32,7 @@ export async function checkTrialBalance(page,today) {
 }
 
 export async function checkAccountStatement(page,today){
-  const panel=page.locator("#account-statement");
-  await panel.locator("summary").click();
+  const panel=await visitScreen(page,"account-statement");
   await panel.locator("[name=account]").selectOption({label:"Efectivo"});
   await panel.locator("[name=from]").fill(today);
   await panel.locator("[name=to]").fill(today);

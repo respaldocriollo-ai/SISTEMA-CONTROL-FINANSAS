@@ -1,3 +1,4 @@
+import {createDailyHome} from "./daily-home.js";
 import {createCashNotebook} from "./cash-notebook.js";
 import {createReception} from "./reception.js";
 import {appendChange} from "./change-credit.js";
@@ -346,17 +347,22 @@ function entryError(code) {
   }
 }
 
-export function createJournal(locale,hasPending=()=>false,steps) {
+export function createJournal(locale,hasPending=()=>false,steps,session) {
   const cashActivity = createCashActivity(locale);
   const fees = createFees(locale);
   const cashCut = createCashCut(locale);
   const pane = document.querySelector("#journal");
+  function routed(target){
+    return !document.dispatchEvent(new CustomEvent("open-screen",{cancelable:true,detail:{target}}));
+  }
   document.querySelector("#recent-open").addEventListener("click", () => {
     const list = document.querySelector("#entries");
+    if(routed(list))return;
     list.focus({ preventScroll:true });
     list.scrollIntoView({ block:"start" });
   });
   document.querySelector("#overview-report").addEventListener("click", () => {
+    if(routed(reportPanel))return;
     reportPanel.open = true;
     reportPanel.querySelector("summary").focus({ preventScroll:true });
     reportPanel.scrollIntoView({ block:"start" });
@@ -386,6 +392,15 @@ export function createJournal(locale,hasPending=()=>false,steps) {
   document.querySelector("#entry-button").before(cashReview);
   const quick = createCashierQuick(form, locale, parseAmount, formatAmount);
   const drawer = createReception({locale,route,parseAmount,formatAmount,hasPending,form});
+  const daily=createDailyHome({locale,route,formatAmount,dayInZone,hasPending,session,drawer,
+    reconcile(date,rows){
+      // Compare like-for-like first pages, including any reversal made by another operator.
+      const existing=entries.filter(item=>item.effectiveDate===date);
+      if(filter.to===date && Math.min(existing.length,50)===rows.length &&
+        rows.every((row,i)=>row.id===existing[i].id && row.reversedByEntryId===existing[i].reversedByEntryId))return;
+      return sync(session?.(),true,true);
+    },
+    methodName:key=>copy[locale()][key]});
   const notebook=createCashNotebook({form,locale,route,formatAmount,dayInZone,hasPending,
     methodName:key=>copy[locale()][key]});
   let multipleCash = false;
@@ -442,6 +457,7 @@ export function createJournal(locale,hasPending=()=>false,steps) {
   const trial = createTrialBalance(locale,formatAmount,route);
   const obligations = createObligations(locale, parseAmount, formatAmount, route, () => { outlook.refresh(); agenda.refresh(); reminders.refresh(); });
   const agenda = createAgenda(locale, formatAmount, route, date => {
+    routed(reportPanel);
     reportPanel.open = true;
     reportForm.elements.from.value = date;
     reportForm.elements.to.value = date;
@@ -961,6 +977,7 @@ export function createJournal(locale,hasPending=()=>false,steps) {
     more.hidden = !next;
     form.hidden = book?.role === "reader" || !accounts.some(account => account.kind === "cash") ||
       !accounts.some(account => account.kind === "income" || account.kind === "expense");
+    daily.translate();
     drawer.translate();
     notebook.translate();
     quick.render(book, cashier ? dayInZone(book.timeZone) : null);
@@ -971,7 +988,7 @@ export function createJournal(locale,hasPending=()=>false,steps) {
   }
 
   async function refresh(opened, append = false) {
-    if (opened?.role === "cashier") return;
+    if (opened?.role === "cashier") {daily.update();return;}
     if (!append) { agenda.refresh(); budgets.refresh(); savings.refresh(); outlook.refresh(); obligations.refresh(); trial.refresh(); statement.refresh(); }
     refreshTurn++;
     const cursor = append ? next : null;
@@ -987,13 +1004,14 @@ export function createJournal(locale,hasPending=()=>false,steps) {
       totals = summary;
       if (feed) { notices = feed.notifications; drawer.inbox(feed.drawerReview); }
       entries = append ? [...entries, ...list.entries] : list.entries;
+      daily.update(entries,!append,!!list.nextCursor);
       next = list.nextCursor;
     } finally {
       more.disabled = false;
     }
   }
 
-  async function sync(session,force=false){
+  async function sync(session,force=false,fromHome=false){
     if(!book||!session||!filter||submitting||importBusy)return false;
     const opened=book,turn=refreshTurn;
     const to=dayInZone(book.timeZone);
@@ -1014,6 +1032,7 @@ export function createJournal(locale,hasPending=()=>false,steps) {
     const panel=document.querySelector("#sync-receipts");
     if(book.role==="cashier"){
       if(!Array.isArray(data.receipts))return false;
+      daily.sync(data.receipts,force);
       const ul=panel.querySelector("ul");
       panel.hidden=!data.receipts.length;
       panel.querySelector("summary").textContent=locale()==="es"?"Mis últimos registros confirmados":"My recent confirmed entries";
@@ -1040,6 +1059,7 @@ export function createJournal(locale,hasPending=()=>false,steps) {
     serverRevision=data.revision;
     totals=summary;
     entries=list.entries;
+    daily.update(entries,!fromHome,!!list.nextCursor);
     next=list.nextCursor;
     if(feed){notices=feed.notifications;drawer.inbox(feed.drawerReview);}
     if((changed&&known)||force) reminders.refresh(to);
@@ -1071,6 +1091,7 @@ export function createJournal(locale,hasPending=()=>false,steps) {
     obligations.open(book, localDate);
     trial.open(book, localDate);
     statement.open(book,localDate);
+    daily.open();
     notebook.open();
     drawer.open();
     cashActivity.open();
@@ -1154,7 +1175,7 @@ export function createJournal(locale,hasPending=()=>false,steps) {
       reconciliationForm.elements.periodStart.value = from;
       await Promise.all([refresh(opened), refreshTransfers(opened), refreshReconciliations(cash[0]?.id, opened),
         refreshImportHistory(opened)]);
-      if (opened===book)steps?.loaded(book,accounts,entries.length>0);
+      if (opened===book) {daily.open(opened,accounts,entries,!!next);steps?.loaded(book,accounts,entries.length>0);}
       if (opened === book && !accounts.length) message = "empty";
     } catch {
       if (opened === book) message = "error";

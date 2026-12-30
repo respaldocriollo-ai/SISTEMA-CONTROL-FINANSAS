@@ -163,7 +163,7 @@ const cashierAccess = createCashierAccess(() => locale.value);
 const help = createHelp(() => locale.value);
 const steps=firstRun(()=>locale.value,renderNavigation.visit);
 fieldHelp(()=>locale.value);
-const journal = createJournal(() => locale.value,offlinePending,steps);
+const journal = createJournal(() => locale.value,offlinePending,steps,()=>accessView?.split(".")[0]);
 const management = createManagement({
   locale: () => locale.value,
   refresh: async (book,accountChange=false) => {

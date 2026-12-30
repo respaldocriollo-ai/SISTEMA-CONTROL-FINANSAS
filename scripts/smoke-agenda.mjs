@@ -1,3 +1,4 @@
+import {visitScreen} from "./visit-screen.mjs";
 import {checkLoanSchedule} from "./check-loan-schedule.mjs";
 import {checkInvoiceInbox} from "./check-invoice-inbox.mjs";
 import {checkTrialBalance,checkAccountStatement} from "./check-trial.mjs";
@@ -45,8 +46,9 @@ try {
   const loginStep=Math.floor(Date.now()/30_000)+1;
   await page.locator("#login [name=code]").fill(await totpAt(Uint8Array.from(Buffer.from(fixture.totpHex, "hex")),loginStep));
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
-  await page.getByRole("heading", { name: "Tus espacios" }).waitFor();
+  await page.locator("#books").waitFor();
   await page.locator("#books").selectOption("synthetic-family:synthetic-home");
+  await visitScreen(page,"entry");
   await page.locator("#entry [name=cash]").selectOption({ label: "Efectivo" });
   await page.locator("#entry [name=category]").selectOption({ label: "Gastos" });
   if(process.env.FINANSAS_PLATFORM_TEST==="1"){
@@ -69,11 +71,14 @@ try {
   await checkNavigation(page);
   await checkInstall(page);
   await checkTelegramProfile(page);
+  await visitScreen(page,"entry");
   await page.locator("#entry [name=cash]").selectOption({label:"Efectivo"});
   await page.locator("#entry [name=category]").selectOption({label:"Gastos"});
   await checkCompanion(page);
-  await page.click("#workspace-help > summary");
-  const topic = page.locator("#workspace-help-topics details").filter({hasText:"Registrar un cobro o egreso"});
+  await visitScreen(page,"workspace-help");
+  await page.locator('[data-journey="directory"]').click();
+  const topic = page.locator('#workspace-help-topics [data-help-topic="entry"]');
+  assert.match(await topic.innerText(),/Registrar un cobro o egreso/);
   await topic.locator("summary").click();
   const walk = topic.getByText("Iniciar recorrido",{exact:true});
   await walk.click();
@@ -93,12 +98,18 @@ try {
   await tour.getByText("Finalizar",{exact:true}).click();
   assert.ok(await tour.isHidden());
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Guayaquil" }).format(new Date());
-  await page.click('#suppliers-panel summary');
+  await visitScreen(page,"suppliers-panel");
   await page.fill('#supplier-add input','Papel y tinta');
   await page.click('#supplier-add button');
   await page.getByText('Papel y tinta',{exact:true}).first().waitFor();
+  await visitScreen(page,"entry");
   await page.selectOption('#entry [name=supplier]',{label:'Papel y tinta'});
-  await page.click('#money-calendar summary');
+  const draftWarning=page.waitForEvent("dialog");
+  const leaveEntry=visitScreen(page,"money-calendar");
+  const warning=await draftWarning;
+  assert.match(warning.message(),/borrador/);
+  await warning.accept();
+  await leaveEntry;
   await page.locator('#calendar-content').waitFor();
   await page.selectOption('#calendar-add select','due');
   await page.fill('#calendar-add textarea','Revisar factura');
@@ -115,6 +126,8 @@ try {
   await page.getByText('Sin anotaciones este día.',{exact:true}).waitFor();
   await page.click('#calendar-today');
   await page.locator('#calendar-notes').getByText('Revisar factura',{exact:true}).waitFor();
+  await visitScreen(page,"entry");
+  assert.equal(await page.locator("#entry [name=supplier] option:checked").textContent(),"Papel y tinta");
   await page.check("#entry [name=mixed]");
   await page.selectOption("#entry [name=secondAccount]","test-cash");
   await page.selectOption("#entry [name=secondMethod]","credit_card");
@@ -124,11 +137,15 @@ try {
   await page.locator("#entry [name=note]").fill("Detalle exportado de prueba");
   await page.locator("#entry-button").click();
   await page.getByText("Movimiento guardado.", { exact: true }).waitFor();
+  await visitScreen(page,"overview");
   await page.locator("#net-total").filter({hasText:/12,34/}).waitFor();
   await page.locator("#recent-entries li").filter({hasText:/12,34/}).waitFor();
   assert.doesNotMatch(await page.innerText("#recent-entries"),/Detalle exportado de prueba|Papel y tinta/);
   await page.click("#recent-open");
-  assert.equal(await page.evaluate(()=>document.activeElement.id),"entries");
+  assert.equal(await page.evaluate(()=>document.activeElement.id),"screen-title");
+  assert.equal(await page.locator("body").getAttribute("data-screen"),"entries");
+  await page.locator("#entries").waitFor();
+  assert.ok(await page.isHidden("#overview"));
   // Open the current interval with a single top-level menu action.
   await page.click("#nav-toggle");
   const charts = page.getByRole("button",{name:"Gráficas",exact:true});
@@ -138,10 +155,11 @@ try {
   assert.ok(await page.isHidden("#navigation"));
   assert.match(await page.innerText(".analysis-content"),/12,34/);
   await page.click(".chart-close");
+  await visitScreen(page,"overview");
   await page.click("#overview-report");
   assert.ok(await page.locator("#report-panel").evaluate(el=>el.open));
   await page.locator("#report-panel > summary").click();
-  await page.click('#budgets summary');
+  await visitScreen(page,"budgets");
   const card=page.locator('.budget-items article').filter({hasText:"Gastos"}).first();
   await card.waitFor();
   await card.locator("input").fill("10,00");
@@ -167,7 +185,7 @@ try {
   await checkTrialBalance(page,today);
   await checkAccountStatement(page,today);
   await checkInvoiceInbox(page,today);
-  await page.click("#suppliers-panel > summary");
+  await visitScreen(page,"suppliers-panel");
   await page.click("#supplier-list button:first-child");
   await page.fill("#supplier-list input","Nuevo proveedor");
   await page.click("#supplier-list button:first-of-type");
@@ -175,7 +193,7 @@ try {
   await page.click("#supplier-list button:last-child");
   await page.getByText("Nuevo proveedor · Archivado",{exact:true}).waitFor();
   assert.equal(await page.locator("#supplier-picker option").count(),1);
-  await page.click("#money-calendar > summary");
+  await visitScreen(page,"money-calendar");
   await page.click("#calendar-report");
   await page.getByText("Informe actualizado.",{exact:true}).waitFor();
   assert.equal(await page.inputValue("#report-form [name=from]"),today);
@@ -239,7 +257,7 @@ try {
   assert.equal(await page.inputValue("#small-limit"),"");
   console.log("Outdated requests cannot restore exports after interval changes.");
   const diagnostics=page.locator("#diagnostic-log");
-  await diagnostics.locator("summary").click();
+  await visitScreen(page,"diagnostic-log");
   await diagnostics.locator("li").filter({hasText:/outlook.*503/}).waitFor();
   await page.evaluate(()=>{
     window.dispatchEvent(new ErrorEvent("error",{filename:location.origin+"/journal.js?secret=private",

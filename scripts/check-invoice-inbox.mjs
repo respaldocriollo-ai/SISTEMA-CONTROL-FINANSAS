@@ -1,3 +1,4 @@
+import {visitScreen} from "./visit-screen.mjs";
 import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
@@ -64,7 +65,7 @@ export async function checkInvoiceInbox(page,today,{isolatedProject=false}={}) {
   if (!isolatedProject) await page.route(addresses,mock);
   page.on("request",track);
   try {
-    await toggle.click();
+    await visitScreen(page,"invoice-inbox");
     if (!isolatedProject) {
       await action("manage").waitFor();
       assert.ok(await panel.locator(":scope > form").isHidden());

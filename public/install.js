@@ -1,3 +1,4 @@
+import {openScreen} from "./screens.js";
 import {registerStep} from "./install-register.js";
 // Display and copy the stable origin only, never the current URL or any invitation fragment.
 const words={
@@ -133,6 +134,7 @@ export function createInstallation(locale){
   }
   mode.addEventListener?.("change",render);
   quick.onclick=()=>{
+    if(!openScreen(panel))return;
     panel.open=true;
     panel.querySelector("summary").focus();
     panel.scrollIntoView({block:"nearest"});
@@ -179,6 +181,7 @@ export function createInstallation(locale){
     offer(){
       if(standalone()||choice==="installed")return;
       welcome.hidden=false;
+      if(!openScreen(panel))return;
       panel.open=true;
       panel.querySelector("summary").focus();
     }

@@ -1,3 +1,4 @@
+import {visitScreen} from "./visit-screen.mjs";
 import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
 
@@ -20,7 +21,7 @@ export async function checkFinanceEvents(page,today) {
     return {loan:loan.id,card:card.id};
   },today);
   const panel=page.locator("#finance-contracts"), events=panel.locator("#finance-events");
-  if(!await panel.evaluate(el=>el.open)) await panel.locator(":scope > summary").click();
+  await visitScreen(page,"finance-contracts");
   await panel.getByRole("button",{name:"Actualizar",exact:true}).click();
   const select=name=>panel.getByRole("button",{name:"Movimientos · "+name,exact:true}).click();
   const click=name=>events.getByRole("button",{name,exact:true}).click();

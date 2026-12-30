@@ -1,3 +1,4 @@
+import {visitScreen} from "./visit-screen.mjs";
 // Run only through node scripts/smoke-team-race-local.mjs --members
 import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
@@ -22,7 +23,7 @@ export async function checkMembers(origin,session,secret){
     });
     await page.goto(origin);
     const panel=page.locator("#family-members");
-    await page.click("#invite-panel > summary");
+    await visitScreen(page,"invite-panel");
     await panel.locator("summary").click();
     await panel.getByRole("button",{name:/Retirar acceso.*manager/}).click();
     assert.equal(await panel.locator("input").evaluate(el=>document.activeElement===el),true);

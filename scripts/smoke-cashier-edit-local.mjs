@@ -1,3 +1,4 @@
+import {visitScreen} from "./visit-screen.mjs";
 // Run only through node scripts/smoke-team-race-local.mjs --scope
 import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
@@ -21,7 +22,7 @@ export async function checkCashierEdit(origin,session,username){
     });
     await page.goto(origin);
     const panel=page.locator("#cashier-access");
-    await panel.locator("summary").click();
+    await visitScreen(page,"cashier-access");
     await panel.getByRole("button",{name:"Editar permisos"}).click();
     await panel.getByRole("button",{name:"Guardar cambios"}).click();
     await panel.getByText("La selección coincide con el permiso actual.").waitFor();
@@ -29,12 +30,12 @@ export async function checkCashierEdit(origin,session,username){
     await panel.getByRole("button",{name:"Editar permisos"}).click();
     await setPreference(page,"#locale","en");
     assert.ok((await panel.locator("h3").innerText()).includes(username));
-    await panel.locator('[value="cash"]').uncheck();
-    await panel.locator('[value="income"]').uncheck();
-    await panel.locator('[value="expense"]').check();
+    await panel.locator('input[type=checkbox][value="cash"]').uncheck();
+    await panel.locator('input[type=checkbox][value="income"]').uncheck();
+    await panel.locator('input[type=checkbox][value="expense"]').check();
     await panel.getByRole("button",{name:"Save changes"}).click();
     await panel.getByText("Select a cash account and a category, up to 20 choices.").waitFor();
-    await panel.locator('[value="private"]').check();
+    await panel.locator('input[type=checkbox][value="private"]').check();
     page.once("dialog",dialog=>dialog.accept());
     const [response]=await Promise.all([
       page.waitForResponse(r=>r.request().method()==="PUT" && new URL(r.url()).pathname.includes("/cashiers/")),

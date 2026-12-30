@@ -1,3 +1,4 @@
+import {openScreen} from "./screens.js";
 import {closureActions} from "./closure-export.js";
 const labels={
   es:{title:"Turnos del personal",day:"Fecha del turno",search:"Consultar turnos",previous:"Anterior",next:"Siguiente",
@@ -111,7 +112,7 @@ export function createShifts(parent,get,formatAmount,copy){
     },
     action(notice){
       return button(w.detail,()=>{
-        if(box.hidden) return;
+        if(box.hidden || !openScreen(parent)) return;
         parent.open=box.open=true;
         date.value=notice.effectiveDate;
         heading.focus();

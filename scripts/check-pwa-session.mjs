@@ -1,3 +1,4 @@
+import {visitScreen} from "./visit-screen.mjs";
 // Only invoked from the isolated smoke-pwa-session-local.sh fixture.
 import assert from "node:assert/strict";
 import {readFileSync,copyFileSync} from "node:fs";
@@ -56,7 +57,7 @@ try{
     }
     await page.reload();
     await page.locator("#books").selectOption("synthetic-family:synthetic-shop");
-    await page.locator("#cash-cut > summary").click();
+    await visitScreen(page,"cash-cut");
     await page.locator("#cash-cut-form button").click();
     await page.locator("#cash-cut-downloads").waitFor();
     await page.context().setOffline(true);

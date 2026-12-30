@@ -1,3 +1,4 @@
+import {visitScreen} from "./visit-screen.mjs";
 import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
@@ -47,7 +48,7 @@ export async function checkInventory(page,today) {
   const name = '=Té "verde"; en hojas';
   const stock = value=>exact(card,"Existencias · "+value+" kg").waitFor();
 
-  await toggle.click();
+  await visitScreen(page,"inventory");
   await exact(inventory,"Crear producto").click();
   await create.locator("[name=name]").fill(name);
   await create.locator("[name=sku]").fill("tec/01");

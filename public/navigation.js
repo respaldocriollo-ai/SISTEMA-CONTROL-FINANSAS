@@ -1,6 +1,7 @@
 import { createDashboardShortcuts } from "./dashboard-shortcuts.js";
+import {createScreens} from "./screens.js";
 const groups = [
-  ["home", ["workspace-title","entry","entries"]],
+  ["home", ["workspace-title","entry","entries","overview"]],
   ["records", ["reception","cash-notebook","money-calendar","cash-activity","transfer-panel","closure-panel","reconciliation-panel","suppliers-panel","invoice-inbox","inventory"]],
   ["analysis", ["report-panel","account-statement","trial-balance","cash-cut","fees","consolidation","budgets","savings","obligations","finance-contracts","loan-schedule","finance-preview","outlook","notice-panel"]],
   ["manage", ["manage-panel","catalog-panel","invite-panel","cashier-access","supervisor-management","new-family","platform-panel","history-import-panel","family-devices","devices-panel"]],
@@ -32,7 +33,7 @@ function groupIcon(key) {
 
 const text = {
   es: {
-    textSize:"Letra",normalText:"Normal",largeText:"Grande",largerText:"Muy grande",
+    back:"Atrás",overview:"Balance del período",textSize:"Letra",normalText:"Normal",largeText:"Grande",largerText:"Muy grande",
     charts:"Gráficas", menu:"Menú", close:"Cerrar menú", nav:"Navegación", "diagnostic-log":"Diagnóstico", home:"Inicio", records:"Registros",
     analysis:"Análisis", manage:"Gestión", support:"Ayuda y acceso", settings:"Configuración", theme:"Tema", porcelain:"Porcelana", forest:"Bosque",
     ocean:"Azul noche", ink:"Negro intenso", shortcut:"+ Registrar", "workspace-title":"Mis espacios",
@@ -46,7 +47,7 @@ const text = {
     "logout-button":"Ir al cierre de sesión",
   },
   en: {
-    textSize:"Text",normalText:"Standard",largeText:"Large",largerText:"Extra large",
+    back:"Back",overview:"Period balance",textSize:"Text",normalText:"Standard",largeText:"Large",largerText:"Extra large",
     charts:"Charts", menu:"Menu", close:"Close menu", nav:"Navigation", "diagnostic-log":"Diagnostics", home:"Home", records:"Records", analysis:"Analysis",
     manage:"Management", support:"Help and access", settings:"Settings", theme:"Theme", porcelain:"Porcelain", forest:"Forest", ocean:"Midnight blue",
     ink:"Deep black", shortcut:"+ Record", "workspace-title":"My spaces", reception:"Reception · open and close", "cash-notebook":"Cash movements", entry:"Record transaction",
@@ -135,7 +136,9 @@ export function createNavigation() {
   const reportPanel=get("report-panel");
   charts.addEventListener("click",()=>{
     if (!reportPanel || reportPanel.closest("[hidden]")) return;
-    visit(reportPanel);
+    if(!visit(reportPanel))return;
+    // Keep the report focused while it loads. Leaving the screen cancels auto-open.
+    reportPanel.querySelector("summary").focus({preventScroll:true});
     reportPanel.dispatchEvent(new Event("open-charts"));
   });
   nav.before(homeButton,charts);
@@ -154,16 +157,7 @@ export function createNavigation() {
       }
     }
   }
-  function foldPanels(target){
-    if(platform.matches)return;
-    for(const panel of workspace.querySelectorAll("details[open]")){
-      if(!panel.contains(target))panel.open=false;
-    }
-  }
-  function home(){
-    visit(get("workspace-title"));
-    window.scrollTo({top:0,behavior:"instant"});
-  }
+  function home(){visit(get("workspace-title"));}
   homeButton.addEventListener("click",home);
   function updateLayout() {
     toggle.setAttribute("aria-expanded",String(menu.open));
@@ -204,19 +198,8 @@ export function createNavigation() {
   }
 
   function visit(target) {
-    if (!target || target.closest("[hidden]")) return;
-    if (menu.matches(":modal")) setMenu(false);
-    foldPanels(target);
-    for (let parent=target;parent;parent=parent.parentElement) {
-      if (parent.tagName==="DETAILS") parent.open=true;
-    }
-    highlight(target.id);
-    const focus = target.tagName==="DETAILS" ? target.querySelector("summary") : target;
-    if (!focus.matches("button,summary,select,input")) focus.tabIndex=-1;
-    focus.focus({preventScroll:true});
-    target.scrollIntoView({block:"start",behavior:"instant"});
+    return screens.visit(target);
   }
-
   for (const [key,ids] of groups) {
     const section = document.createElement("details");
     const title = document.createElement("summary");
@@ -241,6 +224,9 @@ export function createNavigation() {
     nav.append(section);
   }
   const dashboard=createDashboardShortcuts(groups,visit,groupIcon);
+  const screens=createScreens(rows,highlight,()=>text[language]||text.es,()=>{
+    if(menu.matches(":modal")) setMenu(false);
+  });
   function syncAccess() {
     toggle.hidden = workspace.hidden;
     charts.hidden = !reportPanel || !!reportPanel.closest("[hidden]");
@@ -252,7 +238,7 @@ export function createNavigation() {
       link.hidden = !!target.closest("[hidden]") || (target.id==="entries" && !target.children.length);
     }
     for (const section of nav.children) section.hidden = !section.querySelector("button:not([hidden])");
-    if (rows.some(row=>row.target.id===active && row.link.hidden)) highlight("workspace-title");
+    screens.sync();
     syncLayout();
   }
   const observer = new MutationObserver(syncAccess);
@@ -260,16 +246,13 @@ export function createNavigation() {
   observer.observe(get("entries"),{childList:true});
   toggle.addEventListener("click",()=>setMenu(!menu.open));
   compactGroups();
-  close.addEventListener("click",()=>{
-    if(menu.matches(":modal"))return home();
-    setMenu(false);toggle.focus();
-  });
+  close.addEventListener("click",()=>{setMenu(false);toggle.focus({preventScroll:true});});
   menu.addEventListener("cancel",event=>{
-    if(menu.matches(":modal")){event.preventDefault();home();toggle.focus({preventScroll:true});}
+    if(menu.matches(":modal")){event.preventDefault();setMenu(false);toggle.focus({preventScroll:true});}
   });
   menu.addEventListener("close",updateLayout);
   menu.addEventListener("click",event=>{
-    if (menu.matches(":modal") && event.target===menu && event.clientX>menu.getBoundingClientRect().right) home();
+    if (menu.matches(":modal") && event.target===menu && event.clientX>menu.getBoundingClientRect().right) setMenu(false);
   });
   document.addEventListener("keydown",event=>{
     if (event.key==="Escape" && menu.open && !menu.matches(":modal") && menu.contains(document.activeElement)) {
@@ -279,24 +262,14 @@ export function createNavigation() {
   });
   platform.addEventListener("change",()=>{compactGroups();syncLayout();});
   shortcut.addEventListener("click",()=>visit(get("entry")));
-  get("books").addEventListener("change",()=>highlight("workspace-title"));
-  workspace.addEventListener("click",event=>{
-    const details = event.target.closest("summary")?.parentElement;
-    if(details && rows.some(row=>row.target===details)){
-      if(!details.open && !platform.matches && !details.parentElement.closest("details")){
-        const top=details.getBoundingClientRect().top;
-        foldPanels(details);
-        window.scrollBy({top:details.getBoundingClientRect().top-top,behavior:"instant"});
-      }
-      highlight(details.id);
-    }
-  });
+  get("books").addEventListener("change",()=>screens.reset());
   highlight(active);
   syncAccess();
   function renderNavigation(locale){
     if (language===locale) return;
     language=locale;
     const words = text[locale];
+    screens.sync();
     dashboard.sync(language,words);
     for (const node of document.querySelectorAll("[data-nav-label]")) node.textContent=words[node.dataset.navLabel];
     homeButton.textContent=locale==="es"?"Volver al inicio":"Back to home";

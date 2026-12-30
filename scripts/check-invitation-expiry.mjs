@@ -1,3 +1,4 @@
+import {visitScreen} from "./visit-screen.mjs";
 // Chromium, synthetic invites and local assets only. No network or real account.
 import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
@@ -42,7 +43,7 @@ try{
   page.on("pageerror",e=>errors.push(e.name));
   await page.clock.install({time:new Date(expiresAt-60000)});
   await page.goto(origin);
-  await page.click("#invite-title");
+  await visitScreen(page,"invite-panel");
   await page.click("#invite-button");
   const label=page.locator("#invite-link-row + p"),input=page.locator("#invite-link");
   await input.waitFor();
@@ -64,7 +65,7 @@ try{
   await setPreference(page,"#locale","en");
   assert.match(await label.innerText(),/Expires.*GMT-5/);
   const platform=page.locator("#platform-panel");
-  await platform.locator(":scope > summary").click();
+  await visitScreen(page,"platform-panel");
   await platform.locator("[name=code]").fill("123456");
   await platform.locator("form button").click();
   const second=platform.locator("[name=invite]");

@@ -17,7 +17,7 @@ cleanup(){
 trap cleanup EXIT
 cp -R public src shared migrations package.json wrangler.jsonc "$work/"
 mkdir "$work/scripts"
-cp scripts/{prepare-assets.mjs,seed-local.ts,check-pwa-session.mjs} "$work/scripts/"
+cp scripts/{prepare-assets.mjs,seed-local.ts,visit-screen.mjs,check-pwa-session.mjs} "$work/scripts/"
 ln -s "$PWD/node_modules" "$work/node_modules"
 cd "$work"
 node scripts/prepare-assets.mjs

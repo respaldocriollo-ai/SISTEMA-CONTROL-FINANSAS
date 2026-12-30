@@ -1,3 +1,4 @@
+import {visitScreen, selectBook} from "./visit-screen.mjs";
 import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
 
@@ -64,7 +65,7 @@ export async function checkTelegramProfile(page) {
   await page.route(pattern,fixture);
   await page.route(scopeURL,permissions);
   try {
-    await toggle.click();
+    await visitScreen(page,"telegram-profile");
     await part("disabled").waitFor();
     assert.ok(await part("start").isHidden());
     state.enabled = true;
@@ -127,12 +128,14 @@ export async function checkTelegramProfile(page) {
     await page.setViewportSize({width:320,height:740});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     await page.setViewportSize({width:390,height:844});
-    await page.selectOption("#books","synthetic-family:synthetic-shop");
+    await selectBook(page,"synthetic-family:synthetic-shop");
+    await visitScreen(page,"telegram-profile");
     await alias.waitFor();
     assert.equal(await alias.inputValue(),"");
     assert.equal(await examples.count(),0);
     assert.ok(!(await expense.isChecked()));
-    await page.selectOption("#books",book);
+    await selectBook(page,book);
+    await visitScreen(page,"telegram-profile");
     await alias.waitFor();
     assert.equal(await alias.inputValue(),"hogar-1");
     await income.uncheck();
@@ -166,7 +169,7 @@ export async function checkTelegramProfile(page) {
     });
     await page.waitForFunction(()=>!document.getElementById("telegram-profile").open);
     assert.equal(await code.inputValue(),"");
-    await toggle.click();
+    await visitScreen(page,"telegram-profile");
     await part("resume").waitFor();
     assert.ok(await part("chat").isHidden());
     assert.ok(await qr.evaluate(el=>el.hidden && el.width===0));

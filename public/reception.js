@@ -403,11 +403,14 @@ export function createReception({locale,route,parseAmount,formatAmount,hasPendin
     update();
     return box;
   }
-  function goToEntry(general){
+  function goToEntry(general,snapshot=state){
     const f=form.elements;
-    if(f.amount.value||f.note.value||f.secondAmount.value||f.reason.value||f.supplier.value){
+    if(f.amount.value||f.note.value||f.secondAmount.value||f.reason.value||f.supplier.value||
+      f.tender?.value||f.changeRef?.value||f.purchaseItemId?.value||f.mixed.checked){
       status.textContent=t("Hay un movimiento en preparación. Termínalo o limpia el formulario antes de cambiar.","Finish or clear the current draft first.");
-      visit("entry");return;
+      visit("entry");
+      document.querySelector("#entry-status").textContent=status.textContent;
+      return;
     }
     f.kind.value=general?"expense":"income";
     f.kind.dispatchEvent(new Event("change",{bubbles:true}));
@@ -415,9 +418,9 @@ export function createReception({locale,route,parseAmount,formatAmount,hasPendin
     f.attendanceRecord.dispatchEvent(new Event("change",{bubbles:true}));
     f.mixed.checked=false;
     f.mixed.dispatchEvent(new Event("change",{bubbles:true}));
-    f.date.value=state.date;
+    f.date.value=snapshot.date;
     f.method.value="cash";
-    f.cash.value=general?state.accounts[0]:state.accounts.length===2?state.accounts[1]:"";
+    f.cash.value=general?snapshot.accounts[0]:snapshot.accounts.length===2?snapshot.accounts[1]:"";
     f.cash.dispatchEvent(new Event("change",{bubbles:true}));
     visit("entry");
     (f.cash.value?f.category:f.cash).focus({preventScroll:true});
@@ -577,5 +580,10 @@ export function createReception({locale,route,parseAmount,formatAmount,hasPendin
     }
     if(manager&&!active&&date===today)body.append(configure());
   }
-  return {open,translate,inbox};
+  function today(){
+    selectedDate=undefined;
+    if(panel.open)void load();
+    visit("reception");
+  }
+  return {open,translate,inbox,goToEntry,today};
 }

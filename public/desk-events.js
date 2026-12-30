@@ -1,3 +1,4 @@
+import {openScreen} from "./screens.js";
 import {visitAdjustments} from "./visit-adjustments.js";
 import {apiFetch as fetch} from "./diagnostic-log.js";
 import {createChangeCredit} from "./change-credit.js";
@@ -24,7 +25,7 @@ export function deskEvents(panel,locale){
   const reasonName=key=>reasons[key]?.[locale()==="es"?0:1]??"";
   document.addEventListener("open-free-visit",({detail})=>{
     const card=container.querySelector("#free-visit");
-    if(!card || panel.hidden)return;
+    if(!card || panel.hidden||!openScreen(panel))return;
     panel.open=card.open=true;
     const account=card.querySelector("select");
     if(detail?.accountId && account.value!==detail.accountId){

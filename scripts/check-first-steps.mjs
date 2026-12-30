@@ -1,5 +1,6 @@
 // Run with node scripts/check-first-steps.mjs. Exercise the real shell
 // with a synthetic workspace, no login, live credentials, database or network.
+import {visitScreen} from "./visit-screen.mjs";
 import {setPreference} from "./preference-control.mjs";
 import {createRequire} from "node:module";
 import {readFileSync} from "node:fs";
@@ -23,7 +24,7 @@ try{
       const nav=createNavigation();
       const get=id=>document.getElementById(id);
       get("books").append(new Option("Proyecto · USD","test"));
-      for(const id of ["workspace","journal","overview","money-calendar","cash-cut","budgets","invite-panel"]) get(id).hidden=false;
+      for(const id of ["workspace","journal","overview","money-calendar","cash-cut","budgets","invite-panel","reception","cash-notebook"]) get(id).hidden=false;
       for(const [key,value] of Object.entries({"income-total":"$ 2.710,00","expense-total":"$ 920,00","net-total":"$ 1.790,00",
         "net-label":"Flujo neto","recent-title":"Últimos movimientos","recent-open":"Ver diario","overview-period":"Diciembre de 2026","overview-report":"Informe"}))
         get(key).textContent=value;
@@ -36,7 +37,7 @@ try{
         get("fees").hidden=kind!=="project"||!["owner","administrator"].includes(role);
         help.open(book);
         get("install-welcome").hidden=false;
-        for(const id of ["invoice-inbox","catalog-panel","cashier-access","invite-panel"])
+        for(const id of ["manage-panel","invoice-inbox","catalog-panel","cashier-access","invite-panel"])
           get(id).hidden=!["owner","administrator"].includes(role);
         if(role==="cashier") get("entry").dispatchEvent(new CustomEvent("cashier-capabilities",{detail:{income:true,expense:false,cash:true}}));
       };
@@ -51,15 +52,76 @@ try{
   const topic=key=>list.locator('[data-help-topic="'+key+'"]');
   const help=page.locator("#workspace-help");
   const faq=page.locator("#companion-panel");
-  await page.locator("#install-panel > summary").click();
+  const tile=id=>page.locator('[data-journey="'+id+'"]');
+  const tour=page.locator("#guided-tour");
+  const screen=()=>page.locator("body").getAttribute("data-screen");
+  const shot=async file=>{
+    if(!process.env.GUIDE_SHOTS)return;
+    await page.waitForTimeout(180);
+    await page.screenshot({path:process.env.GUIDE_SHOTS+"/"+file+".png"});
+  };
   for(const [width,height] of [[320,640],[390,844],[780,360],[1024,768],[1440,900]]){
     await page.setViewportSize({width,height});
     for(const lang of ["es","en"]){
       await setPreference(page,"#locale",lang);
       await page.evaluate(()=>window.choose("owner"));
+      await visitScreen(page,"workspace-title");
       await page.locator("#help-start").click();
       assert.ok(await help.evaluate(el=>el.open));
       assert.equal((await visible())[0],"catalog");
+      assert.ok(await list.isHidden());
+      assert.equal(await screen(),"workspace-help");
+      assert.ok(await tile("directory").isVisible());
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+      if(width===390){
+        for(const [id,es,en] of [
+          ["open","¿Cómo abro la caja?","How do I open the drawer?"],
+          ["close","¿Cómo cierro la caja?","Close the day"],
+          ["charts","¿Dónde están las gráficas?","Where are the charts?"],
+          ["visit","¿Dónde registro una consulta?","Record a visit"],
+          ["notes","¿Cuántas atenciones llevo hoy?","Find a payment"],
+        ]){
+          await search.fill(lang==="es"?es:en);
+          assert.ok(await tile(id).isVisible(),id);
+        }
+      }
+      await search.fill(lang==="es"?"¿Dónde pago la luz?":"How do I pay my electricity bill?");
+      await tile("expense").click();
+      assert.equal(await screen(),"entry");
+      await tour.waitFor();
+      await page.keyboard.press("Escape");
+      assert.equal(await screen(),"workspace-help");
+      await search.fill("");
+      if(width===390){
+        // A required field may belong to a different screen from the avatar.
+        await visitScreen(page,"entry");
+        const amount=page.locator('#entry [name=amount]');
+        await amount.evaluate(input=>input.checkValidity());
+        await visitScreen(page,"workspace-title");
+        await page.locator("#companion-toggle").click();
+        await faq.getByText(lang==="es"?"Volver al campo":"Return to field",{exact:true}).click();
+        assert.equal(await screen(),"entry");
+        assert.ok(await amount.evaluate(input=>input===document.activeElement));
+        await page.locator("#companion-toggle").click();
+        await faq.getByText(lang==="es"?"Buscar una guía":"Find a guide",{exact:true}).click();
+        assert.equal(await screen(),"workspace-help");
+        assert.ok(await search.evaluate(input=>input===document.activeElement));
+      }
+      await tile("first").click();
+      assert.equal(await screen(),"catalog-panel");
+      for(let i=0;i<3;i++)await tour.locator(".guide-controls button").last().click();
+      assert.equal(await screen(),"entry");
+      await tour.locator(".guide-controls button").first().click();
+      assert.equal(await screen(),"catalog-panel");
+      await page.keyboard.press("Escape");
+      assert.equal(await screen(),"workspace-help");
+      await tile("directory").click();
+      assert.ok(await list.isVisible());
+      assert.ok(await tile("open").isVisible());
+      await page.locator(".guide-index select").selectOption("4");
+      assert.ok(await tile("open").isHidden());
+      assert.ok((await visible()).includes("contracts")&&!(await visible()).includes("cut"));
+      await page.locator(".guide-back").first().click();
       await search.fill(lang==="es"?"RAPIDOS personalizar":"CUSTOMIZE links");
       assert.deepEqual(await visible(),["shortcuts"]);
       await topic("shortcuts").locator("summary").click();
@@ -71,7 +133,7 @@ try{
       assert.ok((await visible()).includes("inbox"));
       await topic("inbox").locator("summary").click();
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Overflow at "+width);
-      await page.locator("#fees > summary").click();
+      await visitScreen(page,"fees");
       await page.locator("#fees [data-context-guide=fees]").click();
       assert.equal(await search.inputValue(),"");
       assert.ok(await topic("fees").evaluate(el=>el.open));
@@ -79,10 +141,9 @@ try{
       await topic("fees").locator("button").last().click();
       await page.locator("#guided-tour").waitFor();
       await page.keyboard.press("Escape");
-      await page.locator("#fees > summary").click();
       await search.fill("xxxxxxxxxxxx");
       assert.equal((await visible()).length,0);
-      await help.locator(":scope > summary").click();
+      await visitScreen(page,"workspace-title");
       await page.waitForFunction(()=>!document.querySelector("#help-search input").value);
       await page.locator("#companion-toggle").click();
       assert.ok(await faq.locator('[data-companion-topic="fees"]').count()>=6);
@@ -90,7 +151,24 @@ try{
       await page.keyboard.press("Escape");
       await page.evaluate(()=>window.choose("cashier"));
       await page.locator("#help-start").click();
-      assert.equal((await visible())[0],"entry");
+      assert.equal((await visible())[0],"reception");
+      if(width===390&&lang==="es")await shot("help-cashier");
+      assert.ok(await tile("open").isVisible());
+      assert.ok(await tile("expense").count()===0);
+      await tile("visit").click();
+      assert.equal(await screen(),"entry");
+      assert.match(await tour.innerText(),lang==="es"?/Paso 1 de 4/:/Step 1 of 4/);
+      if(width===390&&lang==="es")await shot("help-tour");
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+      await tour.locator(".guide-controls button").last().click();
+      await tour.locator(".guide-jump").click();
+      assert.equal(await page.evaluate(()=>document.activeElement.name),"category");
+      await visitScreen(page,"workspace-title");
+      await page.locator("#guide-progress .guide-back").click();
+      assert.equal(await screen(),"entry");
+      assert.match(await tour.innerText(),lang==="es"?/Paso 2 de 4/:/Step 2 of 4/);
+      await page.keyboard.press("Escape");
+      await tile("directory").click();
       assert.match(await topic("entry").innerText(),lang==="es"?/Registrar un ingreso/:/Record income/);
       assert.equal(await topic("fees").count(),0);
       assert.equal(await page.locator("[data-context-guide=fees]").count(),0);
@@ -103,7 +181,7 @@ try{
       await page.keyboard.press("Escape");
       await page.evaluate(()=>window.choose("reader"));
       assert.equal(await search.inputValue(),"");
-      assert.equal((await visible())[0],"small");
+      assert.equal((await visible())[0],"charts");
       for(const key of ["offline","sync","fees","supervisors","entry"])assert.equal(await topic(key).count(),0);
       assert.doesNotMatch(await topic("telegram").textContent(),/\/(turno|shift)/);
       await page.evaluate(()=>window.choose(null));
@@ -111,6 +189,12 @@ try{
       assert.ok(await page.locator("#help-start").isHidden());
     }
   }
+  await page.evaluate(()=>{document.getElementById("platform-panel").hidden=false;});
+  await visitScreen(page,"workspace-help");
+  await tile("directory").click();
+  assert.deepEqual((await visible()).sort(),["diagnostics","install","platform","trusted"]);
+  await page.evaluate(()=>{document.getElementById("platform-panel").hidden=true;});
+  await help.waitFor({state:"hidden"});
   assert.deepEqual(errors,[]);
   console.log("First steps verified for ES/EN across widths, roles, local search, FAQ and tours.");
 }finally{await browser.close();}

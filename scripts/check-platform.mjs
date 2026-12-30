@@ -1,3 +1,4 @@
+import {visitScreen, assertUnavailable} from "./visit-screen.mjs";
 import assert from "node:assert/strict";
 import { enrollmentCode } from "./check-enrollment.ts";
 import { randomToken, totpAt } from "../src/identity/crypto.ts";
@@ -6,7 +7,7 @@ export async function checkPlatform(owner,fixture,step){
   const origin=new URL(owner.url()).origin;
   assert.equal(new URL(origin).hostname,"127.0.0.1");
   const panel=owner.locator("#platform-panel");
-  await panel.locator(":scope > summary").click();
+  await visitScreen(owner,"platform-panel");
   const usage=panel.getByText("Consumo de Cloudflare",{exact:true});
   await usage.click();
   await panel.getByText(/Falta conectar Analytics/).waitFor();
@@ -43,15 +44,15 @@ export async function checkPlatform(owner,fixture,step){
     await options.first().waitFor({state:"attached"});
     assert.equal(await options.count(),1);
     assert.match(await options.first().innerText(),/Hogar independiente/);
-    assert.ok(await page.locator("#platform-panel").isHidden());
+    await assertUnavailable(page,"platform-panel");
     await owner.reload();
     await owner.locator("#books option").first().waitFor({state:"attached"});
     assert.doesNotMatch(await owner.innerText("#books"),/Hogar independiente/);
-    await panel.locator(":scope > summary").click();
+    await visitScreen(owner,"platform-panel");
     const family=panel.locator(".platform-directory article").filter({hasText:"Familia nueva"});
     await family.getByText("Ver personas").click();
     await panel.locator(".platform-directory strong").filter({hasText:"newhousehold"}).waitFor();
-    assert.ok(await page.locator("#new-family").isHidden());
+    await assertUnavailable(page,"new-family");
     assert.equal(await page.evaluate(async()=> (await fetch("/api/v1/families",{method:"POST",headers:{"content-type":"application/json"},body:"{}"})).status),403);
     assert.equal(await panel.locator("li button").count(),0);
     await freshCode();
@@ -71,7 +72,7 @@ export async function checkPlatform(owner,fixture,step){
     assert.equal(await field.inputValue(),"");
     assert.equal(await panel.locator("li button").count(),0);
     await owner.reload();
-    await panel.locator(":scope > summary").click();
+    await visitScreen(owner,"platform-panel");
     assert.equal(await panel.locator("li button").count(),0);
     console.log("Fresh MFA, revocation, link cleanup and persistence verified.");
     console.log("Independent household activation, separate books and consumed invitation verified.");

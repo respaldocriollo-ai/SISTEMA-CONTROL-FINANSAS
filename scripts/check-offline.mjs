@@ -1,5 +1,6 @@
 // Only synthetic credentials and an isolated local D1 instance.
 import assert from "node:assert/strict";
+import {selectBook,visitScreen} from "./visit-screen.mjs";
 import {readFileSync} from "node:fs";
 import {createRequire} from "node:module";
 import {totpAt} from "../src/identity/crypto.ts";
@@ -29,9 +30,10 @@ try{
   const other=await tablet.newPage();observe(other);
   other.setDefaultTimeout(12000);
   await other.goto(origin);
-  await other.locator("#books").selectOption("synthetic-family:synthetic-shop");
+  await selectBook(other,"synthetic-family:synthetic-shop");
   await other.waitForFunction(()=>document.querySelector("#books").disabled===false);
-  await other.locator("#entry [name=note]").evaluate(el=>el.value="Borrador");
+  await visitScreen(other,"entry");
+  await other.locator("#entry [name=note]").fill("Borrador");
   await page.evaluate(()=>{
     const event=new Event("beforeinstallprompt",{cancelable:true});
     event.prompt=async()=>{};
@@ -39,6 +41,7 @@ try{
     window.dispatchEvent(event);
   });
   await page.locator("#quick-install").click();
+  await page.locator('body[data-screen="install-panel"]').waitFor();
   const keys=page.locator("#install-local input[type=password]");
   await keys.first().fill(secret);await keys.last().fill(secret);
   await page.locator("#install-local form button").click();

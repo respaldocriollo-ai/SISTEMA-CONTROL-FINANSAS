@@ -1,3 +1,4 @@
+import {openScreen} from "./screens.js";
 import {createDeliveries,continuesInvoice} from "./invoice-deliveries.js";
 import {invoiceCsvTemplate,parseInvoiceCsv,invoiceCsvError,invoiceCsvIssues,invoiceCsvReport} from "./invoice-csv.js";
 import {save as saveFile} from "./report-export.js";
@@ -383,7 +384,7 @@ export function createInvoiceInbox(locale,formatAmount,route) {
   button("reload").addEventListener("click",()=>load(0));
   button("manage").addEventListener("click",()=>{
     const manage = document.getElementById("manage-panel");
-    if (manage.hidden) return;
+    if (manage.hidden || !openScreen(manage)) return;
     manage.open = true;
     manage.querySelector("summary").focus();
   });

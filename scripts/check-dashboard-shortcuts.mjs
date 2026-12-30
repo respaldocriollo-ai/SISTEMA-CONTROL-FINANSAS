@@ -44,6 +44,29 @@ try{
   const defaults=["money-calendar","cash-cut","budgets"];
   assert.deepEqual(await ids(),defaults);
   await checkNavigation(page);
+  // The phone back action and the in-app back arrow must each move one screen.
+  // An unsubmitted entry stays in memory, never in the URL or history state.
+  const amount=page.locator("#entry [name=amount]");
+  await amount.fill("37.86");
+  page.once("dialog",dialog=>dialog.dismiss());
+  await page.click("#screen-home");
+  assert.ok(await amount.isVisible());
+  assert.equal(await amount.inputValue(),"37.86");
+  const prompts=[];
+  const accept=dialog=>{prompts.push(dialog.type());return dialog.accept();};
+  page.on("dialog",accept);
+  await page.click("#screen-back");
+  await page.locator("#books").waitFor();
+  page.off("dialog",accept);
+  assert.deepEqual(prompts,["confirm"]);
+  await page.goForward();
+  await amount.waitFor();
+  assert.equal(await amount.inputValue(),"37.86");
+  assert.doesNotMatch(await page.evaluate(()=>location.href+JSON.stringify(history.state)),/37\.86/);
+  await amount.fill("");
+  await page.goBack();
+  await panel.waitFor();
+  assert.ok(await amount.isHidden());
   await setPreference(page,"#appearance","porcelain");
   await page.emulateMedia({reducedMotion:"reduce"});
   await toggle.focus();
@@ -72,9 +95,12 @@ try{
   await page.reload();
   assert.deepEqual(await ids(),["invite-panel","budgets"]);
   await panel.locator('[data-shortcut="budgets"]').click();
-  assert.ok(await page.locator("#budgets").evaluate(el=>el.open && el.querySelector("summary")===document.activeElement));
+  assert.ok(await page.locator("#budgets").evaluate(el=>el.open && el.getClientRects().length>0));
+  assert.equal(await page.evaluate(()=>document.activeElement.id),"screen-title");
+  assert.ok(await panel.isHidden());
   await page.evaluate(()=>{document.getElementById("invite-panel").hidden=true;});
   assert.deepEqual(await ids(),["budgets"]);
+  await page.click("#screen-home");
   await toggle.click();
   assert.equal(await slots.locator('option[value="invite-panel"]').count(),0);
   for(const role of ["reader","cashier"]){

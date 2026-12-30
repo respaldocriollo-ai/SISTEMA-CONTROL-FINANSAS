@@ -1,3 +1,4 @@
+import {visitScreen} from "./visit-screen.mjs";
 import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
 
@@ -52,7 +53,7 @@ export async function checkCompanion(page) {
   await page.locator("#closure-panel #guided-tour").waitFor();
   await page.keyboard.press("Escape");
   assert.ok(await active(trigger));
-  await page.click("#closure-panel > summary");
+  await visitScreen(page,"entry");
   await amount.focus();
   await trigger.click();
   const size=box.locator(".companion-size");
@@ -122,11 +123,11 @@ export async function checkCompanion(page) {
   await trigger.click();
   await box.getByText("Ocultar hasta reactivar desde Ayuda").click();
   assert.ok(await trigger.isHidden());
-  await page.click("#workspace-help > summary");
+  await visitScreen(page,"workspace-help");
   await page.click("#companion-reset");
   assert.match(await box.innerText(),/Teo/);
   await page.keyboard.press("Escape");
-  await page.click("#workspace-help > summary");
+  await visitScreen(page,"entry");
   await setPreference(page,"#locale","en");
   await trigger.click();
   assert.match(await box.innerText(),/Available tours/);
@@ -159,7 +160,7 @@ export async function checkFinanceGuide(page,{ecuador,enabled}) {
   await topic("calendar").locator("button").click();
   await page.locator("#money-calendar #guided-tour").waitFor();
   await page.keyboard.press("Escape");
-  if(!await contracts.evaluate(el=>el.open)) await contracts.locator(":scope > summary").click();
+  await visitScreen(page,"finance-contracts");
   await contracts.locator(".contract-list article").first().waitFor();
   const transactions=contracts.locator('[aria-controls="finance-events"]');
   assert.equal((await transactions.count())>0,enabled);

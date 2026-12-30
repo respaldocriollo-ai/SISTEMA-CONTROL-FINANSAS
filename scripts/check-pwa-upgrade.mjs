@@ -1,3 +1,4 @@
+import {visitScreen} from "./visit-screen.mjs";
 // Chromium + loopback assets only. Start at the real immutable pre-install-module build,
 // then add a synthetic previous worker because that revision did not ship one.
 import assert from "node:assert/strict";
@@ -126,6 +127,7 @@ try{
     const stale=await caches.open(name);
     await stale.put("/api/v1/books",new Response("DO NOT SERVE"));
   },legacy);
+  await visitScreen(page,"logout-button");
   await page.click("#logout-button");
   await page.locator("#login").waitFor();
   assert.equal(logoutCount,1);

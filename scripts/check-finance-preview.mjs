@@ -1,3 +1,4 @@
+import {visitScreen} from "./visit-screen.mjs";
 import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
 
@@ -23,7 +24,7 @@ export async function checkFinancePreview(page,today) {
     assert.equal(actual,amount+" USD",key);
   };
 
-  await toggle.click();
+  await visitScreen(page,"finance-preview");
   page.on("request",track);
   try {
     await field("principal").fill("1000");

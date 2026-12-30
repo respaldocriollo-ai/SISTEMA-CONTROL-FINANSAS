@@ -1,15 +1,15 @@
+import {visitScreen} from "./visit-screen.mjs";
 // Synthetic loopback only. Keep issued invitation tokens in memory.
 import assert from "node:assert/strict";
 
 async function management(page){
   assert.match(new URL(page.url()).origin,/^http:\/\/127\.0\.0\.1:\d+$/);
   const panel=page.locator("#supervisor-management");
-  await panel.waitFor();
-  if(await panel.evaluate(el=>el.open)){
+  if(await panel.isVisible() && await panel.evaluate(el=>el.open)){
     const hide=panel.locator("[data-task=hide]");
     if(await hide.isVisible())await hide.click();
     await panel.locator("[data-task=refresh]").click();
-  }else await panel.locator("summary").click();
+  }else await visitScreen(page,"supervisor-management");
   await panel.locator("[data-task=invite]").waitFor();
   return panel;
 }

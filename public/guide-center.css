@@ -1,0 +1,92 @@
+/* Help shares the shell's type scale, contrast themes and reduced-motion setting. */
+:root { --guide-mint:var(--raised) }
+:root[data-theme=porcelain],:root:not([data-theme]) { --guide-mint:#dff9ec }
+#workspace-help {min-width:0;overflow-wrap:anywhere}
+#help-search {position:relative;display:block;margin:.25rem 0 .8rem}
+#help-intro,#help-search>span {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+#workspace-help svg,#guided-tour svg,#guide-progress svg {
+  fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;
+  flex-shrink:0;width:1.1rem;height:1.1rem;
+}
+#help-search svg {position:absolute;inset-inline-start:.72rem;top:50%;transform:translateY(-50%);pointer-events:none}
+#help-search input[type=search] {display:block;width:100%;font-weight:500;padding-inline-start:2.3rem;min-height:2.8rem}
+#help-search input::placeholder {color:var(--muted);opacity:1}
+.guide-choices,#workspace-help-topics {display:flex;flex-direction:column;gap:.5rem}
+#workspace-help .guide-choice {
+  gap:.75rem;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;
+  width:100%;min-width:0;padding:.7rem .65rem;text-align:start;line-height:1.27;
+  border:1px solid var(--line);border-radius:.82rem;background:var(--panel);color:var(--text);
+  box-shadow:var(--shadow);font-size:1rem;
+}
+#workspace-help .guide-choice:is(:hover,:focus-visible) {border-color:var(--accent)}
+#workspace-help .guide-choice>svg:first-child {
+  width:1.5rem;height:1.5rem;padding:.63rem;border-radius:.65rem;
+  background:var(--guide-mint);color:var(--accent);
+}
+#workspace-help .guide-choice>span {display:grid;gap:.14rem}
+#workspace-help .guide-choice strong {letter-spacing:-.015em;font-weight:750;font-size:1.05rem}
+#workspace-help .guide-choice span>span {font-weight:480;font-size:.94rem}
+#workspace-help .guide-choice>svg:last-child {width:.95rem;stroke-width:2.4}
+.guide-index {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem;margin:.65rem 0}
+.guide-index select {flex:1}
+#workspace-help-topics {margin-top:.6rem;gap:.2rem}
+#workspace-help-topics:empty {margin-top:0}
+#workspace-help-topics > details {padding:.25rem .75rem;margin:0;min-width:0;border:1px solid var(--line);border-radius:.7rem;box-shadow:none;background:var(--panel)}
+#workspace-help-topics > details[open] {padding:.25rem .75rem .65rem;background:var(--panel);border-color:var(--accent);border-radius:.7rem}
+#workspace-help-topics > details>summary {line-height:1.35;font-weight:650}
+#workspace-help-topics > details>div>button {margin:.3rem .3rem .3rem 0;white-space:normal}
+#workspace-help-topics > details>div>button:first-of-type {background:var(--panel);color:var(--accent)}
+#workspace-help-topics ol {padding-inline-start:1.4rem;margin-block:.6rem 0}
+#workspace-help-topics li::marker {font-weight:750;color:var(--accent)}
+#workspace-help-status:not(:empty) {margin:.2rem 0;color:var(--text);font-weight:600}
+#guide-progress {display:flex;min-width:0;align-items:center;gap:.5rem;justify-content:space-between}
+#workspace #guided-tour,#guided-tour {
+  width:100%;max-width:38rem;min-width:0;box-sizing:border-box;display:grid;
+  grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:.35rem;
+  margin:.35rem auto .65rem;border:0;border-radius:.9rem;line-height:1.38;
+  background:var(--guide-mint);padding:.4rem .85rem .75rem;color:var(--text);
+  scroll-margin-block-start:5rem;overflow-wrap:anywhere;
+}
+#guided-tour:focus {outline:none}
+#guided-tour>#tour-heading {font-size:1rem;letter-spacing:-.016em}
+#guided-tour .guide-bar {grid-column:1/-1;display:flex;gap:.43rem;margin-top:.2rem}
+.guide-bar span {flex:1;height:.36rem;background:var(--outline);opacity:.4;border-radius:1rem}
+.guide-bar span.done {background:var(--accent);opacity:1}
+#guided-tour p {grid-column:1/-1;margin:.7rem 0}
+#guided-tour p[role=status]:empty {display:none}
+#guided-tour p[role=status] {color:var(--warning);font-weight:650}
+#guided-tour .guide-controls {grid-column:1/-1;display:flex;gap:.4rem;flex-wrap:wrap;align-items:center;justify-content:space-between}
+#guided-tour .guide-controls button,#guide-progress button,#workspace-help .guide-back {
+  min-width:44px;min-height:44px;display:inline-flex;gap:.15rem;align-items:center;
+  justify-content:center;font-size:.94rem;padding:.32rem .56rem;line-height:1.3;margin:0;white-space:normal
+}
+#workspace-help .guide-back,#guide-progress .guide-back,#guided-tour .guide-back {background:var(--panel);border:1px solid var(--outline);color:var(--text)}
+#guided-tour .guide-back:disabled {opacity:.72}
+#guided-tour .guide-close,#guide-progress .guide-close {min-height:44px;min-width:44px;margin:0;padding:0;background:transparent;border:0;color:var(--text)}
+#guided-tour .guide-close svg,#guide-progress .guide-close svg {width:1.25rem;height:1.25rem;vertical-align:middle}
+#guided-tour .guide-jump,#guide-progress #guided-tour .guide-jump {
+  min-height:2.15rem;margin:0;padding:.1rem .22rem;font-size:.9rem;
+  color:var(--accent);background:transparent;text-underline-offset:.16em;
+  border:none;text-decoration:underline
+}
+[data-guide-current] {outline:2px solid var(--accent);outline-offset:3px;border-radius:.4rem;scroll-margin-block:5rem}
+[data-context-guide] {font-size:.93rem;line-height:1.3;min-height:44px;box-sizing:border-box}
+body[data-screen=catalog-panel] #manage-panel > [data-context-guide=project],
+details:has(> #guided-tour)>[data-context-guide],body:has(#guide-progress>#guided-tour) [data-context-guide] {display:none}
+@media (min-width:56rem) {
+  .guide-choices {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}
+  #workspace-help .guide-choice {padding:1rem}
+  #workspace-help {max-width:54rem;width:100%;margin-inline:auto}
+}
+@media(max-width:24rem) {
+  #workspace-help .guide-choice {gap:.48rem;padding:.58rem .5rem}
+  #workspace-help .guide-choice>svg:first-child {width:1.38rem;height:1.38rem;padding:.43rem}
+  #workspace #guided-tour {padding-inline:.65rem}
+  #guided-tour .guide-controls button,#guide-progress .guide-controls button {padding-inline:.4rem}
+}
+@media(prefers-reduced-motion:no-preference) {
+  #workspace-help .guide-choice>svg:last-child {transition:transform .18s ease}
+  #workspace-help .guide-choice:is(:hover,:focus-visible)>svg:last-child {transform:translateX(2px)}
+  .guide-bar span {transition:background .15s ease,opacity .15s ease}
+}
+@media print {#guided-tour,#guide-progress,[data-context-guide] {display:none!important}}

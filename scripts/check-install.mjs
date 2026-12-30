@@ -1,3 +1,4 @@
+import {visitScreen} from "./visit-screen.mjs";
 import assert from "node:assert/strict";
 
 export async function checkInstall(page) {
@@ -13,7 +14,7 @@ export async function checkInstall(page) {
       return image.naturalWidth+"x"+image.naturalHeight;
     },icon.src),icon.sizes);
   }
-  await page.click("#install-panel > summary");
+  await visitScreen(page,"install-panel");
   assert.equal(await page.locator("#stable-login-link").getAttribute("href"),"/");
   const button=page.locator("#install-button");
   for (const outcome of ["dismissed","accepted"]) {
@@ -23,11 +24,16 @@ export async function checkInstall(page) {
       event.userChoice=Promise.resolve({outcome:choice});
       window.dispatchEvent(event);
     },outcome);
-    if(outcome==="dismissed")await page.click("#quick-install");
+    if(outcome==="dismissed"){
+      await visitScreen(page,"workspace-title");
+      await page.click("#quick-install");
+      await page.locator("#install-status").waitFor();
+    }
     else await button.click();
     await button.waitFor({state:"hidden"});
     assert.match(await page.locator("#install-status").innerText(),outcome==="accepted"? /ya está instalada/:/cancelada/);
   }
-  assert.ok(await page.isHidden("#quick-install"));
   await page.click("#install-panel > summary");
+  await page.locator('body[data-screen="workspace-title"]').waitFor();
+  assert.ok(await page.isHidden("#quick-install"));
 }

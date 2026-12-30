@@ -1,3 +1,4 @@
+import {visitScreen} from "./visit-screen.mjs";
 import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
 
@@ -20,7 +21,7 @@ export async function checkFinanceContracts(page,today) {
   const create = panel.getByText("Nuevo contrato",{exact:true});
   const filters = panel.locator("[name=status]");
   const card = panel.locator("article").filter({hasText:"Tarjeta local"});
-  await toggle.click();
+  await visitScreen(page,"finance-contracts");
   await create.click();
   assert.equal(await field("startDate").inputValue(),today);
   assert.ok(await field("cutDay").isHidden());
@@ -82,7 +83,7 @@ export async function checkFinanceContracts(page,today) {
   await loan.getByText("Archivar contrato",{exact:true}).click();
   await loan.locator("[name=reason]").fill("Prueba de préstamo");
   const bills=page.locator("#obligations");
-  if (!await bills.evaluate(el=>el.open)) await bills.locator(":scope > summary").click();
+  await visitScreen(page,"obligations");
   await bills.getByText("Registrar obligación",{exact:true}).click();
   const bill=bills.locator(".obligation-create");
   await bill.locator("[name=direction]").selectOption("receivable");
@@ -98,17 +99,17 @@ export async function checkFinanceContracts(page,today) {
   const installment=bills.locator("article").filter({hasText:"Contrato · Préstamo de prueba"});
   await installment.waitFor();
   assert.match(await installment.innerText(),/Capital.*10,00/);
-  if(!await panel.evaluate(el=>el.open)) await toggle.click();
+  await visitScreen(page,"finance-contracts");
   if(!await loan.locator("form button").isVisible()) await loan.getByText("Archivar contrato",{exact:true}).click();
   assert.equal(await loan.locator("[name=reason]").inputValue(),"Prueba de préstamo");
   await loan.locator("form button").click();
   await status.filter({hasText:"Hay vencimientos pendientes"}).waitFor();
-  if(!await bills.evaluate(el=>el.open)) await bills.locator(":scope > summary").click();
+  await visitScreen(page,"obligations");
   await installment.getByText("Cancelar obligación",{exact:true}).click();
   await installment.locator("textarea:visible").fill("Fin de prueba");
   await installment.locator("button:visible").click();
   await installment.waitFor({state:"hidden"});
-  if(!await panel.evaluate(el=>el.open)) await toggle.click();
+  await visitScreen(page,"finance-contracts");
   if(!await loan.locator("form button").isVisible()) await loan.getByText("Archivar contrato",{exact:true}).click();
   assert.equal(await loan.locator("[name=reason]").inputValue(),"Prueba de préstamo");
   await loan.locator("form button").click();

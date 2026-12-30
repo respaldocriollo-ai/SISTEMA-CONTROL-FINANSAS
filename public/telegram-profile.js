@@ -1,3 +1,4 @@
+import {openScreen} from "./screens.js";
 import qrcode from "./vendor/qrcode.mjs";
 import {apiFetch} from "./diagnostic-log.js";
 
@@ -239,6 +240,7 @@ export function createTelegramProfile(locale,onSessionChange) {
     render,reset,
     reconnect() {
       if (panel.closest("[hidden]") || panel.open) return;
+      if(!openScreen(panel))return;
       reconnectRequested=true;
       panel.open=true;
       panel.querySelector("summary").focus();

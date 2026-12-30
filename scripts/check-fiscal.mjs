@@ -1,3 +1,4 @@
+import {visitScreen} from "./visit-screen.mjs";
 import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
@@ -8,7 +9,7 @@ export async function checkFiscal(page){
     if(!await page.locator(selector).evaluate(el=>el.open)) await page.click(selector+" > summary");
   };
   await setPreference(page,"#locale","es");
-  await open("#manage-panel");
+  await visitScreen(page,"manage-panel");
   await open("#legal-entity-panel");
   const form=page.locator("#legal-entity-create");
   await form.locator("[name=name]").fill("Titular sintético");
@@ -27,7 +28,7 @@ export async function checkFiscal(page){
   for(const [lang,width] of [["es",320],["en",1024]]){
     await page.setViewportSize({width,height:768});
     await setPreference(page,"#locale",lang);
-    await open("#manage-panel");
+    await visitScreen(page,"manage-panel");
     await open("#fiscal-workpaper");
     await open("#fiscal-profile");
     const profile=page.locator("#fiscal-profile");
@@ -86,7 +87,7 @@ export async function checkPortfolio(page){
   assert.equal(new URL(page.url()).hostname,"127.0.0.1");
   await setPreference(page,"#locale","es");
   const inbox=page.locator("#invoice-inbox");
-  await inbox.locator(":scope > summary").click();
+  await visitScreen(page,"invoice-inbox");
   const field=name=>inbox.locator('[name="'+name+'"]');
   const action=key=>inbox.locator('[data-inbox="'+key+'"]');
   await field("establishment").fill("001");

@@ -1,3 +1,4 @@
+import {visitScreen} from "./visit-screen.mjs";
 import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
@@ -25,7 +26,7 @@ export async function checkLoanSchedule(page,today) {
   const track=request=>{if(request.method()!=="GET") writes.push(request.method());};
   page.on("request",track);
   try {
-    await toggle.click();
+    await visitScreen(page,"loan-schedule");
     assert.equal(await field("firstDueDate").inputValue(),today);
     await field("principal").fill("1000");
     await field("annualRate").fill("12,0000");

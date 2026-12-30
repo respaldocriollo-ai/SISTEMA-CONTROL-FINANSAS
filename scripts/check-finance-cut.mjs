@@ -1,3 +1,4 @@
+import {selectBook} from "./visit-screen.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
@@ -92,9 +93,9 @@ export async function checkFinanceCut(page, today) {
   assert.ok(attendanceId);
 
   // Re-open the selected book so the report's live account selector gets the newly created second box.
-  await page.selectOption("#books", "synthetic-family:synthetic-shop");
+  await selectBook(page,"synthetic-family:synthetic-shop");
   await page.waitForFunction(() => document.querySelector("#books").value === "synthetic-family:synthetic-shop");
-  await page.selectOption("#books", `${familyId}:${bookId}`);
+  await selectBook(page,`${familyId}:${bookId}`);
   await page.waitForFunction(accountId =>
     [...document.querySelector('#cash-cut-form [name="account"]').options].some(option => option.value === accountId),
   isolatedAccount.account.id);

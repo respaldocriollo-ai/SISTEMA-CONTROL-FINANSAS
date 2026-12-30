@@ -1,3 +1,4 @@
+import {openScreen} from "./screens.js";
 import {apiFetch} from "./diagnostic-log.js";
 import {loadAccountPages} from "./book-pages.js";
 import {invitationExpiryNotice} from "./invitation-expiry.js";
@@ -55,6 +56,7 @@ export function createSupervisorManagement(locale){
   const panel=document.getElementById("supervisor-management");
   const pending=document.getElementById("pending-invitations");
   const shortcut=button("supervise","",()=>{
+    if(!openScreen(panel))return;
     panel.open=true;
     panel.querySelector("summary").focus();
     panel.scrollIntoView({block:"start"});
@@ -243,6 +245,7 @@ export function createSupervisorManagement(locale){
       button("invite",w.invite,()=>start("invite")),button("assign",w.assign,()=>start("assign"))));
     content.append(actions(button("refresh",w.refresh,()=>run()),button("pending",w.pending,()=>{
       clearLink();render();
+      if(!openScreen(pending))return;
       document.getElementById("invite-panel").open=true;
       pending.open=true;
       pending.querySelector("summary").focus();

@@ -1,3 +1,4 @@
+import {visitScreen} from "./visit-screen.mjs";
 // Disposable D1 + workerd. No developer .dev.vars, seed, pilot config, cookies or network calls beyond loopback.
 import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
@@ -148,7 +149,7 @@ try {
   await page.goto(origin);
   await page.locator("#books").selectOption("home:one");
   const panel=page.locator("#invoice-inbox");
-  await panel.locator(":scope > summary").click();
+  await visitScreen(page,"invoice-inbox");
   const list=panel.locator("#invoice-deliveries");
   const button=key=>list.locator('[data-delivery="'+key+'"]');
   const expand=async()=>{
@@ -189,7 +190,7 @@ try {
   await page.locator("#books").selectOption("home:one");
   await setPreference(page,"#locale","en");
   await page.setViewportSize({width:320,height:740});
-  await panel.locator(":scope > summary").click();
+  await visitScreen(page,"invoice-inbox");
   await expand();
   await decide("discarded");
   await hook("one",one,202);

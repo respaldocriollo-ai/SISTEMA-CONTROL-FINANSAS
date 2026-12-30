@@ -1,3 +1,4 @@
+import {visitScreen, selectBook} from "./visit-screen.mjs";
 import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
@@ -123,11 +124,13 @@ async function download(page,button,type) {
 async function browserReports(page,{id,currency,cashId,minor},date) {
   const value=n=>decimalAmount(minor(n),currency);
   const open=async selector=>{
+    if(selector!=="#cash-cut-finance-panel") return visitScreen(page,selector.slice(1));
     const panel=page.locator(selector);
     if(!await panel.evaluate(el=>el.open)) await panel.locator(":scope > summary").click();
     return panel;
   };
-  await page.selectOption("#books",familyId+":"+id);
+  await selectBook(page,familyId+":"+id);
+  await visitScreen(page,"entry");
   await page.locator("#entry [name=cash]").selectOption(cashId);
   const calendar=await open("#money-calendar");
   const finance=calendar.locator("#calendar-finance");
@@ -192,5 +195,5 @@ export async function checkFinanceCycle(page) {
     await cycle.reverse();
     console.log("Verified",cycle.currency,"loan, allocation race, budget, calendar, independent installment, trial and cut PDF/XLSX, reversal.");
   }
-  await page.selectOption("#books",familyId+":synthetic-home");
+  await selectBook(page,familyId+":synthetic-home");
 }

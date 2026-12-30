@@ -31,7 +31,7 @@ export function createDashboardShortcuts(groups,visit,groupIcon){
   panel.id="dashboard-shortcuts";
   panel.hidden=true;
   panel.setAttribute("aria-labelledby","shortcuts-title");
-  document.getElementById("recent-panel").before(panel);
+  document.getElementById("first-run").after(panel);
   const heading=element("div",panel),title=element("h3",heading),edit=element("button",heading);
   heading.className="overview-heading";
   title.id="shortcuts-title";

@@ -1,3 +1,4 @@
+import {visitScreen} from "./visit-screen.mjs";
 // Run only alongside a private local synthetic D1 instance.
 import {setPreference} from "./preference-control.mjs";
 import {createRequire} from "node:module";
@@ -19,8 +20,7 @@ try {
   await page.fill("#login [name=code]",await totpAt(Uint8Array.from(Buffer.from(fixture.totpHex,"hex")),Math.floor(Date.now()/30000)));
   await page.click("#login button[type=submit]");
   await page.selectOption("#books","synthetic-family:synthetic-home");
-  await page.locator("#overview").waitFor();
-  await page.locator("#entry [name=amount]").waitFor();
+  await page.locator("#daily-home .dh-card").waitFor();
   await page.evaluate(()=>window.scrollTo(0,0));
   const dir=".wrangler/screens";
   mkdirSync(dir,{recursive:true});
@@ -40,10 +40,12 @@ try {
   await page.mouse.move(1,1);
   await snap("characters");
   await page.keyboard.press("Escape");
+  await visitScreen(page,"entry");
   await page.locator("#entry [name=amount]").focus();
   await page.click("#companion-toggle");
   await snap("guide");
   await page.keyboard.press("Escape");
+  await visitScreen(page,"logout-button");
   await page.click("#logout-button");
   await page.locator("#login").waitFor();
 } finally {await browser.close();}

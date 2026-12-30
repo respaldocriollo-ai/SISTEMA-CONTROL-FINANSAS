@@ -1,3 +1,4 @@
+import {openScreen} from "./screens.js";
 import {feeQuestions} from "./help-fees.js";
 import {accessQuestions} from "./help-access.js";
 import {cashQuestions} from "./help-cash.js";
@@ -109,8 +110,8 @@ const moneyQuestions = [
   },
   {
     key:"transactions",
-    es:["¿El pago de la tarjeta vuelve a contar como gasto?","Añadir diferido anterior guarda solo la deuda. Consulta las cuotas en Inicio → Compromisos. Registrar pago realizado reduce la deuda y el dinero disponible cuando confirmas. No repitas el gasto."],
-    en:["Does a card payment count as another expense?","Add existing card plan saves only the debt. Review installments in Home → Commitments. Record completed payment reduces debt and cash when confirmed. Do not repeat the expense."],
+    es:["¿El pago de la tarjeta vuelve a contar como gasto?","Añadir diferido anterior guarda solo la deuda. Consulta las cuotas en Inicio → Balance del período → Compromisos. Registrar pago realizado reduce la deuda y el dinero disponible cuando confirmas. No repitas el gasto."],
+    en:["Does a card payment count as another expense?","Add existing card plan saves only the debt. Review installments in Home → Period balance → Commitments. Record completed payment reduces debt and cash when confirmed. Do not repeat the expense."],
   },
   {
     key:"transactions", write:true,
@@ -261,6 +262,10 @@ export function companion(locale, destinations, start) {
     }
   }
   for (const type of ["focusin","click"]) workspace.addEventListener(type,event=>locate(event.target));
+  document.addEventListener("screen-changed",()=>{
+    cutContext=context=undefined;
+    if(!panel.hidden)close(false);
+  });
   workspace.addEventListener("invalid",event=>{
     if (invalid && !invalid.validity?.valid && invalid.isConnected) return;
     issue=null;
@@ -294,7 +299,9 @@ export function companion(locale, destinations, start) {
   function show() {
     const t = text();
     const allowed = keys.filter(available);
-    const current = allowed.includes(context) ? context : null;
+    const screen=document.body.dataset.screen;
+    const screenTopic=screen==="workspace-title"?"daily":screen==="catalog-panel"?"catalog":allowed.find(key=>destinations[key]==="#"+screen);
+    const current = allowed.includes(context) ? context : allowed.includes(screenTopic) ? screenTopic : null;
     panel.hidden = false;
     panel.setAttribute("aria-label",locale()==="es"?"Mi guía":"My guide");
     const header = element("div");
@@ -323,7 +330,7 @@ export function companion(locale, destinations, start) {
         button(t[22],()=>{
           const field = invalid;
           close(false);
-          if (!field?.isConnected || field.closest("[hidden]")) return;
+          if (!field?.isConnected || field.closest("[hidden]") || !openScreen(field)) return;
           for(let p=field.parentElement;p;p=p.parentElement) if(p.tagName==="DETAILS") p.open=true;
           field.focus({preventScroll:true});
           field.scrollIntoView({block:"center",inline:"nearest"});
@@ -334,8 +341,7 @@ export function companion(locale, destinations, start) {
         if (!available(key)) return show();
         close(false);
         const section = target(key);
-        for(let p=section.parentElement;p;p=p.parentElement) if(p.tagName==="DETAILS") p.open=true;
-        start(section,avatar,...words[key],words);
+        start(section,avatar,...words[key],words,key);
       });
     }
     const applicable=question=>{
@@ -346,6 +352,13 @@ export function companion(locale, destinations, start) {
     const tip=current==="cut" && cutContext && cashierQuestions.find(question=>question.context===cutContext && applicable(question));
     if(current) panel.append(element("strong",words[current][0]),element("p",tip?tip[locale()][1]:words[current][1][0]),tour(current,words.guide));
     else panel.append(element("strong",t[23]),element("p",t[24]));
+    const goToHelp=button(spanish?"Buscar una guía":"Find a guide",()=>{
+      close(false);
+      const help=document.getElementById("workspace-help");
+      if(help.hidden || !openScreen(help))return;
+      help.open=true;
+      document.querySelector("#help-search input").focus();
+    });
     const faq = element("details");
     faq.append(element("summary",t[6]));
     for(const [q,a] of [[8,role==="cashier"?9:10],[11,12],...(allowed.includes("entry")?[[16,17]]:[])]) {
@@ -433,9 +446,10 @@ export function companion(locale, destinations, start) {
     position.value=String(corner);
     position.onchange=()=>{corner=Number(position.value);remember("corner",corner);refresh();};
     label.append(position);
-    panel.append(faq,tours,settings,label,button(t[4],()=>{
+    panel.append(goToHelp,faq,tours,settings,label,button(t[4],()=>{
       close(false);root.hidden=hidden=true;remember("hidden",1);reset.hidden=false;
-      document.querySelector("#workspace-help > summary").focus();
+      const fallback=document.getElementById("nav-toggle")||document.querySelector("#workspace-help > summary");
+      fallback.focus({preventScroll:true});
     }));
     refresh();
     panel.scrollTop=0;

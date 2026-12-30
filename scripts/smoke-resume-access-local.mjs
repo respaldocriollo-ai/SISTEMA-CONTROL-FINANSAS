@@ -1,4 +1,5 @@
 // Run only through node scripts/smoke-team-race-local.mjs --resume
+import {visitScreen} from "./visit-screen.mjs";
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 import {totpAt} from "../src/identity/crypto.ts";
@@ -31,6 +32,8 @@ export async function checkResume(origin,session,secret,withdraw){
     await page.goto(origin);
     await page.locator('#books option[value="home:one"]').waitFor({state:"attached"});
     assert.equal(await page.locator("#books option").count(),3);
+    await page.locator('#navigation [data-target="entry"]:not([hidden])').waitFor({state:"attached"});
+    await visitScreen(page,"entry");
     const draft=page.locator("#entry [name=note]");
     await draft.fill("Private unfinished entry");
     const cover=page.locator("#resume-access");

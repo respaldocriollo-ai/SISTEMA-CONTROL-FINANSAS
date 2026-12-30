@@ -34,6 +34,10 @@ export function createSupervision(locale,changed){
   guide.type="button";
   guide.className="secondary";
   guide.onclick=()=>{
+    if(document.body.dataset.screen){
+      document.dispatchEvent(new CustomEvent("open-help-topic",{detail:{key:"supervision"}}));
+      return;
+    }
     const help=document.querySelector("#workspace-help");
     const topic=help.querySelector('[data-help-topic="supervision"]');
     if(!topic)return;

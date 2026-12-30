@@ -659,7 +659,7 @@ export function createManagement({ locale, refresh }) {
   });
 
   document.querySelector("#locale").addEventListener("change", () => {
-    if (selected && templateLocale !== locale()) void loadCategoryTemplates(selected);
+    if (selected && !templatePanel.hidden && templateLocale !== locale()) void loadCategoryTemplates(selected);
   });
 
   async function loadProjectEntityHistory(book, after = "") {

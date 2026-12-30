@@ -1,3 +1,4 @@
+import {visitScreen,selectBook,assertUnavailable} from "./visit-screen.mjs";
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 const {chromium}=createRequire(import.meta.url)("playwright-core");
@@ -37,17 +38,21 @@ export async function checkSupervision(origin,owner){
     await page.waitForSelector("#activation-done");
     assert.equal(await page.locator("#activation-codes li").count(),8);
     await page.click("#activation-done");
+    await page.waitForSelector("#install-welcome");
+    await visitScreen(page,"workspace-title");
     await page.waitForSelector("#supervision");
-    if(await page.isVisible("#install-panel[open]"))await page.click("#install-panel summary");
     for(const id of ["entry","journal","closure-panel","supervisor-management","cashier-access","telegram-profile","family-devices","manage-panel","offline-settings","platform-panel","invite-panel","quick-entry","new-family"]){
-      assert.ok(!await page.isVisible("#"+id),id);
+      if(["journal","quick-entry","offline-settings"].includes(id)){
+        assert.ok(await page.locator("#"+id).evaluate(el=>!!el.closest("[hidden]")),id);
+      } else await assertUnavailable(page,id);
     }
-    assert.ok(await page.isVisible("#install-panel"));
+    assert.ok(await page.locator("#install-panel").evaluate(el=>!el.hidden));
     assert.deepEqual(await page.locator("[data-help-topic]").evaluateAll(ns=>ns.map(n=>n.dataset.helpTopic).sort()),["install","supervision","trusted"]);
     await page.click("#supervision > button");
     await page.locator('[data-help-topic=supervision] button:last-child').click();
     await page.locator("#guided-tour").waitFor();
-    await page.locator("#guided-tour button").last().click();
+    await page.locator("#guided-tour .guide-close").click();
+    await visitScreen(page,"workspace-title");
     return page;
   }
   async function report(page,expected,excluded){
@@ -91,11 +96,11 @@ export async function checkSupervision(origin,owner){
     await a.waitForFunction(()=>document.querySelector("#supervision select")?.value==="private");
     assert.equal(downloads,0);
     assert.equal(await a.innerText("#supervision-result"),"");
-    await admin.selectOption("#books","home:two");
+    await selectBook(admin,"home:two");
     await assignSupervisor(admin,"super-alpha",["cash"]);
     await a.reload();
     await a.waitForFunction(()=>document.querySelector("#books")?.options.length===2);
-    await admin.selectOption("#books","home:one");
+    await selectBook(admin,"home:one");
     await revokeSupervisor(admin,"super-beta");
     await b.click("[data-supervisor-format=xlsx]");
     await b.waitForSelector("#login");

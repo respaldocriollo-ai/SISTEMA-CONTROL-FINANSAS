@@ -1,3 +1,4 @@
+import {visitScreen} from "./visit-screen.mjs";
 // Run only through node scripts/smoke-team-race-local.mjs --devices
 import {setPreference} from "./preference-control.mjs";
 import assert from "node:assert/strict";
@@ -56,7 +57,7 @@ export async function checkDeviceLabels(origin,session){
     await page.waitForFunction(()=>document.querySelector("#books")?.value==="home:one");
     const panel=page.locator("#devices-panel");
     const current=panel.locator("li").filter({hasText:"Esta sesión"});
-    await panel.locator("summary").click();
+    await visitScreen(page,"devices-panel");
     await current.waitFor();
     const date=await current.locator("div").innerText();
     assert.match(date,/Vence/);
@@ -87,7 +88,7 @@ export async function checkDeviceLabels(origin,session){
     await panel.getByRole("button",{name:"Save name"}).click();
     await own.getByText(/Office tablet/).waitFor();
     const others=page.locator("#family-devices");
-    await others.locator("summary").click();
+    await visitScreen(page,"family-devices");
     const phone=others.locator("#family-device-list li").filter({hasText:"Phone 51"});
     await phone.waitFor();
     await phone.getByText("Valid session",{exact:true}).waitFor();
@@ -110,7 +111,7 @@ export async function checkDeviceLabels(origin,session){
     await others.getByText("Sin dispositivos de confianza activos.",{exact:true}).waitFor();
     assert.equal(await phone.count(),0);
     await setPreference(page,"#locale","en");
-    if(!await own.isVisible())await panel.locator("summary").click();
+    await visitScreen(page,"devices-panel");
     page.once("dialog",d=>d.accept());
     await own.getByRole("button",{name:"Block"}).click();
     await page.locator("#login").waitFor();
