@@ -1,7 +1,7 @@
 // Allow only fixed operation labels. Never read a body, query, session cookie or error message.
 const resources = new Set(["telegram","health","auth","platform","invitations","device-management","device-delegations","books","families","reports"]);
 const operations = new Set(["invoice-deliveries","invoice-matches","invoice-portfolio","invoice-inbox","trial-balance","telegram","inventory","finance","outlook","obligations","plans","fees","budgets","calendar","notes","suppliers",
-  "reception","cash-closure","cash-cut-report","entries","imports","report","summary","transfers","cashiers","accounts",
+  "cash-notebook","reception","cash-closure","cash-cut-report","entries","imports","report","summary","transfers","cashiers","accounts",
   "notifications","category-templates","cash-activity","legal-entity-history","legal-entity-events"]);
 const labels={
   es:{runtime:"Error de pantalla",rejection:"Operación interrumpida",resource:"Recurso no disponible",title:"Diagnóstico",help:"Últimos 12 fallos de la pantalla, conexión o servicio en esta pestaña. El registro se borra al recargar o salir. No se envía automáticamente.",

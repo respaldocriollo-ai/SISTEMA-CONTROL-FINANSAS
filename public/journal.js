@@ -1,3 +1,4 @@
+import {createCashNotebook} from "./cash-notebook.js";
 import {createReception} from "./reception.js";
 import {appendChange} from "./change-credit.js";
 import {createCashierQuick} from "./cashier-quick.js";
@@ -385,6 +386,8 @@ export function createJournal(locale,hasPending=()=>false,steps) {
   document.querySelector("#entry-button").before(cashReview);
   const quick = createCashierQuick(form, locale, parseAmount, formatAmount);
   const drawer = createReception({locale,route,parseAmount,formatAmount,hasPending,form});
+  const notebook=createCashNotebook({form,locale,route,formatAmount,dayInZone,hasPending,
+    methodName:key=>copy[locale()][key]});
   let multipleCash = false;
   let secondChosen = false;
 
@@ -959,6 +962,7 @@ export function createJournal(locale,hasPending=()=>false,steps) {
     form.hidden = book?.role === "reader" || !accounts.some(account => account.kind === "cash") ||
       !accounts.some(account => account.kind === "income" || account.kind === "expense");
     drawer.translate();
+    notebook.translate();
     quick.render(book, cashier ? dayInZone(book.timeZone) : null);
   }
 
@@ -1067,6 +1071,7 @@ export function createJournal(locale,hasPending=()=>false,steps) {
     obligations.open(book, localDate);
     trial.open(book, localDate);
     statement.open(book,localDate);
+    notebook.open();
     drawer.open();
     cashActivity.open();
     cashCut.open();
@@ -1124,6 +1129,7 @@ export function createJournal(locale,hasPending=()=>false,steps) {
       }
       if (!types.has(fields.kind.value)) fields.kind.value=types.has("income")?"income":"expense";
       const cash = accounts.filter(account => account.kind === "cash");
+      notebook.open(opened,accounts);
       drawer.open(opened,cash,to,types);
       cashActivity.open(opened, cash, to, accounts);
       cashCut.open(opened, cash, to);
@@ -1565,12 +1571,13 @@ export function createJournal(locale,hasPending=()=>false,steps) {
         fields.secondAmount.value = "";
         fields.mixed.checked = false;
         secondChosen = false;
-        fields.attendanceRecord.checked = false;
+        fields.attendanceRecord.checked = book.role==="cashier" && data.attendanceRecord;
         quick.saved(data, typedAmount);
         form.dispatchEvent(new Event("entry-saved"));
         invalidateReport();
         reportMessage = undefined;
         message = "ready";
+        notebook.saved(data);
         await refresh(opened);
         setTimeout(()=>{if(book===opened)window.dispatchEvent(new Event("finansas-posted"));},0);
       } else {

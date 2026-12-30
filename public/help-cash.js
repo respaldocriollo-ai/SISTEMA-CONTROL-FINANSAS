@@ -16,10 +16,24 @@ export function extendCash(words, {role, kind, es, rights}) {
   const cashier = role === "cashier";
   if (cashier ? !rights?.cash : !["owner", "administrator"].includes(role)) return;
   const income = !cashier || rights.income;
+  if(kind==="project") words.notebook=[t("Movimientos de caja · encontrar un cobro y su nota","Cash movements · find a payment and its note"),[
+    t("En Registros → Movimientos de caja, elige el día y la profesional. Despliega la caja para ver hora, rubro, importe, método y nota. En Buscar y filtrar, escribe una referencia como Turno A-042. Evita nombres y datos clínicos.",
+      "In Records → Cash movements, choose a day and professional. Expand the account to see time, category, amount, payment method and note. Search by a reference such as A-042. Avoid names and clinical information."),
+    ...(cashier?[t("Ves tus registros confirmados y autorizados. Si algo falta, sincroniza y pulsa Actualizar antes de volver a cobrar. Los cortes pueden incluir operaciones de otros turnos.",
+      "You see your own confirmed, authorized entries. Sync and refresh before repeating a payment. Reports may include other shifts.")]:[]),
+    ...(income?[t("Pulsa Nueva atención y elige la profesional. Al ver Atención registrada, pulsa Ver en la libreta. Un pago mixto cuenta una vez. Otro ingreso no suma una atención.",
+      "Choose New visit and the professional. After Visit recorded, tap View in notebook. A split payment counts once. Other income does not count as a visit.")]:[]),
+    ...(!cashier||rights.expense?[t("Para detergente u otros gastos compartidos, pulsa Gasto general. Comprueba la cuenta general. Nuevo egreso permite elegir una cuenta específica. El efectivo se cuenta una sola vez en Recepción.",
+      "For shared expenses such as detergent use General expense. Verify the general account. New expense lets you choose a specific account. Count cash only once in Reception.")]:[]),
+    t("En Análisis → Cortes por caja, selecciona caja y período y pulsa Consultar cortes. Las gráficas muestran atenciones y pagos. El conteo manual es opcional. Abre la libreta del día para leer notas sin incluirlas en los archivos del corte.",
+      "In Analysis → Cash reports select account and period and load the report. Charts show visits and payments. Manual count is optional. Use the daily notebook to read notes privately.")
+  ]];
   if(kind==="project") words.reception=[
     cashier?t("Mi turno · abrir, registrar y cerrar","My shift · open, record and close"):
       t("Preparar la caja compartida","Set up a shared drawer"),
     [
+      t("Si varias cuentas comparten el mismo cajón, cuenta el dinero una sola vez al abrir y al cerrar. Ejemplo en efectivo: 25 de apertura + 30 de consulta − 5 de limpieza dejan 50 en el cajón. La apertura no es un ingreso.",
+        "If several accounts share one drawer, count the money once at opening and once at closing. With 25 at opening, a 30 cash visit and 5 spent on cleaning, expect 50 in the drawer. Opening cash is not income."),
       ...cashier?[]:[
         t("En Cuentas y rubros crea una cuenta de dinero llamada Recepción general y rubros de egreso como Limpieza. Conserva una cuenta por profesional. Si una ya existe, úsala.",
           "In Accounts and categories create a dedicated Reception money account and expense categories such as Cleaning. Keep one account per professional. Reuse existing accounts."),
@@ -134,6 +148,9 @@ export function extendCash(words, {role, kind, es, rights}) {
 }
 
 export const cashQuestions = [
+  {key:"notebook",income:true,
+    es:["¿Dónde veo la nota del cobro?","En Registros → Movimientos de caja elige el día y usa Buscar y filtrar. La nota aparece debajo del pago. Para evitar duplicados comprueba el registro antes de volver a cobrar."],
+    en:["Where can I see the payment note?","Open Records → Cash movements, select the date and use Search and filter. Check the note below the payment before recording it again."]},
   {key:"reception",income:true,
     es:["¿Se retiró después de pagar?","En Revisar cobros comprueba la factura y escribe el motivo. Si no hay factura y ya devolviste todo, anula. Si guardas el pago, reprograma con una anotación. Al regresar búscala en Códigos de consulta y confirma el uso una vez atendida la persona."],
     en:["Left after paying?","Review payments, check for an invoice and enter the reason. Without an invoice, cancel after returning all funds. If keeping the payment, reschedule and add a label. Find it in Visit codes on return and confirm after the visit."]},

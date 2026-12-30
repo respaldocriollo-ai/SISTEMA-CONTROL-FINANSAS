@@ -117,11 +117,15 @@ export function visitAdjustments(panel,container,book,cash,today,locale,signal){
   clear();
   filter.oninput=clear;
   card.ontoggle=()=>{if(!card.open&&filter.hidden)clear();};
+  let requestedEntry;
   document.addEventListener("open-visit-adjustments",({detail})=>{
     if(panel.hidden)return;
     pending.open=false;mode.value="list";panel.open=card.open=true;
     if(detail?.accountId)account.value=detail.accountId;
+    date.value=detail?.date||today;
     clear();card.scrollIntoView({block:"start"});account.focus({preventScroll:true});
+    requestedEntry=detail?.entryId;
+    if(detail?.date && account.value)filter.requestSubmit();
   },{signal});
   const failure=t("No se pudo comprobar. Revisa la conexión y vuelve a consultar antes de repetir.",
     "Could not verify. Check your connection and look up the record before retrying.");
@@ -349,7 +353,8 @@ export function visitAdjustments(panel,container,book,cash,today,locale,signal){
     e.preventDefault();
     if(busy)return;
     clear();
-    const token=seq;
+    const token=seq, selected=requestedEntry;
+    requestedEntry=undefined;
     try{
       const response=await apiFetch(url("adjustments",mode.value==="redeem"?today:date.value,mode.value==="redeem"?code.value.trim().toUpperCase():""),{cache:"no-store"});
       const data=await response.json();
@@ -357,7 +362,13 @@ export function visitAdjustments(panel,container,book,cash,today,locale,signal){
       if(!response.ok)return tell(error(data.code));
       if(data.ticket)return redeem(data.ticket);
       tell(t("Atenciones cobradas","Paid visits")+" · "+data.charges.length+(data.more?"+":""));
-      data.charges.forEach(row);
+      if(selected) {
+        const match=data.charges.find(item=>item.id===selected);
+        if(!match)return tell(t("El cobro no está en la lista de ajustes disponible.","This payment is outside the available adjustments list."));
+        row(match);
+        result.lastElementChild.open=true;
+        result.lastElementChild.scrollIntoView({block:"start"});
+      } else data.charges.forEach(row);
     }catch{if(token===seq&&!signal.aborted)tell(failure);}
   };
 }

@@ -1,5 +1,9 @@
 // Only static instructions reach the dialog. Do not copy field values or private account names.
 const tips={
+ notebookDate:["Día efectivo del movimiento en el proyecto. Cambia la fecha para revisar jornadas anteriores.","Project transaction date. Change it to review earlier days."],
+ notebookAccount:["Filtra los registros por profesional o cuenta general. La gaveta compartida mantiene una sola apertura y un solo cierre.","Filter by professional or general account. The shared drawer has one opening and one close."],
+ notebookKind:["Los totales corresponden a los registros visibles con estos filtros. Un pago mixto cuenta una sola atención.","Totals follow the filters. Split payments count as one visit."],
+ notebookSearch:["Busca en las notas, rubros, cajas, importes y métodos cargados. Si hay resultados parciales, carga más al final. Borra la búsqueda para ver todo.","Search loaded notes, categories, accounts, amounts and methods. Load more if results are partial. Clear search to see all."],
  deductionLabel:["Describe el material, insumo o envío descontado. Puede salir en el comprobante. Evita datos privados.","Describe the deduction. It may appear on the statement. Avoid private data."],
  deductionAmount:["Se resta antes de calcular la comisión. No genera otro egreso ni descuenta existencias.","Deducted before applying the rate. No new expense or stock change."],
  feeSource:["Elige un gasto de este proyecto en las fechas consultadas. Ajusta la parte que corresponde a esta atención.","Pick an expense in this project and period. Enter the portion for this service."],
@@ -167,7 +171,7 @@ const tips={
  category:["Elige el motivo económico. Por ejemplo, Alimentación para una compra de supermercado. La cuenta indica de dónde sale el dinero.","Choose the purpose, such as Food for groceries. The account identifies the source of the money."],
  date:["La fecha real de la operación. Si fue ayer, selecciona ayer y explica por qué la registras hoy.","Use the actual transaction date. For yesterday, select yesterday and explain the late entry."],
  reason:["Para una fecha anterior explica el retraso, por ejemplo «Sin internet». Hoy puedes dejarlo vacío. En un reverso explica el motivo.","For an earlier date explain the delay, e.g. Internet outage. Leave blank for today. Explain any reversal."],
- note:["Detalle para recordar la operación. Ejemplo «Compra semanal». Evita datos médicos y claves.","Add a reminder such as Weekly groceries. Omit medical details and passwords."],
+ note:["Detalle para reconocer la operación. Usa una referencia como Turno A-042. Evita nombres, datos médicos y claves.","Add a reminder such as Weekly groceries. Omit medical details and passwords."],
  mixed:["Activa si una sola operación se pagó de dos formas. Para 35 en total y 20 por transferencia quedan 15 en el primer método.","Use for two methods in one transaction. For 35 total and a transfer of 20, the first method covers 15."],
  secondAmount:["Solo la parte del segundo método. Debe ser menor que el total. La diferencia se asigna al primero.","Only the second share, less than the total. The difference goes to the first method."],
  supplier:["Selecciona a quién pagaste si quieres agrupar los gastos por proveedor.","Choose whom you paid to group expenses by supplier."],

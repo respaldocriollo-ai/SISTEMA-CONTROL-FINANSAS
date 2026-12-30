@@ -9,7 +9,7 @@ const strings = {
     separate: "El conteo manual y el total con detalle son dos formas de revisar las mismas atenciones. No los sumes.",
     collections: "Cobros y gastos del diario con sus reversos", shift: "Cierre de turno de una sola caja",
     receipts: "Cobros", expenses: "Gastos", unknownMethod: "Sin método", genericCard: "Tarjeta sin tipo",
-    explanation: "Los importes vienen del cierre guardado. El conteo muestra su última revisión.",
+    explanation: "La tabla muestra el cierre guardado. La raya indica que falta el conteo manual opcional. Las atenciones registradas ya se cuentan automáticamente.",
     title: "Reportes de cortes por caja", account: "Caja o profesional", period: "Período",
     daily: "Un día", week: "Esta semana", month: "Este mes", lastMonth: "Mes anterior",
     chooseMonth: "Elegir mes", custom: "Fechas personalizadas", monthLabel: "Mes y año",
@@ -59,7 +59,7 @@ const strings = {
     separate: "The manual count and itemized total describe the same visits. Do not add them together.",
     collections: "Journal receipts and expenses after reversals", shift: "Single-account shift close",
     receipts: "Receipts", expenses: "Expenses", unknownMethod: "Unspecified", genericCard: "Card (unspecified type)",
-    explanation: "Amounts come from the saved close. Visit counts show their latest revision.",
+    explanation: "The table shows the saved close. A dash means the optional manual count is missing. Recorded visits are counted automatically.",
     title: "Cash close reports", account: "Cash account or professional", period: "Period",
     daily: "One day", week: "This week", month: "This month", lastMonth: "Last month",
     chooseMonth: "Choose month", custom: "Custom dates", monthLabel: "Month and year",
@@ -547,6 +547,145 @@ export function filterCashCutDays(days, filter) {
   });
 }
 
+// A visit is counted once, while a split payment contributes to each method.
+// A retained payment still affects receipts even when the visit was deferred.
+// An applied credit settles a charge with money already received.
+export function cutReceiptTotals(visits) {
+  const methods = new Map();
+  let net = 0n, credit = 0n;
+  for (const visit of visits) {
+    for (const line of visit.payments) {
+      const value = BigInt(line.signedMinor);
+      if (line.method === "credit_applied") credit += value;
+      else {
+        methods.set(line.method, (methods.get(line.method) ?? 0n) + value);
+        net += value;
+      }
+    }
+  }
+  return {methods, net, credit};
+}
+
+function part(tag, label, style) {
+  const element = document.createElement(tag);
+  if (style) element.className = style;
+  if (label != null) element.textContent = label;
+  return element;
+}
+
+function comparison(title, total, rows) {
+  const chart = part("div", null, "cut-comparison");
+  chart.append(part("h4", title), part("strong", total));
+  const absolute = value => value < 0n ? -value : value;
+  const peak = rows.reduce((max, row) => absolute(row.value) > max ? absolute(row.value) : max, 0n);
+  for (const {label, display, value} of rows) {
+    const line = part("div", null, "cut-comparison-row");
+    const track = part("div", null, "cut-track");
+    track.setAttribute("aria-hidden", "true");
+    const bar = part("span");
+    // Convert to Number only after scaling the ratio to basis points.
+    bar.style.width = (peak ? Number(absolute(value) * 10000n / peak) / 100 : 0) + "%";
+    if (value < 0n) line.classList.add("cut-negative");
+    track.append(bar);
+    line.append(part("span", label), part("b", display), track);
+    chart.append(line);
+  }
+  return chart;
+}
+
+function drawOverview(root, words, days, visits, report, scope, canOpen, accountId) {
+  root.replaceChildren();
+  root.hidden = !report || !report.days.length;
+  if (root.hidden) return;
+  const es = words === strings.es;
+  const caption = part("div", null, "cut-caption");
+  caption.append(part("h3", report.account), part("span", scope));
+  root.append(caption);
+  if (!days.length) {
+    root.append(part("p", es ? "La selección no incluye fechas." : "No dates selected."));
+    return;
+  }
+  const {methods, net, credit} = cutReceiptTotals(visits);
+  const currency = report.days[0].currency;
+  const money = value => decimalAmount(value, currency) + " " + currency;
+  const sum = key => days.reduce((n, d) => n + d[key], 0);
+  const composition = ["paid", "free", "prepaid"].map(key => ({
+    label: words[key], value: BigInt(sum(key)), display: sum(key)
+  }));
+  const receipts = Array.from(methods, ([method, value]) => ({
+    label: paymentName(method, words), value, display: money(value)
+  }));
+  const charts = part("div", null, "cut-comparisons");
+  charts.append(comparison(words.visitCounts, sum("detailed"), composition),
+    comparison(es ? "Cobros netos de atenciones" : "Net visit receipts", money(net), receipts));
+  root.append(charts);
+  if (days.some(day => day.attentions != null && day.attentions !== day.detailed)) {
+    root.append(part("p", words.checkCount + " · " + words.separate));
+  }
+  if (credit) root.append(part("p", words.appliedCredit + " · " + money(credit) +
+    (es ? " (sin cobro nuevo)" : " (no new payment)")));
+  if (visits.some(v => v.isDeferred || v.isReversal || v.isReversed))
+    root.append(part("p", es ? "El neto incluye los pagos conservados y los reversos de estas fechas." :
+      "Net receipts include retained payments and reversals dated within this selection."));
+  const choices = days.filter(day => day.date <= report.today);
+  if (canOpen && choices.length) {
+    const actions = part("div", null, "cut-open-book");
+    const dates = part("select");
+    dates.setAttribute("aria-label", es ? "Día de la libreta" : "Notebook date");
+    for (const day of choices.reverse()) dates.add(new Option(day.date, day.date));
+    if (choices.length > 1) actions.append(dates);
+    const button = part("button", es ? "Abrir libreta del día" : "Open daily notebook");
+    button.type = "button";
+    button.addEventListener("click", () => document.dispatchEvent(new CustomEvent("open-cash-notebook",
+      {detail: {accountId, date: dates.value}})));
+    actions.append(button);
+    root.append(actions, part("p", es
+      ? "Las notas autorizadas se consultan en la libreta. El reporte y las descargas omiten las notas."
+      : "View authorized notes in the notebook. Reports and downloads omit notes.", "cut-reference"));
+  }
+}
+
+function showVisitPage(list, visits, words, zone) {
+  list.replaceChildren();
+  list.parentElement.querySelector(".cut-more")?.remove();
+  if (!visits.length) return;
+  const clock = new Intl.DateTimeFormat(words === strings.es ? "es" : "en", {
+    timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+  });
+  const size = 10;
+  const more = part("button", words === strings.es ? "Ver más cobros" : "Show more payments");
+  more.type = "button";
+  let cursor = visits.length;
+  function appendPage() {
+    const start = cursor;
+    while (cursor > 0 && start - cursor < size) {
+      const item = visits[--cursor];
+      const row = part("li");
+      const title = part("div", null, "cut-line");
+      const time = Number.isFinite(item.recordedAt) ? " · " + clock.format(item.recordedAt) : "";
+      title.append(part("strong", item.date + time), part("b", amount(item.signedMinor, item.currency) + " " + item.currency));
+      row.append(title);
+      for (const payment of item.payments) row.append(part("div", paymentName(payment.method, words) +
+        " · " + amount(payment.signedMinor, item.currency) + " " + item.currency));
+      const state = item.isReversal ? words.visitReversal : item.isReversed ? words.reversed :
+        item.isDiscarded ? words.discarded : item.isDeferred ? words.deferred : words.visitActive;
+      const ref = item.isReversal ? item.id + " · " + words.originalRef + " " + item.originalId : item.id;
+      row.append(part("span", state + " · " + ref, "cut-reference"));
+      list.append(row);
+    }
+    more.hidden = !cursor;
+    if (start < visits.length) {
+      const next = list.children[visits.length - start];
+      next.tabIndex = -1;
+      next.focus();
+    }
+  }
+  more.addEventListener("click", appendPage);
+  more.className = "cut-more";
+  list.after(more);
+  appendPage();
+}
+
 export function createCashCut(locale) {
   const panel = document.querySelector("#cash-cut");
   const form = document.querySelector("#cash-cut-form");
@@ -577,13 +716,15 @@ export function createCashCut(locale) {
   const countsHelp = document.createElement("p");
   const countsList = document.createElement("ul");
   countsPanel.append(countsTitle, countsHelp, countsList);
-  attendancePanel.before(countsPanel);
+  const overview = part("section");
+  overview.id = "cash-cut-overview";
+  totals.before(overview, attendancePanel, countsPanel);
   const financePanel = document.createElement("details");
   financePanel.id = "cash-cut-finance-panel";
   const financeSummary = document.createElement("summary");
   const financeList = document.createElement("ol");
   financePanel.append(financeSummary, financeList);
-  attendancePanel.insertAdjacentElement("afterend", financePanel);
+  table.after(financePanel);
   const chosenAccount = document.createElement("p");
   chosenAccount.id = "cash-cut-chosen-account";
   chosenAccount.setAttribute("role", "status");
@@ -660,14 +801,12 @@ export function createCashCut(locale) {
       const visibleAttendances = (report?.attendances ?? []).filter(item => !detailDates || detailDates.has(item.date));
       attendancePanel.hidden = !visibleAttendances.length;
       attendancePanel.querySelector("summary").textContent = words.attendanceDetails + (reviewDate ? " · " + reviewDate : "");
-      attendanceList.replaceChildren(...visibleAttendances.map(item => {
-        const row = document.createElement("li");
-        const payments = item.payments.map(payment => paymentName(payment.method, words) + ": " + amount(payment.signedMinor, item.currency) + " " + item.currency);
-        row.textContent = [item.date, item.isReversal ? words.visitReversal + " · " + words.originalRef + ": " + item.originalId : words.attentions,
-          item.id, amount(item.signedMinor, item.currency) + " " + item.currency,
-          payments.join(" · "), item.isReversal || item.isReversed ? words.reversed : item.isDiscarded ? words.discarded : item.isDeferred ? words.deferred : words.visitActive].join(" · ");
-        return row;
-      }));
+      const selectedDays = days.filter(day => !detailDates || detailDates.has(day.date));
+      const scope = reviewDate || (detailDates ? words.selectedRange + " · " + selectedDays.length :
+        report?.from === report?.to ? report?.from : report.from + " – " + report.to);
+      drawOverview(overview, words, selectedDays, visibleAttendances, report, scope,
+        opened?.kind === "project" && ["owner", "administrator", "cashier"].includes(opened.role), account.value);
+      showVisitPage(attendanceList, visibleAttendances, words, report?.timeZone);
       const visibleFinance = (report?.financeMovements ?? []).filter(item => !detailDates || detailDates.has(item.date));
       financePanel.hidden = !visibleFinance.length;
       financeSummary.textContent = words.financeDetails + (reviewDate ? " · " + reviewDate : "");
@@ -680,9 +819,16 @@ export function createCashCut(locale) {
       }));
     }
     renderDetails();
-    totals.textContent = report ? [report.account, ...coverage(days, words).map(([label, value]) => label + ": " + value)].join(" · ") : "";
+    // Never label a missing optional manual tally as an unrecorded visit.
+    const stats = [words.closedDays + " · " + days.filter(day => day.closureId).length + "/" + days.length];
+    if (days.some(day => day.attentions != null)) {
+      stats.push(manualCount(days, {...words, attentionTotal:words.manual}).join(" · "));
+    }
+    totals.textContent = report ? stats.join(" · ") : "";
     const heading = table.querySelector('[data-cut="attentions"]');
-    if (heading && days.some(hasExceptions)) heading.textContent = words.manual;
+    if (heading) heading.textContent = words.manual;
+    const recorded = table.querySelector('[data-cut="itemizedCount"]');
+    if (recorded) recorded.textContent = words.visitCounts;
     body.replaceChildren(...visibleDays.map(row => {
       const tr = document.createElement("tr");
       if (reviewDate === row.date) tr.dataset.reviewing = "true";
@@ -707,7 +853,7 @@ export function createCashCut(locale) {
       const differenceKind = classifyCashCutDifference(row.difference);
       const differenceText = row.closureId && differenceKind !== "invalid" && differenceKind !== "none"
         ? words[differenceKind] + ": " + amount(row.difference, row.currency) : "";
-      for (const value of [row.date, row.attentions ?? words.missingAttention, row.itemizedAttentions,
+      for (const value of [row.date, row.attentions ?? "—", row.detailed,
         auditStatus(row, words), amount(row.expected, row.currency), amount(row.counted, row.currency), differenceText]) {
         const cell = document.createElement("td");
         cell.textContent = value;
@@ -801,6 +947,7 @@ export function createCashCut(locale) {
       const result = await loadCashCutRange(from, to, readRange, controller.signal);
       if (request !== epoch) return;
       report = result;
+      attendancePanel.open = true;
       message = report.days.length ? undefined : "empty";
     } catch (error) {
       controller.abort();

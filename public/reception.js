@@ -470,13 +470,18 @@ export function createReception({locale,route,parseAmount,formatAmount,hasPendin
       if(e.expected!==null&&e.amount!==e.expected)hero.append(warn(names()[e.action]+t(" · Diferencia "," · Difference ")+money(BigInt(e.amount)-BigInt(e.expected))+(e.openingReason?" · "+reasonLabel(e.openingReason):"")));
     }
     if(state.changed)hero.append(warn(t("El balance cambió después del cierre. El recibo original se conserva. Revisa el diario.","The balance changed after closing. The original receipt is preserved. Review the journal.")));
-    const scope=group(t("Cuentas incluidas","Included accounts")+" · "+accounts.length);
-    for(const account of accounts)scope.append(node("p",name(account)));
+    const scope=group(t("Un solo cajón · ","One drawer · ")+accounts.length+t(" cuentas"," accounts"));
+    scope.append(node("p",t("Abre y cierra una sola vez. Aquí solo se suma o resta el efectivo. Las tarjetas y transferencias aparecen en los cortes.",
+      "Open and close just once. Only cash changes this balance. Card payments and transfers appear in the reports.")));
+    scope.append(node("p",t("Gastos generales · ","General expenses · ")+name(accounts[0])));
+    for(const account of accounts.slice(1))scope.append(node("p",name(account)));
     hero.append(scope);
     body.append(hero);
     if(active&&active!==date){
       body.append(button(t("Ir al turno abierto · ","Go to open shift · ")+active,()=>load(active)));
     }
+    body.append(button(t("Ver movimientos de caja","View cash movements"),()=>
+      document.dispatchEvent(new CustomEvent("open-cash-notebook",{detail:{date}}))));
     if(active===date){
       const actions=node("div",null,"drawer-actions");
       if(types.has("income")&&accounts.length>1)actions.append(button(t("Cobrar atención","Record visit"),()=>goToEntry(false),false));

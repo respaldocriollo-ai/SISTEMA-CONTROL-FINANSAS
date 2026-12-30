@@ -1,3 +1,4 @@
+import {cashNotebookRoute} from "../src/cash-notebook.ts";
 import {receptionRoute} from "../src/reception.ts";
 // Run actual journal, cashier and close requests against an in-memory family.
 import {createRequire} from "node:module";
@@ -49,7 +50,7 @@ try {
       route.fulfill({path:new URL("../public"+(path==="/"?"/index.html":path),import.meta.url).pathname}):route.abort();
     const input=new Request(req.url(),{method:req.method(),headers:{...req.headers(),cookie:"__Host-finansas_session="+session.repeat(64)},
       body:req.postData()??undefined});
-    for(const handler of [journalRoute,receptionRoute,cashActivityRoute,cashClosuresRoute]){
+    for(const handler of [cashNotebookRoute,journalRoute,receptionRoute,cashActivityRoute,cashClosuresRoute]){
       const res=await handler(input,db,new Headers());
       if(!res)continue;
       if(!res.ok && res.status!==404)errors.push(path+" "+res.status);
@@ -153,6 +154,7 @@ try {
   const field=name=>page.locator("#entry [name="+name+"]");
   await field("cash").selectOption("cash");
   await field("amount").fill("35");
+  await field("note").fill("Turno A-042");
   await field("mixed").check();
   await field("secondMethod").selectOption("transfer");
   await field("secondAmount").fill("20");
@@ -160,6 +162,20 @@ try {
   await page.click("#entry-button");
   const balance=n=>drawer.locator(".drawer-total strong").filter({hasText:n}).waitFor();
   await balance("90,00");
+  const receipt=page.locator("#saved-receipt"),notebook=page.locator("#cash-notebook");
+  await receipt.getByText(/Atención registrada/).waitFor();
+  assert.equal(await field("attendanceRecord").isChecked(),true);
+  await receipt.getByText("Ver en la libreta").click();
+  await notebook.locator(".nb-note").filter({hasText:"Turno A-042"}).waitFor();
+  assert.equal(await notebook.locator(".nb-row").count(),1);
+  assert.match(await notebook.locator(".nb-row").innerText(),/15,00.*20,00/);
+  await notebook.locator(".nb-filters summary").click();
+  await notebook.locator("[type=search]").fill("otro turno");
+  assert.equal(await notebook.locator(".nb-row").count(),0);
+  await notebook.locator("[type=search]").fill("a-042");
+  assert.equal(await notebook.locator(".nb-row").count(),1);
+  await notebook.locator(":scope > summary").click();
+  await notebook.locator(".nb-note").waitFor({state:"detached"});
   await click("Revisar cobros");
   const changes=page.locator("#visit-adjustments");
   const adjust=name=>changes.locator('[name="'+name+'"]').filter({visible:true}).first();

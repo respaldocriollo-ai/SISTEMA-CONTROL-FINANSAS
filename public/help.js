@@ -387,7 +387,7 @@ const destinations = {
   deliveries:"#invoice-deliveries", matches:"#invoice-matches",
   schedule:"#loan-schedule", statement:"#account-statement", fiscal:"#fiscal-workpaper", transactions:"#finance-events", balance:"#trial-balance", inbox:"#invoice-inbox", telegram:"#telegram-profile", trusted:"#devices-panel", install:"#install-panel", transfers:"#transfer-panel", reconcile:"#reconciliation-panel", csv:"#history-import-panel", catalog:"#account-create", recover:"#family-devices",
   contracts:"#finance-contracts", project:"#manage-panel",family:"#new-family",team:"#cashier-access",finance:"#finance-preview", savings:"#savings", obligations:"#obligations", outlook:"#outlook", inventory:"#inventory",
-  reception:"#reception", entry: "#entry", activity: "#cash-activity", close: "#closure-panel",
+  notebook:"#cash-notebook", reception:"#reception", entry: "#entry", activity: "#cash-activity", close: "#closure-panel",
   budgets: "#budgets", suppliers: "#suppliers-panel", calendar: "#money-calendar", small: "#report-panel", cut: "#cash-cut", invite: "#invite-panel", consolidated: "#consolidation",
 };
 
@@ -612,6 +612,7 @@ export function createHelp(locale) {
         ["budgets", "savings", "obligations", "outlook", "contracts", "finance", "inventory", "calendar", "small", "consolidated"];
     if(role&&role!=="cashier"&&role!=="supervisor")keys.push("charts");
     if(words.reception) keys.push("reception");
+    if(words.notebook) keys.push("notebook");
     if(words.fees) keys.push("fees");
     if(words.offline) keys.push("offline","sync");
     if(fiscal) keys.unshift("fiscal",...localTax);
@@ -628,14 +629,14 @@ export function createHelp(locale) {
       words.recover=[words.recover[0],[hint,...words.recover[1]]];
     }
     if(shortcuts) keys.push("shortcuts");
-    const order=role==="supervisor"?["supervision","install","trusted"]:manager?["catalog","project","charts","fees","reception","invite","team","shortcuts","entry","install"]:
-      role==="cashier"?["reception","entry","activity","close","cut","install"]:["charts","small","statement","calendar","install"];
+    const order=role==="supervisor"?["supervision","install","trusted"]:manager?["catalog","project","charts","fees","reception","notebook","invite","team","shortcuts","entry","install"]:
+      role==="cashier"?["reception","notebook","entry","activity","close","cut","install"]:["charts","small","statement","calendar","install"];
     const rank=key=>order.includes(key)?order.indexOf(key):order.length;
     keys.sort((a,b)=>rank(a)-rank(b));
     updateCompanion(words,keys,role);
     for(const a of document.querySelectorAll("[data-context-guide]"))a.remove();
     if(role) for(const key of keys){
-      if(!["charts","reception","suppliers","fees","install","trusted","recover","telegram","entry","activity","close","cut","team","invite","supervisors","offline","sync"].includes(key))continue;
+      if(!["charts","reception","notebook","suppliers","fees","install","trusted","recover","telegram","entry","activity","close","cut","team","invite","supervisors","offline","sync"].includes(key))continue;
       const target=document.querySelector(destinations[key]);
       if(!target)continue;
       const link=document.createElement("a");

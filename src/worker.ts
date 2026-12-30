@@ -24,6 +24,7 @@ import { obligationsRoute } from "./obligations.ts";
 import { plansRoute } from "./plans.ts";
 import { budgetRoute } from "./budgets.ts";
 import { agendaRoute } from "./agenda.ts";
+import { cashNotebookRoute } from "./cash-notebook.ts";
 import { cashCutReportRoute } from "./cash-cut-report.ts";
 import { consolidationRoute } from "./consolidation.ts";
 import { receptionRoute } from "./reception.ts";
@@ -155,6 +156,10 @@ export default {
         if (path.includes("/invoice-inbox")) {
           const inbox=await invoiceInboxRoute(request,env.DB,new Headers(headers));
           if (inbox) return inbox;
+        }
+        if (path.endsWith("/cash-notebook")) {
+          const notebook = await cashNotebookRoute(request, env.DB, new Headers(headers));
+          if (notebook) return notebook;
         }
         if (path.endsWith("/cash-cut-report")) {
           const report = await cashCutReportRoute(request, env.DB, new Headers(headers));

@@ -135,8 +135,25 @@ async function main() {
   let reportStartedAtUtc;
   let reportFinishedAtUtc;
   let sessionRevoked = false;
+  let notebookChecked;
   try {
     if (split || repetitions > 1) await delay(12_000);
+    if (process.env.FINANSAS_TEST_NOTEBOOK === "1") {
+      const query = new URLSearchParams({familyId, date:to});
+      const response = await fetch(`${origin.origin}/api/v1/books/${bookId}/cash-notebook?${query}`, {
+        headers: {accept:"application/json", cookie: `__Host-finansas_session=${session}`},
+        cache:"no-store", redirect:"error", signal:AbortSignal.timeout(20000)
+      });
+      if (!response.ok || !response.headers.get("cache-control")?.includes("no-store"))
+        throw Error(`Notebook or cache check failed (HTTP ${response.status})`);
+      const {rows} = await response.json();
+      if (!Array.isArray(rows) || rows.length>100 || rows.some(row =>
+        row.accountId===deniedAccountId || !Array.isArray(row.payments) ||
+        row.payments.some(payment => typeof payment.method !== "string") ||
+        row.payments.reduce((sum,payment)=>sum+BigInt(payment.amountMinor),0n)!==BigInt(row.amountMinor)))
+        throw Error("Notebook scope or payment detail check failed");
+      notebookChecked={status:response.status, rows:rows.length, noStore:true};
+    }
     reportStartedAtUtc = new Date().toISOString();
     for (const days of reportWindows) {
       const from = new Date(Date.parse(to) - (days - 1) * 86_400_000).toISOString().slice(0, 10);
@@ -219,7 +236,7 @@ async function main() {
   }
 
   const fixtureCheck = requireVisits === "1" ? observedPaidVisit : undefined;
-  console.log(JSON.stringify({ financialEntriesWritten: false, annual, uiRanges, authMethod, requestedDays, repetitions, reportRequestCount,
+  console.log(JSON.stringify({ financialEntriesWritten: false, notebookChecked, annual, uiRanges, authMethod, requestedDays, repetitions, reportRequestCount,
     reportStartedAtUtc, reportFinishedAtUtc, scopeCheckRequests, isolationSeconds: split || repetitions > 1 ? 12 : 0,
     ...(scopeCheck === undefined ? {} : { deniedAccountHidden: scopeCheck }),
     paidVisitFixtureVerified: fixtureCheck, sessionRevoked, results }, null, 2));
