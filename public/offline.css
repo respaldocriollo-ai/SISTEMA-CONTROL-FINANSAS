@@ -31,3 +31,10 @@ article{border-top:1px solid #c5d6dc;padding-block:.85rem;font-variant-numeric:t
 p{margin:.6rem 0}
 :focus-visible{outline:3px solid #245be0;outline-offset:3px}
 @media(prefers-reduced-motion:no-preference){button{transition:box-shadow .16s,transform .16s}button:active{transform:translateY(1px)}}
+
+#status:is([data-notice=pending],[data-notice=saved]) {
+  position:fixed; z-index:6; inset-inline:0; bottom:calc(1rem + env(safe-area-inset-bottom,0px));
+  margin:auto; width:min(27rem,94%); box-shadow:0 8px 32px #082c3540;
+  border:1px solid currentColor; pointer-events:none
+}
+#status[data-notice=pending]:not(:empty){background:#ffedc6;color:#6c3900}

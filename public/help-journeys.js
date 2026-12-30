@@ -1,3 +1,18 @@
+// The inline question mark and the Help walkthrough explain the same operation.
+export function drawerCloseSteps(es) {
+  const t=(a,b)=>es?a:b;
+  return [
+    t("Sincroniza los equipos. En Inicio o Recepción pulsa Cerrar caja. Comprueba el día y el saldo actualizado del cajón compartido.",
+      "Sync every device. Tap Close drawer on Home or in Reception. Check the date and refreshed cash balance for the shared drawer."),
+    t("Antes de retirar dinero, cuenta billetes y monedas, incluido el cambio por devolver. Excluye tarjetas y transferencias. Escribe el total real y explica cualquier diferencia.",
+      "Before taking money out, count notes and coins, including change owed. Exclude cards and transfers. Enter the actual count and explain any difference."),
+    t("Elige Dejar todo en caja, Entregar todo o Dejar un fondo. Si cuentas 100 y dejas 20, entregas 80. No registres esa entrega otra vez.",
+      "Choose Leave all cash, Hand over all cash or Leave a float. If you count 100 and leave 20, you hand over 80. Do not record that handover again."),
+    t("Revisa el reparto, pulsa Confirmar · Cerrar caja y acepta el aviso una vez. Si ves Caja cerrada, ya terminaste. Pendiente de revisión significa que falta la revisión del titular.",
+      "Check the split, tap Confirm · Close drawer and accept once. Drawer closed means you are done. Awaiting review means the manager still needs to check the handover.")
+  ];
+}
+
 // Short paths are entry points into the same authorized forms as the detailed guides.
 // A step only navigates or highlights a control. It never fills or submits it.
 export function journeys({role,kind,rights,es},keys) {
@@ -57,12 +72,14 @@ export function journeys({role,kind,rights,es},keys) {
     step("notebook",".nb-list",cashier?"Comprueba hora, importe, método y nota. Solo ves tus registros confirmados con permiso vigente. Sincroniza y actualiza antes de repetir un cobro.":"Comprueba la hora, el importe, el método y la nota. Si falta un cobro, sincroniza y vuelve a consultar antes de repetirlo.",
       cashier?"Check time, amount, method and note. You only see your own authorized confirmed entries. Sync and refresh before repeating a charge.":"Check time, amount, method and note. Sync and refresh before repeating a charge.")
   ],cashier);
-  if(project) add("reception","close","check",t("Cerrar el día","Close the day"),t("Finaliza la jornada y revisa el resumen de resultados.","End the shift and review your totals."),[
-    step("reception","[name=drawerAction]","Sincroniza los registros y pulsa Actualizar saldo. Abre Mover efectivo, cambiar turno o cerrar y elige Cerrar caja.","Sync entries and refresh the balance. Open Move cash, change shift or close and choose Close drawer."),
-    step("reception","form:has([name=drawerAction] option[value=close]:checked) [name=drawerCount]","Cuenta billetes y monedas del cajón una vez. Excluye transferencias y tarjetas. Anota lo contado y explica cualquier diferencia.","Count notes and coins once. Exclude bank transfers and cards. Enter the actual count and explain any difference."),
-    step("reception","[name=drawerPlan]","Elige cuánto dejas para mañana. Si cuentas 325 y dejas 40, entregas 285. Revisa antes de confirmar.","Choose how much to leave for tomorrow. With a count of 325 and a float of 40, hand over 285. Review before confirming."),
-    step("reception",null,"Confirma una vez y verifica Caja cerrada. El dinero entregado al titular no es un egreso. Consulta el comprobante de la jornada.","Confirm once and check for Drawer closed. A handover to the owner is not an expense. Review the shift receipt.")
-  ],cashier);
+  if(project) {
+    const fields=["[data-close-drawer], .drawer-closing h3",".drawer-closing [name=drawerCount]",
+      ".drawer-closing [name=drawerPlan]",".drawer-closing [type=submit], .drawer-total h3[data-closed]"];
+    add("reception","close","check",t("Cerrar el día","Close the day"),
+      t("Cerrar caja, dejar un fondo y entregar el efectivo del cajón compartido.",
+        "Close drawer, leave a float and hand over cash from the shared drawer."),
+      drawerCloseSteps(es).map((text,i)=>({target:"reception",field:fields[i],text})));
+  }
   if(canSpend)add("entry","expense","minus",t("Registrar un gasto","Record an expense"),t("Anota un pago de agua, luz o internet.","Record a water, power or internet bill."),[
     step("entry",cashier?"[data-cash-action=expense]":"[name=kind]","Elige Egreso para un pago realizado. Si aún no has pagado, no registres una salida.","Select Expense for an actual payment. If unpaid, do not record an expense yet."),
     step("entry","[name=cash]","Selecciona la cuenta de donde salió el dinero y cómo pagaste. Si fue en efectivo, elige la cuenta del efectivo.","Select the account you paid from and how you paid. For cash, choose the cash account."),

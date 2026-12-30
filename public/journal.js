@@ -1,3 +1,4 @@
+import {showSaved} from "./save-feedback.js";
 import {createDailyHome} from "./daily-home.js";
 import {createCashNotebook} from "./cash-notebook.js";
 import {createReception} from "./reception.js";
@@ -107,7 +108,7 @@ const copy = {
     transfer_after_close:"Traslado interno posterior al cierre del",finance_after_close:"Movimiento financiero posterior al cierre del",
     "closure-note-label":"Nota del cierre", late_closure:"Cierre tardío del", cash_activity:"Actividad de caja actualizada del", entry_after_close:"Movimiento posterior al cierre del",
     cash_delivery:"Entrega de efectivo en Recepción del", drawer_difference:"Diferencia en Recepción del",
-    "closure-title": "Cierre de caja", "closure-account-label": "Caja", "closure-view": "Consultar cierre guardado",
+    "closure-title": "Corte individual o de turno", "closure-account-label": "Caja", "closure-view": "Consultar cierre guardado",
     closureGeneral: "Proyecto completo", closureShift: "Mis capturas", internalCash: "Traslados netos de efectivo",
     closureMissing: "Todavía no hay cierre para esta selección.", closureLoaded: "Cierre guardado.", "closure-date-label": "Fecha de cierre", "opening-cash-label": "Efectivo inicial",
     "counted-cash-label": "Efectivo contado", "closure-reason-label": "Motivo del cierre tardío", "closure-button": "Registrar cierre",
@@ -132,6 +133,9 @@ const copy = {
     transferPrefix: "Transferencia", transferFrom: "Desde", transferTo: "hacia",
     reverseAction: "Revertir asiento", reverseReason: "Motivo de la corrección", reverseDate: "Fecha del reverso",
     syncBeforeClose:"Conéctate y sincroniza la caja local antes del cierre.",
+    reasonShort: "Explica la corrección con al menos tres caracteres.",
+    savedReload: "Guardado. Actualiza para ver el movimiento. No vuelvas a registrarlo.",
+    unconfirmed: "No se pudo confirmar. Comprueba los movimientos antes de volver a intentarlo.",
     reverseButton: "Guardar reverso", reverseSaved: "Reverso guardado.", reversed: "Asiento revertido",
     reversal: "Reverso de", reversalConflict: "Este asiento ya tiene un reverso.",
     visitProtected:"Atención facturada o reprogramada. Revisa Atenciones → Corregir, devolver o reprogramar.",
@@ -226,7 +230,7 @@ const copy = {
     transfer_after_close:"Internal transfer after close for",finance_after_close:"Financing transaction after close for",
     "closure-note-label":"Closing note", late_closure:"Late close for", cash_activity:"Cash activity updated for", entry_after_close:"Transaction after close for",
     cash_delivery:"Cash handed over in Reception on", drawer_difference:"Drawer discrepancy in Reception on",
-    "closure-title": "Cash close", "closure-account-label": "Cash account", "closure-view": "View saved close",
+    "closure-title": "Individual or shift close", "closure-account-label": "Cash account", "closure-view": "View saved close",
     closureGeneral: "Entire project", closureShift: "My transactions", internalCash: "Net internal cash transfers",
     closureMissing: "There is no saved close for this selection.", closureLoaded: "Saved close.", "closure-date-label": "Closing date", "opening-cash-label": "Opening cash",
     "counted-cash-label": "Counted cash", "closure-reason-label": "Reason for late close", "closure-button": "Record cash close",
@@ -251,6 +255,9 @@ const copy = {
     transferPrefix: "Transfer", transferFrom: "From", transferTo: "to",
     reverseAction: "Reverse entry", reverseReason: "Correction reason", reverseDate: "Reversal date",
     syncBeforeClose:"Connect and sync your local register before closing.",
+    reasonShort: "Explain the correction in at least three characters.",
+    savedReload: "Saved. Refresh to see the transaction. Do not enter it again.",
+    unconfirmed: "Result unknown. Check your transactions before retrying.",
     reverseButton: "Save reversal", reverseSaved: "Reversal saved.", reversed: "Entry reversed",
     reversal: "Reversal of", reversalConflict: "This entry already has a reversal.",
     visitProtected:"Invoiced or rescheduled visit. Open Visits → Correct, refund or reschedule.",
@@ -573,14 +580,15 @@ export function createJournal(locale,hasPending=()=>false,steps,session) {
     }
   }
 
-  async function submitReversal(entry, form) {
+  async function submitReversal(entry, reversalForm) {
     if (!book) return;
     const opened = book;
-    const values = new FormData(form);
+    const status=reversalForm.querySelector("[role=status]");
+    status.textContent="";
+    const values = new FormData(reversalForm);
     const payload = JSON.stringify({ effectiveDate: values.get("date"), reason: values.get("reason") });
     if (String(values.get("reason") ?? "").trim().length < 3) {
-      message = "invalid";
-      render();
+      status.textContent=copy[locale()].reasonShort;
       return;
     }
     let pendingReversal = reversalPending.get(entry.id);
@@ -588,25 +596,37 @@ export function createJournal(locale,hasPending=()=>false,steps,session) {
       pendingReversal = { payload, key: crypto.randomUUID() };
       reversalPending.set(entry.id, pendingReversal);
     }
-    const button = form.querySelector("button");
+    const button = reversalForm.querySelector("button[type=submit]");
     button.disabled = true;
+    let confirmed=false;
     try {
       const response = await fetch(route("entries/" + encodeURIComponent(entry.id) + "/reverse"), {
         method: "POST", headers: { "content-type": "application/json", "idempotency-key": pendingReversal.key }, body: payload,
       });
       const result = await response.json();
       if (opened !== book) return;
-      if (response.ok) {
+      if (response.status===201 && result.entry?.id) {
+        confirmed=true;
         reversalPending.delete(entry.id);
-        message = "reverseSaved";
-        await refresh(opened);
-      } else if (result.code === "ENTRY_ALREADY_REVERSED") message = "reversalConflict";
-      else message = entryError(result.code);
+        invalidateReport();
+        form.dispatchEvent(new Event("entry-saved"));
+        showSaved(copy[locale()].reverseSaved,formatAmount(entry.amountMinor,locale(),opened.currency));
+        try {
+          await refresh(opened);
+        } catch {
+          // The write is final even when the following read fails.
+          if(opened===book)status.textContent=copy[locale()].savedReload;
+          return;
+        }
+        if(opened===book)render();
+        return;
+      }
+      const key=result.code==="ENTRY_ALREADY_REVERSED"?"reversalConflict":entryError(result.code);
+      status.textContent=copy[locale()][key==="error"?"unconfirmed":key];
     } catch {
-      if (opened === book) message = "error";
+      if (opened===book)status.textContent=copy[locale()].unconfirmed;
     } finally {
-      button.disabled = false;
-      render();
+      if(!confirmed)button.disabled=false;
     }
   }
 
@@ -982,7 +1002,9 @@ export function createJournal(locale,hasPending=()=>false,steps,session) {
           check.append(yes,locale()==="es"?"Verifiqué que esta atención no se facturó y se devolvió el pago. Para cambiar el método o reprogramar, usa Atenciones.":"I verified this visit was not invoiced and refunded the payment. To change the method or reschedule, use Visits.");
           form.append(check);
         }
-        form.append(dateLabel, reasonLabel, button);
+        const feedback=document.createElement("span");
+        feedback.setAttribute("role","status");
+        form.append(dateLabel, reasonLabel, button,feedback);
         form.addEventListener("submit", event => {
           event.preventDefault();
           submitReversal(entry, form);
@@ -1559,7 +1581,7 @@ export function createJournal(locale,hasPending=()=>false,steps,session) {
   });
 
   form.addEventListener("input",()=>{
-    if(message==="ready"){
+    if(message==="ready"||message==="savedReload"){
       message=undefined;
       document.querySelector("#entry-status").textContent="";
     }
@@ -1616,7 +1638,7 @@ export function createJournal(locale,hasPending=()=>false,steps,session) {
       const response = await fetch(route("entries"), { method: "POST",
         headers: { "content-type": "application/json", "idempotency-key": pending.key }, body: payload });
       if (opened !== book) return;
-      if (response.ok) {
+      if (response.status===201) {
         pending = undefined;
         fields.amount.value = "";
         fields.note.value = "";
@@ -1632,7 +1654,11 @@ export function createJournal(locale,hasPending=()=>false,steps,session) {
         reportMessage = undefined;
         message = "ready";
         notebook.saved(data);
-        await refresh(opened);
+        const es=locale()==="es";
+        const title=data.attendanceRecord?(es?"¡Atención registrada!":"Visit recorded!"):
+          data.kind==="expense"?(es?"¡Egreso registrado!":"Expense recorded!"):(es?"¡Ingreso registrado!":"Income recorded!");
+        showSaved(title,(es?"Importe · ":"Amount · ")+formatAmount(data.amountMinor,locale(),book.currency));
+        try{await refresh(opened);}catch{if(opened===book)message="savedReload";}
         setTimeout(()=>{if(book===opened)window.dispatchEvent(new Event("finansas-posted"));},0);
       } else {
         const { code } = await response.json();
@@ -1640,7 +1666,7 @@ export function createJournal(locale,hasPending=()=>false,steps,session) {
         message = entryError(code);
       }
     } catch {
-      if (opened === book) message = "error";
+      if (opened === book) message = "unconfirmed";
     } finally {
       submitting = false;
       submit.disabled = false;

@@ -27,7 +27,11 @@ $("lock").textContent=t("Bloquear","Lock");
 const gate=$("gate"),desk=$("desk"),day=86400000;
 let state,identity,bytes=0,working=false,refresh=()=>{},timer;
 const pending=v=>v.entries.filter(e=>!e.receipt);
-const status=(text,alert=false)=>{
+let noticeTimer;
+const status=(text,alert=false,notice="")=>{
+  clearTimeout(noticeTimer);
+  $("status").dataset.notice=notice;
+  if(notice)noticeTimer=setTimeout(()=>{$("status").dataset.notice="";},4500);
   $("status").textContent=text;
   $("status").dataset.alert=alert;
 };
@@ -175,6 +179,7 @@ async function sync(){
       }
       identity=user;
     }
+    let confirmed=0;
     for(const item of pending(current.value)){
       if(state!==current)return;
       const book=allowed(current.value.books,item)&&current.value.books.find(b=>bookKey(b)===item.book);
@@ -189,14 +194,16 @@ async function sync(){
         {receipt:result.entry.id,synced:Date.now(),error:null}:{error:response.status};
       if(state!==current)return;
       await store({...current.value,entries:current.value.entries.map(e=>e.key===item.key?{...e,...patch}:e)});
-      if(patch.receipt)localStorage.setItem("finansas.synced",crypto.randomUUID());
+      if(current!==state)return;
+      if(patch.receipt){confirmed++;localStorage.setItem("finansas.synced",crypto.randomUUID());}
       refresh();
     }
     if(state!==current)return;
     const count=pending(current.value).length;
     if(!count)await store({...current.value,last:Date.now()});
+    if(state!==current)return;
     status(count?t("Hay pendientes. Revisa los permisos y rubros antes del cierre.","Pending entries. Check permissions and categories before closing."):
-      t("Sincronización completa. Consulta el diario para el cierre definitivo.","Sync complete. Check the journal for the final close."),!!count);
+      t("Sincronización completa. Consulta el diario para el cierre definitivo.","Sync complete. Check the journal for the final close."),!!count,confirmed&&!count?"saved":"");
   }catch(e){
     if(current!==state)return;
     if(e.message==="AUTH"){
@@ -398,7 +405,7 @@ function render(){
       await store({...state.value,entries:[...state.value.entries,entry]});
       amount.value=part.value=note.value=second.value="";
       second.onchange();
-      status(t("Guardado en este equipo. Pendiente de confirmación.","Saved on this device. Awaiting confirmation."));
+      status(t("Guardado en este equipo. Pendiente de confirmación.","Saved on this device. Awaiting confirmation."),false,"pending");
       if(navigator.onLine)setTimeout(sync,0);
     }catch(e){status(e.message==="AMOUNT"?t("Revisa el importe y los métodos. El segundo debe ser distinto.","Check the amount and select distinct payment methods."):problem(e),true);}
     finally{working=false;draw();$("status").scrollIntoView({block:"nearest"});}

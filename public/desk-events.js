@@ -1,3 +1,4 @@
+import {showSaved} from "./save-feedback.js";
 import {openScreen} from "./screens.js";
 import {visitAdjustments} from "./visit-adjustments.js";
 import {apiFetch as fetch} from "./diagnostic-log.js";
@@ -118,6 +119,8 @@ export function deskEvents(panel,locale){
           }
           pending=null;
           done();
+          if(response.status===201&&visits&&body.categoryId)showSaved(t("¡Atención registrada!","Visit recorded!"),
+            (body.reason==="prepaid"?t("Pagada anteriormente · ","Previously paid · "):t("Sin cobro · ","No charge · "))+money(0));
           status.textContent=t("Guardado.","Saved.");
           await load();
         }catch{if(version===revision)status.textContent=fail();}

@@ -1,3 +1,4 @@
+import {showSaved} from "./save-feedback.js";
 import {apiFetch} from "./diagnostic-log.js";
 import {formatAmount,parseAmount} from "./journal.js";
 
@@ -160,6 +161,8 @@ export function visitAdjustments(panel,container,book,cash,today,locale,signal){
         body.reason==="prepaid"&&!body.operation?t("Atención registrada. Cobro de hoy","Visit recorded. Collected today")+" · "+money(0):
         body.operation==="method"?t("Método corregido. El ingreso total se conserva.","Payment corrected. Total income retained."):
         t("Devolución registrada. Se conserva el cobro original y su reverso.","Refund recorded. Original and reversal retained.");
+      if(body.reason==="prepaid"&&!body.operation)
+        showSaved(t("¡Atención registrada!","Visit recorded!"),t("Pagada anteriormente · Cobro de hoy ","Previously paid · Collected today ")+money(0));
       feedback(message);
       document.querySelector("#entry").dispatchEvent(new Event("visit-changed"));
     }catch{if(!signal.aborted)feedback(failure);}

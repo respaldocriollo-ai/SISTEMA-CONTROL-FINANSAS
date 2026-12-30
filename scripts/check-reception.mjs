@@ -39,7 +39,7 @@ try {
       const locale=()=>"es";
       document.body.classList.add("signed-in");
       document.getElementById("workspace").hidden=false;
-      const journal=createJournal(locale),help=createHelp(locale);
+      const journal=createJournal(locale,()=>!!window.pendingCloseTest),help=createHelp(locale);
       fieldHelp(locale);
       const book={familyId:"home",id:"one",role:"${session==="a"?"owner":"cashier"}",name:"Proyecto de ejemplo",kind:"project",currency:"USD",timeZone:"UTC"};
       help.open(book);
@@ -102,6 +102,10 @@ try {
   await page.click("#field-explanation button");
   await click("Confirmar apertura con 25,00 USD");
   await drawer.getByText("Caja abierta").waitFor();
+  const toast=page.locator(".save-feedback");
+  assert.match(await toast.innerText(),/¡Caja abierta![\s\S]*25,00\sUSD/);
+  await toast.getByRole("button",{name:"Cerrar aviso"}).click();
+  assert.equal(await toast.count(),0);
   await manager.evaluate(()=>window.syncDrawer());
   assert.match(await manager.innerText("#drawer-alert"),/Apertura · 25,00\sUSD/);
   assert.equal(await page.locator("#drawer-alert").isVisible(),false);
@@ -111,6 +115,10 @@ try {
   await by("Note").fill("Cierre tras corte de luz");
   await click("Confirmar · Cerrar caja");
   await drawer.getByText("Caja cerrada").waitFor();
+  assert.match(await toast.innerText(),/😊[\s\S]*¡Gracias por tu trabajo![\s\S]*Continúa así/);
+  const shown=Date.now();
+  await toast.waitFor({state:"detached",timeout:9000});
+  assert.ok(Date.now()-shown>=5000);
   await click("Volver a hoy");
   await drawer.getByText("Fondo propuesto",{exact:false}).waitFor();
   acting="a";
@@ -164,6 +172,8 @@ try {
   await balance("90,00");
   const receipt=page.locator("#saved-receipt"),notebook=page.locator("#cash-notebook");
   await receipt.getByText(/Atención registrada/).waitFor();
+  assert.match(await toast.innerText(),/¡Atención registrada![\s\S]*35,00\sUSD/);
+  assert.doesNotMatch(await toast.innerText(),/Turno A-042/);
   assert.equal(await field("attendanceRecord").isChecked(),true);
   await receipt.getByText("Ver en la libreta").click();
   await notebook.locator(".nb-note").filter({hasText:"Turno A-042"}).waitFor();
@@ -231,6 +241,7 @@ try {
   await shot("canjear","#visit-adjustments");
   await press("Registrar atención sin volver a cobrar");
   await changes.getByText("Atención registrada.",{exact:false}).waitFor();
+  assert.match(await toast.innerText(),/Pagada anteriormente · Cobro de hoy 0,00\sUSD/);
   await balance("90,00");
   await click("Códigos de consulta");
   await saved.getByText("No hay códigos pendientes",{exact:false}).waitFor();
@@ -298,8 +309,26 @@ try {
   await click("Confirmar · Entregar dinero");
   await balance("75,00");
   await actions();
-  await by("Action").selectOption("close");
+  await page.evaluate(()=>window.pendingCloseTest=true);
+  await click("Cerrar caja");
+  await drawer.getByText(/sincroniza los pendientes/).waitFor();
+  assert.equal(await drawer.locator(".drawer-closing form").count(),0);
+  assert.equal(await toast.count(),0);
+  await page.evaluate(()=>window.pendingCloseTest=false);
+  await click("Volver a Recepción");
+  await actions();
+  // A discarded withdrawal cannot populate a final count or handover note.
+  await by("Count").fill("17");
+  await by("Note").fill("Borrador de retiro");
+  const direct=drawer.locator("[data-close-drawer]");
+  await direct.click();
+  await drawer.locator(".drawer-closing").waitFor();
+  assert.equal(await by("Count").inputValue(),"");
+  assert.equal(await by("Note").inputValue(),"");
+  assert.equal(await by("Action").inputValue(),"close");
+  assert.equal(await by("Plan").inputValue(),"keep");
   await by("Count").fill("75");
+  assert.match(await drawer.innerText(),/Quedan 75,00\sUSD · Entrega 0,00\sUSD/);
   await by("Plan").selectOption("all");
   assert.match(await drawer.innerText(),/Quedan 0,00\sUSD · Entrega 75,00\sUSD/);
   await by("Plan").selectOption("split");

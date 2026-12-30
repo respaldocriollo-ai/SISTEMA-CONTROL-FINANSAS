@@ -145,7 +145,7 @@ const topics = {
       "Para que aparezca el pago de cada atención, registra un ingreso por atención y marca la opción de atención pagada. El conteo diario por sí solo registra la cantidad.",
     ]],
     close: ["Cuadrar el efectivo del día", [
-      "En Cierre de caja, elige una caja individual, anota el efectivo inicial y el efectivo contado.",
+      "En Corte individual, elige una caja, anota el efectivo inicial y el efectivo contado.",
       "Si cierras tarde, indica el motivo. Guarda el cierre y revisa la diferencia. Vuelve a consultarlo antes de compartir el recibo en PDF o Excel. La nota del cierre es independiente de las notas de atención del corte.",
     ]],
     cut: ["Descargar el corte del profesional", [
@@ -331,7 +331,7 @@ const topics = {
       "To show payment details for each visit, record one income entry per visit and mark it as a paid visit. The daily count only records the number of visits.",
     ]],
     close: ["Count the day's cash", [
-      "In Cash close, choose an individual account and enter the opening and counted cash.",
+      "In Individual close, choose an account and enter the opening and counted cash.",
       "If closing late, give a reason. Save the close and check the difference. Review it before sharing the PDF or Excel receipt. The close note is separate from the visit notes included in the report.",
     ]],
     cut: ["Download a professional's report", [

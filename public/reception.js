@@ -1,3 +1,5 @@
+import {showSaved,clearFeedback} from "./save-feedback.js";
+import {drawerCloseSteps} from "./help-journeys.js";
 import {openingReasons,reasonsForDifference} from "./opening-reasons.js";
 import {apiFetch} from "./diagnostic-log.js";
 import {buildTablePdf,buildTableXlsx,decimalAmount,save} from "./report-export.js";
@@ -52,7 +54,7 @@ export function createReception({locale,route,parseAmount,formatAmount,hasPendin
     configure:t("Guardar configuración","Save settings")
   });
   const alertBox=document.getElementById("drawer-alert");
-  let latestReview;
+  let latestReview,closeOnOpen;
   function actionTitle(a){
     return ({open:t("Apertura","Opening"),close:t("Cierre","Close"),
       deliver:t("Entrega","Handover"),fund:t("Fondo adicional","Extra float")})[a];
@@ -73,10 +75,11 @@ export function createReception({locale,route,parseAmount,formatAmount,hasPendin
         const current=state?.pending?.findIndex(item=>item.seq===p.seq)??-1;
         if(reload&&current>=0){
           const container=body.querySelector(".drawer-inbox");
+          if(!container){if(mayDiscard())void load();return;}
           container.open=true;
           container.querySelectorAll("details")[current].open=true;
         }else if(reload){
-          if(body.querySelector("form[data-edited]")&&!confirm(t("¿Actualizar y descartar el borrador de recepción?","Reload and discard the drawer draft?")))return;
+          if(!mayDiscard())return;
           void load();
         }
       }));
@@ -152,8 +155,9 @@ export function createReception({locale,route,parseAmount,formatAmount,hasPendin
     if(state)render();
   }
   function open(current,list,day,rights){
+    clearFeedback();
     ++turn;
-    book=current;cash=list;types=rights;state=selectedDate=undefined;saving=false;
+    book=current;cash=list;types=rights;state=selectedDate=closeOnOpen=undefined;saving=false;
     inbox(null);
     body.inert=false;body.replaceChildren();status.textContent="";
     panel.hidden=!current || current.kind!=="project" || !["cashier","administrator","owner"].includes(current.role);
@@ -163,9 +167,13 @@ export function createReception({locale,route,parseAmount,formatAmount,hasPendin
     if(panel.open)void load();
   }
   shortcut.onclick=()=>{if(panel.open)void load();visit("reception");};
-  panel.addEventListener("toggle",()=>{if(panel.open&&!panel.hidden)void load(selectedDate);});
+  panel.addEventListener("toggle",()=>{
+    const intent=closeOnOpen;
+    closeOnOpen=undefined;
+    if(panel.open&&!panel.hidden)void load(intent?.date??selectedDate,"",intent);
+  });
   form.addEventListener("entry-saved",()=>{if(panel.open && !saving)void load(selectedDate);});
-  async function load(date,notice=""){
+  async function load(date,notice="",intent){
     if(!book||saving)return;
     const request=++turn;
     state=undefined;
@@ -179,7 +187,10 @@ export function createReception({locale,route,parseAmount,formatAmount,hasPendin
       selectedDate=date;state=data;
       inbox(data.pending?.[0]);
       status.textContent=notice;
-      render();
+      // Never carry a count to another day, workspace, or already closed shift.
+      if(intent && panel.open && data.date===intent.date && canClose(data)){
+        renderClosing(intent.expected);
+      }else render();
     }catch{
       if(turn!==request)return;
       status.textContent=t("No se pudo verificar la caja. Revisa la conexión y consulta antes de repetir una operación.","Unable to verify the drawer. Check your connection and reload before retrying.");
@@ -188,6 +199,7 @@ export function createReception({locale,route,parseAmount,formatAmount,hasPendin
   }
   async function post(payload){
     if(!state||saving)return;
+    clearFeedback();
     if(!navigator.onLine || hasPending()){
       status.textContent=t("Conéctate y sincroniza los pendientes antes de continuar.","Connect and sync pending entries first.");
       status.scrollIntoView({block:"nearest"});return;
@@ -204,6 +216,15 @@ export function createReception({locale,route,parseAmount,formatAmount,hasPendin
       if(turn!==request)return;
       if(res.ok || res.status===409 && result.code==="RECEPTION_CHANGED"){
         saving=false;body.inert=false;
+        if(res.status===201&&Number.isSafeInteger(result.seq)&&panel.open&&!panel.hidden){
+          if(payload.action==="open")
+            showSaved(t("¡Caja abierta!","Drawer opened!"),t("Fondo inicial · ","Opening cash · ")+money(payload.amount));
+          if(payload.action==="close"){
+            if(book.role==="cashier")showSaved(t("¡Gracias por tu trabajo!","Thank you for your work!"),
+              t("Has hecho un excelente trabajo el día de hoy. ¡Continúa así!","You did an excellent job today. Keep it up!"),true);
+            else showSaved(t("¡Caja cerrada!","Drawer closed!"),t("Efectivo contado · ","Cash counted · ")+money(payload.amount));
+          }
+        }
         await load(payload.action==="configure"?undefined:date,res.ok?
           t("Guardado. Revisa el registro del día.","Saved. Check the daily record."):
           t("El saldo, el acceso o el turno cambió. Revisa los datos antes de volver a intentar.","The balance, access or shift changed. Check before retrying."));
@@ -331,9 +352,84 @@ export function createReception({locale,route,parseAmount,formatAmount,hasPendin
     update();
     return box;
   }
+  function canClose(snapshot){
+    return !panel.hidden && !snapshot.restricted && snapshot.accounts?.length &&
+      snapshot.active===snapshot.date && /^-?\d+$/.test(snapshot.expected) &&
+      snapshot.events.some(e=>e.action==="open") && !snapshot.events.some(e=>e.action==="close");
+  }
+
+  function mayDiscard(){
+    return !body.querySelector("form[data-edited]") ||
+      confirm(t("¿Descartar el borrador de recepción sin guardarlo?","Discard the unsaved drawer draft?"));
+  }
+
+  // Both shortcuts recheck permissions, the requested day and the balance once.
+  // Only the existing editor can submit a close, after a separate confirmation.
+  function startClose(snapshot){
+    if(saving||!canClose(snapshot))return;
+    const intent={date:snapshot.date,expected:snapshot.expected};
+    if(panel.open){
+      if(mayDiscard())void load(intent.date,"",intent);
+      return;
+    }
+    closeOnOpen=intent;
+    visit("reception");
+    if(!panel.open)closeOnOpen=undefined;
+  }
+
+  function closeActions(snapshot){
+    const row=node("div",null,"drawer-close-actions");
+    const close=button(names().close,()=>startClose(snapshot));
+    close.dataset.closeDrawer="";
+    const help=node("div",null,"drawer-close-help");
+    help.id=snapshot===state?"drawer-close-tips":"daily-close-tips";
+    help.hidden=true;
+    const toggle=button("?",()=>{
+      help.hidden=!help.hidden;
+      toggle.setAttribute("aria-expanded",String(!help.hidden));
+      if(!help.hidden)row.scrollIntoView({block:"nearest"});
+    });
+    toggle.setAttribute("aria-controls",help.id);
+    toggle.setAttribute("aria-expanded","false");
+    toggle.setAttribute("aria-label",t("Cómo cerrar la caja","How to close the drawer"));
+    const steps=node("ol");
+    for(const text of drawerCloseSteps(locale()==="es"))steps.append(node("li",text));
+    help.append(node("b",t("Un solo cierre para todo el cajón","One close for the entire drawer")),steps);
+    row.append(close,toggle,help);
+    return row;
+  }
+
+  function renderClosing(previous){
+    const section=node("section",null,"drawer-closing");
+    const title=node("h3",names().close);
+    title.tabIndex=-1;
+    const day=locale()==="es"?state.date.split("-").reverse().join("/"):state.date;
+    const header=node("div",null,"drawer-close-header");
+    header.append(title,node("span",t("Cajón compartido · ","Shared drawer · ")+day),
+      node("div",t("Efectivo esperado","Expected cash")),node("strong",money(state.expected)));
+    section.append(header);
+    if(state.expected!==previous)section.append(warn(t("El saldo cambió. Comprueba el nuevo importe antes de cerrar.",
+      "The balance changed. Check the new amount before closing.")));
+    if(state.date<state.today)section.append(warn(t("Este turno es de un día anterior. Indica por qué cierras tarde.",
+      "This shift is from a previous day. Explain the late close.")));
+    const back=button(t("Volver a Recepción","Back to Reception"),()=>{
+      if(!mayDiscard())return;
+      render();
+      body.querySelector("[data-close-drawer]")?.focus();
+    });
+    if(!navigator.onLine || hasPending()){
+      section.append(warn(t("Conéctate y sincroniza los pendientes antes de continuar.","Connect and sync pending entries first.")));
+    }else section.append(editor(["close"]));
+    section.append(back);
+    body.replaceChildren(section);
+    title.focus({preventScroll:true});
+    title.scrollIntoView({block:"start",behavior:"instant"});
+  }
+
   function editor(actions){
     const box=node("form");
     const choice=field(box,t("Operación","Action"),"drawerAction","select");
+    if(actions.length===1)choice.parentElement.hidden=true;
     for(const action of actions)choice.add(new Option(names()[action],action));
     const help=node("p");
     box.append(help);
@@ -351,6 +447,7 @@ export function createReception({locale,route,parseAmount,formatAmount,hasPendin
     const note=field(box,t("Motivo o referencia","Reason or reference"),"drawerNote");
     note.maxLength=300;
     const submit=node("button"),error=warn("");
+    submit.type="submit";
     error.setAttribute("role","alert");
     box.append(error,submit);
     function update(){
@@ -449,11 +546,12 @@ export function createReception({locale,route,parseAmount,formatAmount,hasPendin
     }
     if(!accounts.length){
       if(manager&&date===today)body.append(configure());
-      else body.append(node("p",t("El titular debe configurar la recepción antes de la primera apertura. Mientras tanto usa Cierre de caja para tus cortes individuales.","A manager must configure reception first. Use Cash close for individual accounts in the meantime.")));
+      else body.append(node("p",t("El titular debe configurar la recepción antes de la primera apertura. Mientras tanto usa Corte individual para cada cuenta.","A manager must configure reception first. Use Individual close for separate accounts in the meantime.")));
       return;
     }
     const hero=node("section",null,"drawer-total");
     hero.append(node("h3",last?t("Caja cerrada","Drawer closed"):first?t("Caja abierta","Drawer open"):t("Antes de abrir","Before opening")));
+    if(last)hero.querySelector("h3").dataset.closed="";
     if(first||previous!==null){
       hero.append(node("span",first?t("Efectivo esperado","Expected cash"):t("Fondo previsto · ","Planned float · ")+state.last),
         node("strong",money(first?expected:previous)));
@@ -479,7 +577,10 @@ export function createReception({locale,route,parseAmount,formatAmount,hasPendin
     scope.append(node("p",t("Gastos generales · ","General expenses · ")+name(accounts[0])));
     for(const account of accounts.slice(1))scope.append(node("p",name(account)));
     hero.append(scope);
+    if(canClose(state))hero.append(closeActions(state));
     body.append(hero);
+    const pending=body.querySelector(".drawer-inbox");
+    if(active===date&&pending)body.append(pending);
     if(active&&active!==date){
       body.append(button(t("Ir al turno abierto · ","Go to open shift · ")+active,()=>load(active)));
     }
@@ -581,9 +682,9 @@ export function createReception({locale,route,parseAmount,formatAmount,hasPendin
     if(manager&&!active&&date===today)body.append(configure());
   }
   function today(){
-    selectedDate=undefined;
+    selectedDate=closeOnOpen=undefined;
     if(panel.open)void load();
     visit("reception");
   }
-  return {open,translate,inbox,goToEntry,today};
+  return {open,translate,inbox,goToEntry,today,closeActions};
 }

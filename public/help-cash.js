@@ -51,12 +51,17 @@ export function extendCash(words, {role, kind, es, rights}) {
         "Choose Record visit. Select the professional, service and method. For 15 cash and 20 by transfer record 35 with Split payment. Use Free visit for a waiver.")]:[],
       ...(!cashier||rights.expense)?[t("¿Pagaste limpieza para todos? En Recepción pulsa Gasto general. Comprueba la cuenta general, selecciona Limpieza, indica cuánto y cómo pagaste y guarda una vez. Solo un pago en efectivo reduce el cajón.",
         "Paid for shared cleaning? Choose General expense. Check the dedicated account, select Cleaning, amount and method and save once. Only a cash expense reduces the drawer.")]:[],
+      ...(!cashier||rights.expense)?[cashier?
+        t("Si guardaste un gasto en otra caja por error, avisa al titular antes de cerrar. Indica hora, importe, caja usada y caja correcta. Evita repetirlo o transferir efectivo.",
+          "If you recorded an expense in the wrong account, tell the manager the time, amount and both accounts before closing. Do not repeat the expense or transfer cash."):
+        t("¿Un gasto común quedó en la caja de un profesional? Para un egreso simple de hoy, ve a Inicio → Últimos movimientos → Revertir asiento. Indica el motivo y pulsa Guardar reverso. Solo al ver Asiento revertido, usa Recepción → Gasto general con igual fecha, rubro, importe y método. Comprueba que el efectivo esperado vuelva al valor inicial. Esto no aplica a atenciones.",
+          "Shared expense charged to a professional? For a simple expense today, go to Home → Recent transactions → Reverse entry. Give a reason and save the reversal. Only after seeing Entry reversed, use Reception → General expense with the same date, category, amount and method. Verify expected cash returns to the starting figure. This does not apply to visits.")]:[],
       t("En Mover efectivo elige Entregar dinero si retiran billetes o Recibir fondo si traen más suelto después de abrir. Escribe el importe y quién entrega o recibe. Evita duplicarlo como gasto o ingreso. Si recibes un turno abierto, usa Recibir turno.",
         "Use Hand over cash for withdrawals or Receive float for extra change. Enter amount and recipient or source. Do not duplicate these as expenses or income. Use Take over shift for a handoff."),
-      t("Espera la sincronización de los dispositivos. Pulsa Actualizar saldo. En Mover efectivo elige Cerrar caja. Cuenta todo el efectivo, incluso el cambio por devolver. Si no coincide, explica la diferencia. Antes de confirmar, elige cuánto quedará.",
-        "Sync all devices, then refresh the balance. Under Move cash select Close drawer. Count all cash including change owed. Explain differences. Choose how much to leave before confirming."),
-      t("Elige Dejar todo en caja, Entregar todo o Dejar un fondo. Si cuentas 325 y dejas 40, verás 285 para entregar. Confirma una sola vez. Guarda el PDF o Excel. Evita repetir la entrega en otro registro.",
-        "Leave all cash, hand over all or leave a float. Count 325 and leave 40 to see a handover of 285. Confirm once. Save PDF or Excel. Never record that same handover again."),
+      t("Sincroniza todos los equipos. En Inicio o Recepción pulsa Cerrar caja. Comprueba el día y el efectivo esperado. Antes de retirar dinero, cuenta billetes y monedas, incluido el cambio por devolver. Escribe lo contado y explica cualquier diferencia.",
+        "Sync every device. In Home or Reception tap Close drawer. Check the date and expected cash. Count notes and coins, including change owed, before handing over cash. Enter the actual count and explain any difference."),
+      t("Elige Dejar todo en caja, Entregar todo o Dejar un fondo. Si cuentas 325 y dejas 40, verás 285 para entregar. Pulsa Confirmar · Cerrar caja una vez. Verifica Caja cerrada y guarda el PDF o Excel. Si dice Pendiente de revisión, el titular aún debe revisar la entrega. No la registres otra vez.",
+        "Leave all cash, hand over all or leave a float. Count 325 and leave 40 to see a handover of 285. Tap Confirm · Close drawer once. Check for Drawer closed and save the PDF or Excel file. Awaiting review means the manager still needs to check the handover. Do not post it again."),
       ...cashier?[t("En Registro del día verás quién revisó cada valor y sus notas. Si hay desacuerdo, cuenta con el titular antes de volver a abrir.",
         "Daily record shows who reviewed each amount and their notes. Resolve discrepancies with the manager before reopening.")]:[
         t("Entra al proyecto y pulsa Revisar en Recepción. En apertura compruebas el conteo. Confirma retiros, entregas y cobros de cierre solo si recibiste el dinero. Si lo recibe otra persona, deja la revisión pendiente.",
@@ -117,8 +122,8 @@ export function extendCash(words, {role, kind, es, rights}) {
   words.close = [kind==="project"?t("Corte individual o de turno","Individual account or shift close"):words.close[0], [
     ...(kind==="project"?[t("¿Un solo cajón para varios profesionales? Usa Recepción para abrir y cerrar ese dinero. Aquí solo se hacen cortes independientes. No repitas el fondo en cada caja.",
       "One drawer for several professionals? Open and close that money in Reception. Use this section only for separate counts. Never repeat the shared float.")]:[]),
-    t("Para el precuadre, verifica que se hayan sincronizado los registros pendientes. Elige la fecha y la caja individual en Cierre de caja. Consulta el cierre guardado antes de registrar otro.",
-      "Before counting, make sure pending entries have synced. Choose the date and individual account in Cash close. Check for a saved close before recording another."),
+    t("Para el precuadre, verifica que se hayan sincronizado los registros pendientes. Elige la fecha y la caja individual en Corte individual. Consulta el cierre guardado antes de registrar otro.",
+      "Before counting, make sure pending entries have synced. Choose the date and individual account in Individual close. Check for a saved close before recording another."),
     cashier ? t("Mis capturas corresponde a tus registros. Confirma con el responsable qué efectivo recibiste al iniciar el turno. Evita sumar tu turno al cierre del día.",
       "My transactions covers your own entries. Confirm the opening cash you received with the person in charge. Avoid adding your shift to the daily close.") :
       t("Distingue el cierre de cada turno del cierre diario de la caja. Sumarlos puede contar dos veces las mismas operaciones.",
@@ -148,6 +153,15 @@ export function extendCash(words, {role, kind, es, rights}) {
 }
 
 export const cashQuestions = [
+  {key:"reception",
+    es:["¿Dónde está Cerrar caja?","Con el turno abierto, pulsa Cerrar caja en Inicio o en Registros → Recepción. El signo ? explica los pasos. Cuenta el efectivo, elige cuánto dejas y confirma una vez. Comprueba que diga Caja cerrada."],
+    en:["Where is Close drawer?","With an open shift choose Close drawer on Home or in Records → Reception. Tap ? for instructions. Count cash, choose what to leave and confirm once. Check for Drawer closed."]},
+  {key:"reception",
+    es:["¿Cómo sé si se guardó?","Al abrir o cerrar verás un aviso breve. Verifica el estado en Recepción. Para un cobro o gasto, comprueba Movimientos de caja antes de repetir. Pendiente de confirmación significa que sigue en este equipo. Sincroniza antes del cierre."],
+    en:["How do I know it was saved?","Look for a short confirmation when opening or closing. Check the status in Reception. Check Cash movements before repeating a payment or expense. Awaiting confirmation means it is still on this device. Sync before closing."]},
+  {key:"reception",income:true,
+    es:["¿Cobré una atención en otra caja por error?","No se puede cambiar la caja de una atención guardada. Avisa al titular antes de cerrar. Indica hora, importe y las dos cajas. No vuelvas a cobrar ni marques una devolución si no devolviste dinero."],
+    en:["Did I record a visit in the wrong account?","You cannot switch a saved visit to another account. Tell your manager the time, amount and both accounts before closing. Do not charge again or mark a refund if you kept the payment."]},
   {key:"notebook",income:true,
     es:["¿Dónde veo la nota del cobro?","En Inicio toca el movimiento para ver su nota. Para otro día, ve a Registros → Movimientos de caja y usa Buscar y filtrar. Para evitar duplicados comprueba el registro antes de volver a cobrar."],
     en:["Where can I see the payment note?","Tap the entry on Home to read its note. For another day, open Records → Cash movements, choose the date and use Search and filter. Check before charging again."]},

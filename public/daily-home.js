@@ -290,6 +290,7 @@ export function createDailyHome({locale,route,dayInZone,formatAmount,methodName,
       row.append(button(t("Ver período","View period"),()=>visit("overview"),"dh-alternate"));
     }
     card.append(row);
+    if(info?.status==="open")card.append(drawer.closeActions(cash));
   }
   function movementDetail(row,note,name,paymentName){
     const panel=el("div",null,"dh-detail");

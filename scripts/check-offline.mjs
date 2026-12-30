@@ -65,6 +65,7 @@ try{
   await page.locator("textarea").fill(marker);
   await page.getByText("Guardar movimiento").click();
   await page.getByText(/Pendientes de envío · 1/).waitFor();
+  await page.locator('#status[data-notice=pending]').filter({hasText:"Pendiente de confirmación"}).waitFor();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   for(const name of ["PDF","Excel"]){
     const [download]=await Promise.all([page.waitForEvent("download"),page.getByText(name,{exact:true}).click()]);
@@ -87,6 +88,7 @@ try{
   assert.equal(response.status(),201);
   const {entry}=await response.json();
   assert.equal(entry.amountMinor,"4250");
+  await page.locator('#status[data-notice=saved]').filter({hasText:"Sincronización completa"}).waitFor();
   assert.equal(entry.payments[1].amountMinor,"1250");
   await page.getByText(/Pendientes de envío · 0.*Confirmados · 1/).waitFor();
   await page.locator("#desk form select").first().selectOption("synthetic-family:synthetic-shop");

@@ -515,3 +515,30 @@ body.access-covered > :not(#resume-access) { visibility:hidden !important; }
 @media(min-width:48rem){ #fee-settle > form {grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;} }
 #fees label.field-help-label:not(:has(input[type=checkbox])) { display:grid; grid-template-columns:minmax(0,1fr); gap:.35rem; margin-block:.5rem; }
 #fees label.field-help-label > :is(input:not([type=checkbox]),select) { width:100%; }
+
+/* Save confirmation stays clear of the mobile menu and never traps focus. */
+.save-feedback {
+  position:fixed; z-index:7; inset-inline:0; bottom:calc(5.5rem + env(safe-area-inset-bottom,0px));
+  width:min(27rem,calc(100% - 1.5rem)); margin:auto; box-sizing:border-box;
+  display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:.65rem;
+  padding:.9rem .45rem .9rem .85rem; border:1px solid var(--line); border-inline-start:.3rem solid var(--accent);
+  background:var(--panel); color:var(--text); border-radius:1rem; line-height:1.36;
+  box-shadow:0 8px 32px #082c3540; overflow-wrap:anywhere; pointer-events:none;
+}
+.save-feedback > span {
+  display:grid; place-items:center; height:2.25rem; width:2.25rem; background:var(--accent);
+  color:var(--on-accent); border-radius:50%; font-size:1.35rem; font-weight:800;
+}
+.save-thanks > span {background:#fff0cd; font-size:1.5rem}
+.save-feedback strong {display:block; color:var(--accent); margin-bottom:.15rem; font-size:1.07rem}
+.save-feedback button {
+  align-self:start; pointer-events:auto; color:var(--text); background:transparent; border:none;
+  min-width:44px; min-height:44px; padding:0; font-size:1.45rem; line-height:1;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .save-feedback {animation:feedback-in .24s ease-out}
+  @keyframes feedback-in {from{transform:translateY(.7rem);opacity:0}}
+}
+@media (max-height:30rem) {
+  .save-feedback {bottom:.65rem}
+}
