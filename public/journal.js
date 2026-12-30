@@ -1077,7 +1077,7 @@ export function createJournal(locale,hasPending=()=>false,steps,session) {
     const to=dayInZone(book.timeZone);
     const range={from:new Date(Date.parse(to)-29*86400000).toISOString().slice(0,10),to};
     const getFresh=async resource=>{
-      const res=await fetch(route(resource,range),{cache:"no-store",signal:AbortSignal.timeout(12000),
+      const res=await fetch(route(resource,resource==="sync"&&book.role==="cashier"?{...range,visits:"1"}:range),{cache:"no-store",signal:AbortSignal.timeout(12000),
         headers:{"x-finansas-session-view":session}});
       const pressure=Number(res.headers.get("x-finansas-pressure"));
       if(resource==="sync"&&Number.isInteger(pressure)&&pressure>=0&&pressure<=4)
@@ -1099,7 +1099,7 @@ export function createJournal(locale,hasPending=()=>false,steps,session) {
       ul.replaceChildren(...data.receipts.map(row=>{
         const li=document.createElement("li");
         const name=id=>accounts.find(a=>a.id===id)?.name;
-        li.textContent=[row.day,name(row.cash),name(row.category),copy[locale()][row.kind],
+        li.textContent=[row.day,name(row.cash),name(row.category),row.kind==="free"?(locale()==="es"?"Sin cobro":"No charge"):copy[locale()][row.kind],
           formatAmount(row.amount,locale(),book.currency),row.reversed&&copy[locale()].reversed].filter(Boolean).join(" · ");
         return li;
       }));

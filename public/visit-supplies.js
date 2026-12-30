@@ -1,17 +1,25 @@
 import {apiFetch} from "./diagnostic-log.js";
-import {parseMilli} from "./inventory.js";
+import {parseMilli} from "./quantity.js";
 
 const el=(tag,text="")=>Object.assign(document.createElement(tag),{textContent:text});
 const button=(title,onclick)=>Object.assign(el("button",title),{type:"button",onclick});
 
-// An optional picker inside the normal paid visit. Nothing is posted until the visit is saved.
-export function createVisitSupplies(form,locale,route){
-  const f=form.elements,box=el("details"),heading=el("summary"),intro=el("p"),chosen=el("div");
+// Share the same price-free picker across charges, free visits, redemptions and the encrypted register.
+export function freeSupplies(form,locale,book,cash,category,date,note,id){
+  const route=(path,params)=>"/api/v1/books/"+encodeURIComponent(book.id)+"/"+path+"?"+
+    new URLSearchParams({familyId:book.familyId,...params});
+  const picker=createVisitSupplies(form,locale,route,{id,fields:{cash,category,date,note},free:true});
+  picker.render(book);
+  return picker;
+}
+
+export function createVisitSupplies(form,locale,route,options={}){
+  const f=options.fields??form.elements,box=el("details"),heading=el("summary"),intro=el("p"),chosen=el("div");
   const label=el("label"),title=el("span"),search=el("input"),toolbar=el("div"),results=el("div"),notice=el("p");
   const t=(es,en)=>locale()==="es"?es:en;
   const lines=new Map();
   let scope="",request=0,language,book;
-  box.id="visit-supplies";box.hidden=true;
+  box.id=options.id??"visit-supplies";box.className="visit-supplies";box.hidden=true;
   notice.setAttribute("role","status");
   search.type="search";search.maxLength=150;search.dataset.helpKey="supplySearch";
   label.append(title,search);
@@ -29,14 +37,17 @@ export function createVisitSupplies(form,locale,route){
   }
   function render(current){
     const visible=current?.kind==="project"&&["cashier","owner","administrator"].includes(current.role)
-      && f.kind.value==="income" && f.attendanceRecord.checked;
-    if(book!==current||!visible)reset();
+      && (options.free || f.kind.value==="free" || (f.kind.value==="income" && f.attendanceRecord.checked));
+    if(book?.id!==current?.id||book?.familyId!==current?.familyId||!visible)reset();
     book=current;
     box.hidden=!visible;
     if(!visible)return;
     if(language!==locale()){
       language=locale();
-      intro.textContent=t("Elige lo que se usó en esta atención. Al guardar se descontará del inventario. El importe de arriba es lo que cobraste.",
+      intro.textContent=options.local?t("Elige los materiales utilizados. Disponible indica lo guardado en el equipo menos tus pendientes. Se verifica al sincronizar.",
+        "Pick materials used. Available stock reflects this device’s copy minus pending uses. Verified at sync."):
+        options.free?t("Elige solo lo utilizado ahora. Se descontará del inventario sin mover dinero en caja.",
+          "Choose only what you used now. Stock will decrease without a cash transaction."):t("Elige lo que se usó en esta atención. Al guardar se descontará del inventario. El importe de arriba es lo que cobraste.",
         "Pick what was used for this visit. Saving deducts stock. Enter the amount collected above.");
       title.textContent=t("Buscar por nombre o código","Find by name or code");
       find.textContent=t("Buscar","Search");
@@ -80,10 +91,19 @@ export function createVisitSupplies(form,locale,route){
     }
     find.disabled=true;
     try{
-      const res=await apiFetch(route("inventory",{mode:"service",cashId:f.cash.value,categoryId:f.category.value,
-        date:f.date.value,search:search.value,offset}),{cache:"no-store"});
-      if(!res.ok)throw Error();
-      const data=await res.json();
+      const params={mode:"service",cashId:f.cash.value,categoryId:f.category.value,date:f.date.value,search:search.value,offset};
+      let data;
+      if(options.local){
+        data=options.local(params);
+        if(!data){
+          notice.textContent=t("Falta el catálogo en este equipo. Abre la caja local con internet para actualizarlo.",
+            "Catalog missing on this device. Open the local register online to refresh it.");return;
+        }
+      }else{
+        const res=await apiFetch(route("inventory",params),{cache:"no-store"});
+        if(!res.ok)throw Error();
+        data=await res.json();
+      }
       if(request!==ticket||scope!==context())return;
       if(!data.items.length)notice.textContent=t("Sin resultados para esa fecha. Verifica el nombre o pide al titular que habilite el insumo en Inventario.",
         "No matches for that date. Check the name or ask a manager to enable the supply in Inventory.");
@@ -116,13 +136,20 @@ export function createVisitSupplies(form,locale,route){
   form.addEventListener("entry-saved",reset);
   function append(data){
     if(!lines.size)return true;
-    if(!data.attendanceRecord||context()!==scope){reset();return false;}
+    if((!options.free&&!data.attendanceRecord)||context()!==scope){reset();return false;}
     data.supplies=[];
     for(const {item,value,input} of lines.values()){
       const quantityMilli=parseMilli(value,"out");
-      if(!quantityMilli||Number(quantityMilli)>Number(item.stockMilli)){
+      const current=options.local?options.local({date:f.date.value,itemId:item.id})?.items[0]:item;
+      if(!current||current.version!==item.version){
         box.open=true;
-        input.setCustomValidity(t("Revisa la cantidad. Disponible","Check quantity. Available")+" · "+display(item.stockMilli)+" "+item.unit);
+        notice.textContent=t("El catálogo cambió. Quita este insumo y vuelve a elegirlo.","Catalog changed. Remove this item and select it again.");
+        notice.scrollIntoView({block:"center"});
+        return false;
+      }
+      if(!quantityMilli||Number(quantityMilli)>Number(current.stockMilli)){
+        box.open=true;
+        input.setCustomValidity(t("Revisa la cantidad. Disponible","Check quantity. Available")+" · "+display(current.stockMilli)+" "+item.unit);
         input.reportValidity();return false;
       }
       data.supplies.push({itemId:item.id,version:item.version,quantityMilli});
@@ -135,5 +162,8 @@ export function createVisitSupplies(form,locale,route){
       "Visit not saved. Remove the supply and search again for updated details and stock.");
     notice.scrollIntoView({block:"center"});
   }
-  return {render,reset,append,conflict};
+  return {render,reset,append,conflict,refresh(){
+    if(box.open&&!box.hidden)void load();
+    for(const line of lines.values())line.input.setCustomValidity("");
+  }};
 }

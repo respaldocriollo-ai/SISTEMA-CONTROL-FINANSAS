@@ -87,8 +87,8 @@ export function extendCash(words, {role, kind, es, rights}) {
   }
   if(income&&kind==="project"){
     words.entry[1].splice(cashier?1:0,0,t(
-      "En una atención cobrada escribe el importe real de la promoción. Antes de guardar revisa caja, rubro y fecha. Abre Insumos usados, busca el modelo exacto y comprueba la cantidad. Se descuenta del inventario. La caja recibe todo lo cobrado. Necesitas conexión.",
-      "On a paid visit enter the actual promotional amount. Check the account, category and date. Open Supplies used, choose the exact model and check quantity. This reduces stock. The drawer receives the full payment. A connection is required."));
+      "En una atención cobrada escribe el importe real de la promoción. Antes de guardar revisa caja, rubro y fecha. Abre Insumos usados, busca el modelo exacto y comprueba la cantidad. Se descuenta del inventario. La caja recibe todo lo cobrado. Para un control gratuito usa Sin cobro hoy y selecciona allí los insumos.",
+      "On a paid visit enter the actual promotional amount. Check the account, category and date. Open Supplies used, choose the exact model and check quantity. This reduces stock. The drawer receives the full payment. For a free follow-up choose No collection today and select supplies there."));
     if(!cashier||rights.expense)add("entry",t(
       "Si pagas una moto de la gaveta, registra aparte un egreso general con su importe, método y referencia. Un material ya comprado no se vuelve a pagar al usarlo.",
       "For a delivery paid from the drawer, record a separate general expense with amount, method and reference. Do not pay for stock again when using it."));
@@ -116,10 +116,10 @@ export function extendCash(words, {role, kind, es, rights}) {
       "Without an invoice, change the method after verifying the new payment and returning the old one. If the person left and you returned everything by the original methods, cancel and refund in full. Enter the reason and confirm. This does not move funds at the bank."),
     t("Si conserva el pago, elige Reprogramar sin devolver. Con factura es la única opción. Añade el motivo sin datos clínicos y, si la sabes, la nueva fecha. Escribe una anotación, por ejemplo Turno A-042. Se guarda junto al código en Códigos de consulta.",
       "If keeping the payment, reschedule without refund. This is the only option for an invoiced visit. Enter a reason without medical details and the new date if known. Enter a label such as Booking A-042. It is saved in Visit codes."),
-    t("Cuando regrese, abre Códigos de consulta. Busca la anotación, verifica a quién corresponde y pulsa Usar este código. Verifica el rubro y registra solo cuando se atendió. Se cuenta una vez a cero. Evita duplicarla como cortesía. En el conteo manual incluye solo atenciones realizadas.",
-      "On return, open Visit codes. Look up the label, verify the booking and select Use this code. Record it only when provided. It counts once with zero collected. Avoid recording a courtesy as well. Include only completed visits in the manual count."),
-    t("Sin cobro hoy · Selecciona caja, fecha, actividad y motivo. Para el personal o familiares usa su opción. Añade un comprobante u observación si corresponde y guarda. No registres otro ingreso.",
-      "No collection today · Select account, date, service and reason. Choose Staff or Family member as applicable. Optionally enter a voucher or note and save. Do not post another payment."),
+    t("Cuando regrese, abre Códigos de consulta. Busca la anotación, verifica a quién corresponde y pulsa Usar este código. Verifica el rubro y selecciona solo los insumos usados ahora. Registra solo cuando se atendió. Se cuenta una vez a cero. Evita duplicarla como cortesía. En el conteo manual incluye solo atenciones realizadas.",
+      "On return, open Visit codes. Look up the label, verify the booking and select Use this code. Choose only the supplies used now. Record it only when provided. It counts once with zero collected. Avoid recording a courtesy as well. Include only completed visits in the manual count."),
+    t("Sin cobro hoy · Selecciona caja, fecha, actividad y motivo. Para el personal o familiares usa su opción. En Insumos usados elige el modelo y la cantidad. Añade un comprobante u observación si corresponde y guarda una vez. Comprueba Sin cobro registrados.",
+      "No collection today · Select account, date, service and reason. Choose Staff or Family member as applicable. Open Supplies used to select the model and quantity. Optionally enter a voucher or note, save once and check Recorded without collection."),
     t("Para devolver dinero abre Cambio por devolver. Elige la caja, busca la referencia y comprueba el vale. Tras entregar el efectivo, escribe cuánto entregaste y confirma. El saldo pendiente se reduce sin registrar un gasto.",
       "To refund cash open Change owed. Choose the account, find and check the ticket. Return cash, enter how much you returned and confirm. The balance falls without posting an expense.")] : []),
     t("Elige la caja del profesional y la fecha. Escribe el total de atenciones del día. Usa una descripción general sin datos de pacientes. Guarda por separado el total de cada profesional.",
@@ -129,6 +129,9 @@ export function extendCash(words, {role, kind, es, rights}) {
     ...(income ? [t("Para detallar los pagos, registra un ingreso por atención y márcalo como atención profesional. Si el pago es mixto, usa la misma caja para ambas partes y métodos distintos.",
       "For itemized payments, record one income entry per visit and mark it as a professional visit. For split payments, keep both parts in the same account and use different methods.")] : [])
   ]];
+  if(!cashier&&kind==="project")words.activity[1].push(t(
+    "En Sin cobro hoy elige caja y fecha. Abre Consumo de inventario debajo del registro para ver modelos, cantidades y costos históricos. Una cortesía no genera honorarios. Un código reprogramado aporta esos materiales al cobro original.",
+    "In No collection today, select the account and date. Open Inventory usage below the visit for quantities and historical costs. A courtesy earns no fee. Redeemed ticket materials belong to the original payment."));
   if(!cashier)words.activity[1].push(
     t("Si no vuelve, en Códigos de consulta abre el pendiente y pulsa Cerrar sin atención. Para mantener el dinero elige Descartar sin devolución. Explica y confirma. El código sale de pendientes sin contar un servicio.",
       "If the person never returns, open the code and select Close without visit. Choose Dismiss without refund to keep the funds. Explain and confirm. No visit is counted."),
@@ -198,8 +201,8 @@ export const cashQuestions = [
     es:["¿Tengo que cerrar cada caja otra vez?","Para el dinero compartido basta un solo cierre en Recepción. Los cortes por profesional muestran la actividad. No repitas el fondo ni sumes esos cortes al conteo físico."],
     en:["Do I close every drawer again?","Close shared cash once in Reception. Professional reports show activity. Do not repeat the float or add those reports to the physical count."]},
   {key:"activity",income:true,
-    es:["¿Cómo registro un control sin costo?", "En Atenciones → Sin cobro hoy selecciona Control incluido, Personal del equipo, Familiar u otro motivo. No escribas datos del paciente. Inclúyelo una sola vez en el conteo del día."],
-    en:["How do I log a free follow-up?", "In Visits → No collection today choose Included follow-up, Staff, Family member or another reason. Omit patient information. Include it once in the daily count."]},
+    es:["¿Cómo registro un control sin costo?", "En Atenciones → Sin cobro hoy selecciona Control incluido, Personal del equipo, Familiar u otro motivo. Si utilizaste materiales, añádelos en Insumos usados y guarda una vez. No se retira efectivo."],
+    en:["How do I log a free follow-up?", "In Visits → No collection today choose Included follow-up, Staff, Family member or another reason. Add materials under Supplies used and save once. This does not take cash from the drawer."]},
   {key:"entry",income:true,
     es:["¿Qué hago si no tengo suelto?", "Registra el precio real como ingreso en efectivo. Abre Cambio y saldo a favor, elige Dejar a favor y escribe el total recibido y la referencia. Para devolverlo ve a Registros → Atenciones → Cambio por devolver."],
     en:["What if I have no change?", "Record the actual price as cash income. Open Change and credit, hold the balance and enter cash received and a ticket reference. Return it under Records → Visits → Change owed."]},

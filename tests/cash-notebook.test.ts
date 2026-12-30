@@ -123,7 +123,8 @@ test("corrections, refunds and reprogrammed visits preserve history without coun
     INSERT INTO visit_resolutions VALUES
       ('home','one','discard','discard','2025-01-02',102,'a','Cierre','PRIVATE',NULL,0,'key1','h'),
       ('home','one','later','refund','2025-01-03',110,'a','Devolución','PRIVATE','return1',0,'key2','h');
-    INSERT INTO free_visits VALUES
+    INSERT INTO free_visits(family_id,book_id,account_id,id,effective_date,category_id,category_name,
+      reason,reference,authorized_by,note,late_reason,actor_id,created_at,cancelled_at,cancelled_by,cancel_reason,prepaid_entry) VALUES
       ('home','one','cash','used','2025-01-02','visit','Consulta','prepaid','prepaid','','Ref','','c',105,NULL,NULL,NULL,'prepaid')`);
   const {rows}=await (await read()).json();
   assert.equal(rows.length,8);

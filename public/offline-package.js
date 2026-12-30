@@ -13,7 +13,7 @@ function request(binding,path,options={}){
     headers:{...options.headers,"x-finansas-offline":binding}});
 }
 const packageName="finansas-register-v1";
-const paths=["/offline","/offline.js","/offline-store.js","/offline-package.js","/offline.css","/field-help.css","/field-help.js","/icon.png","/book-pages.js",
+const paths=["/offline","/offline.js","/offline-store.js","/offline-package.js","/offline.css","/quantity.js","/visit-supplies.js","/service-supplies.css","/field-help.css","/field-help.js","/icon.png","/book-pages.js",
   "/diagnostic-log.js","/report-export.js","/expense-analysis.js","/portraits.js","/currency-catalog.js"];
 async function manifest(){
   const res=await fetch("/release.json",{cache:"no-cache",redirect:"error",signal:AbortSignal.timeout(12000)});
@@ -95,6 +95,60 @@ export function watchRelease(locale){
 }
 const route=(book,resource)=>"/api/v1/books/"+encodeURIComponent(book.id)+"/"+resource+"?familyId="+encodeURIComponent(book.familyId);
 const bookKey=b=>b.familyId+":"+b.id;
+// These records are stored only inside the user's encrypted register. Never cache API responses.
+export async function serviceSnapshot(user,book,date=new Intl.DateTimeFormat("sv-SE",{timeZone:book.timeZone}).format()){
+  const cash=book.items.find(i=>i.kind==="cash"),category=book.items.find(i=>i.kind==="income");
+  if(book.kind!=="project"||!cash||!category)return;
+  const rows=new Map();
+  let offset=0;
+  do{
+    const params=new URLSearchParams({mode:"service",snapshot:"1",cashId:cash.id,categoryId:category.id,date,offset});
+    const res=await request(user.binding,route(book,"inventory")+"&"+params);
+    if([401,403,404].includes(res.status))throw Error("AUTH");
+    if(!res.ok)throw Error("CATALOG");
+    const {items,nextOffset}=await res.json();
+    if(!Array.isArray(items)||items.length>250)throw Error("CATALOG");
+    for(const {id,name,sku,unit,stockMilli,version,since} of items){
+      if(!id||rows.has(id)||!Number.isSafeInteger(version)||!since||!/^\d+$/.test(stockMilli))throw Error("CATALOG");
+      rows.set(id,{id,name,sku,unit,stockMilli,version,since});
+    }
+    if(nextOffset==null)return [...rows.values()];
+    if(nextOffset!==rows.size||nextOffset<=offset||nextOffset>=1000)throw Error("CATALOG");
+    offset=nextOffset;
+  }while(true);
+}
+
+export function localSupplies(book,entries,{date,itemId,search="",offset=0}){
+  if(!book?.supplies)return null;
+  const reserved=new Map();
+  for(const entry of entries){
+    if(entry.receipt||entry.book!==bookKey(book))continue;
+    for(const line of entry.body.supplies??[])
+      reserved.set(line.itemId,(reserved.get(line.itemId)??0)+Number(line.quantityMilli));
+  }
+  const normalize=s=>s.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+  const key=normalize(search);
+  const matches=book.supplies.filter(i=>i.since<=date&&(itemId?i.id===itemId:normalize(i.name+" "+i.sku).includes(key)));
+  return {items:matches.slice(offset,offset+25).map(i=>({...i,
+    stockMilli:String(Math.max(0,Number(i.stockMilli)-(reserved.get(i.id)??0)))})),
+    nextOffset:offset+25<matches.length?offset+25:null};
+}
+
+// Scope changes still require a new unlock. Fluctuating stock is not an access change.
+// Old encrypted profiles predate the explicit project kind.
+export function sameScope(books,previous){
+  const scope=rows=>JSON.stringify(rows.map(({supplies,kind,...rest})=>rest));
+  return scope(books)===scope(previous)&&previous.every((b,i)=>!b.kind||books[i].kind===b.kind);
+}
+
+export function offlinePost(book,item){
+  const {body:b}=item;
+  if(item.type!=="free")return {path:route(book,"entries"),body:b};
+  const params=new URLSearchParams({mode:"visits",accountId:b.cashAccountId,date:b.effectiveDate});
+  return {path:route(book,"cash-activity")+"&"+params,body:{categoryId:b.categoryAccountId,reason:b.reason,
+    reference:b.reference,authorizedBy:b.authorizedBy,note:b.note,lateReason:b.lateReason,supplies:b.supplies}};
+}
+
 async function catalog(user){
   const get=path=>request(user.binding,path);
   const books=await loadBookPages(get);
@@ -105,7 +159,13 @@ async function catalog(user){
     const items=accounts.filter(a=>["cash","expense","income"].includes(a.kind));
     if(items.some(a=>a.kind==="cash")&&items.some(a=>a.kind!=="cash")){
       const {id,familyId,name,currency,timeZone,role,familyName}=book;
-      result.push({id,familyId,name,currency,timeZone,role,familyName,items});
+      const row={id,familyId,name,currency,timeZone,role,familyName,items,kind:book.kind};
+      try{row.supplies=await serviceSnapshot(user,row);}
+      catch(e){
+        if(e.message==="AUTH")throw e;
+        row.supplies=null; // Keep unrelated work available, explicitly flag the missing copy.
+      }
+      result.push(row);
     }
   }
   return result;

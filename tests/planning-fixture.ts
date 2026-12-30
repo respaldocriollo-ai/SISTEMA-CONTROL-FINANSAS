@@ -1,3 +1,4 @@
+import {cashActivityRoute} from "../src/cash-activity.ts";
 import {feesRoute} from "../src/professional-fees.ts";
 import {trialBalanceRoute} from "../src/trial-balance.ts";
 import { financeContractsRoute } from "../src/finance-contracts.ts";
@@ -69,7 +70,7 @@ export async function fixture() {
       method, headers:{origin,"content-type":"application/json","idempotency-key":key,
         cookie:"__Host-finansas_session="+user.repeat(64)},body:JSON.stringify(body),
     });
-    const route = resource==="trial-balance" ? trialBalanceRoute : resource.startsWith("finance/contracts") ? financeContractsRoute :
+    const route = resource==="cash-activity" ? cashActivityRoute : resource==="trial-balance" ? trialBalanceRoute : resource.startsWith("finance/contracts") ? financeContractsRoute :
       resource.startsWith("obligations") ? obligationsRoute :
       resource.startsWith("inventory") ? inventoryRoute :
       resource==="outlook" ? outlookRoute :

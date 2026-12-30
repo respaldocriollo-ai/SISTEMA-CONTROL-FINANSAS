@@ -79,13 +79,13 @@ try {
     assert.ok(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   }
   await page.setViewportSize({width:390,height:844});
-  await card.locator("form button").click();
+  await card.getByRole("button",{name:"Guardar atención sin cobro"}).click();
   await card.locator("section").waitFor();
   const notice=page.locator(".save-feedback");
   assert.match(await notice.innerText(),/¡Atención registrada![\s\S]*Sin cobro · 0,00\sUSD/);
   assert.doesNotMatch(await notice.innerText(),/AUT-24|Cortesía autorizada/);
   await notice.getByRole("button",{name:"Cerrar aviso"}).click();
-  await card.locator("summary").click();
+  await card.locator(":scope > summary").click();
   await page.click("#owed-change summary");
   const ticket=page.locator("#owed-change section");
   await ticket.waitFor();

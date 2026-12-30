@@ -102,15 +102,17 @@ export async function inventoryRoute(request:Request,db:Database,headers:Headers
     if (!scope) return error("NOT_FOUND",404);
     if (day>new Intl.DateTimeFormat("sv-SE",{timeZone:scope.zone}).format(Date.now())) return error("INVENTORY_FUTURE",422);
     // No cost, supplier, movement history or unrelated product in the cashier's response.
+    const snapshot=params.get("snapshot")==="1",page=snapshot?250:25;
     const {results}=await db.prepare(`SELECT i.id,i.name,i.sku,i.unit,CAST(i.stock_milli AS TEXT) stockMilli,p.version
+        ${snapshot?",p.effective_day AS since":""}
       FROM inventory_items i JOIN service_prices p ON p.family_id=i.family_id AND p.book_id=i.book_id AND p.item_id=i.id
         AND p.version=(SELECT max(version) FROM service_prices WHERE family_id=i.family_id AND book_id=i.book_id
           AND item_id=i.id AND effective_day<=?)
       WHERE i.family_id=? AND i.book_id=? AND i.archived_at IS NULL AND instr(i.search_key,?)>0 AND p.unit_cost IS NOT NULL
         AND (SELECT unit_cost FROM service_prices WHERE family_id=i.family_id AND book_id=i.book_id AND item_id=i.id
           ORDER BY version DESC LIMIT 1) IS NOT NULL
-      ORDER BY i.sku LIMIT 26 OFFSET ?`).bind(day,family,book,normalize(search),Number(offset)).all();
-    return json({items:results.slice(0,25),nextOffset:results.length>25?Number(offset)+25:null});
+      ORDER BY i.sku LIMIT ? OFFSET ?`).bind(day,family,book,normalize(search),page+1,Number(offset)).all();
+    return json({items:results.slice(0,page),nextOffset:results.length>page?Number(offset)+page:null});
   }
   const access = await db.prepare(`SELECT m.role,b.time_zone AS timeZone,b.kind FROM books b
     JOIN family_memberships m ON m.family_id=b.family_id AND m.revoked_at IS NULL

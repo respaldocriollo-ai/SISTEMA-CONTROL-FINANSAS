@@ -87,21 +87,25 @@ export function extendAccess(words, {role, es, rights}) {
     "Con internet y tu sesión abierta, entra en Funcionamiento sin conexión. El espacio necesita una caja y al menos un rubro de ingreso o egreso autorizado.",
     "Crea y repite una clave local de al menos diez caracteres, distinta de tu contraseña. Elige el plazo sin red y pulsa Preparar este dispositivo.",
     "Guarda la clave aunque actives el desbloqueo del equipo. Al perder conexión, abre la caja local, desbloquéala y selecciona espacio, caja y fecha.",
+    "En proyectos, marca Contar como atención o elige Sin cobro y el motivo. En Insumos usados selecciona modelo y cantidad. La copia cifrada refleja el último catálogo y resta los pendientes de este equipo. Los códigos RP- requieren conexión.",
     "Guarda cada actividad una sola vez. Si divides un pago, indica el total y la segunda parte. Bloquea la caja al salir."
   ]], ["Prepare the offline register", [
     "While online and signed in, open Offline mode. The workspace needs a register and at least one permitted income or expense category.",
     "Create and repeat a local key of at least ten characters, different from your password. Choose the offline access period and press Prepare device.",
     "Keep your key even if you enable device unlock. When the connection drops, open the local register, unlock it and select the workspace, register and date.",
+    "For projects check Count as visit or choose No charge and a reason. In Supplies used select model and quantity. The encrypted copy reflects the last catalog minus local pending uses. RP- codes require a connection.",
     "Save each activity once. For split payments, enter the total and the second share. Lock the register when you leave."
   ]]);
 
   put("sync", ["Enviar pendientes y verificar el cierre", [
     "Al volver internet, mantén abierta y desbloqueada la caja local del equipo donde registraste los pagos. Si la sesión venció, ingresa con el mismo usuario y vuelve a abrir la caja.",
     "El envío se reintenta automáticamente. Pulsa Sincronizar para reintentarlo manualmente. Si quedan pendientes, revisa permisos y rubros sin volver a registrar los pagos.",
+    "Si cambió el inventario, pulsa Revisar insumos. Verifica modelo y cantidad antes de confirmar. Si faltan unidades, avisa al titular. Conserva el pendiente y evita repetir el cobro.",
     "Comprueba que no queden pendientes y revisa los últimos registros en línea. Haz el cierre definitivo con conexión. El conteo local solo sirve para la descarga."
   ]], ["Sync pending entries and check the closing balance", [
     "When back online, keep the local register open and unlocked on the device where you recorded the payments. If the session expired, sign in as the same user and reopen the register.",
     "Sync retries automatically. Select Sync to retry manually. If entries remain pending, check permissions and categories without entering payments again.",
+    "If inventory changed, tap Review supplies. Verify model and quantity before confirming. Ask a manager about shortages. Keep the pending entry and avoid charging again.",
     "Check that no entries remain pending and review recent online entries. Complete the final close online. The local count only appears in the download."
   ]]);
 }

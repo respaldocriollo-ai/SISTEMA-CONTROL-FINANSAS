@@ -2,7 +2,7 @@
 import {readFileSync,writeFileSync,readdirSync} from "node:fs";
 import {createHash} from "node:crypto";
 const root=new URL("../public/",import.meta.url);
-const paths=["offline","offline.js","offline-store.js","offline-package.js","offline.css","field-help.css","field-help.js","icon.png","book-pages.js",
+const paths=["offline","offline.js","offline-store.js","offline-package.js","offline.css","quantity.js","visit-supplies.js","service-supplies.css","field-help.css","field-help.js","icon.png","book-pages.js",
   "diagnostic-log.js","report-export.js","expense-analysis.js","portraits.js","currency-catalog.js"];
 const bytes=name=>readFileSync(new URL(name==="offline"?"offline.html":name,root));
 const files=Object.fromEntries(paths.map(name=>["/"+name,"sha256-"+createHash("sha256").update(bytes(name)).digest("base64")]));

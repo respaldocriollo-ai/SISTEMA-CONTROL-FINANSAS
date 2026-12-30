@@ -36,7 +36,7 @@ function unavailable(){
 }
 
 const packageName="finansas-register-v1";
-const assets=new Set(["/offline","/offline.js","/offline-store.js","/offline-package.js","/offline.css","/field-help.css","/field-help.js","/currency-catalog.js",
+const assets=new Set(["/offline","/offline.js","/offline-store.js","/offline-package.js","/offline.css","/quantity.js","/visit-supplies.js","/service-supplies.css","/field-help.css","/field-help.js","/currency-catalog.js",
   "/book-pages.js","/diagnostic-log.js","/report-export.js","/expense-analysis.js","/portraits.js","/icon.png"]);
 self.addEventListener("fetch",event=>{
   const {request}=event;

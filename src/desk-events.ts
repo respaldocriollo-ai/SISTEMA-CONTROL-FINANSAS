@@ -1,3 +1,4 @@
+import {parseSupplies} from "./visit-supplies.ts";
 import {visitAdjustments} from "./visit-adjustments.ts";
 import type {Database} from "./database.ts";
 import {readJsonObject} from "./http.ts";
@@ -27,11 +28,16 @@ export async function deskEvents(req:Request, db:Database, headers:Headers, mode
     if(mode==="visits"){
       const {results}=await db.prepare(`${scope} SELECT id,category_name AS category,reason,reference,authorized_by AS authorizedBy,
         note,late_reason AS lateReason,created_at AS createdAt,cancelled_at AS cancelledAt,cancel_reason AS cancelReason,
-        (SELECT username FROM users WHERE id=v.actor_id) AS recordedBy
+        (SELECT username FROM users WHERE id=v.actor_id) AS recordedBy,
+        CASE WHEN supplies_json IS NOT NULL AND EXISTS(SELECT 1 FROM allowed WHERE grantId IS NULL) THEN
+          (SELECT json_group_array(json_object('sku',s.sku,'name',s.name,'unit',s.unit,'qty',s.quantity_milli,
+            'cost',CAST((s.quantity_milli*s.unit_cost+500)/1000 AS TEXT))) FROM free_visit_supplies s
+            WHERE s.family_id=v.family_id AND s.book_id=v.book_id AND s.visit_id=v.id) END AS materials
         FROM free_visits v WHERE ${where} AND effective_date=? AND category_id IN (SELECT category FROM allowed)
         AND (actor_id=? OR EXISTS(SELECT 1 FROM allowed WHERE grantId IS NULL))
-        ORDER BY created_at DESC,id LIMIT 201`).bind(...args,...key,actor).all();
-      return reply({visits:results.slice(0,200),more:results.length>200});
+        ORDER BY created_at DESC,id LIMIT 201`).bind(...args,...key,actor).all<{materials:string|null}>();
+      const visits=results.slice(0,200).map(({materials,...row})=>materials?{...row,materials:JSON.parse(materials)}:row);
+      return reply({visits,more:results.length>200});
     }
     const ref=new URL(req.url).searchParams.get("reference")??"";
     const {results}=await db.prepare(`${scope} SELECT reference,MIN(effective_date) AS since,
@@ -45,7 +51,7 @@ export async function deskEvents(req:Request, db:Database, headers:Headers, mode
   if(req.headers.get("origin")!==new URL(req.url).origin) return error("ORIGIN_REQUIRED",403);
   const id=req.headers.get("idempotency-key")??"";
   if(!/^[\w-]{8,128}$/.test(id))return error("IDEMPOTENCY_KEY_REQUIRED",400);
-  const body=await readJsonObject(req,4096);
+  const body=await readJsonObject(req,mode==="visits"?8192:4096);
   const now=Date.now();
   const today=new Intl.DateTimeFormat("sv-SE",{timeZone}).format(now);
   if(date>today) return error("FUTURE_ENTRY");
@@ -78,6 +84,12 @@ export async function deskEvents(req:Request, db:Database, headers:Headers, mode
       .bind(...args,now,actor,cancelReason.trim(),...key,cancelId).first();
     return row?reply(row):error("VISIT_CONFLICT",409);
   }
+  const lines=parseSupplies(body.supplies);
+  if(!lines)return error("INVALID_SUPPLIES");
+  const supplies=lines.length?JSON.stringify(lines):null;
+  function supplyConflict(e:unknown){
+    return supplies!==null && /SUPPLY_|free_visit_supplies|INVENTORY_/.test(String(e));
+  }
   const {categoryId,reason,reference="",authorizedBy="",note="",lateReason=""}=body;
   if(typeof reason!=="string" || !["control","staff","family","courtesy","authorized","prepaid"].includes(reason) ||
     typeof categoryId!=="string" || typeof reference!=="string" || reference.length>48 ||
@@ -94,8 +106,8 @@ export async function deskEvents(req:Request, db:Database, headers:Headers, mode
     try{
       const row=await db.prepare(scope+` INSERT INTO free_visits
         (family_id,book_id,account_id,effective_date,id,category_id,category_name,reason,reference,authorized_by,
-          note,late_reason,actor_id,created_at,prepaid_entry)
-        SELECT j.family_id,j.book_id,j.cash_account_id,?,?,a.category,a.name,'prepaid',?,'',?,?,?,?,v.entry_id
+          note,late_reason,actor_id,created_at,prepaid_entry,supplies_json)
+        SELECT j.family_id,j.book_id,j.cash_account_id,?,?,a.category,a.name,'prepaid',?,'',?,?,?,?,v.entry_id,?
         FROM open_visit_tickets v JOIN journal_entries j ON j.family_id=v.family_id AND j.book_id=v.book_id AND j.id=v.entry_id
         JOIN allowed a ON a.category=j.category_account_id
         WHERE v.family_id=? AND v.book_id=? AND j.cash_account_id=? AND v.reference=? AND v.operation='defer'
@@ -107,26 +119,38 @@ export async function deskEvents(req:Request, db:Database, headers:Headers, mode
           AND NOT EXISTS (SELECT 1 FROM cash_account_closures c WHERE c.family_id=v.family_id AND c.book_id=v.book_id
             AND c.effective_date=? AND c.account_id=j.cash_account_id)
         ON CONFLICT DO NOTHING RETURNING id`)
-        .bind(...args,date,id,...values,now,family,book,account,ref,date,categoryId,date,date,date,date).first();
+        .bind(...args,date,id,...values,now,supplies,family,book,account,ref,date,categoryId,date,date,date,date).first();
       if(row)return reply(row,201);
     }catch(e){
+      if(supplyConflict(e))return error("SUPPLY_CONFLICT",409);
       if(!String(e).includes("VISIT_PROTECTED"))throw e;
     }
     const retry=await db.prepare(scope+` SELECT id FROM free_visits WHERE ${where} AND effective_date=? AND id=?
       AND category_id=? AND category_id IN (SELECT category FROM allowed) AND reference=? AND note=? AND late_reason=?
-      AND actor_id=? AND prepaid_entry IS NOT NULL AND cancelled_at IS NULL`).bind(...args,...key,id,categoryId,...values).first();
+      AND actor_id=? AND prepaid_entry IS NOT NULL AND cancelled_at IS NULL AND supplies_json IS ?`).bind(...args,...key,id,categoryId,...values,supplies).first();
     return retry?reply(retry,201):error("TICKET_UNAVAILABLE",409);
   }
   const values=[reason,reference.trim(),authorizedBy.trim(),note.trim(),lateReason.trim(),actor];
-  const row=await db.prepare(`${scope} INSERT INTO free_visits
-    (family_id,book_id,account_id,effective_date,id,category_id,category_name,reason,reference,authorized_by,
-    note,late_reason,actor_id,created_at)
-    SELECT ?,?,?,?,?,category,name,?,?,?,?,?,?,? FROM allowed WHERE category=?
-    ON CONFLICT(family_id,book_id,id) DO NOTHING RETURNING id`)
-    .bind(...args,...key,id,...values,now,categoryId).first();
-  if(row)return reply(row,201);
-  const retry=await db.prepare(`SELECT id FROM free_visits WHERE ${where} AND effective_date=? AND id=? AND category_id=?
-    AND reason=? AND reference=? AND authorized_by=? AND note=? AND late_reason=? AND actor_id=? AND cancelled_at IS NULL`)
-    .bind(...key,id,categoryId,...values).first();
+  try{
+    const row=await db.prepare(`${scope} INSERT INTO free_visits
+      (family_id,book_id,account_id,effective_date,id,category_id,category_name,reason,reference,authorized_by,
+      note,late_reason,actor_id,created_at,supplies_json)
+      SELECT ?,?,?,?,?,category,name,?,?,?,?,?,?,?,? FROM allowed a WHERE category=?
+        AND NOT EXISTS(SELECT 1 FROM cash_closures WHERE family_id=? AND book_id=? AND effective_date=?)
+        AND NOT EXISTS(SELECT 1 FROM cashier_shift_closures WHERE grant_id=a.grantId AND effective_date=?)
+        AND NOT EXISTS(SELECT 1 FROM reception_events WHERE family_id=? AND book_id=? AND effective_date=?
+          AND action='close' AND ? IN (SELECT value FROM json_each(accounts)))
+        AND NOT EXISTS(SELECT 1 FROM cash_account_closures WHERE ${where} AND effective_date=?)
+      ON CONFLICT(family_id,book_id,id) DO NOTHING RETURNING id`)
+      .bind(...args,...key,id,...values,now,supplies,categoryId,family,book,date,date,family,book,date,account,...key).first();
+    if(row)return reply(row,201);
+  }catch(e){
+    if(supplyConflict(e))return error("SUPPLY_CONFLICT",409);
+    throw e;
+  }
+  const retry=await db.prepare(scope+` SELECT id FROM free_visits WHERE ${where} AND effective_date=? AND id=? AND category_id=?
+    AND category_id IN (SELECT category FROM allowed) AND reason=? AND reference=? AND authorized_by=? AND note=?
+    AND late_reason=? AND actor_id=? AND cancelled_at IS NULL AND supplies_json IS ?`)
+    .bind(...args,...key,id,categoryId,...values,supplies).first();
   return retry?reply(retry,201):error("VISIT_CONFLICT",409);
 }

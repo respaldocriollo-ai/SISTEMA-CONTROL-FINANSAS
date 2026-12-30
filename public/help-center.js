@@ -43,6 +43,7 @@ const aliases={
   catalog:"crear cuenta banco efectivo categorias crear rubros gastos ingresos pasos empiezo wallet cash account categories",
   expense:"agua electricidad luz internet pagar pague colegiatura pension matricula supermercado alquiler pago gasto egreso fijo factura hogar casa compra limpieza general servicios recibo utilities water bill pay rent electricity expense",
   income:"recibi venta sueldo abono cobrar nomina salario salary sale received",
+  freeSupplies:"sin costo gratis control gratuito cortesia guantes insumo materiales registrar cita atencion inventario gratuito consumos free waiver materials follow up supplies",
   visit:"cobrar consulta servicio procedimiento pacientes cobro atencion nueva paid charge consultation patient",
   open:"abrir apertura caja dinero sueltos fondo comienzo iniciar turno gaveta drawer shift float opening",
   close:"cuadrar cerrar cierre caja entregar efectivo cuadre cuanto dejo fondo turno balance close drawer count",

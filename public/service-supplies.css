@@ -1,22 +1,22 @@
 /* Materials belong to the visit and the professional review, separate from cash. */
-#visit-supplies, #inventory .service-cost {
+.visit-supplies, #inventory .service-cost {
   min-inline-size:0; max-inline-size:100%; box-sizing:border-box;
   padding:.85rem; border:1px solid var(--line); border-radius:.8rem;
   background:color-mix(in srgb,var(--raised) 56%,var(--panel)); overflow-wrap:anywhere;
 }
-#visit-supplies summary, #fees .fee-editor summary, #inventory .service-cost summary {
+.visit-supplies summary, #fees .fee-editor summary, #inventory .service-cost summary {
   color:var(--accent); cursor:pointer; font-weight:720;
 }
-#visit-supplies input, #visit-supplies button {width:100%; min-width:0; max-width:100%; box-sizing:border-box}
-#visit-supplies :is(article,div:has(>label)) {display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:.6rem}
-#visit-supplies article {padding:.8rem; margin-block:.75rem; background:var(--panel); border:1px solid var(--line); border-radius:.7rem}
-#visit-supplies article strong {grid-column:1/-1}
-#visit-supplies article button, #visit-supplies div:last-child button, #fees .fee-inventory-link {
+.visit-supplies input, .visit-supplies button {width:100%; min-width:0; max-width:100%; box-sizing:border-box}
+.visit-supplies :is(article,div:has(>label)) {display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:.6rem}
+.visit-supplies article {padding:.8rem; margin-block:.75rem; background:var(--panel); border:1px solid var(--line); border-radius:.7rem}
+.visit-supplies article strong {grid-column:1/-1}
+.visit-supplies article button, .visit-supplies div:last-child button, #fees .fee-inventory-link {
   color:var(--accent); background:var(--panel); border:1px solid var(--accent); white-space:normal;
 }
-#visit-supplies [role=status]:empty {display:none}
-#visit-supplies div:last-child button {display:grid; text-align:left; gap:.2rem; margin-top:.55rem; overflow-wrap:anywhere}
-#visit-supplies div:last-child span {color:var(--text); font-weight:550}
+.visit-supplies [role=status]:empty {display:none}
+.visit-supplies div:last-child button {display:grid; text-align:left; gap:.2rem; margin-top:.55rem; overflow-wrap:anywhere}
+.visit-supplies div:last-child span {color:var(--text); font-weight:550}
 #fees .fee-inventory-link {margin-bottom:.45rem}
 #fees #fee-settle {background:var(--panel); min-width:0}
 #fees #fee-settle article {border:1px solid var(--line); box-shadow:var(--shadow); background:var(--panel); gap:.5rem}
@@ -64,7 +64,7 @@
   #fee-settle button {width:100%}
 }
 @media(max-width:24rem){
-  #visit-supplies :is(article,div:has(>label)) {grid-template-columns:minmax(0,1fr)}
+  .visit-supplies :is(article,div:has(>label)) {grid-template-columns:minmax(0,1fr)}
 }
 #stock-alert, #inventory .restock-list {
   margin:.8rem 0; padding:.8rem 1rem; background:var(--panel); border:1px solid var(--line);

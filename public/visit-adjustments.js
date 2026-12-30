@@ -1,3 +1,4 @@
+import {freeSupplies} from "./visit-supplies.js";
 import {showSaved} from "./save-feedback.js";
 import {apiFetch} from "./diagnostic-log.js";
 import {formatAmount,parseAmount} from "./journal.js";
@@ -134,6 +135,7 @@ export function visitAdjustments(panel,container,book,cash,today,locale,signal){
     RESOLUTION_UNAVAILABLE:t("Revisa el estado del código, tus permisos, los saldos vinculados y si el día de la devolución está abierto.","Check the code status, permissions, linked balances and whether the refund date is open."),
     SAME_PAYMENT:t("El método sigue igual. Selecciona el pago correcto.","Payment is unchanged. Select the correct method."),
     VISIT_PROTECTED:t("Cobro protegido. Comprueba la factura y usa Reprogramar.","Protected payment. Check the invoice and reschedule."),
+    SUPPLY_CONFLICT:t("Se conservó el código. Quita el insumo y búscalo de nuevo para verificar las existencias.","Code preserved. Remove the item and search again to verify stock."),
     VISIT_CLOSED:t("El día ya terminó o la caja está cerrada. Consulta al titular.","This day has ended or is closed. Contact a manager."),
     TICKET_UNAVAILABLE:t("Código incorrecto, ya usado, de otra caja o jornada cerrada.","Wrong, used or out-of-scope code, or day already closed."),
     INVALID_REFERENCE:t("Comprueba el código completo, incluido RP-.","Check the complete code including RP-."),
@@ -241,11 +243,14 @@ export function visitAdjustments(panel,container,book,cash,today,locale,signal){
       el("p",t("Ya pagada. Se registrará una atención por ","Prepaid. This visit collects ")+money(0)+
         (ticket.scheduled?t(" · Fecha prevista "," · Planned date ")+ticket.scheduled:"")));
     const note=field(form,"visitNote",t("Observación opcional","Optional note"),"text");note.maxLength=240;
+    const picker=freeSupplies(form,locale,book,account,{value:ticket.categoryId},{value:today},note,"redeem-supplies");
     form.append(el("button",t("Registrar atención sin volver a cobrar","Record visit without charging again")));
     form.onsubmit=e=>{
       e.preventDefault();
+      const body={reason:"prepaid",reference:ticket.reference,categoryId:ticket.categoryId,note:note.value.trim()};
+      if(!picker.append(body))return;
       if(confirm(ticket.reference+" · "+t("¿Ya se realizó la atención? Se usará el saldo completo.","Was the service provided? This uses the full credit.")))
-        void send(url("visits",today),{reason:"prepaid",reference:ticket.reference,categoryId:ticket.categoryId,note:note.value.trim()});
+        void send(url("visits",today),body);
     };
     result.append(form);
   }

@@ -1,9 +1,12 @@
 import {profile,derive,unlock,commit,read,remove,registerDevice,unlockDevice} from "./offline-store.js";
-import {watchRelease,adaptivePoll,epoch,who,request,prepare,route,bookKey,catalog} from "./offline-package.js";
+import {watchRelease,adaptivePoll,epoch,who,request,prepare,route,bookKey,catalog,localSupplies,serviceSnapshot,offlinePost,sameScope} from "./offline-package.js";
 import {decimalAmount,buildTablePdf,buildTableXlsx,save} from "./report-export.js";
 import {currencyDigits} from "./currency-catalog.js";
 import {portrait} from "./portraits.js";
 
+// A previous service worker can refresh offline.js before learning the new asset names.
+// Keep existing encrypted entries and unrelated operations accessible during this upgrade.
+const {createVisitSupplies}=await import("./visit-supplies.js").catch(()=>({}));
 const $=id=>document.getElementById(id);
 const node=(tag,text="")=>Object.assign(document.createElement(tag),{textContent:text});
 const group=(...children)=>{const el=node("div");el.className="grid";el.append(...children);return el;};
@@ -173,36 +176,66 @@ async function sync(){
     if(!identity){
       const books=await catalog(user);
       if(current!==state)return;
-      if(JSON.stringify(books)!==JSON.stringify(current.value.books)){
+      if(!sameScope(books,current.value.books)){
         localStorage.setItem("finansas.lock",crypto.randomUUID());
         return lock();
       }
+      await store({...current.value,books});
+      if(current!==state)return;
       identity=user;
     }
+    const consumed=new Set();
     let confirmed=0;
     for(const item of pending(current.value)){
       if(state!==current)return;
       const book=allowed(current.value.books,item)&&current.value.books.find(b=>bookKey(b)===item.book);
-      if(!book)continue;
-      const response=await request(user.binding,route(book,"entries"),{method:"POST",
-        headers:{"content-type":"application/json","idempotency-key":item.key},body:JSON.stringify(item.body)});
+      if(!book||item.conflict)continue;
+      const {path,body}=offlinePost(book,item);
+      const response=await request(user.binding,path,{method:"POST",
+        headers:{"content-type":"application/json","idempotency-key":item.key},body:JSON.stringify(body)});
       if(state!==current)return;
       if([401,403,404].includes(response.status))throw Error("AUTH");
       if(response.status>=500||response.status===429)throw Error("RETRY");
       const result=await response.json();
-      const patch=response.status===201&&result.entry?.id?
-        {receipt:result.entry.id,synced:Date.now(),error:null}:{error:response.status};
+      const receipt=item.type==="free"?result.id:result.entry?.id;
+      const patch=response.status===201&&receipt?
+        {receipt,synced:Date.now(),error:null}:{error:response.status,
+          conflict:response.status===409&&result.code==="SUPPLY_CONFLICT"&&!!body.supplies?.length};
       if(state!==current)return;
-      await store({...current.value,entries:current.value.entries.map(e=>e.key===item.key?{...e,...patch}:e)});
+      let books=current.value.books;
+      if(patch.receipt&&body.supplies?.length){
+        // Commit the acknowledgement and the local deduction together. Re-read each affected
+        // project once below in case the previous acknowledgement was lost in transit.
+        consumed.add(item.book);
+        books=books.map(b=>bookKey(b)!==item.book||!b.supplies?b:{...b,supplies:b.supplies.map(i=>{
+          const line=body.supplies.find(l=>l.itemId===i.id);
+          return line?{...i,stockMilli:String(Math.max(0,Number(i.stockMilli)-Number(line.quantityMilli)))}:i;
+        })});
+      }
+      await store({...current.value,books,entries:current.value.entries.map(e=>e.key===item.key?{...e,...patch}:e)});
       if(current!==state)return;
       if(patch.receipt){confirmed++;localStorage.setItem("finansas.synced",crypto.randomUUID());}
       refresh();
     }
     if(state!==current)return;
+    if(consumed.size){
+      const books=[];
+      for(const b of current.value.books){
+        if(!consumed.has(bookKey(b)))books.push(b);
+        else{
+          try{books.push({...b,supplies:await serviceSnapshot(user,b)});}
+          catch(e){if(e.message==="AUTH")throw e;books.push(b);}
+        }
+      }
+      if(current!==state)return;
+      await store({...current.value,books});
+      if(current!==state)return;
+    }
     const count=pending(current.value).length;
     if(!count)await store({...current.value,last:Date.now()});
     if(state!==current)return;
-    status(count?t("Hay pendientes. Revisa los permisos y rubros antes del cierre.","Pending entries. Check permissions and categories before closing."):
+    status(pending(current.value).some(e=>e.conflict)?t("Hay insumos por revisar. Elige Revisar insumos en los pendientes. Conserva el registro original.",
+      "Supplies need attention. Select Review supplies under pending entries. Keep the original entry."):count?t("Hay pendientes. Revisa los permisos y rubros antes del cierre.","Pending entries. Check permissions and categories before closing."):
       t("Sincronización completa. Consulta el diario para el cierre definitivo.","Sync complete. Check the journal for the final close."),!!count,confirmed&&!count?"saved":"");
   }catch(e){
     if(current!==state)return;
@@ -211,6 +244,41 @@ async function sync(){
       lock();
     }else status(e.message==="STALE_TAB"?problem(e):t("Envío interrumpido. Los pendientes siguen guardados. Reintenta cuando haya red.","Sync interrupted. Pending entries are saved. Retry when online."),true);
   }finally{working=false;if(current===state){refresh();void pull();}}
+}
+// Only a definitive server rollback allows the version to be refreshed. Lost responses
+// retry the exact same body and key. The operator must confirm the same items and quantities.
+async function reviewSupplies(entry,book){
+  if(working||!state||!entry.conflict||entry.receipt)return;
+  if(Date.now()>=state.value.until||epoch()!==state.value.epoch)return lock();
+  if(!navigator.onLine){status(t("Conéctate para verificar existencias.","Go online to check stock."),true);return;}
+  const active=state;
+  working=true;refresh();
+  try{
+    const user=await who();
+    if(active!==state)return;
+    if(user.binding!==active.value.binding)throw Error("AUTH");
+    const items=await serviceSnapshot(user,book,entry.body.effectiveDate);
+    if(active!==state)return;
+    const lines=[],details=[];
+    for(const line of entry.body.supplies){
+      const item=items?.find(i=>i.id===line.itemId);
+      if(!item||Number(item.stockMilli)<Number(line.quantityMilli)){
+        status(t("Falta stock o el modelo está deshabilitado para esa fecha. Pide al titular que revise el inventario y vuelve a intentarlo. Se conserva el pendiente.",
+          "Insufficient stock or disabled item on that date. Ask a manager to review inventory and retry. Entry kept."),true);
+        return;
+      }
+      lines.push({...line,version:item.version});
+      details.push(item.name+" · "+item.sku+" × "+Number(line.quantityMilli)/1000+" "+item.unit);
+    }
+    if(!confirm([entry.category,entry.body.effectiveDate,...details,
+      t("¿Confirmas que usaste estos materiales? Se validará la versión vigente para esa fecha y se reenviará el mismo registro.",
+        "Confirm materials used? The applicable version for that date will be verified before retrying the same entry.")].join("\n")))return;
+    await store({...active.value,entries:active.value.entries.map(e=>e.key!==entry.key?e:
+      {...e,body:{...e.body,supplies:lines},conflict:false,error:null})});
+    if(active===state)setTimeout(sync,0);
+  }catch(e){
+    if(active===state){if(e.message==="AUTH")return lock();status(problem(e),true);}
+  }finally{working=false;if(active===state)refresh();}
 }
 window.addEventListener("online",()=>{network();identity=null;void sync();});
 setInterval(()=>{
@@ -239,6 +307,9 @@ function minor(raw,currency){
   if(amount>1000000000000n)throw Error("AMOUNT");
   return amount;
 }
+const reasons=[["",t("Elige un motivo","Choose a reason")],["control",t("Control incluido","Included follow-up")],
+  ["staff",t("Personal del equipo","Staff")],["family",t("Familiar","Family member")],
+  ["courtesy",t("Cortesía","Courtesy")],["authorized",t("Autorización profesional","Authorized waiver")]];
 const methods=[["cash",t("Efectivo","Cash")],["transfer",t("Transferencia","Transfer")],
   ["deposit",t("Depósito","Deposit")],["credit_card",t("Tarjeta de crédito","Credit card")],
   ["debit_card",t("Tarjeta de débito","Debit card")],["other",t("Otro","Other")]];
@@ -288,22 +359,40 @@ function render(){
     "Choose workspace, register and date. Save each activity once. For split payments enter the total and second share. Keep this page open and unlocked when back online.")),
     node("p",t("Conserva los apuntes originales hasta confirmar el envío. Los datos del navegador pueden borrarse. Si reinicias la aplicación, vuelve a abrir la caja local para sincronizar.",
       "Keep original records until confirmed. Browser storage may be cleared. After restarting, open the local register again to sync.")));
+  guide.append(node("p",t("Si recibiste dinero, elige Ingreso y marca Contar como atención. Para un control gratuito elige Sin cobro y el motivo. Los códigos RP- se usan con internet.",
+    "For payments choose Income and check Count as visit. For a free follow-up choose No charge and the reason. Redeem RP- codes online.")),
+    node("p",t("Abre Insumos usados, busca el modelo y escribe la cantidad. Los pendientes reservan unidades solo en este equipo. Al volver la red comprueba que queden cero pendientes. Si hay una diferencia, pulsa Revisar insumos antes del cierre.",
+      "Open Supplies used, find the model and enter quantity. Pending units are reserved on this device only. Reconnect and check for zero pending entries. Use Review supplies before closing if needed.")));
   desk.append(guide);
   const form=node("form"),editor=node("section"),history=node("section");
   const book=select(v.books.map(b=>[bookKey(b),[b.familyName,b.name,b.currency].filter(Boolean).join(" · ")]));
-  const cash=select([]),kind=select([["income",t("Ingreso","Income")],["expense",t("Egreso","Expense")]]),category=select([]);
+  const cash=select([]),kind=select([["income",t("Ingreso","Income")],["expense",t("Egreso","Expense")],["free",t("Sin cobro","No charge")]]),category=select([]);
   const date=input("date"),amount=moneyInput(),first=select(methods),second=select([["",t("Sin segundo pago","Single payment")],...methods]);
   const part=moneyInput(),portion=field(t("Segundo importe","Second amount"),part);
   const attendance=input("checkbox",{required:false}),check=node("label");
   check.append(attendance,t("Contar como atención","Count as visit"));
   const note=Object.assign(node("textarea"),{maxLength:380,rows:2});
   const send=node("button",t("Guardar movimiento","Save entry"));
-  hints({books:book,account:cash,kind,category,localDate:date,money:amount,method:first,localSplit:second,secondAmount:part,attendanceRecord:attendance,note});
-  const selected=()=>v.books.find(b=>bookKey(b)===book.value);
+  hints({books:book,account:cash,localKind:kind,category,localDate:date,money:amount,method:first,localSplit:second,secondAmount:part,attendanceRecord:attendance,note});
+  const reason=select(reasons),reference=input("text",{maxLength:48,required:false}),authorized=input("text",{maxLength:100,required:false});
+  hints({localReason:reason,visitRef:reference,authorizedBy:authorized});
+  const freeGroup=group(field(t("Motivo del importe cero","Reason for zero charge"),reason),
+    field(t("Comprobante (opcional)","Voucher (optional)"),reference),field(t("Autorizó (opcional)","Authorized by (optional)"),authorized));
+  const freeHint=node("p",t("Cuenta una atención sin recibir dinero. Para usar códigos RP- vuelve con internet.",
+    "Counts one visit with no payment. Go online to redeem RP- codes."));
+  const charges=group(field(t("Importe total","Total amount"),amount),field(t("Pago","Payment"),first));
+  const splits=group(field(t("Pago mixto","Split payment"),second),portion);
+  const selected=()=>state?.value.books.find(b=>bookKey(b)===book.value);
   const categories=()=>{
-    category.replaceChildren(...selected().items.filter(i=>i.kind===kind.value).map(i=>new Option(i.name,i.id)));
+    const free=kind.value==="free";
+    category.replaceChildren(...selected().items.filter(i=>i.kind===(free?"income":kind.value)).map(i=>new Option(i.name,i.id)));
     check.hidden=kind.value!=="income";
     if(check.hidden)attendance.checked=false;
+    freeGroup.hidden=freeHint.hidden=!free;
+    reason.disabled=reference.disabled=authorized.disabled=!free;
+    charges.hidden=splits.hidden=amount.disabled=first.disabled=second.disabled=part.disabled=free;
+    send.textContent=free?t("Guardar atención sin cobro","Save visit without collection"):t("Guardar movimiento","Save entry");
+    picker.render(selected());
   };
   const change=()=>{
     const b=selected();
@@ -311,6 +400,8 @@ function render(){
     if(cash.options.length>1)cash.prepend(new Option("—","",true,true));
     date.value=date.max=today(b);
     for(const opt of kind.options)opt.disabled=!b.items.some(i=>i.kind===opt.value);
+    const free=kind.querySelector('[value="free"]');
+    free.hidden=free.disabled=b.kind!=="project"||!b.items.some(i=>i.kind==="income");
     kind.value=b.items.some(i=>i.kind==="income")?"income":"expense";
     categories();
   };
@@ -318,9 +409,16 @@ function render(){
   second.onchange();
   form.append(group(field(t("Espacio","Workspace"),book),field(t("Caja o profesional","Register or professional"),cash)),
     group(field(t("Fecha efectiva","Effective date"),date),field(t("Tipo","Type"),kind),field(t("Rubro","Category"),category)),
-    check,group(field(t("Importe total","Total amount"),amount),field(t("Pago","Payment"),first)),
-    group(field(t("Pago mixto","Split payment"),second),portion),
+    check,charges,splits,freeHint,freeGroup,
     field(t("Nota · sin datos personales de pacientes","Note · no patient details"),note),send);
+  const picker=createVisitSupplies?.(form,()=>document.documentElement.lang,null,{
+    id:"local-supplies",fields:{cash,category,date,note,kind,attendanceRecord:attendance},
+    local:params=>localSupplies(selected(),state.value.entries,params)
+  })??{render(){},refresh(){},reset(){},append(){return true;}};
+  const catalogHint=node("p",t("Abre la caja local con internet para actualizar los insumos de este equipo antes de registrar su uso.",
+    "Open the register online to refresh this device’s materials before recording their use."));
+  editor.append(catalogHint);
+  attendance.onchange=()=>picker.render(selected());
   editor.append(node("h2",t("Registrar actividad","Record activity")),form);
   const cloud=details(t("Mis últimos 10 registros en línea · todos mis equipos","My last 10 online entries · all my devices"));
   const list=node("ul");
@@ -333,7 +431,7 @@ function render(){
       list.replaceChildren();
       return;
     }
-    const params=new URLSearchParams({from:date.value,to:date.value,cash:cash.value});
+    const params=new URLSearchParams({from:date.value,to:date.value,cash:cash.value,visits:"1"});
     try{
       if(!navigator.onLine)throw Error();
       const response=await request(current.value.binding,route(b,"sync")+"&"+params);
@@ -346,7 +444,7 @@ function render(){
       list.replaceChildren(...receipts.map(row=>node("li",[
         new Date(row.at).toLocaleTimeString(lang,{timeZone:b.timeZone}),
         b.items.find(i=>i.id===row.category)?.name,
-        (row.kind==="expense"?"−":"+")+decimalAmount(row.amount,b.currency)+" "+b.currency,
+        row.kind==="free"?t("Sin cobro","No charge"):(row.kind==="expense"?"−":"+")+decimalAmount(row.amount,b.currency)+" "+b.currency,
         row.reversed?t("Anulado","Reversed"):""
       ].filter(Boolean).join(" · "))));
       if(!receipts.length)list.append(node("li",t("Sin registros confirmados para esta caja y día.","No confirmed entries for this register and day.")));
@@ -368,16 +466,33 @@ function render(){
     send.disabled=retry.disabled=device.disabled=working;
     editor.hidden=!value.books.length;
     cloud.hidden=!selected()||!cash.value||!date.value;
+    info.querySelectorAll("[data-conflict]").forEach(el=>el.remove());
     history.replaceChildren();
+    catalogHint.hidden=!!createVisitSupplies&&selected()?.supplies!==null&&!!selected()?.kind;
+    picker.render(selected());
+    if(!working)picker.refresh();
+    for(const e of pending(value).filter(e=>e.conflict&&allowed(value.books,e))){
+      const b=value.books.find(b=>bookKey(b)===e.book);
+      const review=button(t("Revisar insumos","Review supplies"),()=>reviewSupplies(e,b));
+      review.disabled=working;
+      const alert=node("article");
+      alert.append(node("strong",[b.name,b.items.find(i=>i.id===e.body.cashAccountId).name,e.body.effectiveDate,e.category].join(" · ")),
+        node("p",e.summary),node("p",t("Sin confirmar. Comprueba el stock y el modelo antes de reenviar.",
+          "Unconfirmed. Check stock and model before retrying.")),review);
+      info.append(alert);
+      alert.dataset.conflict="";
+    }
     const missing=pending(value).filter(e=>!allowed(value.books,e)).length;
     if(missing)history.append(node("p",missing+t(" pendientes sin acceso actual. Solicita revisar los permisos. No vuelvas a registrarlos."," pending without current access. Request a permission review. Do not enter them again.")));
     if(selected()&&cash.value&&date.value)report(history,value,selected(),cash.value,date.value);
     else history.append(node("p",t("Selecciona una caja y fecha para consultar su historial local.","Choose a register and date to see local history.")));
   };
   refresh=draw;
-  kind.onchange=categories;
+  kind.onchange=()=>{picker.reset();categories();};
+  reference.oninput=()=>reference.setCustomValidity("");
   book.onchange=()=>{
-    amount.value=note.value=part.value=second.value="";
+    amount.value=note.value=part.value=second.value=reason.value=reference.value=authorized.value="";
+    reference.setCustomValidity("");
     attendance.checked=false;
     second.onchange();
     change();draw();list.replaceChildren();void pull();
@@ -389,20 +504,34 @@ function render(){
     event.preventDefault();
     if(working||!state)return;
     if(Date.now()>=state.value.until||epoch()!==state.value.epoch)return lock();
+    const free=kind.value==="free";
+    if(free&&/^RP-/i.test(reference.value.trim())){
+      reference.setCustomValidity(t("Usa este código con internet para verificar que sigue disponible.","Redeem this code online to check availability."));
+      reference.reportValidity();return;
+    }
+    const visit={attendanceRecord:free||attendance.checked};
+    if(!picker.append(visit))return;
     working=true;
     send.disabled=true;
     try{
-      const b=selected(),total=minor(amount.value,b.currency),split=second.value?minor(part.value,b.currency):0n;
-      if(!total||split>=total||second.value&&(!split||first.value===second.value)||date.value>today(b))throw Error("AMOUNT");
-      const payments=[{accountId:cash.value,method:first.value,amountMinor:String(total-split)}];
+      const b=selected(),total=free?0n:minor(amount.value,b.currency),split=!free&&second.value?minor(part.value,b.currency):0n;
+      if((!free&&(!total||split>=total||second.value&&(!split||first.value===second.value)))||date.value>today(b))throw Error("AMOUNT");
+      const payments=free?[]:[{accountId:cash.value,method:first.value,amountMinor:String(total-split)}];
       if(split)payments.push({accountId:cash.value,method:second.value,amountMinor:String(split)});
       const at=Date.now(),stamp=new Date(at).toISOString();
       const entry={key:crypto.randomUUID(),book:bookKey(b),at,category:category.selectedOptions[0].text,
-        body:{kind:kind.value,currency:b.currency,effectiveDate:date.value,amountMinor:String(total),payments,
-          attendanceRecord:attendance.checked,cashAccountId:cash.value,categoryAccountId:category.value,
+        ...(free?{type:"free"}:{}),
+        body:{kind:free?"income":kind.value,...(free?{reason:reason.value,reference:reference.value.trim(),authorizedBy:authorized.value.trim()}:{}),currency:b.currency,effectiveDate:date.value,amountMinor:String(total),payments,
+          ...visit,cashAccountId:cash.value,categoryAccountId:category.value,
           note:[note.value.trim(),t("Registro local · ","Local entry · ")+stamp].filter(Boolean).join(" · "),
           lateReason:t("Registro local pendiente de sincronización · ","Offline entry awaiting sync · ")+stamp}};
+      if(entry.body.supplies)entry.summary=entry.body.supplies.map(line=>{
+        const model=b.supplies.find(i=>i.id===line.itemId);
+        return model.name+" · "+model.sku+" × "+Number(line.quantityMilli)/1000+" "+model.unit;
+      }).join(" · ");
       await store({...state.value,entries:[...state.value.entries,entry]});
+      picker.reset();
+      reason.value=reference.value=authorized.value="";
       amount.value=part.value=note.value=second.value="";
       second.onchange();
       status(t("Guardado en este equipo. Pendiente de confirmación.","Saved on this device. Awaiting confirmation."),false,"pending");
@@ -429,7 +558,7 @@ function report(panel,value,b,cash,date){
     if(sign===1n)income+=signed;else expenses-=signed;
     net+=signed;
     if(body.attendanceRecord)visits++;
-    const breakdown=body.payments.map(p=>{
+    const breakdown=e.type==="free"?t("Sin cobro","No charge")+" · "+reasons.find(([id])=>id===body.reason)[1]:body.payments.map(p=>{
       totals.set(p.method,(totals.get(p.method)||0n)+sign*BigInt(p.amountMinor));
       return methodName(p.method)+" "+money(p.amountMinor);
     }).join(" + ");
@@ -438,6 +567,7 @@ function report(panel,value,b,cash,date){
     rows.push([e.category,{decimal:money(signed)},breakdown,label,time]);
     const line=node("article");
     line.append(node("strong",time+" · "+e.category+" · "+money(signed)),node("p",breakdown+" · "+label),node("p",body.note));
+    if(e.summary)line.append(node("p",e.summary));
     list.append(line);
   }
   panel.append(node("h2",title),node("p",warning));

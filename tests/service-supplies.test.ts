@@ -133,3 +133,102 @@ test("a late receipt uses its project-day price and rejects days before the firs
     assert.equal((await call("inventory/"+id+"/movements")).body.movements[0].effectiveDate,day(1));
   }finally{sql.close();}
 });
+
+test("free visits consume once across retries without cash, fees, or unauthorized cost disclosure",async()=>{
+  const {sql,call,get,today,material,product}=await setup();
+  try{
+    const second=await product("T2");
+    const path="cash-activity?mode=visits&accountId=cash&date="+today;
+    const base={categoryId:"visit",reason:"control",note:"Included"};
+    const save=(supplies:unknown,key="freeTest1",actor="c")=>call(path,"POST",{...base,supplies},actor,key);
+    for(const lines of [[],[material,material],[{...material,unit_cost:1}],[{...material,quantityMilli:"0"}]])
+      assert.equal((await save(lines)).status,422);
+    assert.equal((await save([material],"freeTest1","b")).status,404);
+    assert.equal((await call(path,"POST",{...base,categoryId:"other",supplies:[material]},"c","wrongcat")).status,409);
+    for(const invalid of [{...second,quantityMilli:"3001"},{...second,version:4},{...second,itemId:"missing"}]){
+      assert.equal((await save([material,invalid])).body.code,"SUPPLY_CONFLICT");
+      assert.equal(sql.prepare("SELECT count(*) n FROM free_visits").get()!.n,0);
+      assert.deepEqual((await call("inventory")).body.items.map((i:any)=>i.stockMilli),["3000","3000"]);
+    }
+    const sync="sync?from="+today+"&to="+today+"&visits=1";
+    const revision=(await call(sync)).body.revision;
+    const a=await save([material,second]);
+    assert.ok((await call(sync)).body.revision>revision);
+    const recent=async(actor:string)=>(await call(sync+"&cash=cash","GET",undefined,actor)).body.receipts;
+    assert.deepEqual(await recent("a"),[]);
+    const mine=await recent("c");
+    assert.equal(mine.length,1);
+    assert.equal(mine[0].kind,"free");
+    assert.equal(mine[0].amount,"0");
+    assert.doesNotMatch(JSON.stringify(mine),/note|Included|cost|materials/i);
+    assert.equal(a.status,201);
+    assert.deepEqual(await save([second,material]),a);
+    assert.equal((await save([material])).status,409);
+    assert.equal((await save(undefined)).status,409);
+    assert.equal((await save(undefined,"freeTest2")).status,201);
+    assert.equal((await save([second],"freeTest2")).status,409);
+    assert.deepEqual((await call("inventory")).body.items.map((i:any)=>i.stockMilli),["2000","2000"]);
+    assert.equal(sql.prepare("SELECT count(*) n FROM journal_entries").get()!.n,0);
+    assert.equal((await get()).services.length,0);
+    assert.doesNotMatch(JSON.stringify((await call(path,"GET",undefined,"c")).body),/cost|1250|supplies_json/i);
+    const visits=(await call(path)).body.visits;
+    assert.deepEqual(visits.find((v:any)=>v.id===a.body.id).materials.map((m:any)=>m.cost),["1250","1250"]);
+    assert.throws(()=>sql.exec("DELETE FROM free_visit_supplies"),/SUPPLY_HISTORY/);
+    assert.deepEqual(sql.prepare("PRAGMA foreign_key_check").all(),[]);
+    sql.exec("INSERT INTO cash_account_closures VALUES ('home','one','cash','"+today+"','closed','a',1,'USD',0,0,0,0,0,0,0,0,0,0,0,NULL,'')");
+    assert.equal((await save([second],"aftercut")).status,409);
+    assert.deepEqual(await save([second,material]),a);
+    sql.exec("DELETE FROM cashier_accounts WHERE account_id='visit'");
+    assert.equal((await save([second,material])).status,409);
+    assert.deepEqual(await recent("c"),[]);
+  }finally{sql.close();}
+});
+
+test("redemption and materials succeed or roll back together, one fee and one original payment",async()=>{
+  const {sql,get,post,sale,call,today,material}=await setup();
+  try{
+    const entryId=(await post(sale())).body.entry.id;
+    const path="cash-activity?mode=adjustments&accountId=cash&date="+today;
+    const defer=await call(path,"POST",{entryId,operation:"defer",billed:true,reason:"Reschedule",scheduled:today,label:"Control 1"},"c","deferred1");
+    assert.equal(defer.status,201,JSON.stringify(defer.body));
+    assert.equal((await get()).services.length,0);
+    const visit=(quantityMilli:string,key="redeem01")=>call(path.replace("adjustments","visits"),"POST",{
+      reason:"prepaid",reference:defer.body.reference,categoryId:"visit",supplies:[{...material,quantityMilli}]
+    },"c",key);
+    assert.equal((await visit("3000")).body.code,"SUPPLY_CONFLICT");
+    assert.equal((await get()).services.length,0);
+    const success=await visit("500");
+    assert.equal(success.status,201);
+    assert.deepEqual(await visit("500"),success);
+    assert.equal((await visit("1000")).status,409);
+    assert.equal((await visit("500","redeem02")).status,409);
+    assert.equal((await call("inventory")).body.items[0].stockMilli,"1500");
+    assert.equal(sql.prepare("SELECT count(*) n FROM journal_entries").get()!.n,1);
+    const {services}=await get();
+    assert.equal(services.length,1);
+    assert.equal(services[0].gross,"3500");
+    assert.deepEqual(services[0].costs.map((c:any)=>c.amount),["1250","625"]);
+    assert.equal(new Set(services[0].costs.map((c:any)=>c.material)).size,2);
+  }finally{sql.close();}
+});
+
+test("two devices competing for the last unit cannot oversell across paid and free visits",async()=>{
+  const {sql,call,post,today,sale,material}=await setup();
+  try{
+    const path="cash-activity?mode=visits&accountId=cash&date="+today;
+    const picker="inventory?mode=service&snapshot=1&cashId=cash&categoryId=visit&date="+today;
+    const snapshot=(await call(picker,"GET",undefined,"c")).body.items[0];
+    assert.equal(snapshot.since,today);
+    assert.deepEqual(Object.keys(snapshot).sort(),["id","name","since","sku","stockMilli","unit","version"]);
+    const line={...material,quantityMilli:"3000"};
+    const [paid,free]=await Promise.all([post({...sale(),supplies:[line]},"paidlast"),
+      call(path,"POST",{categoryId:"visit",reason:"staff",supplies:[line]},"c","freelast")]);
+    assert.deepEqual([paid.status,free.status].sort(),[201,409]);
+    assert.equal((paid.status===409?paid:free).body.code,"SUPPLY_CONFLICT");
+    assert.equal((await call(picker,"GET",undefined,"c")).body.items[0].stockMilli,"0");
+    assert.equal(sql.prepare("SELECT COUNT(*) n FROM inventory_movements WHERE kind='out'").get()!.n,1);
+    assert.equal(sql.prepare("SELECT COUNT(*) n FROM journal_entries").get()!.n,paid.status===201?1:0);
+    assert.equal(sql.prepare("SELECT COUNT(*) n FROM free_visits").get()!.n,free.status===201?1:0);
+    assert.deepEqual(sql.prepare("PRAGMA foreign_key_check").all(),[]);
+  }finally{sql.close();}
+});

@@ -173,6 +173,54 @@ try{
   await visitScreen(screen,"workspace-title");
   await screen.selectOption("#books","home:two");
   await screen.locator("#stock-alert").waitFor({state:"hidden"});
+  await visitScreen(cashier,"entry");
+  await form.locator("[name=cash]").selectOption("second");
+  await cashier.locator("[data-cash-action=free]").click();
+  const free=cashier.locator("#free-visit"),supplies=free.locator("#free-supplies");
+  await free.locator("[name=visitReason]").selectOption("control");
+  await supplies.locator("summary").click();
+  await supplies.getByRole("button",{name:/T-380/}).click();
+  await supplies.locator("[data-help-key=supplyQty]").fill("1");
+  assert.doesNotMatch(await supplies.innerText(),/12[.,]50/);
+  await shot(cashier,supplies,"08-sin-cobro");
+  const count=()=>sql.prepare("SELECT COUNT(*) n FROM journal_entries").get().n;
+  const before=count();
+  await free.getByRole("button",{name:"Guardar atención sin cobro"}).click();
+  await free.getByText(/Sin cobro registrados · 1/).waitFor();
+  assert.equal(count(),before);
+  assert.equal(sql.prepare("SELECT stock_milli FROM inventory_items WHERE id=?").get(id).stock_milli,2000);
+  assert.equal(await supplies.locator("article").count(),0);
+  // The guide goes to the cashier's existing form. Opening it never saves a visit.
+  await visitScreen(cashier,"workspace-help");
+  await cashier.fill("#help-search input","insumos");
+  await cashier.locator('[data-journey="freeSupplies"]').click();
+  const tour=cashier.locator("#guided-tour");
+  for(let step=0;step<2;step++)await tour.locator(".guide-controls button").last().click();
+  await tour.locator(".guide-jump").click();
+  assert.ok(await supplies.locator('input[type="search"]').evaluate(el=>el===document.activeElement));
+  await shot(cashier,tour,"10-guia");
+  await tour.locator(".guide-close").click();
+  assert.equal(sql.prepare("SELECT COUNT(*) n FROM free_visits").get().n,1);
+  // A single-use prepaid ticket has a separate form and must not debit the drawer again.
+  const sale=await call("entries","POST",{kind:"income",cashAccountId:"second",categoryAccountId:"visit",
+    currency:"USD",amountMinor:"3500",effectiveDate:today,attendanceRecord:true,
+    payments:[{accountId:"second",method:"cash",amountMinor:"3500"}]},"c","prepaid-demo");
+  const delayed=await call("cash-activity?mode=adjustments&accountId=second&date="+today,"POST",{
+    entryId:sale.body.entry.id,operation:"defer",billed:true,reason:"Pendiente",scheduled:today,label:"Ejemplo 04"},"c","demo-ticket");
+  assert.equal(delayed.status,201);
+  await visitScreen(cashier,"cash-activity");
+  const tickets=cashier.locator("#visit-tickets");
+  await tickets.locator(":scope > summary").click();
+  await tickets.locator("summary").filter({hasText:"Ejemplo 04"}).click();
+  await tickets.getByText("Usar este código",{exact:true}).click();
+  const redeem=cashier.locator("#redeem-supplies");
+  await redeem.locator("summary").click();
+  await redeem.getByRole("button",{name:/T-380/}).click();
+  cashier.once("dialog",d=>d.accept());
+  await cashier.getByRole("button",{name:"Registrar atención sin volver a cobrar"}).click();
+  await cashier.locator("#visit-adjustments").getByText(/Atención registrada. Cobro de hoy/).waitFor();
+  assert.equal(count(),before+1);
+  assert.equal(sql.prepare("SELECT stock_milli FROM inventory_items WHERE id=?").get(id).stock_milli,1000);
   assert.deepEqual(errors,[]);
   console.log("Receipt, cashier picker, price isolation, calendar, adjustments, shared costs, draft, documents, low stock alerts and project isolation OK.");
 }finally{

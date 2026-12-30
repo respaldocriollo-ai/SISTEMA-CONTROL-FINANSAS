@@ -100,8 +100,13 @@ export async function feeSettlements(req:Request,db:Database,headers:Headers,key
         SELECT j.id UNION SELECT v.entry_id FROM originals x CROSS JOIN visit_adjustments v
         ON v.family_id=j.family_id AND v.book_id=j.book_id AND v.replacement_id=x.id
       ) SELECT json_group_array(json_object('material',z.item_id,'label',z.name,'sku',z.sku,'unit',z.unit,
-        'qty',z.quantity_milli,'price',z.unit_cost)) FROM service_supplies z
-        WHERE z.family_id=j.family_id AND z.book_id=j.book_id AND z.entry_id IN (SELECT id FROM originals)) materialJson
+        'qty',z.quantity_milli,'price',z.unit_cost)) FROM (
+          SELECT item_id,name,sku,unit,quantity_milli,unit_cost FROM service_supplies
+          WHERE family_id=j.family_id AND book_id=j.book_id AND entry_id IN (SELECT id FROM originals)
+          UNION ALL
+          SELECT 'free:'||item_id,name,sku,unit,quantity_milli,unit_cost FROM free_visit_supplies
+          WHERE family_id=j.family_id AND book_id=j.book_id AND visit_id=f.id
+        ) z) materialJson
       FROM journal_entries j JOIN ledger_accounts a ON a.family_id=j.family_id AND a.book_id=j.book_id AND a.id=j.category_account_id
       LEFT JOIN visit_adjustments v ON v.family_id=j.family_id AND v.book_id=j.book_id AND v.entry_id=j.id AND v.operation='defer'
       LEFT JOIN free_visits f ON f.family_id=v.family_id AND f.book_id=v.book_id AND f.prepaid_entry=v.entry_id AND f.cancelled_at IS NULL

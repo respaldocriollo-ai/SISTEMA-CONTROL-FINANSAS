@@ -1,3 +1,4 @@
+import {parseSupplies} from "./visit-supplies.ts";
 import {stockAlerts} from "./stock-alerts.ts";
 import {receptionPending} from "./reception-reviews.ts";
 import {journalNotices} from "./journal-notices.ts";
@@ -165,10 +166,11 @@ export async function journalRoute(request: Request, db: Database, headers: Head
           WHERE family_id=? AND book_id=? ORDER BY seq DESC LIMIT 1),0) + COALESCE((SELECT rowid FROM visit_adjustments
           WHERE family_id=? AND book_id=? ORDER BY recorded_at DESC,rowid DESC LIMIT 1),0) + COALESCE((SELECT rowid FROM visit_resolutions
           WHERE family_id=? AND book_id=? ORDER BY recorded_at DESC,rowid DESC LIMIT 1),0) + COALESCE((SELECT max(rowid) FROM fee_events WHERE family_id=? AND book_id=?),0)
+          + COALESCE((SELECT max(coalesce(cancelled_at,created_at)) FROM free_visits WHERE family_id=? AND book_id=?),0)
           + COALESCE((SELECT max(updated_at) FROM inventory_items WHERE family_id=? AND book_id=?),0)`:"0"} AS n FROM journal_entries j
         WHERE j.family_id=? AND j.book_id=? AND j.effective_date BETWEEN ? AND ?
         AND EXISTS(SELECT 1 FROM family_memberships WHERE family_id=? AND user_id=? AND revoked_at IS NULL)`)
-        .bind(...(manager?[familyId,bookId,familyId,bookId,familyId,bookId,familyId,bookId,familyId,bookId]:[]),familyId,bookId,from,to,familyId,user.id).first<{n:number}>();
+        .bind(...(manager?[familyId,bookId,familyId,bookId,familyId,bookId,familyId,bookId,familyId,bookId,familyId,bookId]:[]),familyId,bookId,from,to,familyId,user.id).first<{n:number}>();
       return json({revision:revision?.n});
     }
     // Only the acting user's receipts. Do not reveal another cashier's
@@ -180,14 +182,27 @@ export async function journalRoute(request: Request, db: Database, headers: Head
       AND g.user_id=j.actor_id AND g.revoked_at IS NULL AND a.account_id=j.cash_account_id
       AND c.account_id=j.category_account_id)`:
       "EXISTS(SELECT 1 FROM family_memberships m WHERE m.family_id=j.family_id AND m.user_id=j.actor_id AND m.revoked_at IS NULL)";
-    const {results}=await db.prepare(`SELECT j.id,j.effective_date AS day,j.created_at AS at,j.kind,
+    const visits=url.searchParams.get("visits")==="1"&&book.kind==="project"&&(staff||book.role==="owner"||book.role==="administrator");
+    const free=visits?`UNION ALL SELECT * FROM (
+      SELECT 'free:'||v.id AS id,v.effective_date AS day,v.created_at AS at,'free' AS kind,
+        v.account_id AS cash,v.category_id AS category,'0' AS amount,v.cancelled_at IS NOT NULL AS reversed
+      FROM free_visits v WHERE v.family_id=? AND v.book_id=? AND v.actor_id=? AND v.effective_date BETWEEN ? AND ?
+        AND ${staff?`EXISTS(SELECT 1 FROM cashier_grants g JOIN cashier_accounts a ON a.grant_id=g.id
+          JOIN cashier_accounts c ON c.grant_id=g.id WHERE g.id=? AND g.family_id=v.family_id AND g.book_id=v.book_id
+          AND g.user_id=v.actor_id AND g.revoked_at IS NULL AND v.created_at>=g.created_at
+          AND a.account_id=v.account_id AND c.account_id=v.category_id)`:
+          `EXISTS(SELECT 1 FROM family_memberships m WHERE m.family_id=v.family_id AND m.user_id=v.actor_id
+            AND m.role IN ('owner','administrator') AND m.revoked_at IS NULL)`}
+        ${cash===null?"":"AND v.account_id=?"} ORDER BY v.created_at DESC,v.id DESC LIMIT 10)`:"";
+    const args=[familyId,bookId,user.id,from,to,...(staff?[book.grantId]:[]),...(cash?[cash]:[])];
+    const {results}=await db.prepare(`SELECT * FROM (SELECT j.id,j.effective_date AS day,j.created_at AS at,j.kind,
       j.cash_account_id AS cash,j.category_account_id AS category,CAST(j.amount_minor AS TEXT) AS amount,
       EXISTS(SELECT 1 FROM journal_entries r WHERE r.family_id=j.family_id AND r.book_id=j.book_id AND r.reversal_of_entry_id=j.id) AS reversed
       FROM journal_entries j WHERE j.family_id=? AND j.book_id=? AND j.actor_id=?
       AND j.effective_date BETWEEN ? AND ? AND j.reversal_of_entry_id IS NULL
       AND ${scope} ${cash===null?"":"AND j.cash_account_id=?"}
-      ORDER BY j.created_at DESC,j.id DESC LIMIT 10`)
-      .bind(familyId,bookId,user.id,from,to,...(staff?[book.grantId]:[]),...(cash?[cash]:[])).all();
+      ORDER BY j.created_at DESC,j.id DESC LIMIT 10) ${free} ORDER BY at DESC,id DESC LIMIT 10`)
+      .bind(...args,...(visits?args:[])).all();
     return json({receipts:results});
   }
 
@@ -358,19 +373,8 @@ export async function postJournalEntry(db:Database,headers:Headers,user:{id:stri
   const encodedPayments = body.payments === undefined ? null : JSON.stringify(split);
   // Optional effects share the journal's idempotency key and transaction.
   const {purchaseItemId, purchaseQuantity, change} = body;
-  const supplies:{itemId:string;quantityMilli:number;version:number}[]=[];
-  if (body.supplies!==undefined) {
-    if (telegram || !attendanceRecord || !Array.isArray(body.supplies) || !body.supplies.length || body.supplies.length>12)
-      return error("INVALID_SUPPLIES",422);
-    for (const line of body.supplies) {
-      if (typeof line?.itemId!=="string" || !idPattern.test(line.itemId) || Object.keys(line).length!==3 ||
-          supplies.some(s=>s.itemId===line.itemId) || typeof line.quantityMilli!=="string" ||
-          !/^[1-9]\d{0,12}$/.test(line.quantityMilli) || Number(line.quantityMilli)>1e12 ||
-          !Number.isSafeInteger(line.version) || line.version<2) return error("INVALID_SUPPLIES",422);
-      supplies.push({itemId:line.itemId,quantityMilli:Number(line.quantityMilli),version:line.version});
-    }
-    supplies.sort((a,b)=>a.itemId<b.itemId?-1:1);
-  }
+  const supplies=parseSupplies(body.supplies);
+  if (!supplies || (supplies.length && (telegram || !attendanceRecord))) return error("INVALID_SUPPLIES",422);
   let purchase: {item:string; milli:number}[]|undefined;
   let ticket: {reference:string; delta:number}|undefined;
   if (purchaseItemId !== undefined || purchaseQuantity !== undefined || body.additionalItems!==undefined) {

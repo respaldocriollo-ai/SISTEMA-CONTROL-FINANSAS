@@ -74,7 +74,10 @@ export function registerStep(panel,locale){
             checked:live.now,until:Math.min(live.until,live.now+span*86400000),epoch:epoch()});
           if(token!==turn)return;
           form.remove();
-          status.textContent=t("Caja preparada. Ya puedes registrar movimientos sin internet.","Register ready. You can record entries offline.");
+          status.textContent=books.some(b=>b.supplies===null)?
+            t("Caja preparada. Falta algún catálogo de insumos. Abre la caja local con internet para descargarlo.",
+              "Register ready. A supplies catalog is missing. Open the local register online to download it."):
+            t("Caja preparada. Ya puedes registrar movimientos sin internet.","Register ready. You can record entries offline.");
           if(window.PublicKeyCredential){
             const enable=node("button",t("Activar el bloqueo de pantalla del equipo","Enable device screen lock"));
             enable.type="button";

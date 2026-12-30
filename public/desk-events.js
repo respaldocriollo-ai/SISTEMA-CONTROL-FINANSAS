@@ -1,3 +1,4 @@
+import {freeSupplies} from "./visit-supplies.js";
 import {showSaved} from "./save-feedback.js";
 import {openScreen} from "./screens.js";
 import {visitAdjustments} from "./visit-adjustments.js";
@@ -68,7 +69,7 @@ export function deskEvents(panel,locale){
       account.required=true;
       if(cash.length!==1)account.add(new Option(t("Elige una caja","Choose account"),""));
       for(const a of cash)account.add(new Option(a.name,a.id));
-      let date,late,search,save;
+      let date,late,search,save,picker;
       if(visits){
         date=field("date",t("Fecha de atención","Service date"),"date");
         date.value=date.max=today;
@@ -86,7 +87,8 @@ export function deskEvents(panel,locale){
         hint.hidden=true;why.onchange=()=>{hint.hidden=why.value!=="prepaid";};form.append(hint);
         field("visitRef",t("Comprobante (opcional)","Voucher (optional)"),"text",48);
         field("authorizedBy",t("Autorizó (opcional)","Authorized by (optional)"));
-        field("visitNote",t("Observaciones (opcional)","Notes (optional)"),"text",500);
+        const note=field("visitNote",t("Observaciones (opcional)","Notes (optional)"),"text",500);
+        picker=freeSupplies(form,locale,book,account,category,date,note,"free-supplies");
         late=field("lateReason",t("Motivo del registro tardío","Reason for late entry"),"text",240);
         late.parentElement.hidden=true;
         save=element("button",t("Guardar atención sin cobro","Save visit without collection"));
@@ -114,6 +116,9 @@ export function deskEvents(panel,locale){
           if(version!==revision)return;
           if(!response.ok){
             const info=await response.json().catch(()=>({}));
+            if(info.code==="SUPPLY_CONFLICT"){
+              status.textContent=t("Revisa los insumos.","Check supplies.");picker.conflict();return;
+            }
             status.textContent=info.code==="TICKET_UNAVAILABLE"?t("Código ya utilizado, de otra caja o actividad, o día cerrado.","Used code, different account or service, or closed day."):response.status===409?t("El registro o saldo cambió. Verifica antes de repetir.","Record or balance changed. Check before retrying."):fail();
             return;
           }
@@ -145,6 +150,14 @@ export function deskEvents(panel,locale){
               block.append(element("strong",row.category+" · "+reasonName(row.reason)),
                 element("p",[row.reference,row.authorizedBy,row.note,row.lateReason,row.recordedBy,
                   new Date(row.createdAt).toLocaleString(locale(),{timeZone:book.timeZone})].filter(Boolean).join(" · ")));
+              if(row.materials?.length){
+                const detail=element("details");
+                detail.append(element("summary",t("Consumo de inventario","Inventory usage")+" · "+row.materials.length));
+                for(const m of row.materials)detail.append(element("p",m.name+" · "+m.sku+" · "+
+                  new Intl.NumberFormat(locale(),{maximumFractionDigits:3}).format(m.qty/1000)+" "+m.unit+" · "+money(m.cost)));
+                detail.append(element("p",t("Costo histórico. La caja no se modifica.","Historical cost. No cash impact.")));
+                block.append(detail);
+              }
               if(row.cancelledAt)block.append(element("p",t("Anulada","Cancelled")+" · "+row.cancelReason));
               else if(["owner","administrator"].includes(book.role)){
                 const cancel=element("button",t("Anular con motivo","Cancel with reason"));
@@ -190,8 +203,11 @@ export function deskEvents(panel,locale){
         event.preventDefault();
         if(!visits){void load();return;}
         const f=form.elements;
-        void send({categoryId:f.category.value,reason:f.visitReason.value,reference:f.visitRef.value,
-          authorizedBy:f.authorizedBy.value,note:f.visitNote.value,lateReason:late.required?late.value:""},()=>{
+        const body={categoryId:f.category.value,reason:f.visitReason.value,reference:f.visitRef.value,
+          authorizedBy:f.authorizedBy.value,note:f.visitNote.value,lateReason:late.required?late.value:""};
+        if(!picker.append(body))return;
+        void send(body,()=>{
+          picker.reset();
           f.visitReason.value=f.visitRef.value=f.authorizedBy.value=f.visitNote.value=late.value="";
         });
       };
