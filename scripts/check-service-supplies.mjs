@@ -102,6 +102,7 @@ try{
   await shot(cashier,picker,"02-atencion");
   await form.locator("#entry-button").click();
   await cashier.getByText("¡Atención registrada!",{exact:true}).first().waitFor();
+  assert.equal(await picker.locator("article").count(),0);
   assert.equal((await call("inventory")).body.items[0].stockMilli,"3000");
   await visitScreen(manager,"fees");
   await fees.locator("select").first().selectOption("second");
@@ -173,6 +174,10 @@ try{
   await visitScreen(screen,"workspace-title");
   await screen.selectOption("#books","home:two");
   await screen.locator("#stock-alert").waitFor({state:"hidden"});
+  const report=await visitScreen(cashier,"cash-cut");
+  await report.locator('[name="account"]').selectOption("second");
+  await report.locator("button[data-cut=view]").click();
+  await report.locator("#cash-cut-downloads").waitFor();
   await visitScreen(cashier,"entry");
   await form.locator("[name=cash]").selectOption("second");
   await cashier.locator("[data-cash-action=free]").click();
@@ -190,6 +195,12 @@ try{
   assert.equal(count(),before);
   assert.equal(sql.prepare("SELECT stock_milli FROM inventory_items WHERE id=?").get(id).stock_milli,2000);
   assert.equal(await supplies.locator("article").count(),0);
+  await visitScreen(cashier,"cash-cut");
+  assert.ok(await report.locator("#cash-cut-downloads").isHidden());
+  assert.match(await report.locator("#cash-cut-status").innerText(),/Vuelve a consultar/);
+  await report.locator("button[data-cut=view]").click();
+  await report.locator("#cash-cut-downloads").waitFor();
+  assert.match(await report.locator("#cash-cut-attendances").innerText(),/Control incluido/);
   // The guide goes to the cashier's existing form. Opening it never saves a visit.
   await visitScreen(cashier,"workspace-help");
   await cashier.fill("#help-search input","insumos");
@@ -208,6 +219,17 @@ try{
   const delayed=await call("cash-activity?mode=adjustments&accountId=second&date="+today,"POST",{
     entryId:sale.body.entry.id,operation:"defer",billed:true,reason:"Pendiente",scheduled:today,label:"Ejemplo 04"},"c","demo-ticket");
   assert.equal(delayed.status,201);
+  // A payment in progress belongs to a different visit. A ticket redemption
+  // must refresh the lists without clearing any part of this draft.
+  await visitScreen(cashier,"entry");
+  await form.locator("[name=cash]").selectOption("second");
+  await form.locator("[name=attendanceRecord]").check();
+  await form.locator("[name=category]").selectOption("visit");
+  await form.locator("[name=amount]").fill("35");
+  await picker.locator("summary").click();
+  await pick.click();
+  assert.equal(await picker.locator("article").count(),1);
+  cashier.once("dialog",d=>d.accept());
   await visitScreen(cashier,"cash-activity");
   const tickets=cashier.locator("#visit-tickets");
   await tickets.locator(":scope > summary").click();
@@ -221,6 +243,26 @@ try{
   await cashier.locator("#visit-adjustments").getByText(/Atención registrada. Cobro de hoy/).waitFor();
   assert.equal(count(),before+1);
   assert.equal(sql.prepare("SELECT stock_milli FROM inventory_items WHERE id=?").get(id).stock_milli,1000);
+  await visitScreen(cashier,"entry");
+  assert.equal(await form.locator("[name=amount]").inputValue(),"35");
+  assert.equal(await picker.locator("article").count(),1,"A different visit must not clear the draft supplies");
+  // Opening the same inventory again after a free visit must show the new balance.
+  const products=await visitScreen(manager,"inventory");
+  const item=products.locator(".inventory-cards article").filter({hasText:"T-380"});
+  await products.locator(".inventory-search button").last().click();
+  await item.getByText("Existencias · 1 ud",{exact:true}).waitFor();
+  await visitScreen(manager,"cash-activity");
+  const control=manager.locator("#free-visit");
+  await control.locator(":scope > summary").click();
+  await control.locator("[name=account]").selectOption("second");
+  await control.locator("[name=visitReason]").selectOption("control");
+  await control.locator("#free-supplies summary").click();
+  await control.getByRole("button",{name:/T-380/}).click();
+  await control.getByRole("button",{name:"Guardar atención sin cobro"}).click();
+  await control.getByText("Guardado.",{exact:true}).waitFor();
+  await visitScreen(manager,"inventory");
+  await item.getByText("Existencias · 0 ud",{exact:true}).waitFor();
+  assert.equal(count(),before+1);
   assert.deepEqual(errors,[]);
   console.log("Receipt, cashier picker, price isolation, calendar, adjustments, shared costs, draft, documents, low stock alerts and project isolation OK.");
 }finally{

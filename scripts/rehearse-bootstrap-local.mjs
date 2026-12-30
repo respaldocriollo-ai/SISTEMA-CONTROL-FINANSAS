@@ -95,7 +95,7 @@ async function stop(){
 }
 async function run(){
   check(process.argv.length===2);
-  for(const part of ["src","shared","migrations","node_modules/@noble/hashes"])
+  for(const part of ["src","shared","public","migrations","node_modules/@noble/hashes"])
     cpSync(join(root,part),join(temp,part),{recursive:true});
   write("entry.ts",`globalThis.fetch=async()=>{throw Error("blocked")};
     export {default,PasswordExecutor} from "./src/worker.ts";`);

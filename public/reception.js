@@ -172,7 +172,7 @@ export function createReception({locale,route,parseAmount,formatAmount,hasPendin
     closeOnOpen=undefined;
     if(panel.open&&!panel.hidden)void load(intent?.date??selectedDate,"",intent);
   });
-  form.addEventListener("entry-saved",()=>{if(panel.open && !saving)void load(selectedDate);});
+  form.addEventListener("ledger-changed",()=>{if(panel.open && !saving)void load(selectedDate);});
   async function load(date,notice="",intent){
     if(!book||saving)return;
     const request=++turn;

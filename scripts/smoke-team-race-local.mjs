@@ -29,8 +29,7 @@ try {
   const devices=process.argv.includes("--devices");
   const resume=process.argv.includes("--resume");
   if(resume && members)throw Error("Run --resume separately from --members");
-  if(members||scopes||resume||devices) cpSync(join(root,"public"),join(dir,"public"),{recursive:true});
-  for(const name of ["src","shared","migrations","node_modules/@noble/hashes"]) cpSync(join(root,name),join(dir,name),{recursive:true});
+  for(const name of ["src","shared","public","migrations","node_modules/@noble/hashes"]) cpSync(join(root,name),join(dir,name),{recursive:true});
   const write=(name,data)=>writeFileSync(join(dir,name),data,{mode:0o600});
   write("entry.ts",`globalThis.fetch=async()=>{throw new Error("Outbound fetch disabled in local test")};
     export {default,PasswordExecutor} from "./src/worker.ts";`);
@@ -271,8 +270,9 @@ try {
 } finally {
   if(server && server.exitCode===null && !server.signalCode){
     const closed=once(server,"exit");
-    server.kill();
-    await closed;
+    server.kill("SIGINT");
+    const timer=setTimeout(()=>server.kill("SIGKILL"),10000);
+    try{await closed;}finally{clearTimeout(timer);}
   }
   rmSync(dir,{recursive:true,force:true});
 }

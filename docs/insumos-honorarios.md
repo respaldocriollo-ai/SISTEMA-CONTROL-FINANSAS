@@ -22,6 +22,11 @@
 4. El titular puede elegir caja y fecha en **Sin cobro hoy** y abrir **Consumo de inventario** en la visita. Ve el costo de las unidades usadas con su valor histórico. La auxiliar no recibe importes de inventario. Una cortesía no genera comisión. Si se canjea un código, los materiales se proponen al liquidar el cobro original en la fecha de atención. El titular revisa los descuentos antes de aprobarlos.
 5. Si se anula una visita, el consumo físico permanece. Solo si el artículo realmente regresó al almacén, registra la entrada correspondiente en Inventario y explica el motivo.
 
+## Si interrumpes un cobro
+
+- Si necesitas canjear un código de otra atención, acepta dejar el borrador al cambiar de pantalla. Vuelve a **Registrar movimiento**, comprueba el importe y los insumos y termina el registro. El borrador se conserva durante la navegación en la misma sesión y espacio. Guarda antes de recargar o cerrar la aplicación.
+- Si el corte consultado muestra un aviso de cambios, vuelve a pulsar **Consultar cortes** y comprueba las fechas antes de descargar o compartir. En **Inventario**, al volver a entrar después de usar insumos se actualizan las existencias. Para revisar mientras tienes el panel abierto, pulsa **Buscar** después de guardar las ediciones.
+
 ## Durante un corte de internet
 
 - Prepara cada equipo con conexión. Si ya tenía una caja local, ábrela una vez en línea para actualizar sus permisos, catálogo y paquete. Verifica la disponibilidad antes del turno. No hace falta reinstalar.

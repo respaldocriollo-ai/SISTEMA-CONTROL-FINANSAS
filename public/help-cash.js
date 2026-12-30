@@ -25,8 +25,8 @@ export function extendCash(words, {role, kind, es, rights}) {
       "Choose New visit and the professional. After Visit recorded, tap View in notebook. A split payment counts once. Other income does not count as a visit.")]:[]),
     ...(!cashier||rights.expense?[t("Para detergente u otros gastos compartidos, pulsa Gasto general. Comprueba la cuenta general. Nuevo egreso permite elegir una cuenta específica. El efectivo se cuenta una sola vez en Recepción.",
       "For shared expenses such as detergent use General expense. Verify the general account. New expense lets you choose a specific account. Count cash only once in Reception.")]:[]),
-    t("En Análisis → Cortes por caja, selecciona caja y período y pulsa Consultar cortes. Las gráficas muestran atenciones y pagos. El conteo manual es opcional. Abre el detalle de atenciones para revisar el servicio, la nota y el pago antes de descargar el corte. Si falta, verás Sin nota registrada. Compartir PDF envía el mismo documento.",
-      "In Analysis → Cash reports select account and period and load the report. Charts show visits and payments. Manual count is optional. Open the visit details to check the service, note and payment before downloading the report. Missing notes say No note recorded. Share PDF sends that same document.")
+    t("En Análisis → Cortes por caja, selecciona caja y período y pulsa Consultar cortes. Si ves un aviso de cambios, pulsa Consultar cortes de nuevo. Las gráficas muestran atenciones y pagos. El conteo manual es opcional. Abre el detalle de atenciones para revisar el servicio, la nota y el pago antes de descargar el corte. Si falta, verás Sin nota registrada. Compartir PDF envía el mismo documento.",
+      "In Analysis → Cash reports select account and period and load the report. If you see a change notice, run the report again. Charts show visits and payments. Manual count is optional. Open the visit details to check the service, note and payment before downloading the report. Missing notes say No note recorded. Share PDF sends that same document.")
   ]];
   if(kind==="project") words.reception=[
     cashier?t("Mi turno · abrir, registrar y cerrar","My shift · open, record and close"):
@@ -87,8 +87,8 @@ export function extendCash(words, {role, kind, es, rights}) {
   }
   if(income&&kind==="project"){
     words.entry[1].splice(cashier?1:0,0,t(
-      "En una atención cobrada escribe el importe real de la promoción. Antes de guardar revisa caja, rubro y fecha. Abre Insumos usados, busca el modelo exacto y comprueba la cantidad. Se descuenta del inventario. La caja recibe todo lo cobrado. Para un control gratuito usa Sin cobro hoy y selecciona allí los insumos.",
-      "On a paid visit enter the actual promotional amount. Check the account, category and date. Open Supplies used, choose the exact model and check quantity. This reduces stock. The drawer receives the full payment. For a free follow-up choose No collection today and select supplies there."));
+      "En una atención cobrada escribe el importe real de la promoción. Antes de guardar revisa caja, rubro y fecha. Abre Insumos usados, busca el modelo exacto y comprueba la cantidad. Se descuenta del inventario. La caja recibe todo lo cobrado. Si dejas un borrador y usas un código de otra atención, vuelve a Registrar movimiento para terminar el primero antes de salir de la aplicación. Para un control gratuito usa Sin cobro hoy y selecciona allí los insumos.",
+      "On a paid visit enter the actual promotional amount. Check the account, category and date. Open Supplies used, choose the exact model and check quantity. This reduces stock. The drawer receives the full payment. If you redeem a different visit while drafting a sale, return to Record transaction to finish it before leaving the app. For a free follow-up choose No collection today and select supplies there."));
     if(!cashier||rights.expense)add("entry",t(
       "Si pagas una moto de la gaveta, registra aparte un egreso general con su importe, método y referencia. Un material ya comprado no se vuelve a pagar al usarlo.",
       "For a delivery paid from the drawer, record a separate general expense with amount, method and reference. Do not pay for stock again when using it."));

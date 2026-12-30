@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 
 const [origin, expectedSha] = process.argv.slice(2);
@@ -143,10 +144,15 @@ assert.equal(privateMonitor.status, 401);
 assert.equal((await privateMonitor.json()).code, "AUTH_REQUIRED");
 // Compare against the deployed commit even if the checkout has newer documentation.
 const files = execFileSync("git",["ls-tree","-r","--name-only","-z",expectedSha,"--","public/"],{encoding:"utf8"})
-  .split("\0").filter(path=>/^public\/[a-zA-Z0-9_-]+\.(js|css|png|webmanifest|html|json)$/.test(path))
+  .split("\0").filter(path=>/^public\/[a-zA-Z0-9_-]+\.(js|css|png|webp|webmanifest|html|json)$/.test(path))
   .map(path=>path.slice(7));
 assert.ok(files.includes("index.html") && files.includes("app.js") && files.includes("styles.css"));
 const pending = new Map(files.map(asset=>[asset,execFileSync("git",["show",expectedSha+":public/"+asset])]));
+// prepare-assets copies the QR renderer from the pinned dependency. It is not tracked in Git.
+const lock=execFileSync("git",["show",expectedSha+":package-lock.json"]);
+assert.ok(lock.equals(readFileSync(new URL("../package-lock.json",import.meta.url))),"Use the release lockfile and npm ci");
+pending.set("vendor/qrcode.mjs",readFileSync(new URL("../node_modules/qrcode-generator/dist/qrcode.mjs",import.meta.url)));
+const assetCount=pending.size;
 // The release may propagate to the static asset network after the Worker becomes healthy.
 for (let attempt=0; pending.size && attempt<5; attempt++) {
   if (attempt) await new Promise(resolve=>setTimeout(resolve,3000*attempt));
@@ -159,4 +165,4 @@ for (let attempt=0; pending.size && attempt<5; attempt++) {
   if(pending.size) console.log("Esperando archivos del piloto", [...pending.keys()]);
 }
 assert.deepEqual([...pending.keys()],[],"Published asset mismatch");
-console.log("Piloto verificado. SHA, manifest,",files.length,"archivos del cliente y acceso anónimo denegado en las rutas comprobadas.");
+console.log("Piloto verificado. SHA, manifest,",assetCount,"archivos del cliente y acceso anónimo denegado en las rutas comprobadas.");

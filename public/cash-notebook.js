@@ -104,7 +104,7 @@ export function createCashNotebook({form,locale,route,formatAmount,dayInZone,has
   form.addEventListener("input",clearReceipt);
   form.addEventListener("change",clearReceipt);
   form.addEventListener("submit",clearReceipt);
-  form.addEventListener("entry-saved",()=>{
+  form.addEventListener("ledger-changed",()=>{
     clearReceipt();
     if(panel.open&&!panel.hidden)void load();
   });

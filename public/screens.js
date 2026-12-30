@@ -93,7 +93,8 @@ export function createScreens(rows,highlight,words,closeMenu) {
   function pending(){
     const f=entry.elements;
     return !!(f.amount.value||f.note.value||f.reason.value||f.secondAmount.value||
-      f.tender?.value||f.changeRef?.value||f.purchaseItemId?.value||f.supplier?.value||f.mixed.checked);
+      f.tender?.value||f.changeRef?.value||f.purchaseItemId?.value||f.supplier?.value||f.mixed.checked||
+      entry.querySelector("#visit-supplies article"));
   }
   function confirmLeave(){
     return current!=="entry" || !pending() || confirm(document.documentElement.lang==="es"

@@ -359,9 +359,9 @@ function entryError(code) {
 }
 
 export function createJournal(locale,hasPending=()=>false,steps,session) {
-  const cashActivity = createCashActivity(locale);
   const fees = createFees(locale);
   const cashCut = createCashCut(locale);
+  const cashActivity = createCashActivity(locale,cashCut.changed);
   const pane = document.querySelector("#journal");
   function routed(target){
     return !document.dispatchEvent(new CustomEvent("open-screen",{cancelable:true,detail:{target}}));
@@ -442,11 +442,18 @@ export function createJournal(locale,hasPending=()=>false,steps,session) {
       (es ? " · Segundo pago: " : " · Second payment: ") + fields.secondAccount.selectedOptions[0].textContent :
       (es ? "Registrar en: " : "Save to: ") + selected.textContent;
   }
-  form.addEventListener("visit-changed",async()=>{
+  // Only submitting this form may clear the draft (materials, change and purchases).
+  // A correction, redemption or settlement in another screen just refreshes the records.
+  function ledgerChanged(){
+    form.dispatchEvent(new Event("ledger-changed"));
+    cashCut.changed();
+  }
+  form.addEventListener("visit-changed",async({detail})=>{
     const opened=book;
     if(!opened)return;
     invalidateReport();
-    form.dispatchEvent(new Event("entry-saved"));
+    ledgerChanged();
+    if(detail?.stock)inventory.changed();
     try{await refresh(opened);}catch{if(opened===book)message="error";}
     if(book===opened)render();
   });
@@ -454,6 +461,7 @@ export function createJournal(locale,hasPending=()=>false,steps,session) {
   const reminders=cardReminders(locale,formatAmount,route);
   const financeContracts = createFinanceContracts(locale,parseAmount,formatAmount,route,() => {
     invalidateReport();
+    cashCut.changed();
     reminders.refresh();
     const opened = book;
     if (opened) void refresh(opened).catch(() => { if (book === opened) { message = "error"; render(); } });
@@ -614,7 +622,7 @@ export function createJournal(locale,hasPending=()=>false,steps,session) {
         confirmed=true;
         reversalPending.delete(entry.id);
         invalidateReport();
-        form.dispatchEvent(new Event("entry-saved"));
+        ledgerChanged();
         showSaved(copy[locale()].reverseSaved,formatAmount(entry.amountMinor,locale(),opened.currency));
         try {
           await refresh(opened);
@@ -1092,7 +1100,7 @@ export function createJournal(locale,hasPending=()=>false,steps,session) {
     const panel=document.querySelector("#sync-receipts");
     if(book.role==="cashier"){
       if(!Array.isArray(data.receipts))return false;
-      daily.sync(data.receipts,force);
+      if(daily.sync(data.receipts,force))cashCut.changed();
       const ul=panel.querySelector("ul");
       panel.hidden=!data.receipts.length;
       panel.querySelector("summary").textContent=locale()==="es"?"Mis últimos registros confirmados":"My recent confirmed entries";
@@ -1122,6 +1130,10 @@ export function createJournal(locale,hasPending=()=>false,steps,session) {
     daily.update(entries,!fromHome,!!list.nextCursor);
     next=list.nextCursor;
     if(feed){notices=feed.notifications;drawer.inbox(feed.drawerReview);inventory.alerts(feed.stockAlert);}
+    if(changed&&known){
+      inventory.changed();
+      cashCut.changed();
+    }
     if((changed&&known)||force) reminders.refresh(to);
     if(changed&&known&&report){invalidateReport();reportMessage=undefined;}
     render();
@@ -1309,6 +1321,7 @@ export function createJournal(locale,hasPending=()=>false,steps,session) {
       if (response.ok) {
         transferPending = undefined;
         transferMessage = "transferSaved";
+        cashCut.changed();
         savings.refresh(); outlook.refresh(); statement.refresh();
         transferForm.reset();
         transferForm.elements.date.value = dayInZone(book.timeZone);
@@ -1438,6 +1451,7 @@ export function createJournal(locale,hasPending=()=>false,steps,session) {
       if (!current()) return;
       if (response.ok) {
         closure = result.closure;
+        cashCut.changed();
         closeMessage = "closeSaved";
       } else if (result.code === "CASH_CLOSURE_EXISTS") {
         const existing = await get("cash-closure", { date, ...query });
@@ -1647,7 +1661,7 @@ export function createJournal(locale,hasPending=()=>false,steps,session) {
       if (opened !== book) return;
       if (response.status===201) {
         pending = undefined;
-        if(book.role!=="cashier"&&(data.supplies||data.purchaseItemId))inventory.open(book,dayInZone(book.timeZone));
+        if(data.supplies||data.purchaseItemId)inventory.changed();
         fields.amount.value = "";
         fields.note.value = "";
         fields.supplier.value = "";
@@ -1658,6 +1672,7 @@ export function createJournal(locale,hasPending=()=>false,steps,session) {
         fields.attendanceRecord.checked = book.role==="cashier" && data.attendanceRecord;
         quick.saved(data, typedAmount);
         form.dispatchEvent(new Event("entry-saved"));
+        ledgerChanged();
         invalidateReport();
         reportMessage = undefined;
         message = "ready";
@@ -1771,6 +1786,7 @@ export function createJournal(locale,hasPending=()=>false,steps,session) {
         totals = undefined;
         pendingImport = undefined;
         invalidateReport();
+        cashCut.changed();
         reportMessage = undefined;
         const [refreshed] = await Promise.all([
           refresh(opened).then(()=>true,()=>false), refreshImportHistory(opened),

@@ -117,8 +117,10 @@ export function createDailyHome({locale,route,dayInZone,formatAmount,methodName,
     if(!book||root.hidden)return;
     const version=receipts.map(r=>r.id+"-"+Number(r.reversed)).join(".");
     // selectBook already starts the first sync alongside the initial day request.
-    if(force||day!==dayInZone(book.timeZone)||(receiptVersion!==undefined&&receiptVersion!==version))update();
+    const changed=receiptVersion!==undefined&&receiptVersion!==version;
+    if(force||day!==dayInZone(book.timeZone)||changed)update();
     receiptVersion=version;
+    return changed;
   }
   function translate(){
     if(language!==locale()&&active())render();

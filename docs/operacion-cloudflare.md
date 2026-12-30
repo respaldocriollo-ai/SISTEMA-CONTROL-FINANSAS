@@ -160,7 +160,7 @@ NODE_USE_ENV_PROXY=1 FINANSAS_TEST_ANNUAL=1 FINANSAS_TEST_DAYS=366 FINANSAS_TEST
 python scripts/pilot-capacity.py --smoke "$d/annual-test-final.json"
 ```
 
-La prueba pública compara con Git los archivos HTML, JS, CSS, PNG y webmanifest de primer nivel en public. El SHA publicado debe existir en el checkout local. Si el resultado es inconcluso, volver a consultar cuando se complete la telemetría. No interpretar un recuento parcial como evidencia de capacidad.
+La prueba pública compara con Git los archivos HTML, JS, CSS, PNG, WebP, JSON y webmanifest de primer nivel en public. Comprueba además el módulo de códigos QR contra la dependencia instalada con `npm ci`. El SHA publicado debe existir en el checkout local y el archivo `package-lock.json` debe coincidir con esa revisión. Si el resultado es inconcluso, volver a consultar cuando se complete la telemetría. No interpretar un recuento parcial como evidencia de capacidad.
 
 ### Comprobación local de agenda y presupuestos
 

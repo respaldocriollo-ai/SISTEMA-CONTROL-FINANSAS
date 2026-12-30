@@ -19,7 +19,7 @@ const labels = {
   },
 };
 
-export function createCashActivity(locale) {
+export function createCashActivity(locale,onCountChanged=()=>{}) {
   const panel = document.querySelector("#cash-activity");
   const desk=deskEvents(panel,locale);
   const form = document.querySelector("#cash-activity-form");
@@ -104,7 +104,10 @@ export function createCashActivity(locale) {
         body: JSON.stringify({ revision, count: fields.count.valueAsNumber, detail: fields.detail.value, reason: fields.reason.value }),
       });
       if (current !== generation) return;
-      if (response.ok || response.status === 409) await load(response.ok ? "saved" : "conflict");
+      if (response.ok || response.status === 409) {
+        onCountChanged();
+        await load(response.ok ? "saved" : "conflict");
+      }
       else {
         const { code } = await response.json();
         message = ({ LATE_REASON_REQUIRED: "required", FUTURE_ENTRY: "future" })[code] ?? "error";

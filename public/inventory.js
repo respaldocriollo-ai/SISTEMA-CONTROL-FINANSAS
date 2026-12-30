@@ -179,7 +179,7 @@ export function createInventory(locale,route,parseAmount) {
   lowButton.className="restock-link";
   panel.append(help,lowButton,toolbar,status,content,downloads,exportHelp);
   let book, today, language, data, message, pending, filters, selected;
-  let revision = 0, writing = false, exporting = false;
+  let revision = 0, writing = false, exporting = false, stale = false;
   const allowed = () => book && book.role!=="cashier";
   const manager = () => ["owner","administrator"].includes(book.role);
   const url = row => "inventory/"+encodeURIComponent(row.id);
@@ -461,6 +461,7 @@ export function createInventory(locale,route,parseAmount) {
 
   async function load(after,focus=false) {
     if (!allowed() || writing || exporting) return;
+    stale = false;
     const id = ++revision;
     data = undefined;
     message = "loading";
@@ -561,15 +562,17 @@ export function createInventory(locale,route,parseAmount) {
     void load();
   });
   panel.addEventListener("toggle",()=>{
-    if (panel.open && !data && message!=="loading") void load();
+    if (panel.open && (stale || (!data && message!=="loading"))) void load();
   });
   return {
+    // Never replace a product editor while the manager is typing. Re-read on return.
+    changed() { if (allowed()) stale = true; },
     open(next,localDate) {
       ++revision;
       book = next;
       alerts(null);
       today = localDate;
-      writing = exporting = false;
+      writing = exporting = stale = false;
       message = pending = selected = data = undefined;
       state.value = "active";
       search.value = "";

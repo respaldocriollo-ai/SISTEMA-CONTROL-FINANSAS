@@ -166,7 +166,9 @@ export function visitAdjustments(panel,container,book,cash,today,locale,signal){
       if(body.reason==="prepaid"&&!body.operation)
         showSaved(t("¡Atención registrada!","Visit recorded!"),t("Pagada anteriormente · Cobro de hoy ","Previously paid · Collected today ")+money(0));
       feedback(message);
-      document.querySelector("#entry").dispatchEvent(new Event("visit-changed"));
+      document.querySelector("#entry").dispatchEvent(new CustomEvent("visit-changed",{
+        detail:{stock:!!body.supplies?.length}
+      }));
     }catch{if(!signal.aborted)feedback(failure);}
     finally{busy=pending.inert=card.inert=false;}
   }

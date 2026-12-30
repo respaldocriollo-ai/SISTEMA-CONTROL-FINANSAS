@@ -22,6 +22,7 @@ const strings = {
     closed: "Guardado", missing: "Sin cierre", missingAttention: "Sin registro", changed: "Movimientos posteriores",
     incomplete: "Pagos sin clasificar", invalid: "Elige un rango válido de hasta 366 días.",
     empty: "No hay cierres ni atenciones en este rango.", loading: "Consultando…",
+    outdated: "Hubo cambios en los registros. Vuelve a consultar el corte antes de descargarlo.",
     error: "No se pudo consultar el corte.", shareError: "No se pudo compartir. Puedes descargar el PDF.",
     project: "Proyecto", generatedAt: "Generado (UTC)", attentionTotal: "Atenciones registradas", partialCount: "Conteo manual parcial",
     shareFallback: "Este navegador o permiso no permite compartir archivos. Se descargó el mismo PDF para compartirlo manualmente.",
@@ -73,6 +74,7 @@ const strings = {
     closed: "Saved", missing: "No close", missingAttention: "Unrecorded", changed: "Later transactions",
     incomplete: "Unclassified payments", invalid: "Choose a valid range of up to 366 days.",
     empty: "There are no closes or visits for this range.", loading: "Loading…",
+    outdated: "Records have changed. Run the report again before downloading.",
     error: "Could not load the cash close report.", shareError: "Could not share. You can download the PDF.",
     project: "Project", generatedAt: "Generated (UTC)", attentionTotal: "Recorded visits", partialCount: "Partial manual count",
     shareFallback: "This browser or permission cannot share files. The same PDF was downloaded so you can share it manually.",
@@ -1062,6 +1064,12 @@ export function createCashCut(locale) {
   form.addEventListener("submit", event => { event.preventDefault(); void load(); });
   return {
     render,
+    changed() {
+      if (!report && !pendingRequest) return;
+      invalidate();
+      message = "outdated";
+      render();
+    },
     open(book, cash = [], date) {
       invalidate();
       opened = book;

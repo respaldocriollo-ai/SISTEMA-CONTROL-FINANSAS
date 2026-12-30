@@ -127,6 +127,9 @@ export function deskEvents(panel,locale){
           if(response.status===201&&visits&&body.categoryId)showSaved(t("¡Atención registrada!","Visit recorded!"),
             (body.reason==="prepaid"?t("Pagada anteriormente · ","Previously paid · "):t("Sin cobro · ","No charge · "))+money(0));
           status.textContent=t("Guardado.","Saved.");
+          document.querySelector("#entry")?.dispatchEvent(new CustomEvent("visit-changed",{
+            detail:{source:card,stock:!!body.supplies?.length}
+          }));
           await load();
         }catch{if(version===revision)status.textContent=fail();}
         finally{busy=false;card.inert=false;}
@@ -192,12 +195,12 @@ export function deskEvents(panel,locale){
         late.parentElement.hidden=!late.required;
         void load();
       };
-      if(visits)document.querySelector("#entry")?.addEventListener("visit-changed",()=>{
-        if(version===revision&&card.open)void load();
+      if(visits)document.querySelector("#entry")?.addEventListener("visit-changed",({detail})=>{
+        if(detail?.source!==card&&version===revision&&card.open)void load();
       },{signal:controller.signal});
       card.ontoggle=()=>{if(card.open)void load();};
-      if(!visits)document.querySelector("#entry")?.addEventListener("entry-saved",()=>{
-        if(version===revision&&card.open)void load();
+      if(!visits)document.querySelector("#entry")?.addEventListener("ledger-changed",()=>{
+        if(!busy&&version===revision&&card.open)void load();
       },{signal:controller.signal});
       form.onsubmit=event=>{
         event.preventDefault();

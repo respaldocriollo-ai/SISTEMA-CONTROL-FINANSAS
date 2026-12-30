@@ -149,7 +149,7 @@ const topics = {
       "Si cierras tarde, indica el motivo. Guarda el cierre y revisa la diferencia. Vuelve a consultarlo antes de compartir el recibo en PDF o Excel. La nota del cierre es independiente de las notas de atención del corte.",
     ]],
     cut: ["Descargar el corte del profesional", [
-      "En Reportes de cortes por caja, elige una caja o profesional y un período de hasta 366 días. Pulsa Consultar cortes. También puedes abrir el reporte desde un cierre guardado.",
+      "En Reportes de cortes por caja, elige una caja o profesional y un período de hasta 366 días. Pulsa Consultar cortes. Si ves un aviso de cambios, pulsa Consultar cortes de nuevo antes de descargar. También puedes abrir el reporte desde un cierre guardado.",
       "En Filtrar descuadres elige Solo faltantes o Solo sobrantes. Si esperabas 100 en efectivo y contaste 95, faltan 5. Si contaste 105, sobran 5. Un día sin cierre no se considera cuadrado.",
       "Pulsa Revisar jornada en la fecha que quieres comprobar. Compara el efectivo esperado con el contado. Si hay detalle, revisa pagos mixtos, reversos y financiación. Pulsa Finalizar revisión para volver.",
       "El filtro y la revisión solo cambian la vista. Para exportar una jornada, vuelve a Todas las fechas, elige Días que marque y marca solo esa fecha. Comprueba que el número de días incluidos sea 1.",
@@ -335,7 +335,7 @@ const topics = {
       "If closing late, give a reason. Save the close and check the difference. Review it before sharing the PDF or Excel receipt. The close note is separate from the visit notes included in the report.",
     ]],
     cut: ["Download a professional's report", [
-      "In Cash close reports, choose one account or professional and up to 366 days. Select View closes. You can also open a report from a saved close.",
+      "In Cash close reports, choose one account or professional and up to 366 days. Select View closes. If you see a change notice, run the report again before downloading. You can also open a report from a saved close.",
       "In Filter discrepancies choose Shortages only or Surpluses only. If you expected 100 in cash and counted 95, the shortage is 5. If you counted 105, the surplus is 5. A day without a close is not marked balanced.",
       "Select Review day for the date to check. Compare expected and counted cash. Where available, review split payments, reversals and financing. Select Finish review to return.",
       "Filtering and reviewing only change the view. To export one day, return to All dates, choose Days I select and check just that date. Verify that the number of days included is 1.",
