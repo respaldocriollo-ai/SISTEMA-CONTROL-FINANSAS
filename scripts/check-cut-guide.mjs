@@ -76,7 +76,7 @@ try{
       ["#cash-cut-day-filter",es?/Solo faltantes/:/Shortages only/],
       ["[data-review-date]",es?/Finalizar revisión/:/Finish review/],
       ["#cash-cut-export-scope",es?/fechas ocultas/:/Hidden dates/],
-      ["[data-cut-format=pdf]",es?/Compartir reporte de actividades/:/Share activity report/],
+      ["[data-cut-format=pdf]",es?/Compartir PDF/:/Share PDF/],
     ]){
       await page.locator(selector).focus();
       await trigger.click();
@@ -92,8 +92,8 @@ try{
     await question.locator("summary").click();
     await question.locator("button").click();
     const tour=cash.locator("#guided-tour");
-    for(const key of es?["Consultar cortes","Solo faltantes","Revisar jornada","Días que marque","control interno","Compartir reporte"]:
-      ["View closes","Shortages only","Review day","Days I select","internal use","Share activity report"]){
+    for(const key of es?["Consultar cortes","Solo faltantes","Revisar jornada","Días que marque","control interno","Compartir PDF"]:
+      ["View closes","Shortages only","Review day","Days I select","internal use","Share PDF"]){
       if(key!==(es?"Consultar cortes":"View closes"))await tour.getByRole("button",{name:es?"Siguiente":"Next"}).click();
       assert.ok((await tour.innerText()).includes(key),key);
       assert.ok(await tour.evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1));

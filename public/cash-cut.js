@@ -14,7 +14,7 @@ const strings = {
     daily: "Un día", week: "Esta semana", month: "Este mes", lastMonth: "Mes anterior",
     chooseMonth: "Elegir mes", custom: "Fechas personalizadas", monthLabel: "Mes y año",
     from: "Desde", to: "Hasta", view: "Consultar cortes", pdf: "Descargar PDF", xlsx: "Descargar Excel",
-    share: "Compartir reporte de actividades", date: "Fecha", attentions: "Atenciones", closure: "Cierre",
+    share: "Compartir PDF", date: "Fecha", attentions: "Atenciones", closure: "Cierre",
     counted: "Contado", difference: "Diferencia", expected: "Esperado", opening: "Apertura",
     cash: "Efectivo neto", internal: "Traslados internos netos", transfer: "Transferencias netas",
     deposit: "Depósitos netos", creditCard: "Tarjeta crédito neta", debitCard: "Tarjeta débito neta",
@@ -24,7 +24,7 @@ const strings = {
     empty: "No hay cierres ni atenciones en este rango.", loading: "Consultando…",
     error: "No se pudo consultar el corte.", shareError: "No se pudo compartir. Puedes descargar el PDF.",
     project: "Proyecto", generatedAt: "Generado (UTC)", attentionTotal: "Atenciones registradas", partialCount: "Conteo manual parcial",
-    shareFallback: "Este navegador o permiso no permite compartir archivos. Se descargó el PDF para compartirlo manualmente.",
+    shareFallback: "Este navegador o permiso no permite compartir archivos. Se descargó el mismo PDF para compartirlo manualmente.",
     registeredDays: "Días con conteo", closedDays: "Días con cierre", documentedDays: "Días del período",
     exportScope: "Días a exportar", allDays: "Todo el período", onlyClosed: "Solo días con cierre guardado",
     selectedDays: "Días que marque", selectDay: "Incluir", includeDate: "Incluir fecha",
@@ -34,7 +34,8 @@ const strings = {
     reference: "Referencia de cierre", closedAt: "Cierre guardado (UTC)",
     methodBreakdown: "Desglose neto por método",
     reversalCount: "Reversos", changedVisits: "Los pagos y sus reversos no coinciden. Vuelve a consultar el corte antes de exportar.",
-    shareTitle: "Detalle de actividades", shareVisit: "Atención", shareNoDetails: "No hay atenciones con detalle de pago.",
+    service: "Servicio", visitNote: "Nota de atención", noNote: "Sin nota registrada", restricted: "Acceso restringido",
+    visit: "Atención", noCharge: "Atenciones sin cobro nuevo", noChargeLabel: "Sin cobro nuevo", confidential: "CONFIDENCIAL",
     discrepancyFilter: "Filtrar descuadres", allCloseDates: "Todas las fechas", mismatchDates: "Fechas con descuadre",
     shortageDates: "Solo faltantes", surplusDates: "Solo sobrantes", shortage: "Faltante", surplus: "Sobrante",
     balanced: "Sin descuadre", reviewDay: "Revisar jornada", clearReview: "Finalizar revisión",
@@ -64,7 +65,7 @@ const strings = {
     daily: "One day", week: "This week", month: "This month", lastMonth: "Last month",
     chooseMonth: "Choose month", custom: "Custom dates", monthLabel: "Month and year",
     from: "From", to: "Through", view: "View closes", pdf: "Download PDF", xlsx: "Download Excel",
-    share: "Share activity report", date: "Date", attentions: "Visits", closure: "Close",
+    share: "Share PDF", date: "Date", attentions: "Visits", closure: "Close",
     counted: "Counted", difference: "Difference", expected: "Expected", opening: "Opening",
     cash: "Net cash", internal: "Net internal transfers", transfer: "Net bank transfers",
     deposit: "Net bank deposits", creditCard: "Net credit cards", debitCard: "Net debit cards",
@@ -74,7 +75,7 @@ const strings = {
     empty: "There are no closes or visits for this range.", loading: "Loading…",
     error: "Could not load the cash close report.", shareError: "Could not share. You can download the PDF.",
     project: "Project", generatedAt: "Generated (UTC)", attentionTotal: "Recorded visits", partialCount: "Partial manual count",
-    shareFallback: "This browser or permission cannot share files. The PDF was downloaded so you can share it manually.",
+    shareFallback: "This browser or permission cannot share files. The same PDF was downloaded so you can share it manually.",
     registeredDays: "Days with visit counts", closedDays: "Days with closes", documentedDays: "Days in period",
     exportScope: "Days to export", allDays: "Entire period", onlyClosed: "Only days with saved closes",
     selectedDays: "Days I select", selectDay: "Include", includeDate: "Include date",
@@ -84,7 +85,8 @@ const strings = {
     reference: "Close reference", closedAt: "Close saved (UTC)",
     methodBreakdown: "Net breakdown by method",
     reversalCount: "Reversals", changedVisits: "Payments and reversals do not match. Reload the cash close report before exporting.",
-    shareTitle: "Activity details", shareVisit: "Visit", shareNoDetails: "There are no visits with itemized payments.",
+    service: "Service", visitNote: "Visit note", noNote: "No note recorded", restricted: "Restricted access",
+    visit: "Visit", noCharge: "Visits without a new payment", noChargeLabel: "No new payment", confidential: "CONFIDENTIAL",
     discrepancyFilter: "Filter discrepancies", allCloseDates: "All dates", mismatchDates: "Dates with a discrepancy",
     shortageDates: "Shortages only", surplusDates: "Surpluses only", shortage: "Shortage", surplus: "Surplus",
     balanced: "Balanced", reviewDay: "Review day", clearReview: "Finish review",
@@ -241,6 +243,35 @@ function supervisionGroups(scope, words, selectedDates, numeric) {
   return groups;
 }
 
+// One row per visit, even when a receipt is split across several methods.
+// A reversal never pulls a note from a date outside the selection.
+function byVisitTime(a,b) {
+  return a.date.localeCompare(b.date) || a.recordedAt - b.recordedAt;
+}
+
+function visitDetails(report, attendances, days, words) {
+  const included=new Map(days.map(day=>[day.date,day]));
+  const byId=new Map(), free=[];
+  const clean=note=>note.replace(/[\r\n\t]+/g," ").trim()||words.noNote;
+  for(const item of report?.visitNotes??[]){
+    const day=included.get(item.date);
+    if(!day)continue;
+    if(item.kind==="paid")byId.set(item.entryId,item);
+    else free.push({date:item.date,recordedAt:item.recordedAt,category:item.category,note:clean(item.note),
+      label:item.kind==="prepaid"?words.prepaid:words.free,state:words[item.kind],currency:day.currency,
+      signedMinor:"0",payments:[],id:"",noCharge:true});
+  }
+  const paid=attendances.map(visit=>{
+    const detail=byId.get(visit.id);
+    const note=visit.isReversal?"":detail?clean(detail.note):report.visitNotes?words.restricted:"";
+    return {...visit,label:visit.isReversal?words.visitReversal:words.visit,
+      state:visit.isReversal||visit.isReversed?words.reversed:visit.isDiscarded?words.discarded:
+        visit.isDeferred?words.deferred:words.visitActive,category:detail?.category??"",note};
+  });
+  free.sort(byVisitTime);
+  return {paid,free};
+}
+
 export function buildCashCutFile(report, language, format, selectedDates) {
   const words = strings[language];
   const calendar = withCalendar(report);
@@ -248,6 +279,7 @@ export function buildCashCutFile(report, language, format, selectedDates) {
   const attendances = (report.attendances ?? []).filter(item => !selectedDates || selectedDates.has(item.date));
   const financeMovements = (report.financeMovements ?? []).filter(item => !selectedDates || selectedDates.has(item.date));
   const attendanceDates = new Set(attendances.map(item => item.date));
+  const {paid,free}=visitDetails(report,attendances,days,words);
   const pdfDays = selectedDates ? days : days.filter(row =>
     row.closureId || row.attentions !== null || hasExceptions(row) || row.itemizedAttentions || attendanceDates.has(row.date));
   const numeric = value => /^-?\d+(?:\.\d+)?$/.test(value) ? {decimal: value} : value;
@@ -269,32 +301,32 @@ export function buildCashCutFile(report, language, format, selectedDates) {
       ...(showChange ? [numeric(amount(row.changeNet, row.currency))] : []),
     ]);
     const hasCredit = attendances.some(visit => visit.payments?.some(payment => payment.method === "credit_applied"));
-    const visitHeader = [words.date, words.visitKind, words.visitRef, words.originalRef, words.visitAmount,
+    const visitHeader = [words.date, words.visitKind, words.service, words.visitNote, words.visitAmount,
       words.paymentCash, words.paymentTransfer, words.paymentDeposit, words.paymentCreditCard, words.paymentDebitCard,
-      words.paymentOther, words.visitState, words.visitRecorded, ...(hasCredit ? [words.appliedCredit] : [])];
+      words.paymentOther, words.visitState, words.visitRecorded, ...(hasCredit ? [words.appliedCredit] : []), words.visitRef, words.originalRef];
     const paymentTotal = (visit, method) => {
       const total = (visit.payments ?? []).filter(payment => payment.method === method)
         .reduce((sum, payment) => sum + BigInt(payment.signedMinor ?? payment.amountMinor), 0n);
       return numeric(amount(total.toString(), visit.currency));
     };
-    const visitRows = attendances.map(visit => [visit.date, visit.isReversal ? words.visitReversal : words.attentions,
-      visit.id, visit.isReversal ? visit.originalId : "", numeric(amount(visit.signedMinor, visit.currency)),
+    const visitRows = [...paid,...free].sort(byVisitTime)
+      .map(visit => [visit.date, visit.label, visit.category, visit.note, numeric(amount(visit.signedMinor, visit.currency)),
       paymentTotal(visit, "cash"), paymentTotal(visit, "transfer"), paymentTotal(visit, "deposit"),
       paymentTotal(visit, "credit_card"), paymentTotal(visit, "debit_card"), paymentTotal(visit, "other"),
-      visit.isReversal || visit.isReversed ? words.reversed : visit.isDiscarded ? words.discarded : visit.isDeferred ? words.deferred : words.visitActive,
-      new Date(visit.recordedAt).toISOString(), ...(hasCredit ? [paymentTotal(visit,"credit_applied")] : [])]);
+      visit.state, new Date(visit.recordedAt).toISOString(), ...(hasCredit ? [paymentTotal(visit,"credit_applied")] : []),
+      visit.id, visit.isReversal ? visit.originalId : ""]);
     const financeRows = financeMovements.map(movement => [movement.date, financeOperation(movement.operation, words),
-      movement.id, movement.isReversal ? movement.originalId : "", numeric(amount(movement.signedMinor, movement.currency)),
+      "", "", numeric(amount(movement.signedMinor, movement.currency)),
       ...["cash", "transfer", "deposit", "credit_card", "debit_card", "other"].map(method =>
         movement.method === method ? numeric(amount(movement.signedMinor, movement.currency)) : ""),
       movement.isReversal || movement.isReversed ? words.financeReversed : words.financeActive,
-      new Date(movement.recordedAt).toISOString(), ...(hasCredit ? [""] : [])]);
+      new Date(movement.recordedAt).toISOString(), ...(hasCredit ? [""] : []), movement.id, movement.isReversal ? movement.originalId : ""]);
     return buildTableXlsx([header, ...daily], {
       columns: header.length, widths: [14, 14, 14, 16, 38, 40, 28, 12, ...Array(amounts.length).fill(18), ...breakdown.map(() => 24), 36], name: words.sheetDaily, freeze: true,
       summary: { name: words.sheetSummary, rows: [[words.title], ...rows, ...netFlows(days, words, numeric),
         ...supervisionGroups(report.supervision, words, selectedDates, numeric).flatMap(group => [[], ...group])] },
       details: { name: words.sheetCashDetails, rows: [visitHeader, ...visitRows, ...financeRows],
-        widths: [14, 22, 40, 40, 18, 18, 18, 18, 18, 18, 18, 16, 28, 24] },
+        widths: [16, 21, 30, 64, 18, 18, 18, 18, 18, 18, 18, 25, 30, ...(hasCredit?[24]:[]), 40, 40] },
     });
   }
 
@@ -327,25 +359,37 @@ export function buildCashCutFile(report, language, format, selectedDates) {
     return group;
   });
   groups.push(...supervision);
-  if (attendances.length) {
-    const reversals = attendances.filter(visit => visit.isReversal).length;
-    const active = attendances.filter(visit=>!visit.isDeferred&&!visit.isReversed&&!visit.isReversal).length;
-    groups.push([[words.attendanceDetails + " (" + (attendances.length - reversals) + ")", words.paid + ": " + active,
-      words.reversalCount + ": " + reversals]]);
-    for (const visit of attendances) {
-      const payments = (visit.payments ?? []).map(payment => paymentName(payment.method, words) + ": " +
-        amount(payment.signedMinor ?? payment.amountMinor, visit.currency) + " " + visit.currency).join("; ");
-      groups.push([
-        {kind:"group",weights:[18,24,58],cells:[visit.date, visit.isReversal ? words.visitReversal : words.attentions,
-          words.visitRef + ": " + visit.id]},
-        ...(visit.isReversal ? [[words.originalRef,visit.originalId]] : []),
-        {kind:"plain",weights:[30,25,45],cells:[
-          words.visitAmount + ": " + amount(visit.signedMinor, visit.currency) + " " + visit.currency,
-          words.visitState + ": " + (visit.isReversal || visit.isReversed ? words.reversed : visit.isDiscarded ? words.discarded : visit.isDeferred ? words.deferred : words.visitActive),
-          words.visitRecorded + ": " + new Date(visit.recordedAt).toISOString()]},
-        [words.methodsLabel,payments],
-      ]);
-    }
+  const time=new Intl.DateTimeFormat(language,{hour:"2-digit",minute:"2-digit",hourCycle:"h23",timeZone:report.timeZone||"UTC"});
+  const localDate=new Intl.DateTimeFormat("sv-SE",{timeZone:report.timeZone||"UTC"});
+  function addVisit(visit,index){
+    const label=visit.label+" "+(index+1);
+    const payments=visit.payments.map(payment=>paymentName(payment.method,words)+": "+
+      amount(payment.signedMinor??payment.amountMinor,visit.currency)+" "+visit.currency).join(" · ");
+    const value=amount(visit.signedMinor,visit.currency)+" "+visit.currency;
+    const late = localDate.format(visit.recordedAt) !== visit.date;
+    const lines=[
+      {kind:"group",weights:[27,52,21],cells:[late ? visit.date : visit.date+" · "+time.format(visit.recordedAt),visit.category||label,value]},
+      ...(visit.note?[{kind:"plain",weights:[23,77],align:[],cells:[words.visitNote,visit.note]}]:[]),
+      {kind:"stripe",weights:[23,77],cells:[words.methodsLabel,payments||words.noChargeLabel]},
+      {kind:"plain",weights:[23,77],cells:[words.visitState,visit.state]},
+    ];
+    if(late)lines.push({kind:"note",weights:[28,72],cells:[words.visitRecorded,new Date(visit.recordedAt).toISOString()]});
+    if(visit.id)lines.push({kind:"note",weights:[28,72],cells:[words.visitRef,visit.id]});
+    if(visit.isReversal)lines.push({kind:"note",weights:[28,72],cells:[words.originalRef,visit.originalId]});
+    // Keep the section heading on the same page as the first visit.
+    if(index===0)groups.at(-1).push(...lines);
+    else groups.push(lines);
+  }
+  if(paid.length){
+    const reversals=paid.filter(v=>v.isReversal).length;
+    const active=paid.filter(v=>!v.isDeferred&&!v.isReversed&&!v.isReversal).length;
+    groups.push([{kind:"section",weights:[54,25,21],cells:[words.attendanceDetails+" ("+(paid.length-reversals)+")",
+      words.paid+": "+active,words.reversalCount+": "+reversals]}]);
+    paid.forEach(addVisit);
+  }
+  if(free.length){
+    groups.push([{kind:"section",cells:[words.noCharge+" ("+free.length+")"]}]);
+    free.forEach(addVisit);
   }
   if (financeMovements.length) {
     groups.push([[words.financeDetails + " (" + financeMovements.length + ")"]]);
@@ -362,51 +406,12 @@ export function buildCashCutFile(report, language, format, selectedDates) {
   }
   const intro=rows.map(cells=>cells[0]===words.flowTotals?{cells,kind:"section"}:
     cells[0]===words.separate?{cells,kind:"note"}:cells);
-  return buildTablePdf(words.title,intro,{repeat:metadata(report,days,words).slice(0,3),groups});
+  return buildTablePdf(words.title,intro,{repeat:metadata(report,days,words).slice(0,3),groups,badge:words.confidential});
 }
 
-// A share copy contains only the selected account's visit counts, tender details
-// and signed visit amounts. It deliberately omits close reconciliation, actor and
-// finance data, transaction identifiers, notes and data from any other account.
+// Sharing and downloading intentionally use the exact same document.
 export function buildCashCutShareFile(report, language, selectedDates) {
-  const words = strings[language];
-  const days = withCalendar(report).filter(row => !selectedDates || selectedDates.has(row.date));
-  const attendances = (report.attendances ?? []).filter(item => !selectedDates || selectedDates.has(item.date));
-  const visitsByDate = new Map();
-  for (const visit of attendances) {
-    if (!visitsByDate.has(visit.date)) visitsByDate.set(visit.date, []);
-    visitsByDate.get(visit.date).push(visit);
-  }
-  const rows = [
-    [words.account, report.account],
-    [words.from, report.from, words.to, report.to],
-    ...(selectedDates ? [[words.chosen, String(days.length)]] : []),
-    ...visitTotals(days, words),
-    manualCount(days, words),
-    [words.itemizedCount, String(days.reduce((total, day) => total + (day.itemizedAttentions ?? 0), 0))],
-  ];
-  if (days.some(hasExceptions)) rows.push([words.separate]);
-  if (!attendances.length) rows.push([words.shareNoDetails]);
-  const groups = days.flatMap(day => {
-    const visits = visitsByDate.get(day.date) ?? [];
-    const group = [[day.date, (hasExceptions(day) ? words.manual : words.attentions) + ": " + (day.attentions ?? words.missingAttention),
-      words.itemizedCount + ": " + day.itemizedAttentions]];
-    group.push(...visitBreakdown(day, words));
-    const sections=[group];
-    let visitNumber = 0, reversalNumber = 0;
-    for (const visit of visits) {
-      const payments = (visit.payments ?? []).map(payment => paymentName(payment.method, words) + ": " +
-        amount(payment.signedMinor ?? payment.amountMinor, visit.currency) + " " + visit.currency).join("; ");
-      sections.push([
-        [visit.isReversal ? words.visitReversal + " " + (++reversalNumber) : words.shareVisit + " " + (++visitNumber), visit.date],
-        [words.visitAmount + ": " + amount(visit.signedMinor, visit.currency) + " " + visit.currency],
-        [words.methodsLabel + ": " + payments],
-        [words.visitState + ": " + (visit.isReversal || visit.isReversed ? words.reversed : visit.isDiscarded ? words.discarded : visit.isDeferred ? words.deferred : words.visitActive)],
-      ]);
-    }
-    return sections;
-  });
-  return buildTablePdf(words.shareTitle, rows, { repeat: rows.slice(0, selectedDates ? 3 : 2), groups });
+  return buildCashCutFile(report, language, "pdf", selectedDates);
 }
 
 export function validateCashCutPart(part, range) {
@@ -429,6 +434,25 @@ export function validateCashCutPart(part, range) {
         ["cash", "transfer", "deposit"].includes(row.method) && typeof row.isReversal === "boolean" &&
         typeof row.isReversed === "boolean")) {
     throw new Error("INVALID_REPORT_RESPONSE");
+  }
+  if(part.visitNotes!==undefined){
+    if(!Array.isArray(part.visitNotes)||part.supervision)throw new Error("INVALID_REPORT_RESPONSE");
+    const paid=new Map(part.attendances.filter(v=>!v.isReversal).map(v=>[v.id,v]));
+    const remaining=new Map(part.days.map(d=>[d.date,{...d.freeVisits}]));
+    for(const row of part.visitNotes){
+      if(!inRange(row)||typeof row.note!=="string"||typeof row.category!=="string"||
+        !Number.isSafeInteger(row.recordedAt))throw new Error("INVALID_REPORT_RESPONSE");
+      if(row.kind==="paid"){
+        const visit=paid.get(row.entryId);
+        if(!visit||visit.date!==row.date||visit.recordedAt!==row.recordedAt)throw new Error("INVALID_REPORT_RESPONSE");
+        paid.delete(row.entryId);
+      }else{
+        const counts=remaining.get(row.date);
+        if(row.entryId!==null||![...freeReasons,"prepaid"].includes(row.kind)||!(counts?.[row.kind]>0))
+          throw new Error("INVALID_REPORT_RESPONSE");
+        counts[row.kind]--;
+      }
+    }
   }
   return part;
 }
@@ -462,7 +486,7 @@ export async function loadCashCutRange(from, to, readRange, signal) {
   }
   signal.throwIfAborted();
   const base = parts[0];
-  if (parts.some(part => part.account !== base.account || part.project !== base.project ||
+  if (parts.some(part => Array.isArray(part.visitNotes)!==Array.isArray(base.visitNotes) || part.account !== base.account || part.project !== base.project ||
       part.timeZone !== base.timeZone || part.today !== base.today ||
       ["grantId", "familyId", "bookId", "accountId", "currency"].some(key =>
         part.supervision?.[key] !== base.supervision?.[key]))) {
@@ -525,6 +549,7 @@ export async function loadCashCutRange(from, to, readRange, signal) {
     }
   }
   const merged = { ...base, from, to, days, attendances, financeMovements };
+  if (base.visitNotes) merged.visitNotes=parts.flatMap(part=>part.visitNotes);
   if (base.supervision) merged.supervision = { ...base.supervision,
     days: parts.flatMap(part => part.supervision.days), shifts: parts.flatMap(part => part.supervision.shifts) };
   return merged;
@@ -640,8 +665,8 @@ function drawOverview(root, words, days, visits, report, scope, canOpen, account
       {detail: {accountId, date: dates.value}})));
     actions.append(button);
     root.append(actions, part("p", es
-      ? "Las notas autorizadas se consultan en la libreta. El reporte y las descargas omiten las notas."
-      : "View authorized notes in the notebook. Reports and downloads omit notes.", "cut-reference"));
+      ? "Revisa las notas en la libreta. En Excel están en la hoja Atenciones y finanzas."
+      : "Check notes in the notebook. In Excel, open the Visits and finance sheet.", "cut-reference"));
   }
 }
 
@@ -653,7 +678,7 @@ function showVisitPage(list, visits, words, zone) {
     timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23"
   });
   const size = 10;
-  const more = part("button", words === strings.es ? "Ver más cobros" : "Show more payments");
+  const more = part("button", words === strings.es ? "Ver más atenciones" : "Show more visits");
   more.type = "button";
   let cursor = visits.length;
   function appendPage() {
@@ -665,12 +690,14 @@ function showVisitPage(list, visits, words, zone) {
       const time = Number.isFinite(item.recordedAt) ? " · " + clock.format(item.recordedAt) : "";
       title.append(part("strong", item.date + time), part("b", amount(item.signedMinor, item.currency) + " " + item.currency));
       row.append(title);
+      if (item.category) row.append(part("strong", item.category));
+      if (item.note) row.append(part("div", words.visitNote + " · " + item.note));
+      if (item.noCharge) row.append(part("div", words.noChargeLabel));
       for (const payment of item.payments) row.append(part("div", paymentName(payment.method, words) +
         " · " + amount(payment.signedMinor, item.currency) + " " + item.currency));
-      const state = item.isReversal ? words.visitReversal : item.isReversed ? words.reversed :
-        item.isDiscarded ? words.discarded : item.isDeferred ? words.deferred : words.visitActive;
+      const state = item.isReversal ? words.visitReversal : item.state;
       const ref = item.isReversal ? item.id + " · " + words.originalRef + " " + item.originalId : item.id;
-      row.append(part("span", state + " · " + ref, "cut-reference"));
+      row.append(part("span", ref ? state + " · " + ref : state, "cut-reference"));
       list.append(row);
     }
     more.hidden = !cursor;
@@ -764,8 +791,8 @@ export function createCashCut(locale) {
     downloads.hidden = !report;
     privacy.hidden = !report;
     privacy.textContent = locale() === "es"
-      ? "PDF y Excel incluyen información interna. Para enviar la caja, las fechas, las actividades y los pagos sin el cuadre, usa Compartir reporte de actividades. Si no puedes compartir, se descarga esa copia en PDF."
-      : "PDF and Excel include internal information. Use Share activity report for the account, dates, visits and payments without reconciliation. If sharing is unavailable, that copy downloads as a PDF.";
+      ? "El PDF y el Excel contienen información interna, incluidas las notas de atención autorizadas y el cuadre. Compartir PDF envía el mismo informe. Revisa el destinatario."
+      : "PDF and Excel contain internal information, including authorized visit notes and reconciliation. Share PDF sends the same report. Check the recipient.";
     downloads.setAttribute("role", "group");
     downloads.setAttribute("aria-label", words.exportScope);
     table.setAttribute("role", "region");
@@ -799,14 +826,17 @@ export function createCashCut(locale) {
         return row;
       }));
       const visibleAttendances = (report?.attendances ?? []).filter(item => !detailDates || detailDates.has(item.date));
-      attendancePanel.hidden = !visibleAttendances.length;
-      attendancePanel.querySelector("summary").textContent = words.attendanceDetails + (reviewDate ? " · " + reviewDate : "");
       const selectedDays = days.filter(day => !detailDates || detailDates.has(day.date));
+      const {paid,free} = visitDetails(report,visibleAttendances,selectedDays,words);
+      const visits = free.length ? [...paid,...free].sort(byVisitTime) : paid;
+      attendancePanel.hidden = !visits.length;
+      attendancePanel.querySelector("summary").textContent = (free.length ? words.visitCounts : words.attendanceDetails) +
+        (reviewDate ? " · " + reviewDate : "");
       const scope = reviewDate || (detailDates ? words.selectedRange + " · " + selectedDays.length :
         report?.from === report?.to ? report?.from : report.from + " – " + report.to);
       drawOverview(overview, words, selectedDays, visibleAttendances, report, scope,
         opened?.kind === "project" && ["owner", "administrator", "cashier"].includes(opened.role), account.value);
-      showVisitPage(attendanceList, visibleAttendances, words, report?.timeZone);
+      showVisitPage(attendanceList, visits, words, report?.timeZone);
       const visibleFinance = (report?.financeMovements ?? []).filter(item => !detailDates || detailDates.has(item.date));
       financePanel.hidden = !visibleFinance.length;
       financeSummary.textContent = words.financeDetails + (reviewDate ? " · " + reviewDate : "");
@@ -931,7 +961,7 @@ export function createCashCut(locale) {
     const controller = new AbortController();
     pendingRequest = controller;
     const path = "/api/v1/books/" + encodeURIComponent(opened.id) + "/cash-cut-report?";
-    const scope = {familyId: opened.familyId, accountId: input.account.value};
+    const scope = {familyId: opened.familyId, accountId: input.account.value, includeNotes:"1"};
     async function readRange(range) {
       const query = new URLSearchParams({ ...scope, ...range });
       const response = await fetch(path + query, { signal: controller.signal });
@@ -968,10 +998,6 @@ export function createCashCut(locale) {
     return ["corte", account || "caja", current.from, current.to, suffix].filter(Boolean).join("-") + "." + extension;
   }
 
-  function shareFilename(current) {
-    return [(locale() === "es" ? "actividades" : "activities"), current.from, current.to].join("-") + ".pdf";
-  }
-
   exportScope.addEventListener("change", render);
   dayFilter.addEventListener("change", render);
   reviewClear.addEventListener("click", () => {
@@ -994,7 +1020,7 @@ export function createCashCut(locale) {
     const dates = exportDates();
     if (dates?.size === 0) return;
     const chosen = dates && [...dates].sort().join(",");
-    const filename = shareFilename(current);
+    const pdfName = filename(current,"pdf");
     let pdf, file;
     try {
       pdf = buildCashCutShareFile(current, locale(), dates);
@@ -1005,14 +1031,14 @@ export function createCashCut(locale) {
     }
     let canShareFile = false;
     try {
-      file = new File([pdf], filename, {type: "application/pdf"});
+      file = new File([pdf], pdfName, {type: "application/pdf"});
       canShareFile = typeof navigator.share === "function" && typeof navigator.canShare === "function" &&
         navigator.canShare({files: [file]});
     } catch { /* Unsupported file types use the accessible download fallback. */ }
     const downloadFallback = () => {
       const now = exportDates();
       if (report !== current || chosen !== (now && [...now].sort().join(","))) return;
-      save(pdf, filename);
+      save(pdf, pdfName);
       message = "shareFallback";
       render();
     };

@@ -61,9 +61,10 @@ async function setup(){
 test("two independent supervisors see only their box, payment lines and single-box shifts",async()=>{
   const {sql,db,report}=await setup();
   try{
-    const response=await report();
+    const response=await report("d","cash","home","one","2025-01-01","2025-01-31","&includeNotes=1");
     assert.equal(response?.status,200);
     const data=await response!.json();
+    assert.equal(data.visitNotes,undefined);
     assert.doesNotMatch(JSON.stringify(data),/PRIVATE|Private|OtherBox|visitB|dayB|98999|99999|6520|8750|44321|principalMinor|interestMinor|feeMinor/);
     assert.equal(data.days[0].expected,"2200");
     assert.equal(data.days[0].difference,"50");

@@ -24,30 +24,14 @@ def require(condition: bool, message: str) -> None:
 for path in (shared_path, internal_pdf_path, internal_xlsx_path):
     require(path.is_file() and path.stat().st_size > 0, f"Missing or empty export: {path.name}")
 
-shared = pdf_text(shared_path)
-private_markers = [
-    "PRIVATE_PROJECT_NAME", "PRIVATE_OTHER_ACCOUNT", "PRIVATE_ASSISTANT_NAME", "PRIVATE_CLOSURE_NOTE",
-    "PRIVATE_VISIT_NOTE", "PRIVATE_ACCOUNT_ID", "PRIVATE_CLOSE_01", "PRIVATE_CLOSE_03",
-    "PRIVATE_VISIT_01", "PRIVATE_VISIT_03", "PRIVATE_FINANCE_01", "PRIVATE_FINANCE_03",
-    "PRIVATE_CONTRACT_NAME",
-]
-for marker in private_markers:
-    require(marker not in shared, f"Shared PDF leaked {marker}")
-for internal_label in ("Proyecto", "Cierre guardado", "Esperado:", "Contado:", "Diferencia:",
-                       "Movimientos de financiamiento", "Referencia de operación", "Flujos netos de cierres"):
-    require(internal_label not in shared, f"Shared PDF leaked internal section {internal_label}")
-for expected in ("Detalle de actividades", "Caja Profesional 1", "2024-03-01", "2024-03-03",
-                 "Atención 1", "Atenciones registradas | 2", "Efectivo: 3.00 USD", "Transferencia: 2.00 USD",
-                 "Efectivo: 4.00 USD", "Depósito bancario: 1.50 USD"):
-    require(expected in shared, f"Shared PDF missing {expected}")
-require("2024-03-02" not in shared, "Non-consecutive selection included March 2 in shared PDF")
-
+require(shared_path.read_bytes() == internal_pdf_path.read_bytes(), "The two PDF actions differ")
 internal_pdf = pdf_text(internal_pdf_path)
-for expected in ("PRIVATE_PROJECT_NAME", "PRIVATE_CLOSE_01", "PRIVATE_CLOSE_03", "PRIVATE_VISIT_01",
+for expected in ("Consulta", "Turno A-042", "=1+1", "Efectivo: 3.00 USD", "Transferencia: 2.00 USD",
+                 "Efectivo: 4.00 USD", "Depósito bancario: 1.50 USD", "PRIVATE_PROJECT_NAME", "PRIVATE_CLOSE_01", "PRIVATE_CLOSE_03", "PRIVATE_VISIT_01",
                  "PRIVATE_VISIT_03", "PRIVATE_FINANCE_01", "PRIVATE_FINANCE_03", "Esperado:",
                  "Contado:", "Diferencia:", "Efectivo neto: 3.00 USD", "Transferencias netas: 2.00 USD"):
     require(expected in internal_pdf, f"Internal PDF missing {expected}")
-for forbidden in ("PRIVATE_ASSISTANT_NAME", "PRIVATE_CLOSURE_NOTE", "PRIVATE_VISIT_NOTE",
+for forbidden in ("UNSELECTED_NOTE", "PRIVATE_OTHER_ACCOUNT", "PRIVATE_CONTRACT_NAME", "PRIVATE_ACCOUNT_ID", "PRIVATE_REPORT_NOTE", "PRIVATE_ASSISTANT_NAME", "PRIVATE_CLOSURE_NOTE", "PRIVATE_VISIT_NOTE",
                   "PRIVATE_VISIT_02_UNSELECTED", "PRIVATE_FINANCE_02_UNSELECTED"):
     require(forbidden not in internal_pdf, f"Internal PDF leaked or selected forbidden data {forbidden}")
 require("2024-03-02" not in internal_pdf, "Non-consecutive selection included March 2 in internal PDF")
@@ -84,11 +68,14 @@ for value in ("PRIVATE_VISIT_02_UNSELECTED", "PRIVATE_FINANCE_02_UNSELECTED", "P
               "PRIVATE_CLOSURE_NOTE", "PRIVATE_VISIT_NOTE"):
     require(value not in all_text, f"Internal XLSX leaked or selected forbidden data {value}")
 visit_header = details[0]
-visit_row = next(row for row in details[1:] if row[2] == "PRIVATE_VISIT_01")
+visit_row = next(row for row in details[1:] if row[visit_header.index("Referencia de operación")] == "PRIVATE_VISIT_01")
+require(visit_header[2:4] == ("Servicio", "Nota de atención") and visit_row[2:4] == ("Consulta", "Turno A-042"),
+        "Visit note must follow the matching service")
+require("UNSELECTED_NOTE" not in all_text and any(row[3]=="=1+1" for row in details[1:]), "Wrong dates or formula interpretation")
 require(visit_row[visit_header.index("Efectivo")] == 3.0 and
         visit_row[visit_header.index("Transferencia")] == 2.0,
         "Mixed cash/transfer attendance amounts differ in XLSX")
 workbook.close()
-print("PASS: shared PDF privacy, per-visit mixed methods, and March 1/3 selection")
+print("PASS: identical downloaded and shared PDF, per-visit mixed methods, and March 1/3 selection")
 print("PASS: internal PDF/XLSX contain complete selected close and payment-method details")
-print("PASS: notes, assistant identity, unrelated account, unselected day, and finance contract text are absent where required")
+print("PASS: unselected and unrelated notes, assistant identity, unrelated account, unselected day, and finance contract text are absent where required")

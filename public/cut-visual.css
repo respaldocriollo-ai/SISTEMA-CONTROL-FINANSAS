@@ -63,6 +63,7 @@
   padding: 0;
 }
 #cash-cut-attendances li {
+  overflow-wrap: anywhere;
   border-block-start: 1px solid var(--line);
   padding: .75rem .2rem;
 }

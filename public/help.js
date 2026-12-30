@@ -146,15 +146,15 @@ const topics = {
     ]],
     close: ["Cuadrar el efectivo del día", [
       "En Cierre de caja, elige una caja individual, anota el efectivo inicial y el efectivo contado.",
-      "Si cierras tarde, indica el motivo. Guarda el cierre y revisa la diferencia. Vuelve a consultarlo antes de compartir el recibo en PDF o Excel. Las notas quedan en la aplicación.",
+      "Si cierras tarde, indica el motivo. Guarda el cierre y revisa la diferencia. Vuelve a consultarlo antes de compartir el recibo en PDF o Excel. La nota del cierre es independiente de las notas de atención del corte.",
     ]],
     cut: ["Descargar el corte del profesional", [
       "En Reportes de cortes por caja, elige una caja o profesional y un período de hasta 366 días. Pulsa Consultar cortes. También puedes abrir el reporte desde un cierre guardado.",
       "En Filtrar descuadres elige Solo faltantes o Solo sobrantes. Si esperabas 100 en efectivo y contaste 95, faltan 5. Si contaste 105, sobran 5. Un día sin cierre no se considera cuadrado.",
       "Pulsa Revisar jornada en la fecha que quieres comprobar. Compara el efectivo esperado con el contado. Si hay detalle, revisa pagos mixtos, reversos y financiación. Pulsa Finalizar revisión para volver.",
       "El filtro y la revisión solo cambian la vista. Para exportar una jornada, vuelve a Todas las fechas, elige Días que marque y marca solo esa fecha. Comprueba que el número de días incluidos sea 1.",
-      "Reserva Descargar PDF y Descargar Excel para el control interno. Contienen información de caja y pueden incluir referencias de operaciones y financiación.",
-      "Usa Compartir reporte de actividades. Si el navegador no permite compartir, se descarga esa copia. Antes de enviarla, comprueba destinatario y fechas. Ese PDF incluye caja, conteos, importes y métodos de pago de las atenciones detalladas. Omite el cuadre, las notas y las referencias internas.",
+      "Para el control interno, pulsa Descargar PDF o Descargar Excel. Cada atención muestra el servicio, la nota autorizada y sus pagos. En Excel abre Atenciones y finanzas y busca la columna Nota de atención.",
+      "Compartir PDF envía el mismo informe con las notas, el cuadre y las referencias internas. Revisa la caja, las fechas y el destinatario. Si no se puede compartir, se descarga ese PDF.",
     ]],
     invite: ["Dar acceso a una asistente", [
       "Si la persona ya tiene usuario, usa Accesos de caja para autorizarla sin crear otra identidad. Ese permiso no retira otros accesos familiares que ya tenga.",
@@ -332,15 +332,15 @@ const topics = {
     ]],
     close: ["Count the day's cash", [
       "In Cash close, choose an individual account and enter the opening and counted cash.",
-      "If closing late, give a reason. Save the close and check the difference. Review it before sharing the PDF or Excel receipt. Notes stay in the app.",
+      "If closing late, give a reason. Save the close and check the difference. Review it before sharing the PDF or Excel receipt. The close note is separate from the visit notes included in the report.",
     ]],
     cut: ["Download a professional's report", [
       "In Cash close reports, choose one account or professional and up to 366 days. Select View closes. You can also open a report from a saved close.",
       "In Filter discrepancies choose Shortages only or Surpluses only. If you expected 100 in cash and counted 95, the shortage is 5. If you counted 105, the surplus is 5. A day without a close is not marked balanced.",
       "Select Review day for the date to check. Compare expected and counted cash. Where available, review split payments, reversals and financing. Select Finish review to return.",
       "Filtering and reviewing only change the view. To export one day, return to All dates, choose Days I select and check just that date. Verify that the number of days included is 1.",
-      "Keep Download PDF and Download Excel for internal use. They contain cash figures and may include transaction references and financing details.",
-      "Use Share activity report. If sharing is unavailable, the browser downloads that copy. Before sending, check the recipient and dates. That PDF includes the account, visit counts, amounts and payment methods for itemized visits. It excludes cash reconciliation, notes and internal references.",
+      "For internal use, select Download PDF or Download Excel. Each visit shows its service, authorized note and payments. In Excel open Visits and finance and find the Visit note column.",
+      "Share PDF sends the same report with notes, reconciliation and internal references. Verify the account, dates and recipient. If sharing is unavailable, that PDF downloads instead.",
     ]],
     invite: ["Grant access to a cash desk", [
       "If the person already has an account, use Cashier access instead of creating another identity. Cashier permissions do not revoke existing household access.",

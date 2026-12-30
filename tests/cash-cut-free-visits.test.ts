@@ -38,7 +38,7 @@ test("cash cuts distinguish free, prepaid and paid activity without adding the m
   ] as const){
     const internal=await buildCashCutFile(report,language,"pdf",chosen).text();
     const shared=await buildCashCutShareFile(report,language,chosen).text();
-    assert.ok(!contains(shared,"PRIVATE"));
+    assert.equal(shared,internal);
     for(const pdf of [internal,shared]) {
       for(const label of labels) assert.ok(contains(pdf,label), label);
       assert.ok(!contains(pdf,language==="es"?"Cortesía: 2":"Courtesy: 2"));
@@ -128,7 +128,7 @@ test("cashier report isolates free visits and shows retained change exactly once
     const pdf=await buildCashCutFile(report,"es","pdf").text();
     const shared=await buildCashCutShareFile(report,"es").text();
     assert.ok(contains(pdf,"Cambio neto incluido en efectivo: 3.00 USD"));
-    assert.ok(!contains(shared,"Cambio neto"));
+    assert.equal(shared,pdf);
     assert.ok(contains(shared,"Total con detalle | 4"));
     const workbook=await buildCashCutFile(report,"es","xlsx").text();
     assert.match(workbook,/<c r="AD2" s="\d+"><v>3.00<\/v>/);

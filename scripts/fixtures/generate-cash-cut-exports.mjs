@@ -39,6 +39,10 @@ const report = {
   financeMovements: [finance("PRIVATE_FINANCE_01", "2024-03-01"), finance("PRIVATE_FINANCE_02_UNSELECTED", "2024-03-02"),
     finance("PRIVATE_FINANCE_03", "2024-03-03")],
 };
+report.visitNotes = report.attendances.map((v,i) => ({
+  kind: "paid", entryId: v.id, date: v.date, recordedAt: v.recordedAt, category: "Consulta",
+  note: ["Turno A-042", "UNSELECTED_NOTE", "=1+1"][i],
+}));
 const chosen = new Set(["2024-03-01", "2024-03-03"]);
 const outputFile = async (name, blob) => writeFile(new URL(name, output), Buffer.from(await blob.arrayBuffer()));
 await outputFile("shared-selected.pdf", buildCashCutShareFile(report, "es", chosen));

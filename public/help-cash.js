@@ -25,8 +25,8 @@ export function extendCash(words, {role, kind, es, rights}) {
       "Choose New visit and the professional. After Visit recorded, tap View in notebook. A split payment counts once. Other income does not count as a visit.")]:[]),
     ...(!cashier||rights.expense?[t("Para detergente u otros gastos compartidos, pulsa Gasto general. Comprueba la cuenta general. Nuevo egreso permite elegir una cuenta específica. El efectivo se cuenta una sola vez en Recepción.",
       "For shared expenses such as detergent use General expense. Verify the general account. New expense lets you choose a specific account. Count cash only once in Reception.")]:[]),
-    t("En Análisis → Cortes por caja, selecciona caja y período y pulsa Consultar cortes. Las gráficas muestran atenciones y pagos. El conteo manual es opcional. Abre la libreta del día para leer notas sin incluirlas en los archivos del corte.",
-      "In Analysis → Cash reports select account and period and load the report. Charts show visits and payments. Manual count is optional. Use the daily notebook to read notes privately.")
+    t("En Análisis → Cortes por caja, selecciona caja y período y pulsa Consultar cortes. Las gráficas muestran atenciones y pagos. El conteo manual es opcional. Abre el detalle de atenciones para revisar el servicio, la nota y el pago antes de descargar el corte. Si falta, verás Sin nota registrada. Compartir PDF envía el mismo documento.",
+      "In Analysis → Cash reports select account and period and load the report. Charts show visits and payments. Manual count is optional. Open the visit details to check the service, note and payment before downloading the report. Missing notes say No note recorded. Share PDF sends that same document.")
   ]];
   if(kind==="project") words.reception=[
     cashier?t("Mi turno · abrir, registrar y cerrar","My shift · open, record and close"):

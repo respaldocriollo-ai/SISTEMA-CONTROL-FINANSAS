@@ -11,6 +11,8 @@ try {
     .replace("window.__cashCutFetchCalls = 0;",`
       cashCutFixture.days[0].freeVisits={control:1,staff:2,family:1,courtesy:0,authorized:0,prepaid:1};
       cashCutFixture.days[0].changeNet="300";
+      cashCutFixture.visitNotes.push({kind:"control",entryId:null,date:"2024-03-01",recordedAt:1709310000001,
+        category:"Seguimiento",note:"Control incluido junto al pago"});
       window.__cashCutFetchCalls = 0;`);
   await page.route("**/*", route=>{
     const {origin,pathname}=new URL(route.request().url());
@@ -23,6 +25,9 @@ try {
   page.setDefaultTimeout(10000);
   await page.locator("#cash-cut-days tr").first().waitFor();
   await page.click('[data-review-date="2024-03-01"]');
+  const detail=await page.innerText("#cash-cut-attendances");
+  for (const term of ["Turno A-042","Control incluido junto al pago","Sin cobro nuevo"]) assert.ok(detail.includes(term),term);
+  assert.ok(!detail.includes("UNSELECTED_NOTE"));
   const label=await page.innerText("#cash-cut-visit-counts");
   for(const text of ["Total con detalle: 6","Personal: 2","Familiares: 1","Sin costo: 4","Pagadas antes: 1",
     "Cambio neto incluido en efectivo: 3.00 USD","Revisar conteo"]) assert.ok(label.includes(text),text);

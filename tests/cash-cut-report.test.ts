@@ -138,7 +138,7 @@ test("cash-cut workbook includes all February days or only the chosen dates", as
   assert.match(full, /name="Atenciones y finanzas"/);
   assert.match(full, /autoFilter ref="A1:T30"/);
   assert.match(full, /attendance-1/);
-  assert.match(full, /autoFilter ref="A1:M4"/);
+  assert.match(full, /autoFilter ref="A1:O4"/);
   assert.match(full, /6\.00/);
   assert.match(full, /4\.00/);
   assert.match(full, /reversal-1/);
@@ -197,7 +197,7 @@ test("monthly PDF shows each saved close's method totals and preserves non-conse
   assert.ok(!selectedEn.includes(Buffer.from("2024-02-02").toString("hex")));
 });
 
-test("shared activity PDFs in Spanish and English omit internal identities and finance details", async () => {
+test("one PDF for sharing and downloading, including only authorized visit notes in ES and EN", async () => {
   const { buildCashCutFile, buildCashCutShareFile } = await import("../public/cash-cut.js" as string) as {
     buildCashCutFile(report: unknown, locale: string, format: string, selectedDates?: Set<string>): Blob;
     buildCashCutShareFile(report: unknown, locale: string, selectedDates?: Set<string>): Blob;
@@ -210,6 +210,7 @@ test("shared activity PDFs in Spanish and English omit internal identities and f
       closureId:"PRIVATE_CLOSE_ID",closedAt:1706810400000,closedByUsername:"PRIVATE_ASSISTANT_NAME",note:"PRIVATE_CLOSURE_NOTE",
       currency:"USD",opening:"10000",cash:"600",internal:"0",expected:"10600",counted:"10600",difference:"0",
       transfer:"400",deposit:"0",creditCard:"0",debitCard:"0",legacyCard:"0",other:"0"}],
+    visitNotes:[{entryId:"PRIVATE_ATTENDANCE_ID",date:"2024-02-01",recordedAt:1706800000000,kind:"paid",category:"Control",note:"Turno X-201"}],
     attendances: [{id:"PRIVATE_ATTENDANCE_ID",originalId:"PRIVATE_ORIGINAL_ID",date:"2024-02-01",amountMinor:"1000",
       signedMinor:"1000",currency:"USD",recordedAt:1706800000000,isReversed:false,isReversal:false,
       assistantName:"PRIVATE_ASSISTANT_NAME",note:"PRIVATE_VISIT_NOTE",accountId:"PRIVATE_ACCOUNT_ID",payments:[
@@ -219,13 +220,15 @@ test("shared activity PDFs in Spanish and English omit internal identities and f
       signedMinor:"-300",principalMinor:"-200",interestMinor:"-80",feeMinor:"-20",isReversed:false,isReversal:false}],
   };
   const phrase = (pdf: string, text: string) => pdf.includes(Buffer.from(text, "latin1").toString("hex"));
-  for (const [locale, expected] of [["es", ["Detalle de actividades", "Atención 1", "Efectivo: 6.00 USD", "Transferencia: 4.00 USD"]],
-    ["en", ["Activity details", "Visit 1", "Cash: 6.00 USD", "Transfer: 4.00 USD"]]] as const) {
+  for (const [locale, expected] of [["es", ["Nota de atención", "Control", "Efectivo: 6.00 USD", "Transferencia: 4.00 USD"]],
+    ["en", ["Visit note", "Control", "Cash: 6.00 USD", "Transfer: 4.00 USD"]]] as const) {
     const shared = await buildCashCutShareFile(privateReport, locale).text();
     for (const text of expected) assert.ok(phrase(shared, text), text);
-    for (const secret of ["PRIVATE_PROJECT_NAME", "PRIVATE_OTHER_ACCOUNT", "PRIVATE_ASSISTANT_NAME", "PRIVATE_CLOSURE_NOTE",
-      "PRIVATE_VISIT_NOTE", "PRIVATE_ACCOUNT_ID", "PRIVATE_CLOSE_ID", "PRIVATE_ATTENDANCE_ID", "PRIVATE_ORIGINAL_ID",
-      "PRIVATE_FINANCE_ID", "PRIVATE_CONTRACT_ID", "PRIVATE_CONTRACT_NAME", "10,000.00", "Opening", "Apertura"])
+    assert.equal(shared,await buildCashCutFile(privateReport,locale,"pdf").text());
+    assert.ok(phrase(shared,"Turno X-201"));
+    assert.ok(phrase(shared,"PRIVATE_CLOSE_ID"));
+    for (const secret of ["PRIVATE_OTHER_ACCOUNT", "PRIVATE_ASSISTANT_NAME", "PRIVATE_CLOSURE_NOTE",
+      "PRIVATE_VISIT_NOTE", "PRIVATE_ACCOUNT_ID", "PRIVATE_ORIGINAL_ID", "PRIVATE_CONTRACT_ID", "PRIVATE_CONTRACT_NAME"])
       assert.ok(!phrase(shared, secret), secret);
   }
   const internal = await buildCashCutFile(privateReport, "es", "pdf").text();
@@ -260,7 +263,9 @@ test("discrepancy filters distinguish shortage from surplus without changing exp
   filterCashCutDays(days, "shortage");
   assert.deepEqual([...selectedDates], before);
   const shared = await buildCashCutShareFile({project:"Hidden",account:"Cash 1",from:"2024-03-01",to:"2024-03-04",
-    days,attendances:[],financeMovements:[]}, "es", selectedDates).text();
+    days:days.map(row=>({...row,attentions:0,currency:"USD",opening:"0",expected:"0",counted:"0",closedAt:1,
+      cash:"0",internal:"0",transfer:"0",deposit:"0",creditCard:"0",debitCard:"0",legacyCard:"0",other:"0"})),
+    attendances:[],financeMovements:[]}, "es", selectedDates).text();
   assert.ok(shared.includes(Buffer.from("2024-03-01").toString("hex")));
   assert.ok(shared.includes(Buffer.from("2024-03-03").toString("hex")));
   assert.ok(!shared.includes(Buffer.from("2024-03-02").toString("hex")));

@@ -34,7 +34,7 @@
       </select></label>
       <button type="button" data-cut-format="pdf" data-cut="pdf">Descargar PDF</button>
       <button type="button" data-cut-format="xlsx" data-cut="xlsx">Descargar Excel</button>
-      <button type="button" id="cash-cut-share" data-cut="share">Compartir reporte de actividades</button>
+      <button type="button" id="cash-cut-share" data-cut="share">Compartir PDF</button>
     </div>
     <p id="cash-cut-selection" role="status" hidden></p>
     <div id="cash-cut-table" class="table-scroll" hidden>
@@ -74,10 +74,15 @@ const cashCutFixture = {
   ],
   financeMovements: [],
 };
+cashCutFixture.visitNotes = cashCutFixture.attendances.map((v,i) => ({
+  kind: "paid", entryId: v.id, date: v.date, recordedAt: v.recordedAt, category: "Consulta",
+  note: ["Turno A-042", "UNSELECTED_NOTE", "=1+1"][i],
+}));
 window.__cashCutFetchCalls = 0;
 window.fetch = async input => {
   window.__cashCutFetchCalls++;
   const url = new URL(typeof input === "string" ? input : input.url, location.href);
+  if (url.searchParams.get("includeNotes") !== "1") throw new Error("Missing visit detail");
   return new Response(JSON.stringify({...cashCutFixture, from:url.searchParams.get("from"), to:url.searchParams.get("to")}),
     {status:200, headers:{"content-type":"application/json"}});
 };

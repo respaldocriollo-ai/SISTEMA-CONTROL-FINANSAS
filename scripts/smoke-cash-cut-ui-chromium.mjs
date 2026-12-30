@@ -83,11 +83,11 @@ try {
   assert.equal(await page.evaluate(() => window.__cashCutFetchCalls), 1, "filter and review use the already-loaded permitted data");
 
   assert.equal(await page.locator("#cash-cut-share").isVisible(), true, "share fallback remains available when Web Share is absent");
-  assert.match(await page.locator("#cash-cut-share").innerText(), /Compartir reporte de actividades/);
+  assert.match(await page.locator("#cash-cut-share").innerText(), /Compartir PDF/);
   const shareFallbackPromise = page.waitForEvent("download");
   await page.locator("#cash-cut-share").click();
   const shareFallback = await shareFallbackPromise;
-  assert.equal(shareFallback.suggestedFilename(), "actividades-2024-03-01-2024-03-03.pdf");
+  assert.equal(shareFallback.suggestedFilename(), "corte-Caja-1-2024-03-01-2024-03-03-seleccion.pdf");
   await shareFallback.saveAs(path.join(artifactDir, "shared-fallback.pdf"));
   assert.match(await page.locator("#cash-cut-status").innerText(), /Este navegador o permiso/);
 
@@ -144,7 +144,7 @@ try {
       await sharePage.locator("#cash-cut-share").click();
       if (mode === "unsupported") {
         const download = await downloadPromise;
-        assert.match(download.suggestedFilename(), /^actividades-.*\.pdf$/);
+        assert.match(download.suggestedFilename(), /^corte-.*\.pdf$/);
         await download.saveAs(path.join(artifactDir, "unsupported-fallback.pdf"));
       } else {
         await sharePage.waitForFunction(() => window.__shareCalled === true);
@@ -157,11 +157,11 @@ try {
         assert.equal(seenDownloads.length, 0, `${mode} must not trigger a fallback download`);
         if (mode === "supported") {
           const payload = await sharePage.evaluate(() => window.__sharedFile);
-          assert.equal(payload.name, "activities-2024-03-01-2024-03-03.pdf");
+          assert.equal(payload.name, "corte-Caja-1-2024-03-01-2024-03-03.pdf");
           assert.equal(payload.type, "application/pdf");
           assert.ok(payload.size > 0);
-          assert.ok(payload.text.includes(Buffer.from("Activity details").toString("hex")));
-          assert.ok(!payload.text.includes(Buffer.from("visit-1").toString("hex")), "native share must receive the privacy-safe PDF");
+          assert.ok(payload.text.includes(Buffer.from("Cash close reports").toString("hex")));
+          for (const field of ["visit-1", "Turno A-042"]) assert.ok(payload.text.includes(Buffer.from(field).toString("hex")));
         } else {
           assert.equal(await sharePage.locator("#cash-cut-status").innerText(), "", "canceling the native share must not download or report an error");
         }

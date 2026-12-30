@@ -31,7 +31,7 @@ function read(rows:Visit[],from=start){
 }
 const contains=(pdf:string,phrase:string)=>pdf.includes(Buffer.from(phrase,"latin1").toString("hex"));
 for(const lang of ["es","en"]){
-  test("cross-year mixed payment refunds, internal and shared copies · "+lang,async()=>{
+  test("cross-year mixed payment refunds, identical downloads and shares · "+lang,async()=>{
     const es=lang==="es";
     const report=await read([...visits(false),...visits(true)]);
     const refundOnly=new Set([end]);
@@ -52,10 +52,10 @@ for(const lang of ["es","en"]){
     assert.ok(contains(internal,es?"Tarjeta sin especificar neta: -7.77 USD":"Net unspecified cards: -7.77 USD"));
     assert.ok(contains(refunds,es?"Reverso de atención 1":"Visit reversal 1"));
     assert.ok(!contains(refunds,es?"Atención 1":"Visit 1"));
-    for(const pdf of [shared,refunds]){
-      assert.ok(!contains(pdf,"PRIVATE"));
-      assert.ok(!contains(pdf,"7.77"));
-    }
+    assert.equal(shared,internal);
+    assert.equal(refunds,await buildCashCutFile(report,lang,"pdf",refundOnly).text());
+    assert.ok(contains(refunds,"-7.77"));
+    assert.ok(contains(refunds,"PRIVATER0"));
     const excel=await buildCashCutFile(report,lang,"xlsx",refundOnly).text();
     assert.match(excel,/<c r="S2" s="\d+"><v>-7.77<\/v>/);
     for(const [i,column] of [..."FGHIJK"].entries()){

@@ -1,3 +1,4 @@
+import { readCutNotes } from "./cash-notebook.ts";
 import type { Database } from "./database.ts";
 import { supervisorReport } from "./supervisor-report.ts";
 import { authenticatedUser, authenticatedSessionHash } from "./identity/routes.ts";
@@ -24,6 +25,7 @@ function day(value: string) {
 
 interface CutRow {
   project: string;
+  bookKind: string;
   timeZone: string;
   account: string;
   // 1 = manager, 0 = operational cashier, text = read-only grant ID.
@@ -193,7 +195,7 @@ export async function cashCutReportRoute(request: Request, db: Database, headers
   if (!id.test(familyId) || !id.test(accountId) || !day(from) || !day(to) || from > to ||
       Date.parse(to) - Date.parse(from) >= 366 * 86_400_000) return error("INVALID_INPUT", 400);
   const { results } = await db.prepare(`WITH permitted AS MATERIALIZED (
-    SELECT b.family_id, b.id AS book_id, b.name AS project, b.currency, b.time_zone AS timeZone, a.id AS account_id, a.name AS account,
+    SELECT b.family_id, b.id AS book_id, b.name AS project, b.kind AS bookKind, b.currency, b.time_zone AS timeZone, a.id AS account_id, a.name AS account,
       COALESCE(sg.grant_id, EXISTS (SELECT 1 FROM family_memberships manager WHERE manager.family_id = b.family_id
         AND manager.user_id = actor.user_id AND manager.revoked_at IS NULL AND manager.role IN ('owner','administrator'))) AS reportAccess
     FROM books b JOIN ledger_accounts a ON a.family_id = b.family_id AND a.book_id = b.id
@@ -209,8 +211,7 @@ export async function cashCutReportRoute(request: Request, db: Database, headers
         WHERE g.family_id = b.family_id AND g.book_id = b.id AND g.user_id = ?
           AND g.revoked_at IS NULL AND s.account_id = a.id))
   ), visits AS MATERIALIZED (
-    -- Daily counts only. Notes, references, approvers and staff IDs stay out
-    -- of the report even when the viewer may read individual authorizations.
+    -- Daily totals stay independent of the optional, permission-scoped export detail.
     SELECT v.effective_date, MAX(COALESCE(v.cancelled_at, v.created_at)) AS updated,
       COUNT(*) FILTER (WHERE v.cancelled_at IS NULL) AS active,
       json_object(
@@ -265,7 +266,7 @@ export async function cashCutReportRoute(request: Request, db: Database, headers
       ON p.family_id = event.family_id AND p.book_id = event.book_id AND p.account_id = event.cash_account_id
       WHERE event.effective_date BETWEEN ? AND ?
   )
-  SELECT p.project, p.account, p.timeZone, p.reportAccess, COALESCE(c.currency,p.currency) AS currency, d.effective_date AS date,
+  SELECT p.project, p.bookKind, p.account, p.timeZone, p.reportAccess, COALESCE(c.currency,p.currency) AS currency, d.effective_date AS date,
     a.attention_count AS attentions, a.revision AS attentionRevision,
     CASE WHEN c.id IS NOT NULL AND (a.recorded_at > c.closed_at OR v.updated >= c.closed_at) THEN 1 ELSE 0 END AS attentionAfterClose,
     c.id AS closureId, c.closed_at AS closedAt, c.unspecified_count AS incomplete,
@@ -306,7 +307,7 @@ export async function cashCutReportRoute(request: Request, db: Database, headers
     from, to, from, to, from, to, from, to, from, to, from, to, from, to).all<CutRow>();
   const first = results[0];
   if (!first) return error("NOT_FOUND", 404);
-  const days = results.filter(row => row.date !== null).map(({project: _project, account: _account,
+  const days = results.filter(row => row.date !== null).map(({project: _project, bookKind: _kind, account: _account,
     timeZone: _timeZone, reportAccess: _access, freeSummary, ...row}) => {
     const expected = row.closureId ? BigInt(row.opening!) + BigInt(row.cash!) + BigInt(row.internal!) : null;
     return {
@@ -351,11 +352,20 @@ export async function cashCutReportRoute(request: Request, db: Database, headers
     return isManager ? { ...common, principalMinor: event.principalMinor,
       interestMinor: event.interestMinor, feeMinor: event.feeMinor } : common;
   });
+  let visitNotes;
+  if(url.searchParams.get("includeNotes")==="1" && first.bookKind==="project" && !supervision){
+    const session=await authenticatedSessionHash(request);
+    if(!session)return error("AUTH_REQUIRED",401);
+    visitNotes=await readCutNotes(db,session,actor.id,familyId,match[1],accountId,from,to);
+    if(!visitNotes)return error("NOT_FOUND",404);
+    if(visitNotes.length>5000)return error("ATTENDANCE_REPORT_LIMIT",422);
+    headers.set("cache-control","private, no-store");
+  }
   const now = new Date();
   const today = localDay(now, first.timeZone);
   const prefix = JSON.stringify({ project: first.project, account: first.account, timeZone: first.timeZone,
     from, to, today, days, supervision });
-  const suffix = JSON.stringify({ financeMovements, generatedAt: now.toISOString() });
+  const suffix = JSON.stringify({ financeMovements, visitNotes, generatedAt: now.toISOString() });
   headers.set("content-type", "application/json");
   return new Response(prefix.slice(0, -1) + ',"attendances":' + attendanceJson + "," + suffix.slice(1), { headers });
 }

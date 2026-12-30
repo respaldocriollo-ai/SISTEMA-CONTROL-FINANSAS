@@ -9,7 +9,7 @@ const pageSize=100;
 // Free visits predate grant IDs, so check both authorship and grant start time.
 // Start with the day's journal index, then fetch each receipt's payment lines.
 // Group by account as well as receipt so non-visit splits stay in the right box.
-const notebookSql=`WITH actor AS MATERIALIZED (${authenticatedUserSql}),
+const notebookScope=`WITH actor AS MATERIALIZED (${authenticatedUserSql}),
 scope AS MATERIALIZED (
   SELECT b.family_id family,b.id book,actor.id userId,
     CASE WHEN m.role IS NULL THEN g.id END grantId,g.created_at grantStart
@@ -21,7 +21,47 @@ scope AS MATERIALIZED (
 ), allowed AS MATERIALIZED (
   SELECT a.id FROM scope s CROSS JOIN cashier_accounts ca ON ca.grant_id=s.grantId
   CROSS JOIN ledger_accounts a ON a.family_id=s.family AND a.book_id=s.book AND a.id=ca.account_id AND a.archived_at IS NULL
-), reception AS (
+)`;
+const paidAccess=`(s.grantId IS NULL OR (j.actor_id=s.userId AND j.cashier_grant_id=s.grantId
+    AND c.id IN (SELECT id FROM allowed) AND k.id IN (SELECT id FROM allowed)
+    AND j.cash_account_id IN (SELECT id FROM allowed)))`;
+const freeAccess=`(s.grantId IS NULL OR (f.actor_id=s.userId AND f.created_at>=s.grantStart
+    AND f.account_id IN (SELECT id FROM allowed) AND f.category_id IN (SELECT id FROM allowed)))`;
+
+// Use the notebook's authorization in the same statement as the private text.
+// Aggregate reporting alone never grants access. Do not fetch authorizations,
+// redemption codes, staff names, closure notes or free-text clinical fields.
+const cutNotesSql=`${notebookScope}, selected AS MATERIALIZED (
+  SELECT s.*,a.id AS account FROM scope s JOIN ledger_accounts a
+    ON a.family_id=s.family AND a.book_id=s.book AND a.id=? AND a.kind='cash' AND a.archived_at IS NULL
+  WHERE s.userId=? AND (s.grantId IS NULL OR a.id IN (SELECT id FROM allowed))
+), notes AS (
+  SELECT j.id entryId,j.effective_date date,j.created_at recordedAt,k.name category,j.note,'paid' kind
+  FROM selected s CROSS JOIN journal_entries j
+    ON j.family_id=s.family AND j.book_id=s.book AND j.cash_account_id=s.account
+  JOIN ledger_accounts k ON k.family_id=s.family AND k.book_id=s.book AND k.id=j.category_account_id
+  JOIN ledger_accounts c ON c.family_id=s.family AND c.book_id=s.book AND c.id=s.account
+  WHERE j.attendance_record=1 AND j.reversal_of_entry_id IS NULL AND j.effective_date BETWEEN ? AND ?
+    AND ${paidAccess}
+  UNION ALL
+  SELECT NULL,f.effective_date,f.created_at,f.category_name,f.note,f.reason
+  FROM selected s CROSS JOIN free_visits f
+    ON f.family_id=s.family AND f.book_id=s.book AND f.account_id=s.account
+  WHERE f.cancelled_at IS NULL AND f.effective_date BETWEEN ? AND ? AND ${freeAccess}
+  LIMIT 5001
+)
+SELECT s.book, n.* FROM selected s LEFT JOIN notes n ON 1`;
+
+export async function readCutNotes(db:Database,session:string,user:string,family:string,book:string,
+  account:string,from:string,to:string){
+  const {results}=await db.prepare(cutNotesSql).bind(session,Date.now(),family,book,account,user,from,to,from,to)
+    .all<{book:string;entryId:string|null;date:string;recordedAt:number;category:string;note:string;kind:string}>();
+  if(!results.length)return null;
+  if(!results[0].date)return [];
+  return results.map(({book:_book,...row})=>row);
+}
+
+const notebookSql=`${notebookScope}, reception AS (
   SELECT c.id FROM scope s CROSS JOIN ledger_accounts c ON c.family_id=s.family AND c.book_id=s.book
     AND c.id=(SELECT json_extract(accounts,'$[0]') FROM reception_events e
       WHERE e.family_id=s.family AND e.book_id=s.book AND e.action!='confirm' ORDER BY e.seq DESC LIMIT 1)
@@ -37,9 +77,7 @@ scope AS MATERIALIZED (
   CROSS JOIN journal_payments p ON p.family_id=s.family AND p.book_id=s.book AND p.entry_id=j.id
   JOIN ledger_accounts c ON c.family_id=s.family AND c.book_id=s.book AND c.id=p.account_id
   JOIN ledger_accounts k ON k.family_id=s.family AND k.book_id=s.book AND k.id=j.category_account_id
-  WHERE (s.grantId IS NULL OR (j.actor_id=s.userId AND j.cashier_grant_id=s.grantId
-    AND c.id IN (SELECT id FROM allowed) AND k.id IN (SELECT id FROM allowed)
-    AND j.cash_account_id IN (SELECT id FROM allowed)))
+  WHERE ${paidAccess}
     AND (j.reversal_of_entry_id IS NULL OR NOT EXISTS (
       SELECT 1 FROM journal_entries base WHERE base.family_id=s.family AND base.book_id=s.book
         AND base.id=j.reversal_of_entry_id AND base.effective_date=j.effective_date))
@@ -49,8 +87,7 @@ scope AS MATERIALIZED (
     CASE WHEN f.reason='prepaid' THEN 'prepaid' ELSE 'free' END,1,f.note,NULL,0,'[]',f.cancelled_at IS NOT NULL
   FROM scope s CROSS JOIN ledger_accounts c ON c.family_id=s.family AND c.book_id=s.book AND c.kind='cash'
   CROSS JOIN free_visits f ON f.family_id=s.family AND f.book_id=s.book AND f.account_id=c.id AND f.effective_date=?
-  WHERE s.grantId IS NULL OR (f.actor_id=s.userId AND f.created_at>=s.grantStart
-    AND f.account_id IN (SELECT id FROM allowed) AND f.category_id IN (SELECT id FROM allowed))
+  WHERE ${freeAccess}
 ), page AS (
   SELECT * FROM movements WHERE (at,source,id,accountId)<(?,?,?,?)
   ORDER BY at DESC,source DESC,id DESC,accountId DESC LIMIT ${pageSize+1}
