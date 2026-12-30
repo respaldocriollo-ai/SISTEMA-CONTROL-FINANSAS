@@ -894,3 +894,11 @@ Entrega en Git sobre la reforma de créditos de `523f9cf`. Sin publicación ni o
 - Titulares y administradores pueden revisar semanas o fechas, detallar costos de cada servicio, aprobar, pagar parcialmente y registrar anticipos. Los egresos anteriores se vinculan. El siguiente período respeta lo aprobado. Se conserva la estimación mensual.
 - [Guía ilustrada](guia-honorarios.pdf), [guía familiar](guia-familiar.md) y [contrato de liquidaciones](contratos-locales.md). La ayuda del programa incluye cómo encontrar los gráficos por rubro.
 - El recorrido móvil genera PDF y Excel y comprueba el saldo. La prueba D1 local cubre al titular sin asistente con apertura de 25, cobro de 60, anticipo en efectivo de 5, transferencia de 10 y cierre de 80. Datos sintéticos en entornos desechables.
+
+### 2026-12-30 · Piloto publicado · Honorarios y gráficas
+
+- Worker `sistema-control-finansas-piloto`, SHA `4b6a7ab905fceb1fcc3151e6e3da4bc4143518b3`, versión Cloudflare `d73654d6-c321-4857-8deb-350a25a2221c`. Se aplicó solo 0071. D1 al día y nombres de secretos conservados.
+- Se restauraron dos exportaciones privadas con SHA-256. Coinciden las definiciones previstas y las 4.745 filas de las 84 tablas originales. Integridad, monedas y claves foráneas verificadas.
+- Pasaron 460 pruebas, check, smoke:desk, smoke:browser, smoke:fees, check-fees-d1, la actualización de la aplicación, el ensayo de 421 interrupciones y la versión anterior con el nuevo esquema. PDF leído con pdftotext y Excel con openpyxl. Ejemplo sintético con honorario de 23, transferencia de 10 y pendiente de 13.
+- Remoto con SHA exacto, D1 disponible, manifiesto y 126 archivos verificados. La cuenta sintética de caja con contraseña y TOTP consultó cortes de 1, 31, 93 y 366 días. Se comprobó el aislamiento de otra caja y el rechazo de la ruta de liquidación. Sesión revocada. Sin asientos de prueba remotos.
+- PWA en Chromium a 390 px en español y 1024 px en inglés con desconexión simulada, reintento y protección del acceso anónimo. Queda la comprobación física de los usuarios. La liquidación y el pago requieren conexión. Las aprobaciones son definitivas y el egreso se registra en la caja profesional.
