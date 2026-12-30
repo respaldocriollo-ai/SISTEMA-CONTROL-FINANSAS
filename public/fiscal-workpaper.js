@@ -173,11 +173,9 @@ function taxPdfRows(rows,w){
 function taxPdfGroups(rows,w){
   const detail=taxPdfRows(rows,w);
   if(!detail) return null;
-  const header=detail[0],values=detail.slice(1),groups=[];
-  for(let offset=0;offset<values.length;offset+=30){
-    groups.push([...(offset===0?[[w.taxTitle],[w.taxNote]]:[]),header,...values.slice(offset,offset+30)]);
-  }
-  return groups;
+  return [[{kind:"section",cells:[w.taxTitle]},{kind:"note",cells:[w.taxNote]},
+    ...detail.map((cells,i)=>({kind:i===0?"heading":i%2?"plain":"stripe",cells,
+      weights:cells.length===3?[26,15,59]:[26,15,40,19]}))]];
 }
 
 function rows(data,w,documents){
@@ -223,21 +221,23 @@ export function fiscalPdf(data,entity,month,locale,includeSettlement=false){
     groups.push([[w.total,row.currency],[w.books,String(row.bookCount)],[w.count,String(row.invoiceCount)],
       ...fields.map((key,index)=>[w.labels[index],decimalAmount(row[key],row.currency)])]);
   }
-  groups.push([[w.source,String(data.projects.length)],[w.project,w.status,w.currency,...w.labels.slice(0,3)],
+  groups.push([{cells:[w.source,String(data.projects.length)],kind:"section"},{cells:[w.project,w.status,w.currency,...w.labels.slice(0,3)],kind:"heading"},
     ...data.projects.map(row=>[row.bookName,row.archived?w.archived:w.active,row.currency,
       ...fields.slice(0,3).map(key=>decimalAmount(row[key],row.currency))])]);
-  groups.push([[w.docs,String(data.projects.length)],[w.project,w.status,w.currency,w.count,...w.labels.slice(3)],
+  groups.push([{cells:[w.docs,String(data.projects.length)],kind:"section"},{cells:[w.project,w.status,w.currency,w.count,...w.labels.slice(3)],kind:"heading"},
     ...data.projects.map(row=>[row.bookName,row.archived?w.archived:w.active,row.currency,String(row.invoiceCount),
       ...fields.slice(3).map(key=>decimalAmount(row[key],row.currency))])]);
   if(includeSettlement){
-    groups.push([[w.settlementTitle],[w.settlementCaution],[w.total,w.currency,w.settlementType,w.method,w.amount],
+    groups.push([{cells:[w.settlementTitle],kind:"section"},{cells:[w.settlementCaution],kind:"note"},
+      ...[[w.total,w.currency,w.settlementType,w.method,w.amount],
       ...data.totals.flatMap(row=>paymentRows(row,w,w.total)),
-      ...data.projects.flatMap(row=>paymentRows(row,w,row.bookName))]);
+      ...data.projects.flatMap(row=>paymentRows(row,w,row.bookName))].map((cells,i)=>({
+        cells,kind:i===0?"heading":i%2?"plain":"stripe",weights:[18,13,17,36,16]}))]);
   }
   const documentTaxes=taxPdfGroups([...data.totals,...data.projects],w);
   if(documentTaxes) groups.push(...documentTaxes);
   const repeated=header.slice(0,5);
-  return buildTablePdf(w.title,header,{repeat:repeated,groups,lineWidth:78});
+  return buildTablePdf(w.title,header,{repeat:repeated,groups,landscape:true});
 }
 
 const node=(tag,value="")=>Object.assign(document.createElement(tag),{textContent:value});

@@ -10,7 +10,7 @@ export function extendFees(words,{role,kind,es,visible}){
     "En Atenciones por liquidar desmarca lo que dejarás para después. Abre Revisar y ajustar. Confirma el porcentaje, explica los cambios y vincula el gasto o añade el costo manual. Evita repetir la plantilla y el gasto real. Esto no registra otra compra.",
     "Guarda un borrador o una revisión si necesitas verificar el desglose. En Historial y descargas puedes retomarlo. Aprobar liquidación cierra las atenciones seleccionadas y reconoce el saldo pendiente. El dinero todavía no ha salido.",
     "Si entregaste dinero por adelantado, abre Registrar pago o anticipo y elige Anticipo. Para abonar o saldar elige Pago. Escribe la fecha real, importe, método y referencia. Confirma una sola vez. Si el egreso ya está en el diario usa Vincular egreso existente.",
-    "Abre una aprobación en el historial para comprobar fechas y pagos aplicados, y descargar PDF o Excel. Se cubre primero lo aprobado más antiguo. El anticipo sobrante sigue disponible aunque cambie el mes.",
+    "Abre una aprobación en Historial y descargas. El PDF muestra Honorarios del corte, Ya pagado y Falta por pagar. El Excel separa Resumen, Servicios, Costos si los hay y Pagos aplicados. El acumulado de caja abarca todas las fechas. Se cubre primero lo aprobado más antiguo. El anticipo sobrante sigue disponible aunque cambie el mes.",
     "Continúa desde el día siguiente al último período. Para recuperar cobros omitidos vuelve a consultar las fechas anteriores. Las atenciones ya aprobadas no se repiten."
   ]]:["Calculate and check professional fees",[
     "Choose your project, then Analysis → Professional fees. Select the professional’s cash account and month, then choose View. Create any missing categories in the project catalog.",
@@ -22,7 +22,7 @@ export function extendFees(words,{role,kind,es,visible}){
     "Uncheck services to defer. Under Review and adjust, verify the rate and explain changes. Link an existing project expense or add a cost. Avoid duplicating a template cost. This does not create a purchase.",
     "Save drafts or reviews to resume from history. Approve settlement closes selected services and recognizes the balance due without paying it.",
     "Choose Record payment or advance. Select Advance for prepayments or Payment for a partial or full payment. Enter actual date, amount, method and reference. Confirm once. Use Link existing expense for amounts already in the journal.",
-    "Open an approval in History and downloads for applied payments, PDF and Excel. Payments cover the oldest approvals first. Unused advances carry across months.",
+    "Open an approval in History and downloads. The PDF shows Settlement fees, Paid so far and Still due. In Excel, review Summary, Services, Costs if any and Applied payments. Account totals cover all dates. Payments cover the oldest approvals first. Unused advances carry across months.",
     "Continue from the next date or revisit earlier periods for missed receipts. Approved services are excluded."
   ]];
 }

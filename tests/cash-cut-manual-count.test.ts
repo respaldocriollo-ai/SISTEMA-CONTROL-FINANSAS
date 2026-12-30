@@ -12,7 +12,8 @@ test("manual attendance totals distinguish no count, explicit zero and partial s
     for(const [dates,expected] of [[new Set([first]),label+" | "+missing],[new Set([second]),label+" | 0"],
         [undefined,partial+" | 0"]] as const){
       for(const file of [buildCashCutFile(report,lang,"pdf",dates),buildCashCutShareFile(report,lang,dates)]){
-        assert.ok((await file.text()).includes(Buffer.from(expected,"latin1").toString("hex")),expected);
+        const fields=[...(await file.text()).matchAll(/<([0-9a-f]+)> Tj/g)].map(m=>Buffer.from(m[1],"hex").toString("latin1"));
+        assert.ok(fields.join(" | ").includes(expected),expected);
       }
       const workbook=await buildCashCutFile(report,lang,"xlsx",dates).text();
       assert.ok(workbook.includes(expected.split(" | ")[0]));

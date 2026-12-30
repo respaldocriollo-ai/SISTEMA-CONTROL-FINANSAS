@@ -61,17 +61,20 @@ test("XLSX report is a valid package with exact monetary cells and escaped text"
   assert.match(sheet, /<c r="B5" s="2"><v>1234\.56<\/v><\/c>/);
   assert.match(sheet, /<c r="D10" s="2"><v>234\.50<\/v><\/c>/);
   assert.match(sheet, /<c r="A9" s="1"/);
-  assert.match(sheet, /<c r="A12" s="1"[^>]*t="inlineStr"/);
+  assert.match(sheet, /<c r="A12" s="\d+"[^>]*t="inlineStr"/);
   assert.match(sheet, /<c r="A14" s="0" t="inlineStr"><is><t xml:space="preserve">2026-01-29<\/t>/);
   assert.match(sheet, /<c r="D14" s="2"><v>234\.50<\/v><\/c>/);
+  assert.match(sheet, /<mergeCell ref="A12:G12"/);
   assert.match(sheet, /Compra de prueba/);
   assert.match(sheet, /Tarjeta: 234\.50 USD/);
   assert.doesNotMatch(sheet, /<f>/);
   const reversal = buildXlsx({ ...sample(), transactions: [{ ...sample().transactions[0], isReversal: true,
     signedMinor: "-23450", reversalReason: "Duplicado",
     payments: [{ method: "card", amountMinor: "23450", signedMinor: "-23450" }] }] }, words);
-  const reversedSheet = (await readStoredZip(reversal)).get("xl/worksheets/sheet1.xml")!;
-  assert.match(reversedSheet, /<c r="D14" s="2"><v>-234\.50<\/v><\/c>/);
+  const reversalFiles=await readStoredZip(reversal);
+  const reversedSheet = reversalFiles.get("xl/worksheets/sheet1.xml")!;
+  assert.match(reversalFiles.get("xl/styles.xml")!,/FFA22D3E/);
+  assert.match(reversedSheet, /<c r="D14" s="\d+"><v>-234\.50<\/v><\/c>/);
   assert.match(reversedSheet, /Reverso de Egreso/);
   assert.match(reversedSheet, /Tarjeta: -234\.50 USD/);
   const imported = { ...sample(), transactions: [{ ...sample().transactions[0], importBatchId: "batch-123", importRowNumber: 2 }] };
@@ -147,4 +150,59 @@ test("supplier totals use immutable IDs, preserve names and generate a filterabl
   assert.match(sheet,/<autoFilter ref="A1:E4"/);
   assert.match(sheet,/<c r="D2" s="2"><v>5.50<\/v>/);
   assert.ok((await buildPdf({...base,transactions},labels).text()).includes(Buffer.from(labels.supplierTitle).toString("hex")));
+});
+
+const {feeDocument}=await import("../public/fee-document.js" as string);
+function fees(count=1){
+  const items=Array.from({length:count},(_,i)=>({id:"fee-"+i,day:"2026-12-01",name:"Servicio "+i,gross:"6000",base:"4600",fee:"2300",
+    bps:5000,reason:"Consulta y procedimiento",costs:[{label:"=2+2",amount:"1400"}]}));
+  return {account:{name:"Caja de prueba"},currency:"USD",t:(es:string)=>es,titles:{approve:"Aprobada",pay:"Pago",draft:"Borrador"},
+    methods:{transfer:"Transferencia"},state:{earned:String(2300*count),paid:"1000"},event:{action:"approve",amount:String(2300*count),
+      from:"2026-12-01",to:"2026-12-07",actor:"PRIVATE_USER",note:"PRIVATE_NOTE",items,active:items.map(({id})=>({id})),
+      payments:[{day:"2026-12-07",amount:"1000",action:"pay",paymentId:"test-1234",method:"transfer"}]}};
+}
+const pdfPages=async(blob:Blob)=>[...(await blob.text()).matchAll(/\nstream\n([\s\S]+?)\nendstream/g)].map(match=>
+  [...match[1].matchAll(/<([0-9a-f]+)> Tj/g)].map(m=>Buffer.from(m[1],"hex").toString("latin1")));
+
+test("fee workbook separates summary, service, cost and payment and keeps amounts numeric",async()=>{
+  const files=await readStoredZip(feeDocument("xlsx",fees()));
+  const names=[...files.get("xl/workbook.xml")!.matchAll(/<sheet name="([^"]+)"/g)].map(s=>s[1]);
+  assert.deepEqual(names,["Resumen","Servicios","Costos","Pagos aplicados"]);
+  assert.equal(files.get("xl/workbook.xml")!.match(/\$1:\$1,.*?\$A:\$A/g)?.length,3);
+  const get=(n:number)=>files.get("xl/worksheets/sheet"+n+".xml")!;
+  assert.match(get(1),/Falta por pagar.*<v>13\.00<\/v>/);
+  assert.match(get(1),/mergeCell ref="A1:B1"/);
+  assert.match(get(2),/<v>60.00<\/v>.*<v>14.00<\/v>.*<v>46.00<\/v>.*50%.*<v>23.00<\/v>/);
+  assert.match(get(3),/=2\+2.*<v>14.00<\/v>/);
+  assert.match(get(4),/Transferencia.*<v>10.00<\/v>/);
+  for(const i of [2,3,4])assert.match(get(i),/state="frozen".*<autoFilter ref=/);
+  assert.doesNotMatch([...files.values()].join(""),/PRIVATE_|<f>/);
+  assert.match(files.get("xl/styles.xml")!,/FF13334A.*FFFFEFCE/);
+});
+
+test("fee PDF repeats the service heading and keeps every cost with its service across pages",async()=>{
+  const doc=feeDocument("pdf",fees(100));
+  const pages=await pdfPages(doc);
+  assert.ok(pages.length>2);
+  const seen=[];
+  for(const fields of pages){
+    const rows=fields.filter(s=>/^Servicio \d+$/.test(s));
+    if(rows.length)assert.ok(fields.includes("Honorarios")&&fields.includes("Servicio"));
+    assert.equal(rows.length,fields.filter(s=>s==="=2+2").length);
+    assert.ok(fields.includes("Caja de prueba"));
+    seen.push(...rows);
+  }
+  assert.deepEqual(seen,Array.from({length:100},(_,i)=>"Servicio "+i));
+  assert.doesNotMatch(pages.flat().join(" "),/PRIVATE_/);
+  assert.match(await doc.text(),/Helvetica-Bold/);
+});
+
+test("draft and excluded service never show a false outstanding fee",async()=>{
+  const sample=fees(2);
+  sample.event.active.pop();
+  const fields=(await pdfPages(feeDocument("pdf",sample))).flat();
+  assert.ok(fields.includes("13.00 USD")&&fields.includes("Excluida del total vigente"));
+  sample.event.action="draft";
+  const draft=(await pdfPages(feeDocument("pdf",sample))).flat();
+  assert.ok(draft.includes("Borrador")&&!draft.includes("Falta por pagar"));
 });

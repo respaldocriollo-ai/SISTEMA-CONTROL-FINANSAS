@@ -145,7 +145,7 @@ test("cash-cut workbook includes all February days or only the chosen dates", as
   assert.match(full, /finance-1/);
   assert.match(full, /-6\.00/);
   assert.match(full, /state="frozen"/);
-  assert.match(full, /<c r="B2"><v>0<\/v><\/c>/);
+  assert.match(full, /<c r="B2" s="\d+"><v>0<\/v><\/c>/);
   assert.match(full, /Fecha futura/);
   const pdf = await buildCashCutFile(report, "es", "pdf").text();
   assert.ok(pdf.includes(Buffer.from("Detalle de atenciones pagadas").toString("hex")));

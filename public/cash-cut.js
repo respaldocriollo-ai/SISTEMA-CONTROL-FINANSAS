@@ -42,7 +42,7 @@ const strings = {
     reviewing: "Revisando jornada",
     itemizedCount: "Atenciones con pago detallado", attendanceDetails: "Detalle de atenciones pagadas",
     visitRef: "Referencia de operación", visitAmount: "Importe neto", visitState: "Estado", reversed: "Reversado",
-    discarded:"Descartada · pago conservado", deferred:"Reprogramada · pago conservado", visitActive: "Vigente", visitReversal: "Reverso de atención", originalRef: "Atención original",
+    discarded:"Descartada · pago conservado", deferred:"Reprogramada · pago conservado", visitActive: "Vigente", visitReversal: "Reverso de atención", originalRef: "Operación original",
     visitKind: "Tipo", visitRecorded: "Registrado (UTC)", methodsLabel: "Pagos", sheetAttendances: "Atenciones",
     sheetCashDetails: "Atenciones y finanzas",
     paymentCash: "Efectivo", paymentTransfer: "Transferencia", paymentDeposit: "Depósito bancario",
@@ -92,7 +92,7 @@ const strings = {
     reviewing: "Reviewing day",
     itemizedCount: "Visits with itemized payments", attendanceDetails: "Paid visit details",
     visitRef: "Transaction reference", visitAmount: "Net amount", visitState: "State", reversed: "Reversed",
-    discarded:"Dismissed · payment retained", deferred:"Rescheduled · payment retained", visitActive: "Active", visitReversal: "Visit reversal", originalRef: "Original visit",
+    discarded:"Dismissed · payment retained", deferred:"Rescheduled · payment retained", visitActive: "Active", visitReversal: "Visit reversal", originalRef: "Original transaction",
     visitKind: "Type", visitRecorded: "Recorded (UTC)", methodsLabel: "Payments", sheetAttendances: "Visits",
     sheetCashDetails: "Visits and finance",
     paymentCash: "Cash", paymentTransfer: "Transfer", paymentDeposit: "Bank deposit",
@@ -336,12 +336,14 @@ export function buildCashCutFile(report, language, format, selectedDates) {
       const payments = (visit.payments ?? []).map(payment => paymentName(payment.method, words) + ": " +
         amount(payment.signedMinor ?? payment.amountMinor, visit.currency) + " " + visit.currency).join("; ");
       groups.push([
-        [visit.date, visit.isReversal ? words.visitReversal : words.attentions,
-          words.visitRef + ": " + visit.id, visit.isReversal ? words.originalRef + ": " + visit.originalId : ""],
-        [words.visitAmount + ": " + amount(visit.signedMinor, visit.currency) + " " + visit.currency],
-        [words.methodsLabel, payments],
-        [words.visitState + ": " + (visit.isReversal || visit.isReversed ? words.reversed : visit.isDiscarded ? words.discarded : visit.isDeferred ? words.deferred : words.visitActive),
-          words.visitRecorded + ": " + new Date(visit.recordedAt).toISOString()],
+        {kind:"group",weights:[18,24,58],cells:[visit.date, visit.isReversal ? words.visitReversal : words.attentions,
+          words.visitRef + ": " + visit.id]},
+        ...(visit.isReversal ? [[words.originalRef,visit.originalId]] : []),
+        {kind:"plain",weights:[30,25,45],cells:[
+          words.visitAmount + ": " + amount(visit.signedMinor, visit.currency) + " " + visit.currency,
+          words.visitState + ": " + (visit.isReversal || visit.isReversed ? words.reversed : visit.isDiscarded ? words.discarded : visit.isDeferred ? words.deferred : words.visitActive),
+          words.visitRecorded + ": " + new Date(visit.recordedAt).toISOString()]},
+        [words.methodsLabel,payments],
       ]);
     }
   }
@@ -349,8 +351,8 @@ export function buildCashCutFile(report, language, format, selectedDates) {
     groups.push([[words.financeDetails + " (" + financeMovements.length + ")"]]);
     for (const movement of financeMovements) {
       groups.push([
-        [movement.date, financeOperation(movement.operation, words), words.visitRef + ": " + movement.id,
-          movement.isReversal ? words.originalRef + ": " + movement.originalId : ""],
+        {kind:"group",weights:[18,24,58],cells:[movement.date, financeOperation(movement.operation, words), words.visitRef + ": " + movement.id]},
+        ...(movement.isReversal ? [[words.originalRef,movement.originalId]] : []),
         [words.financeAmount + ": " + amount(movement.signedMinor, movement.currency) + " " + movement.currency,
           words.methodsLabel + ": " + paymentName(movement.method, words)],
         [words.visitState + ": " + (movement.isReversal || movement.isReversed ? words.financeReversed : words.financeActive),
@@ -358,7 +360,9 @@ export function buildCashCutFile(report, language, format, selectedDates) {
       ]);
     }
   }
-  return buildTablePdf(words.title, rows, { repeat: metadata(report, days, words).slice(0, 3), groups });
+  const intro=rows.map(cells=>cells[0]===words.flowTotals?{cells,kind:"section"}:
+    cells[0]===words.separate?{cells,kind:"note"}:cells);
+  return buildTablePdf(words.title,intro,{repeat:metadata(report,days,words).slice(0,3),groups});
 }
 
 // A share copy contains only the selected account's visit counts, tender details
@@ -383,24 +387,24 @@ export function buildCashCutShareFile(report, language, selectedDates) {
   ];
   if (days.some(hasExceptions)) rows.push([words.separate]);
   if (!attendances.length) rows.push([words.shareNoDetails]);
-  const groups = days.map(day => {
+  const groups = days.flatMap(day => {
     const visits = visitsByDate.get(day.date) ?? [];
     const group = [[day.date, (hasExceptions(day) ? words.manual : words.attentions) + ": " + (day.attentions ?? words.missingAttention),
       words.itemizedCount + ": " + day.itemizedAttentions]];
     group.push(...visitBreakdown(day, words));
-    if (!visits.length) return group;
+    const sections=[group];
     let visitNumber = 0, reversalNumber = 0;
     for (const visit of visits) {
       const payments = (visit.payments ?? []).map(payment => paymentName(payment.method, words) + ": " +
         amount(payment.signedMinor ?? payment.amountMinor, visit.currency) + " " + visit.currency).join("; ");
-      group.push(
+      sections.push([
         [visit.isReversal ? words.visitReversal + " " + (++reversalNumber) : words.shareVisit + " " + (++visitNumber), visit.date],
         [words.visitAmount + ": " + amount(visit.signedMinor, visit.currency) + " " + visit.currency],
         [words.methodsLabel + ": " + payments],
         [words.visitState + ": " + (visit.isReversal || visit.isReversed ? words.reversed : visit.isDiscarded ? words.discarded : visit.isDeferred ? words.deferred : words.visitActive)],
-      );
+      ]);
     }
-    return group;
+    return sections;
   });
   return buildTablePdf(words.shareTitle, rows, { repeat: rows.slice(0, selectedDates ? 3 : 2), groups });
 }

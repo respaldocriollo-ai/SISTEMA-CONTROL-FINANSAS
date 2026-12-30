@@ -70,15 +70,25 @@ export function closureFile(closure,book,language,format,kind=scope(closure,book
   // Only server UUIDs are suitable for sharing, never arbitrary legacy identifiers.
   if(typeof closure.id==="string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(closure.id))
     rows.push([w.reference,closure.id]);
+  rows.push([language==="es"?"Cuadre del efectivo":"Cash reconciliation"]);
   for(const key of [...cash,...methods]){
+    if(key===methods[0])rows.push([language==="es"?"Otros medios de pago":"Other payment methods"]);
     if(key==="internalCashNetMinor" && kind!=="account") continue;
     rows.push([w[key],{decimal:decimalAmount(closure[key],book.currency)}]);
   }
+  rows.push([language==="es"?"Comprobaciones":"Checks"]);
   rows.push([w.missing,String(closure.unspecifiedCount)],[w.later,String(closure.laterEntries)]);
   if(!closure.isComplete) rows.push([w.warning,w.incomplete]);
   if(closure.laterEntries) rows.push([w.warning,w.changed]);
-  return format==="pdf"?buildTablePdf(title,rows.slice(1),{lineWidth:75}):
-    buildTableXlsx(rows,{name:title,columns:2,widths:[44,68],freeze:true,decimalPlaces:digits});
+  const keys=[w.expectedCashMinor,w.countedCashMinor,w.differenceMinor];
+  const metrics=keys.map((k,i)=>[k,rows.find(r=>r[0]===k)[1].decimal,i===2&&expected!==counted?"due":i?"total":"plain"]);
+  const highlight=([k])=>k===w.warning||k===w.differenceMinor&&expected!==counted;
+  return format==="pdf"?buildTablePdf(title,rows.slice(1).map((cells,i)=>({
+    cells,kind:cells.length===1?"section":highlight(cells)?"due":keys.includes(cells[0])?"total":i%2?"stripe":"plain",
+    weights:cells.length===1?[1]:[48,52]
+  })),{metrics,badge:book.currency}):
+    buildTableXlsx(rows,{name:title,columns:2,widths:[45,52],headers:[1],decimalPlaces:digits,
+      emphasis:rows.flatMap((r,i)=>highlight(r)?[i+1]:[]),totals:rows.flatMap(([k],i)=>keys.includes(k)?[i+1]:[])});
 }
 
 export function closureActions(closure,book,language,kind=scope(closure,book)){

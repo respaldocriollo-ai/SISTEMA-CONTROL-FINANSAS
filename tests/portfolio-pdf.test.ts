@@ -11,6 +11,9 @@ async function pages(blob:Blob){
   assert.equal(blob.type,"application/pdf");
   const raw=await blob.text();
   assert.ok(raw.startsWith("%PDF-1.4"));
+  const positions=[...raw.matchAll(/(-?[\d.]+) (-?[\d.]+) Td </g)];
+  assert.ok(positions.length>0);
+  for(const [,x,y] of positions)assert.ok(+x>=32&&+x<564&&+y>=18&&+y<=830, "text within A4 margins");
   return [...raw.matchAll(/\nstream\n([\s\S]+?)\nendstream/g)].map(m=>
     [...m[1].matchAll(/<([a-f0-9]*)> Tj/g)].map(line=>Buffer.from(line[1],"hex").toString("latin1")).join("\n"));
 }
@@ -19,8 +22,8 @@ test("bilingual invoice PDF distinguishes overdue from refunds and excludes priv
     const [text]=await pages(portfolioPdf(sample,scope,lang));
     for(const field of ["00123","Local Ñ","Tienda","2024-02-29","0001","0002","USD"])assert.ok(text.includes(field));
     assert.doesNotMatch(text,/private/);
-    assert.match(text,lang==="es"?/De los cuales vencidos \| 75,00/:/Of which overdue \| 75.00/);
-    assert.match(text,lang==="es"?/Por devolver \| 3,00/:/Refund due \| 3.00/);
+    assert.match(text,lang==="es"?/De los cuales vencidos\n75,00/:/Of which overdue\n75.00/);
+    assert.match(text,lang==="es"?/Por devolver\n3,00/:/Refund due\n3.00/);
     assert.match(text,lang==="es"?/conciliación bancaria/:/bank reconciliation/);
   }
 });
@@ -32,7 +35,7 @@ test("every page retains cutoff, filter and currency, every document appears onc
   assert.ok(docs.length>1);
   for(const text of docs){
     for(const key of ["Overdue","CLF","2024-02-29","00123","0.7500"])assert.ok(text.includes(key));
-    assert.ok(text.split("\n").length<=45);
+    assert.ok(text.match(/INV-\d+/g)?.length);
   }
   assert.deepEqual(docs.join("\n").match(/INV-\d+/g),invoices.map(i=>i.number));
   assert.throws(()=>portfolioPdf({...many,invoices:invoices.slice(0,25)},zone,"en"));

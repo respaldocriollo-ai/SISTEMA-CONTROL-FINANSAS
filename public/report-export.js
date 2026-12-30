@@ -105,91 +105,137 @@ function transactionNotes(transaction, words) {
     transaction.isReversed && words.reversed].filter(Boolean).join(" · ");
 }
 
-function transactionPdfLines(transaction, report, words) {
-  return [
-    ...wrap(transaction.effectiveDate + " · " + transactionType(transaction, words) + " · " + transaction.categoryName)
-      .map(text => ({ text, size: 10 })),
-    ...wrap(words.reportAmount + ": " + report.currency + " " + decimalAmount(transaction.signedMinor, report.currency))
-      .map(text => ({ text, size: 9 })),
-    ...wrap(words.reportPayment + ": " + (transactionPayments(transaction, report, words) || words.reportUnspecified))
-      .map(text => ({ text, size: 9 })),
-    ...wrap(words.reportNotes + ": " + (transactionNotes(transaction, words) || "—"))
-      .map(text => ({ text, size: 9 })),
-    ...wrap(words.reportRecorded + ": " + transaction.createdAt).map(text => ({ text, size: 9 })),
-    { text: "", size: 6 },
+const palette = {
+  navy:"13334A", ink:"183448", teal:"09685F", light:"E2F3EE", pale:"F1F6F9",
+  muted:"435D70", rule:"D7E3E9", paper:"FFFFFF", amber:"FFEFCE", brown:"804609", red:"A22D3E"
+};
+const cashCell=(minor,currency)=>({decimal:decimalAmount(minor,currency)});
+const intCell=value=>{
+  if(!Number.isSafeInteger(Number(value))||Number(value)<0)throw Error("Invalid report count");
+  return {decimal:String(value)};
+};
+
+function spreadsheet(report, w) {
+  const money=value=>cashCell(value,report.currency);
+  const rows=[
+    [w.reportTitle],[w.reportBook,report.bookName??""],[w.reportPeriod,report.from+" — "+report.to],
+    [w.reportCurrency,report.currency],[w.reportTotalIncome,money(report.incomeMinor)],
+    [w.reportTotalExpense,money(report.expenseMinor)],[w.reportTotalNet,money(report.netMinor)],[],
+    [w.reportCategory,w.reportType,w.reportIncome,w.reportExpense,w.reportNet,w.reportCount,w.reportCurrency],
+    ...report.categories.map(c=>[c.name,c.kind==="income"?w.reportKindIncome:w.reportKindExpense,
+      money(c.incomeMinor),money(c.expenseMinor),money(c.netMinor),intCell(c.entryCount),report.currency]),
+    [],[w.reportDetail],[w.reportDate,w.reportMovementType,w.reportCategory,w.reportAmount,w.reportPayment,w.reportNotes,w.reportRecorded],
+    ...(report.transactions??[]).map(tx=>[tx.effectiveDate,transactionType(tx,w),tx.categoryName,money(tx.signedMinor),
+      transactionPayments(tx,report,w),transactionNotes(tx,w),tx.createdAt])
   ];
+  const detail=11+report.categories.length;
+  const sheets=[{name:"Finanzas",rows,widths:[30,32,28,19,30,42,27],headers:[1,9,detail,detail+1],
+    bands:[1,detail],pairs:[2,3,4,5,6,7],totals:[7]}];
+  const suppliers=supplierTotals(report.transactions??[],w.missingSupplier);
+  if(suppliers.length)sheets.push({name:w.supplierTitle,freeze:true,widths:[38,20,20,24,16],
+    rows:[[w.supplierLabel,w.purchases,w.refunds,w.reportNet,w.reportCurrency],
+      ...suppliers.map(s=>[s.name,intCell(s.purchases),intCell(s.reversals),money(s.netMinor),report.currency])]});
+  return buildWorkbook(sheets,currencyDigits(report.currency));
 }
 
-function spreadsheet(report, words) {
-  const textCell = (row, column, value, style = 0) => `<c r="${columnName(column)}${row}" s="${style}" t="inlineStr"><is><t xml:space="preserve">${xml(value)}</t></is></c>`;
-  const amountCell = (row, column, value) => `<c r="${columnName(column)}${row}" s="2"><v>${decimalAmount(value, report.currency)}</v></c>`;
-  const integerCell = (row, column, value) => {
-    const number = Number(value);
-    if (!Number.isSafeInteger(number) || number < 0) throw new Error("Invalid report count");
-    return `<c r="${columnName(column)}${row}"><v>${number}</v></c>`;
-  };
-  const detailTitleRow = 11 + report.categories.length;
-  const detailHeaderRow = detailTitleRow + 1;
-  const detailRows = report.transactions ?? [];
-  const rows = [
-    [textCell(1, 1, words.reportTitle, 1)],
-    [textCell(2, 1, words.reportBook, 3), textCell(2, 2, report.bookName ?? "")],
-    [textCell(3, 1, words.reportPeriod, 3), textCell(3, 2, report.from + " — " + report.to)],
-    [textCell(4, 1, words.reportCurrency, 3), textCell(4, 2, report.currency)],
-    [textCell(5, 1, words.reportTotalIncome, 3), amountCell(5, 2, report.incomeMinor)],
-    [textCell(6, 1, words.reportTotalExpense, 3), amountCell(6, 2, report.expenseMinor)],
-    [textCell(7, 1, words.reportTotalNet, 3), amountCell(7, 2, report.netMinor)],
-    [],
-    [words.reportCategory, words.reportType, words.reportIncome, words.reportExpense, words.reportNet, words.reportCount, words.reportCurrency]
-      .map((value, index) => textCell(9, index + 1, value, 1)),
-    ...report.categories.map((category, index) => {
-      const row = index + 10;
-      return [
-        textCell(row, 1, category.name), textCell(row, 2, category.kind === "income" ? words.reportKindIncome : words.reportKindExpense),
-        amountCell(row, 3, category.incomeMinor), amountCell(row, 4, category.expenseMinor),
-        amountCell(row, 5, category.netMinor), integerCell(row, 6, category.entryCount), textCell(row, 7, report.currency),
-      ];
-    }),
-    [],
-    [textCell(detailTitleRow, 1, words.reportDetail, 1)],
-    [words.reportDate, words.reportMovementType, words.reportCategory, words.reportAmount, words.reportPayment,
-      words.reportNotes, words.reportRecorded].map((value, index) => textCell(detailHeaderRow, index + 1, value, 1)),
-    ...detailRows.map((transaction, index) => {
-      const row = detailHeaderRow + index + 1;
-      return [textCell(row, 1, transaction.effectiveDate), textCell(row, 2, transactionType(transaction, words)),
-        textCell(row, 3, transaction.categoryName), amountCell(row, 4, transaction.signedMinor),
-        textCell(row, 5, transactionPayments(transaction, report, words)), textCell(row, 6, transactionNotes(transaction, words)),
-        textCell(row, 7, transaction.createdAt)];
-    }),
-  ].map((cells, index) => `<row r="${index + 1}">${cells.join("")}</row>`).join("");
-  const columns = `<col min="1" max="1" width="20" customWidth="1"/><col min="2" max="2" width="22" customWidth="1"/><col min="3" max="3" width="34" customWidth="1"/><col min="4" max="4" width="16" customWidth="1"/><col min="5" max="5" width="38" customWidth="1"/><col min="6" max="6" width="55" customWidth="1"/><col min="7" max="7" width="26" customWidth="1"/>`;
-  const suppliers = supplierTotals(detailRows,words.missingSupplier);
-  const extra = [];
-  if (suppliers.length) {
-    const data = [
-      [words.supplierLabel,words.purchases,words.refunds,words.reportNet,words.reportCurrency]
-        .map((label,i)=>textCell(1,i+1,label,1)),
-      ...suppliers.map((item,i)=>[textCell(i+2,1,item.name),integerCell(i+2,2,item.purchases),
-        integerCell(i+2,3,item.reversals),amountCell(i+2,4,item.netMinor),textCell(i+2,5,report.currency)]),
-    ];
-    extra.push({name:words.supplierTitle,columns,freeze:true,filter:"A1:E"+data.length,
-      rows:data.map((cells,i)=>'<row r="'+(i+1)+'">'+cells.join("")+'</row>').join("")});
+// One style registry per document. Integer counts and each currency keep their own precision.
+function excelStyles(digits) {
+  const fonts=[],fills=["none","gray125"],formats=[],styles=[];
+  function register(list,value){
+    const i=list.indexOf(value);
+    return i<0?list.push(value)-1:i;
   }
-  return spreadsheetFile(rows, columns, report.currency, extra);
+  const themes={
+    plain:["ink","paper"],stripe:["ink","pale"],label:["teal","light",true],
+    title:["paper","navy",true,17],heading:["paper","teal",true,12],
+    section:["paper","teal",true,12],total:["teal","light",true,12],
+    due:["brown","amber",true,13],sub:["muted","pale",false,11]
+  };
+  function style(kind,precision=null,negative=false){
+    const [color,bg,bold,size=12]=themes[kind];
+    const font=register(fonts,`<font>${bold?"<b/>":""}<sz val="${size}"/><color rgb="FF${palette[negative&&color!=="paper"?"red":color]}"/><name val="Calibri"/><family val="2"/></font>`);
+    const fill=register(fills,bg);
+    const numeric=precision!==null;
+    const fmt=numeric?164+register(formats,"#,##0"+(precision?"."+"0".repeat(precision):"")):0;
+    return register(styles,`<xf numFmtId="${fmt}" fontId="${font}" fillId="${fill}" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyNumberFormat="1" applyAlignment="1"><alignment vertical="center" horizontal="${numeric?"right":"left"}" indent="1" ${numeric?'shrinkToFit="1"':'wrapText="1"'}/></xf>`);
+  }
+  style("plain");style("heading");style("plain",digits);style("label");
+  function xmlStyles(){
+    const part=(name,values)=>`<${name} count="${values.length}">${values.join("")}</${name}>`;
+    return '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'+
+      part("numFmts",formats.map((fmt,i)=>`<numFmt numFmtId="${164+i}" formatCode="${fmt}"/>`))+
+      part("fonts",fonts)+part("fills",fills.map((v,i)=>i<2?`<fill><patternFill patternType="${v}"/></fill>`:
+        `<fill><patternFill patternType="solid"><fgColor rgb="FF${palette[v]}"/><bgColor indexed="64"/></patternFill></fill>`))+
+      `<borders count="2"><border/><border><left/><right/><top/><bottom style="thin"><color rgb="FF${palette.rule}"/></bottom><diagonal/></border></borders>`+
+      '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'+
+      part("cellXfs",styles)+'<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  }
+  return {style,xmlStyles};
 }
 
-function spreadsheetFile(rows, columns, currency, extraSheets = [], firstSheet = {}) {
-  const sheets = [{ name: "Finanzas", rows, columns, ...firstSheet }, ...extraSheets];
-  const xmlHeader = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
-  const spreadsheetNs = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-  const packageNs = "http://schemas.openxmlformats.org/package/2006/relationships";
-  const relationsNs = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-  const views = '<sheetViews><sheetView workbookViewId="0"><pane xSplit="1" ySplit="1" topLeftCell="B2" activePane="bottomRight" state="frozen"/></sheetView></sheetViews>';
-  const paths = sheets.map((_, index) => `worksheets/sheet${index + 1}.xml`);
-  const files = sheets.map((sheet, index) => [`xl/${paths[index]}`, `${xmlHeader}<worksheet xmlns="${spreadsheetNs}">${sheet.freeze ? views : ""}<cols>${sheet.columns}</cols><sheetData>${sheet.rows}</sheetData>${sheet.filter ? `<autoFilter ref="${sheet.filter}"/>` : ""}</worksheet>`]);
+function excelSheet(spec,registry){
+  const {rows,freeze=false,headers=[],pairs=[],bands=[],totals=[],sections=[],emphasis=[],notes=[]}=spec;
+  const count=rows.reduce((n,r)=>Math.max(n,r.length),spec.columns||1);
+  const widths=Array.from({length:count},(_,i)=>Math.max(14,spec.widths?.[i]??24));
+  const merges=[];
+  const lines=rows.map((cells,i)=>{
+    const row=i+1,head=headers.includes(row)||freeze&&row===1;
+    const band=bands.includes(row)||row===1&&cells.length===1;
+    const pair=pairs.includes(row)||spec.summary&&cells.length===2;
+    const total=totals.includes(row),due=emphasis.includes(row);
+    const section=sections.includes(row)||!band&&cells.length===1;
+    const base=due?"due":total?"total":band?"title":head?"heading":notes.includes(row)?"sub":section?"section":row%2?"stripe":"plain";
+    let height=band?39:head?34:due?36:total||section?31:26;
+    if(!cells.length)return `<row r="${row}" ht="10" customHeight="1"/>`;
+    const content=cells.map((value,j)=>{
+      const start=columnName(j+1)+row;
+      const end=(pair&&j===1||cells.length===1)?count:j+1;
+      if(end>j+1)merges.push(start+":"+columnName(end)+row);
+      const val=value?.decimal;
+      const numeric=typeof val==="string"&&/^-?\d+(?:\.\d+)?$/.test(val)&&
+        val.replace(/[^0-9]/g,"").replace(/^0+/,"").replace(/0+$/,"").length<=15;
+      const kind=pair&&!total&&!due&&!section?(j===0?"label":"plain"):base;
+      const precision=numeric?(spec.decimalPlaces??(val.split(".")[1]?.length||0)):null;
+      const id=registry.style(kind,precision,numeric&&Number(val)<0);
+      if(numeric)return `<c r="${start}" s="${id}"><v>${val}</v></c>`;
+      const text=String(val??value??"");
+      const width=widths.slice(j,end).reduce((a,b)=>a+b,0);
+      const capacity=Math.max(3,Math.floor((width-(head&&freeze?6:3))*(band ? .52 : head ? .73 : .85)));
+      const n=wrap(text,capacity).length;
+      height=Math.min(408,Math.max(height,n*(band?24:head?19:18)+10));
+      return `<c r="${start}" s="${id}" t="inlineStr"><is><t xml:space="preserve">${xml(text)}</t></is></c>`;
+    }).join("");
+    return `<row r="${row}" ht="${height}" customHeight="1">${content}</row>`;
+  }).join("");
+  const columns=widths.map((n,i)=>`<col min="${i+1}" max="${i+1}" width="${n}" customWidth="1"/>`).join("");
+  const filter=freeze&&rows.length>1?`<autoFilter ref="A1:${columnName(count)}${rows.length}"/>`:"";
+  const merged=merges.length?`<mergeCells count="${merges.length}">${merges.map(ref=>`<mergeCell ref="${ref}"/>`).join("")}</mergeCells>`:"";
+  const pane=freeze?'<pane xSplit="1" ySplit="1" topLeftCell="B2" activePane="bottomRight" state="frozen"/>':"";
+  const wide=widths.reduce((a,b)=>a+b,0)>115;
+  return `<sheetPr><tabColor rgb="FF${freeze?palette.teal:palette.navy}"/><pageSetUpPr fitToPage="1"/></sheetPr>`+
+    `<sheetViews><sheetView showGridLines="0" workbookViewId="0">${pane}</sheetView></sheetViews><cols>${columns}</cols><sheetData>${lines}</sheetData>${filter}${merged}`+
+    `<printOptions horizontalCentered="1"/><pageMargins left="0.35" right="0.35" top="0.6" bottom="0.55" header="0.25" footer="0.25"/>`+
+    `<pageSetup paperSize="9" orientation="${wide?"landscape":"portrait"}" fitToWidth="${Math.max(1,Math.ceil(widths.reduce((a,b)=>a+b,0)/245))}" fitToHeight="0"/>`+
+    '<headerFooter><oddHeader>&amp;L&amp;BFINANSAS&amp;R&amp;A</oddHeader><oddFooter>&amp;R&amp;P / &amp;N</oddFooter></headerFooter>';
+}
+
+export function buildWorkbook(sheets,digits=2){
+  const registry=excelStyles(digits);
+  const xmlHeader='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const spreadsheetNs="http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+  const packageNs="http://schemas.openxmlformats.org/package/2006/relationships";
+  const relationsNs="http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  const paths=sheets.map((_,i)=>"worksheets/sheet"+(i+1)+".xml");
+  const files=sheets.map((s,i)=>["xl/"+paths[i],xmlHeader+`<worksheet xmlns="${spreadsheetNs}">${excelSheet(s,registry)}</worksheet>`]);
+  const printTitles=sheets.map((s,i)=>{
+    if(!s.freeze)return "";
+    const sheet="'"+xml(s.name.replaceAll("'","''"))+"'!";
+    // Preserve the date or reference even when the printed table spans several pages horizontally.
+    return `<definedName name="_xlnm.Print_Titles" localSheetId="${i}">${sheet}$1:$1,${sheet}$A:$A</definedName>`;
+  }).join("");
   const sheetList = sheets.map((sheet, index) =>
     `<sheet name="${xml(sheet.name)}" sheetId="${index + 1}" r:id="rId${index + 1}"/>`).join("");
-  const workbook = `${xmlHeader}<workbook xmlns="${spreadsheetNs}" xmlns:r="${relationsNs}"><sheets>${sheetList}</sheets></workbook>`;
+  const workbook = `${xmlHeader}<workbook xmlns="${spreadsheetNs}" xmlns:r="${relationsNs}"><sheets>${sheetList}</sheets><definedNames>${printTitles}</definedNames></workbook>`;
   const sheetTypes = paths.map(path =>
     `<Override PartName="/xl/${path}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("");
   const contentTypes = `${xmlHeader}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${sheetTypes}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`;
@@ -197,9 +243,7 @@ function spreadsheetFile(rows, columns, currency, extraSheets = [], firstSheet =
   const sheetRels = paths.map((path, index) =>
     `<Relationship Id="rId${index + 1}" Type="${relationsNs}/worksheet" Target="${path}"/>`).join("");
   const workbookRels = `${xmlHeader}<Relationships xmlns="${packageNs}">${sheetRels}<Relationship Id="rId${paths.length + 1}" Type="${relationsNs}/styles" Target="styles.xml"/></Relationships>`;
-  const digits = currency ? currencyDigits(currency) : firstSheet.decimalPlaces ?? 2;
-  const decimalFormat = "#,##0" + (digits ? "." + "0".repeat(digits) : "");
-  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="${decimalFormat}"/></numFmts><fonts count="3"><font><sz val="11"/><color rgb="FF18332D"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="12"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><color rgb="FF18332D"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF236B57"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment wrapText="1" vertical="center"/></xf><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+  const styles=xmlHeader+registry.xmlStyles();
   return zip([
     ["[Content_Types].xml", contentTypes], ["_rels/.rels", rootRels], ["xl/workbook.xml", workbook],
     ["xl/_rels/workbook.xml.rels", workbookRels], ...files, ["xl/styles.xml", styles],
@@ -279,64 +323,221 @@ function wrap(text, width = 82) {
   return lines.length ? lines : [""];
 }
 
-function reportPdf(report, words) {
-  const heading = [
-    { text: words.reportTitle, size: 16 },
-    { text: words.reportBook + ": " + (report.bookName ?? ""), size: 11 },
-    { text: words.reportPeriod + ": " + report.from + " — " + report.to, size: 11 },
-    { text: words.reportCurrency + ": " + report.currency, size: 11 },
-    { text: words.reportTotalIncome + ": " + report.currency + " " + decimalAmount(report.incomeMinor, report.currency), size: 11 },
-    { text: words.reportTotalExpense + ": " + report.currency + " " + decimalAmount(report.expenseMinor, report.currency), size: 11 },
-    { text: words.reportTotalNet + ": " + report.currency + " " + decimalAmount(report.netMinor, report.currency), size: 11 },
-    { text: "", size: 9 },
-    { text: words.reportCategory + " · " + words.reportIncome + " / " + words.reportExpense + " / " + words.reportNet, size: 11 },
-  ];
-  const repeatedHeader = heading.slice(0, 4).concat([{ text: words.reportCategory, size: 11 }]);
-  const pages = [heading.slice()];
-  for (const category of report.categories) {
-    const categoryLines = wrap(category.name).map(text => ({ text, size: 10 }));
-    categoryLines.push(...wrap("  " + words.reportIncome + ": " + report.currency + " " + decimalAmount(category.incomeMinor, report.currency) +
-      " | " + words.reportExpense + ": " + report.currency + " " + decimalAmount(category.expenseMinor, report.currency) +
-      " | " + words.reportNet + ": " + report.currency + " " + decimalAmount(category.netMinor, report.currency) +
-      " | " + words.reportCount + ": " + category.entryCount).map(text => ({ text, size: 9 })));
-    if (pages.at(-1).length + categoryLines.length > 45) pages.push(repeatedHeader.slice());
-    pages.at(-1).push(...categoryLines);
+export function buildTableXlsx(table,options={}) {
+  const {summary,details,decimalPlaces,...first}=options;
+  if(decimalPlaces!==undefined&&(!Number.isInteger(decimalPlaces)||decimalPlaces<0||decimalPlaces>12))throw new RangeError("Invalid decimal places");
+  const sheets=[{name:"Finanzas",...first,decimalPlaces,rows:table}];
+  if(summary)sheets.push({summary:true,widths:[42,32,26,26],...summary});
+  if(details)sheets.push({...details,freeze:true});
+  return buildWorkbook(sheets,decimalPlaces??2);
+}
+
+
+// Widths in thousandths of an em for the built-in PDF Helvetica faces, WinAnsi.
+const regularWidths=[278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584,761,556,761,222,556,333,1000,556,556,333,1000,667,333,1000,761,611,761,761,222,222,333,333,350,556,1000,333,1000,500,333,944,761,500,667,278,333,556,556,556,556,260,556,333,737,370,556,584,333,737,333,400,584,333,333,333,556,537,278,333,333,365,556,834,834,834,611,667,667,667,667,667,667,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,500,556,556,556,556,278,278,278,278,556,556,556,556,556,556,556,584,611,556,556,556,556,500,556,500];
+const boldWidths=[278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584,761,556,761,278,556,500,1000,556,556,333,1000,667,333,1000,761,611,761,761,278,278,500,500,350,556,1000,333,1000,556,333,944,761,500,667,278,333,556,556,556,556,280,556,333,737,370,556,584,333,737,333,400,584,333,333,333,611,556,278,333,333,365,556,834,834,834,611,722,722,722,722,722,722,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,556,556,556,556,556,278,278,278,278,611,611,611,611,611,611,611,584,611,611,611,611,611,556,611,556];
+function textWidth(text,size,bold){
+  const widths=bold?boldWidths:regularWidths;
+  let total=0;
+  for(const c of text)total+=widths[(winAnsiExtras.get(c.codePointAt(0))??c.charCodeAt(0))-32]??600;
+  return total*size/1000;
+}
+function fit(text,width,size,bold){
+  const lines=[];
+  let current="";
+  for(const word of text.split(/\s+/)){
+    const next=current?current+" "+word:word;
+    if(textWidth(next,size,bold)<=width){current=next;continue;}
+    if(current)lines.push(current);
+    current="";
+    for(const c of word){
+      if(current&&textWidth(current+c,size,bold)>width){lines.push(current);current="";}
+      current+=c;
+    }
   }
-  const transactions = report.transactions ?? [];
-  const suppliers = supplierTotals(transactions,words.missingSupplier);
-  if (suppliers.length) {
-    const supplierHeading = {text:words.supplierTitle,size:12};
-    if (pages.at(-1).length>39) pages.push(heading.slice(0,4));
-    pages.at(-1).push({text:"",size:9},supplierHeading);
-    for (const item of suppliers) {
-      const lines = wrap(item.name+" · "+words.purchases+": "+item.purchases+" · "+words.refunds+": "+item.reversals+
-        " · "+words.reportNet+": "+report.currency+" "+decimalAmount(item.netMinor,report.currency));
-      for (const text of lines) {
-        if (pages.at(-1).length>=45) pages.push([...heading.slice(0,4),supplierHeading]);
-        pages.at(-1).push({text,size:10});
+  if(current||!lines.length)lines.push(current);
+  return lines;
+}
+const rgb=Object.fromEntries(Object.entries(palette).map(([key,value])=>[key,
+  value.match(/../g).map(hex=>(parseInt(hex,16)/255).toFixed(3)).join(" ")+" rg"]));
+const n=value=>Math.round(value*100)/100;
+const valueText=v=>printablePdfText(v?.decimal??v??"");
+const isAmount=value=>/^-?[\d.,]+(?:\s[A-Z]{3}|%)?$/.test(value);
+const pdfRow=(cells,kind,weights)=>({cells,kind,weights});
+
+// Measure physical cells before pagination so a note or a long reference can never overwrite the next row.
+export function buildTablePdf(title,table,{repeat=[],groups=[],lineWidth=82,landscape=false,metrics=[],badge=""}={}){
+  if(!Number.isInteger(lineWidth)||lineWidth<1)throw new RangeError("Invalid line width");
+  const width=landscape?842:595,height=landscape?595:842;
+  const left=32,span=width-left*2,bottom=height-53;
+  const streams=[];
+  let ops,y,activeHeading;
+  function rect(x,top,w,h,color){
+    ops.push(`${rgb[color]} ${n(x)} ${n(height-top-h)} ${n(w)} ${n(h)} re f`);
+  }
+  function text(x,baseline,str,size,bold=false,color="ink"){
+    if(str)ops.push(`${rgb[color]} BT /F${bold?2:1} ${n(size)} Tf ${n(x)} ${n(height-baseline)} Td ${pdfString(str)} Tj ET`);
+  }
+  const heading=fit(valueText(title),span,21,true);
+  const top=68+heading.length*24;
+  const headerRows=repeat.map(row=>measure(row,"meta"));
+  const headerSpace=headerRows.reduce((a,row)=>a+row.h,0);
+  const repeatRows=headerSpace<(bottom-top)*.48?headerRows:[];
+  const fresh=bottom-top-(repeatRows.length?headerSpace+9:0);
+  if(fresh<80)throw new RangeError("PDF title too tall");
+
+  function page(){
+    ops=[];streams.push(ops);
+    rect(0,0,width,top-15,"navy");
+    rect(0,top-15,width,3,"teal");
+    [6,11,16].forEach((v,i)=>rect(left+i*6,31-v,4,v,i===2?"amber":"light"));
+    text(left+25,30,"F I N A N S A S",10,true,"paper");
+    const tag=valueText(badge);
+    if(tag&&textWidth(tag,10,true)<span-140)text(width-left-textWidth(tag,10,true),30,tag,10,true,"light");
+    heading.forEach((line,i)=>text(left,57+24*i,line,21,true,"paper"));
+    y=top;
+    if(streams.length>1&&repeatRows.length){
+      for(const row of repeatRows)draw(row);
+      y+=9;
+    }
+    if(activeHeading)draw(activeHeading);
+  }
+
+  function measure(raw,fallback){
+    const cells=(raw.cells??raw).map(valueText);
+    if(!cells.some(Boolean))return {kind:"space",h:8};
+    const kind=raw.kind??fallback;
+    const compact=kind==="note"||kind==="meta";
+    const bold=["section","heading","total","due","group"].includes(kind);
+    const bg=({section:"navy",heading:"teal",total:"light",due:"amber",group:"light",note:"pale",stripe:"pale",meta:"pale"})[kind]??"paper";
+    const fg=({section:"paper",heading:"paper",total:"teal",due:"brown",group:"teal",note:"muted"})[kind]??"ink";
+    const gap=kind==="section"?10:kind==="group"?6:0;
+    const padding=compact?5:kind==="section"?8:6;
+    const size=kind==="section"||kind==="due"?12:compact||cells.length>=6?10:10.6;
+    const step=size+3.6;
+    const weights=raw.weights??(cells.length===3&&cells[2].length>27?[28,21,51]:
+      cells.length===3&&cells[0].length>24?[50,25,25]:
+      cells.length===4&&cells[3]===""&&cells[0].match(/^\d{4}-/)?[18,24,55,3]:
+      cells.length===4&&cells[2].length>20&&isAmount(cells[3])?[26,13,43,18]:
+      cells.length===2?(cells[0].includes(":")?[50,50]:isAmount(cells[1])?[65,35]:[36,64]):
+      cells.length===4&&cells[0].match(/^\d{4}-/)?[19,24,35,22]:Array(cells.length).fill(1));
+    const total=weights.reduce((a,b)=>a+b,0);
+    let x=left;
+    const cols=cells.map((value,i)=>{
+      const w=span*weights[i]/total;
+      const strong=bold||i===0&&cells.length===2&&kind!=="note"&&!value.includes(":");
+      const right=raw.align?.includes(i)??(i>0&&isAmount(value));
+      const tint=right&&value.startsWith("-")&&fg!=="paper"?"red":fg;
+      const fontSize=right&&!bold&&textWidth(value,size,strong)>w-15?Math.max(8.6,(w-15)/textWidth(value,1,strong)):size;
+      const lines=fit(value,w-14,fontSize,strong);
+      const col={x,w,lines,strong,right,color:tint,size:fontSize};x+=w;
+      return col;
+    });
+    const count=Math.max(...cols.map(c=>c.lines.length));
+    return {cols,kind,bg,padding,step,gap,count,h:gap+padding*2+step*count};
+  }
+  function draw(row,from=0,count=row.count){
+    if(row.kind==="space"){y+=row.h;return;}
+    if(row.kind==="heading"&&row.h<fresh/3)activeHeading=row;
+    if(row.kind==="section"||row.kind==="total")activeHeading=undefined;
+    y+=row.gap;
+    const h=row.padding*2+row.step*count;
+    rect(left,y,span,h,row.bg);
+    if(row.kind==="group"||row.kind==="total")rect(left,y,3,h,"teal");
+    for(const c of row.cols){
+      const lines=c.lines.slice(from,from+count);
+      lines.forEach((line,i)=>{
+        const x=c.right?c.x+c.w-7-textWidth(line,c.size,c.strong):c.x+7;
+        text(x,y+row.padding+c.size+row.step*i,line,c.size,c.strong,c.color);
+      });
+    }
+    y+=h;
+    if(row.bg==="paper"||row.bg==="pale")rect(left,y-.5,span,.5,"rule");
+  }
+  function block(rows){
+    if(["heading","section","total"].includes(rows[0]?.kind))activeHeading=undefined;
+    const sum=rows.reduce((s,r)=>s+r.h,0);
+    if(sum<=fresh-(activeHeading?.h||0)&&sum>bottom-y)page();
+    for(const [i,row] of rows.entries()){
+      if(["heading","section","total"].includes(row.kind))activeHeading=undefined;
+      let keep=0;
+      if(["heading","section","group"].includes(row.kind)){
+        for(let k=i+1;k<rows.length;k++){
+          keep+=Math.min(rows[k].h,65);
+          if(!["heading","section"].includes(rows[k].kind))break;
+        }
+      }
+      if(row.kind==="space"&&y+row.h>bottom)continue;
+      if(y+row.h+keep>bottom&&row.h<=fresh-(activeHeading?.h||0))page();
+      if(row.h<=bottom-y){draw(row);continue;}
+      let from=0;
+      while(from<row.count){
+        const capacity=Math.floor((bottom-y-2*row.padding-row.gap)/row.step);
+        if(capacity<=0){page();continue;}
+        const take=Math.min(row.count-from,capacity);
+        draw(row,from,take);from+=take;
       }
     }
   }
-  if (transactions.length) {
-    const detailHeader = heading.slice(0, 4).concat([{ text: words.reportDetail, size: 12 }]);
-    const firstLines = transactionPdfLines(transactions[0], report, words);
-    if (pages.at(-1).length + firstLines.length + 2 <= 45) {
-      pages.at(-1).push({ text: "", size: 9 }, { text: words.reportDetail, size: 12 });
-    } else pages.push(detailHeader.slice());
-    for (const transaction of transactions) {
-      const transactionLines = transactionPdfLines(transaction, report, words);
-      if (pages.at(-1).length + transactionLines.length > 45) pages.push(detailHeader.slice());
-      pages.at(-1).push(...transactionLines);
-    }
+  page();
+  if(metrics.length){
+    const cell=(span+8)/metrics.length;
+    const boxes=metrics.map(([label,val,kind])=>{
+      const v=valueText(val),size=Math.min(18,(cell-28)/Math.max(1,textWidth(v,1,true)));
+      return {label:fit(valueText(label),cell-27,10,true),v,size,kind};
+    });
+    const h=46+Math.max(...boxes.map(b=>b.label.length))*13;
+    boxes.forEach(({label,v,size,kind},i)=>{
+      const x=left+i*cell;
+      rect(x,y,cell-8,h,kind==="due"?"amber":kind==="total"?"light":"pale");
+      label.forEach((str,j)=>text(x+10,y+16+13*j,str,10,true,kind==="due"?"brown":"muted"));
+      text(x+10,y+h-11,v,size,true,kind==="due"?"brown":kind==="total"?"teal":"ink");
+    });
+    y+=9+h;
   }
-  return pdfFile(pages);
+  const initial=table.map((row,i)=>measure(row,i%2?"stripe":"plain"));
+  block(initial);
+  for(const group of groups){
+    let first=true;
+    const rows=group.map((row,i)=>{
+      const measured=measure(row,first?"group":i%2?"plain":"stripe");
+      if(measured.kind!=="space")first=false;
+      return measured;
+    });
+    block(rows);
+  }
+  streams.forEach((stream,index)=>{
+    ops=stream;
+    rect(left,height-37,span,1,"rule");
+    text(left,height-19,"FINANSAS",9,true,"teal");
+    const number=(index+1)+"  /  "+streams.length;
+    text(width-left-textWidth(number,10,true),height-19,number,10,true,"muted");
+  });
+  return pdfFile(streams.map(stream=>stream.join("\n")),width,height);
 }
 
-function pdfFile(pages) {
-  const streams = pages.map(lines => lines.map((line, index) => {
-    const y = 790 - index * 16;
-    return `BT /F1 ${line.size} Tf 48 ${y} Td ${pdfString(line.text)} Tj ET`;
-  }).join("\n"));
+function reportPdf(report,w){
+  const money=minor=>report.currency+" "+decimalAmount(minor,report.currency);
+  const info=[[w.reportBook,report.bookName??""],[w.reportPeriod,report.from+" — "+report.to],[w.reportCurrency,report.currency]];
+  const metrics=[[w.reportTotalIncome,money(report.incomeMinor)],[w.reportTotalExpense,money(report.expenseMinor)],[w.reportTotalNet,money(report.netMinor),"total"]];
+  const fields=[32,17,17,17,17];
+  const head=pdfRow([w.reportCategory,w.reportIncome,w.reportExpense,w.reportNet,w.reportCount],"heading",fields);
+  const table=[...info,[],head,...report.categories.map((c,i)=>pdfRow([c.name,...[c.incomeMinor,c.expenseMinor,c.netMinor].map(v=>decimalAmount(v,report.currency)),String(c.entryCount)],i%2?"stripe":"plain",fields))];
+  const transactions=report.transactions??[],suppliers=supplierTotals(transactions,w.missingSupplier);
+  const groups=[];
+  if(suppliers.length)groups.push([pdfRow([w.supplierTitle],"section"),pdfRow([w.supplierLabel,w.purchases,w.refunds,w.reportNet],"heading",[43,18,19,20]),
+    ...suppliers.map(item=>pdfRow([item.name,String(item.purchases),String(item.reversals),money(item.netMinor)],"plain",[43,18,19,20]))]);
+
+  for(const [index,tx] of transactions.entries())groups.push([
+    ...(index?[]:[pdfRow([w.reportDetail],"section")]),
+    pdfRow([tx.effectiveDate,transactionType(tx,w),tx.categoryName],"group",[22,30,48]),
+    [w.reportAmount,money(tx.signedMinor)],[w.reportPayment,transactionPayments(tx,report,w)||w.reportUnspecified],
+    [w.reportNotes,transactionNotes(tx,w)||"—"],[w.reportRecorded,tx.createdAt]
+  ]);
+  return buildTablePdf(w.reportTitle,table,{metrics,groups,repeat:info});
+}
+
+function pdfFile(streams,width,height){
   const objects = [];
   const fontId = 3 + streams.length * 2;
   objects[1] = "<< /Type /Catalog /Pages 2 0 R >>";
@@ -344,10 +545,11 @@ function pdfFile(pages) {
   streams.forEach((stream, index) => {
     const pageId = 3 + index * 2;
     const streamId = pageId + 1;
-    objects[pageId] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 ${fontId} 0 R >> >> /Contents ${streamId} 0 R >>`;
+    objects[pageId] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}] /Resources << /Font << /F1 ${fontId} 0 R /F2 ${fontId+1} 0 R >> >> /Contents ${streamId} 0 R >>`;
     objects[streamId] = `<< /Length ${encoder.encode(stream).length} >>\nstream\n${stream}\nendstream`;
   });
   objects[fontId] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>";
+  objects[fontId+1] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>";
   const header = "%PDF-1.4\n";
   const chunks = [header];
   const offsets = ["0000000000 65535 f \n"];
@@ -369,58 +571,4 @@ export function buildPdf(report, words) {
 
 export function downloadPdf(report, words) {
   save(buildPdf(report, words), reportFilename(report, words, "pdf"));
-}
-
-function tableRows(table, header = false, styleDecimals = false) {
-  return table.map((cells, index) => {
-    const row = index + 1;
-    const content = cells.map((value, column) => {
-      if (value === "" || value == null) return "";
-      const ref = columnName(column + 1) + row;
-      const amount = typeof value === "object" ? value.decimal : null;
-      if (amount !== null && /^-?\d+(?:\.\d+)?$/.test(amount) &&
-          amount.replace(/[^0-9]/g, "").replace(/^0+/, "").replace(/0+$/, "").length <= 15) {
-        return `<c r="${ref}"${styleDecimals ? ' s="2"' : ""}><v>${amount}</v></c>`;
-      }
-      return `<c r="${ref}"${header && index === 0 ? ' s="1"' : ""} t="inlineStr"><is><t xml:space="preserve">${xml(amount ?? value)}</t></is></c>`;
-    }).join("");
-    return `<row r="${row}"${header && index === 0 ? ' ht="32" customHeight="1"' : ""}>${content}</row>`;
-  }).join("");
-}
-
-export function buildTableXlsx(table, { columns = 5, widths = [], name, freeze = false, summary, details, decimalPlaces } = {}) {
-  if (decimalPlaces !== undefined && (!Number.isInteger(decimalPlaces) || decimalPlaces < 0 || decimalPlaces > 12)) throw new RangeError("Invalid decimal places");
-  const columnXml = widths.length
-    ? Array.from({ length: columns }, (_, index) =>
-      `<col min="${index + 1}" max="${index + 1}" width="${widths[index] ?? 20}" customWidth="1"/>`).join("")
-    : `<col min="1" max="${columns}" width="24" customWidth="1"/>`;
-  const extra = summary ? [{ name: summary.name, rows: tableRows(summary.rows),
-    columns: '<col min="1" max="1" width="42" customWidth="1"/><col min="2" max="4" width="28" customWidth="1"/>' }] : [];
-  if (details) {
-    const detailColumnXml = Array.from({ length: details.rows[0]?.length ?? 1 }, (_, index) =>
-      `<col min="${index + 1}" max="${index + 1}" width="${details.widths[index] ?? 20}" customWidth="1"/>`).join("");
-    extra.push({ name: details.name, rows: tableRows(details.rows, true), columns: detailColumnXml, freeze: true,
-      filter: `A1:${columnName(details.rows[0]?.length ?? 1)}${details.rows.length}` });
-  }
-  return spreadsheetFile(tableRows(table, freeze, decimalPlaces !== undefined), columnXml, undefined, extra, {
-    decimalPlaces,
-    ...(name ? { name } : {}), freeze,
-    filter: freeze ? "A1:" + columnName(columns) + table.length : undefined,
-  });
-}
-
-export function buildTablePdf(title, table, { repeat = [], groups = [], lineWidth = 82 } = {}) {
-  if (!Number.isInteger(lineWidth) || lineWidth < 1) throw new RangeError("Invalid line width");
-  const linesFor = row => wrap(row.map(value => typeof value === "object" ? value.decimal : value)
-    .join("  |  "),lineWidth).map(text => ({ text, size: 10 }));
-  const titleLine = [{ text: title, size: 16 }];
-  const repeatedHeader = [...titleLine, ...repeat.flatMap(linesFor)];
-  const pages = [titleLine.slice()];
-  const append = lines => {
-    if (pages.at(-1).length + lines.length > 45) pages.push(repeatedHeader.slice());
-    pages.at(-1).push(...lines);
-  };
-  for (const row of table) append(linesFor(row));
-  for (const group of groups) append(group.flatMap(linesFor));
-  return pdfFile(pages);
 }

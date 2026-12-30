@@ -59,8 +59,11 @@ export function trialFile(data,language,type) {
   const table=matrix(data,w,value=>({decimal:decimalAmount(value,data.currency)}));
   const summary=[[w.book,data.bookName],[w.meta,data.from+" / "+data.to],[w.currency,data.currency],[w.info]];
   return type==="xlsx" ? buildTableXlsx(table,{columns:7,widths:[35,20,22,22,22,22,22],
-    name:w.sheet,freeze:true,decimalPlaces:currencyDigits(data.currency),summary:{name:w.meta,rows:summary}}):
-    buildTablePdf(w.title,[...summary,table[0]],{repeat:[...summary.slice(0,3),table[0]],groups:table.slice(1).map(row=>[row])});
+    name:w.sheet,freeze:true,totals:[table.length],decimalPlaces:currencyDigits(data.currency),summary:{name:w.meta,rows:summary}}):
+    buildTablePdf(w.title,[...summary,{cells:table[0],kind:"heading"}],{landscape:true,
+      repeat:summary.slice(0,3),groups:table.slice(1).map((cells,i)=>[
+        {cells,kind:i===table.length-2?"total":i%2?"stripe":"plain"}
+      ])});
 }
 export function createTrialBalance(locale,formatAmount,route) {
   const panel=document.querySelector("#trial-balance");

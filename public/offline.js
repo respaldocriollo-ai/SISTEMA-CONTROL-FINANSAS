@@ -461,7 +461,11 @@ function report(panel,value,b,cash,date){
     panel.append(list,group(...["PDF","Excel"].map(format=>button(format,()=>{
       let reportRows;
       try{reportRows=rows.concat(receipt());}catch{update();return;}
-      const pdf=format==="PDF",file=pdf?buildTablePdf(title,reportRows):buildTableXlsx([[title],...reportRows],{columns:5,widths:[36,22,42,22,22]});
+      const pdf=format==="PDF";
+      const exportRows=reportRows.map(row=>row.length===2?[row[0],{decimal:row[1]}]:row);
+      const file=pdf?buildTablePdf(title,exportRows.map((cells,i)=>i===2?{cells,kind:"heading"}:
+        i===entries.length+6?{cells,kind:"total"}:cells),{repeat:rows.slice(0,1)}):
+        buildTableXlsx([[title],...exportRows],{columns:5,widths:[30,24,36,20,18],headers:[4],totals:[entries.length+8]});
       save(file,"finansas-local-"+date+(pdf?".pdf":".xlsx"));
     }))));
   }

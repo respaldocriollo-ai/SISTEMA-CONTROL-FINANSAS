@@ -64,7 +64,7 @@ test("budget precision covers the entire native currency catalog, 500 rows and E
     const context={...book,currency:code};
     const text=await content(budgetFile(info,context,month,"en","pdf"));
     const sheet=await content(budgetFile(info,context,month,"en","xlsx"));
-    assert.ok(text.includes("Net spending | "+expected),code);
+    assert.ok(text.includes("Net spending\n"+expected),code);
     assert.ok(sheet.includes("<v>"+expected+"</v>"),code);
   }
   const big={...data,categories:Array.from({length:500},(_,i)=>({...sample,id:String(i),name:"Row"+i,spentMinor:"9007199254740993"}))};

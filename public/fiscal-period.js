@@ -163,11 +163,9 @@ function taxPdfRows(rows,w){
 function taxPdfGroups(rows,w){
   const detail=taxPdfRows(rows,w);
   if(!detail) return null;
-  const header=detail[0],values=detail.slice(1),groups=[];
-  for(let offset=0;offset<values.length;offset+=30){
-    groups.push([...(offset===0?[[w.taxTitle],[w.taxNote]]:[]),header,...values.slice(offset,offset+30)]);
-  }
-  return groups;
+  return [[{kind:"section",cells:[w.taxTitle]},{kind:"note",cells:[w.taxNote]},
+    ...detail.map((cells,i)=>({kind:i===0?"heading":i%2?"plain":"stripe",cells,
+      weights:cells.length===3?[26,15,59]:[26,15,40,19]}))]];
 }
 
 const range=months=>months.length===1?months[0]:months[0]+" – "+months.at(-1);
@@ -201,9 +199,11 @@ export function fiscalPeriodFile(map,entity,month,period,locale,checkFiscal,form
       ...data.monthly.map(row=>section(w.month,row,[row.month,w.projects,String(row.bookCount)])),
       ...data.projects.map(row=>section(w.project,row,[row.bookName,row.archived?w.archived:w.active]))
     ];
-    if(includeSettlement) groups.push([[w.settlementTitle],[w.settlementCaution],[w.total,w.currency,w.settlementType,w.method,w.amount],
+    if(includeSettlement) groups.push([{cells:[w.settlementTitle],kind:"section"},{cells:[w.settlementCaution],kind:"note"},
+      ...[[w.total,w.currency,w.settlementType,w.method,w.amount],
       ...data.totals.flatMap(row=>paymentRows(row,w,w.total)),
-      ...data.projects.flatMap(row=>paymentRows(row,w,row.bookName))]);
+      ...data.projects.flatMap(row=>paymentRows(row,w,row.bookName))].map((cells,i)=>({
+        cells,kind:i===0?"heading":i%2?"plain":"stripe",weights:[18,13,17,36,16]}))]);
     const documentTaxes=taxPdfGroups([...data.totals,...data.monthly,...data.projects],w);
     if(documentTaxes) groups.push(...documentTaxes);
     return buildTablePdf(w.title,header,{repeat:header,groups,lineWidth:76});

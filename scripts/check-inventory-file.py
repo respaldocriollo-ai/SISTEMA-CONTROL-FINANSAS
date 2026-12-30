@@ -41,18 +41,18 @@ if kind == "xlsx":
         assert sheet["F2"].value == "Stock bajo"
     workbook.close()
 elif kind == "pdf":
-    raw = check_output(["pdftotext", "-", "-"], input=data).decode()
+    raw = check_output(["pdftotext", "-raw", "-", "-"], input=data).decode()
     pages = [" ".join(p.split()) for p in raw.split("\f") if p.strip()]
     assert all("Inventario" in p and date in p for p in pages)
     text = " ".join(pages)
     if bulk:
         assert len(pages) > 2
         assert all("Activos 124" in p and "Stock bajo 1" in p and "Archivados 1" in p for p in pages)
-        assert "00000 | Archivado" in text
+        assert "00000 Archivado" in text
         assert "Existencias 0,001" in text and "Existencias 1000000000" in text
         assert "[U+6771][U+4EAC]" in text
         for i in range(count):
-            assert text.count(f" {i:05} |") == 1
+            assert text.count(f" {i:05} ") == 1
     else:
         assert "TEC/01" in text and name in text and "Stock bajo" in text
         assert "Existencias 1" in text and "Mínimo 1,1" in text and "kg" in text

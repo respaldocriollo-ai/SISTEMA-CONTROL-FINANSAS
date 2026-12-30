@@ -15,6 +15,8 @@ Puedes trabajar sin asistente como titular o administrador de familia. Elige el 
 5. En **Historial y descargas** abre la aprobación para comprobar pagos aplicados, saldo y descargar PDF o Excel. Cada pago cubre primero lo aprobado más antiguo de esa caja. El saldo y los anticipos pasan al mes siguiente. Si quedaron atenciones pendientes o hubo cobros tardíos, vuelve a revisar ese período. El botón **Continuar desde** empieza al día siguiente.
 6. En el inicio del proyecto revisa el neto del diario y el resultado con honorarios aprobados. El segundo reconoce el honorario por la fecha del servicio y evita restarlo otra vez al pagar. Vincula los pagos anteriores para que el sistema pueda reconocerlos. Los pendientes y anticipos son acumulados de todas las fechas, por caja. La estimación mensual por rubro es orientativa.
 
+**Cómo leer una liquidación aprobada**. En el PDF revisa primero **Honorarios del corte**, **Ya pagado** y **Falta por pagar**. Si se cobraron 60 y se descontaron 14, la base es 46. Al 50 % corresponden 23. Si ya se abonaron 10, faltan 13. El acumulado al pie incluye todas las fechas de la caja. En Excel abre **Resumen** y luego **Servicios**. Cruza la referencia con **Costos** cuando haya descuentos y consulta fecha, método e importe en **Pagos aplicados**. Para ver el formato actualizado vuelve a descargar el informe.
+
 Para ver las gráficas abre **Análisis → Informe por rubro → Desde y Hasta → Generar informe → Ver gráficos**. Elige **Egresos**, **Ingresos** o **Frecuencia**. Si no ves el botón, busca un período con movimientos. En **Ayuda** busca «gráficas» o «pasteles».
 
 ## Dar acceso a una colaboradora

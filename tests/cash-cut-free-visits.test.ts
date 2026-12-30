@@ -7,7 +7,8 @@ import {cashCutReportRoute} from "../src/cash-cut-report.ts";
 const {buildCashCutFile, buildCashCutShareFile, loadCashCutRange} = await import("../public/cash-cut.js" as string);
 const first = "2025-01-01", second = "2025-01-20";
 const freeVisits = {control:1, staff:1, family:1, courtesy:0, authorized:0, prepaid:1};
-const contains = (pdf:string,phrase:string) => pdf.includes(Buffer.from(phrase,"latin1").toString("hex"));
+const contains = (pdf:string,phrase:string) => [...pdf.matchAll(/<([0-9a-f]+)> Tj/g)]
+  .map(m=>Buffer.from(m[1],"hex").toString("latin1")).join(" | ").includes(phrase);
 
 function sample({from,to}:{from:string;to:string}) {
   const inRange=(row:{date:string})=>row.date>=from && row.date<=to;
@@ -45,10 +46,10 @@ test("cash cuts distinguish free, prepaid and paid activity without adding the m
     }
     const sheet=await buildCashCutFile(report,language,"xlsx",chosen).text();
     assert.ok(sheet.includes('autoFilter ref="A1:AC2"'));
-    assert.match(sheet,/<c r="U2"><v>5<\/v>/);
-    assert.match(sheet,/<c r="V2"><v>1<\/v>/);
-    assert.match(sheet,/<c r="W2"><v>3<\/v>/);
-    assert.match(sheet,/<c r="X2"><v>1<\/v>/);
+    assert.match(sheet,/<c r="U2" s="\d+"><v>5<\/v>/);
+    assert.match(sheet,/<c r="V2" s="\d+"><v>1<\/v>/);
+    assert.match(sheet,/<c r="W2" s="\d+"><v>3<\/v>/);
+    assert.match(sheet,/<c r="X2" s="\d+"><v>1<\/v>/);
   }
   for(const file of [buildCashCutFile(report,"es","pdf"),buildCashCutShareFile(report,"es")]){
     const pdf=await file.text();
@@ -130,7 +131,7 @@ test("cashier report isolates free visits and shows retained change exactly once
     assert.ok(!contains(shared,"Cambio neto"));
     assert.ok(contains(shared,"Total con detalle | 4"));
     const workbook=await buildCashCutFile(report,"es","xlsx").text();
-    assert.match(workbook,/<c r="AD2"><v>3.00<\/v>/);
+    assert.match(workbook,/<c r="AD2" s="\d+"><v>3.00<\/v>/);
     sql.exec("UPDATE free_visits SET cancelled_at=9, cancelled_by='a', cancel_reason='PRIVATE' WHERE id='at-close'");
     const afterCancel=await (await request("cash")).json();
     assert.equal(afterCancel.days[0].attentionAfterClose,1);
@@ -176,8 +177,8 @@ test("payment detail separates applied credit from cash, including full credit a
     assert.ok(contains(shared,"Saldo aplicado: -4.00 USD"));
     assert.ok(!contains(shared,"PRIVATE"));
     const workbook=await buildCashCutFile(report,"es","xlsx").text();
-    assert.match(workbook,/<c r="N3"><v>4.00<\/v>/);
-    assert.match(workbook,/<c r="N5"><v>-4.00<\/v>/);
+    assert.match(workbook,/<c r="N3" s="\d+"><v>4.00<\/v>/);
+    assert.match(workbook,/<c r="N5" s="\d+"><v>-4.00<\/v>/);
     sql.exec("INSERT INTO users VALUES ('watch','Watcher','x',NULL)");
     sql.prepare("INSERT INTO sessions(token_hash,user_id,created_at,expires_at) VALUES (?,?,?,?)")
       .run(await tokenHash("d".repeat(64)),"watch",Date.now(),Date.now()+60_000);
@@ -207,5 +208,5 @@ test("a deferred sale keeps the money and counts only the fulfilled prepaid visi
   }
   const sheet=await buildCashCutFile(report,"es","xlsx",chosen).text();
   assert.ok(sheet.includes("Reprogramada"));
-  assert.match(sheet,/<c r="V2"><v>0<\/v>/);
+  assert.match(sheet,/<c r="V2" s="\d+"><v>0<\/v>/);
 });

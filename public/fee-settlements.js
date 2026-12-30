@@ -1,6 +1,7 @@
 import {apiFetch} from "./diagnostic-log.js";
 import {parseAmount} from "./journal.js";
-import {decimalAmount,buildTablePdf,buildTableXlsx,save} from "./report-export.js";
+import {feeDocument} from "./fee-document.js";
+import {decimalAmount,save} from "./report-export.js";
 
 const el=(tag,text="")=>Object.assign(document.createElement(tag),{textContent:text});
 function button(title,onclick){
@@ -283,41 +284,30 @@ export function settlementPanel(view,book,account,today,t,signal){
     }
   }
   function showDetail(host,event){
-    const title=t("Liquidación de honorarios","Fee settlement"),active=new Set(event.active.map(x=>x.id));
-    const rows=[[account.name,event.from,event.to,currency,titles[event.action]],
-      [t("Fecha","Date"),t("Servicio","Service"),t("Cobro","Receipt"),t("Costos","Costs"),t("Base","Base"),"%",t("Honorarios","Fee")]];
-    const cell=v=>({decimal:decimalAmount(String(v),currency)});
+    const active=new Set(event.active.map(x=>x.id));
     for(const line of event.items){
       const voided=event.action==="approve"&&!active.has(line.id);
       const name=line.name+" · "+line.id.slice(-6)+(voided?t(" · Anulada"," · Reversed"):"");
-      const cost=sum(line.costs,c=>c.amount);
-      rows.push([line.day,name,cell(line.gross),cell(cost),cell(line.base),line.bps/100+"%",cell(line.fee)]);
       host.append(el("strong",line.day+" · "+name+" · "+money(line.fee)));
-      for(const c of line.costs){rows.push(["",c.label,"",cell(c.amount)]);host.append(el("p",c.label+" · "+money(c.amount)));}
-      if(line.reason){rows.push(["",line.reason]);host.append(el("p",line.reason));}
+      for(const c of line.costs){host.append(el("p",c.label+" · "+money(c.amount)));}
+      if(line.reason){host.append(el("p",line.reason));}
     }
-    rows.push([t("Total original","Original total"),cell(event.amount)]);
     if(event.action==="approve"){
       const total=sum(event.items.filter(i=>active.has(i.id)),i=>i.fee);
-      rows.push([t("Total vigente","Current total"),cell(total)]);
       const applied=sum(event.payments,p=>p.amount);
       const paid=total===0n?t("Sin saldo","No balance"):total===applied?t("Pagada","Paid"):applied>0n?t("Parcialmente pagada","Partially paid"):t("Pendiente de pago","Due");
       host.prepend(el("h4",paid+" · "+t("Pendiente ","Due ")+money(total-applied)));
       host.append(el("p",t("Total vigente","Current total")+" · "+money(total)));
       for(const p of event.payments){
         const label=[titles[p.action],p.day,p.method?.split(",").map(k=>methods[k]).filter(Boolean).join(" + "),p.paymentId.slice(-8)].filter(Boolean).join(" · ");
-        rows.push([titles[p.action],label.slice(titles[p.action].length+3),cell(p.amount)]);host.append(el("p",label+" · "+money(p.amount)));
+        host.append(el("p",label+" · "+money(p.amount)));
       }
-      rows.push([paid,t("Aplicado","Applied"),cell(applied),t("Pendiente","Due"),cell(total-applied)]);
     }else host.append(button(t("Retomar selección","Resume selection"),()=>{
       start.value=event.from;end.value=event.to;
       void load(t("Solo se recuperan servicios aún pendientes. Revisa el acuerdo vigente.","Only pending items restored. Review current terms."),event);
     }));
-    rows.push([t("Acumulado de la caja a la consulta","Account totals at time of query")],
-      [t("Aprobado","Approved"),cell(state.earned)],[t("Pagos y anticipos","Payments and advances"),cell(state.paid)],
-      [t("Saldo acumulado","Running balance"),cell(BigInt(state.earned)-BigInt(state.paid))]);
     for(const ext of ["pdf","xlsx"])host.append(button(ext==="pdf"?t("Descargar PDF","Download PDF"):t("Descargar Excel","Download Excel"),()=>{
-      const file=ext==="pdf"?buildTablePdf(title,rows,{repeat:rows.slice(0,2),lineWidth:76}):buildTableXlsx(rows,{columns:7,widths:[25,48,18,18,18,14,18]});
+      const file=feeDocument(ext,{account,currency,event,state,t,titles,methods});
       save(file,"finansas-"+event.from+"-"+event.to+"-"+event.id.slice(-8)+"."+ext);
     }));
   }

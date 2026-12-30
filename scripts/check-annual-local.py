@@ -30,10 +30,10 @@ with (root / "annual.xlsx").open("rb") as source:
         seen.add(key)
     assert seen == expected.keys()
     book.close()
-pdf = " ".join(subprocess.check_output(["pdftotext", str(root / "annual.pdf"), "-"]).decode().split())
-pairs = re.findall(r"(\d{4}-\d\d-\d\d) \| Atenciones \| Referencia de operación: (box-\d+-\d+-\d+)", pdf)
+pdf = " ".join(subprocess.check_output(["pdftotext", "-raw", str(root / "annual.pdf"), "-"]).decode().split())
+pairs = re.findall(r"(\d{4}-\d\d-\d\d) Atenciones Referencia de operación: (box-\d+-\d+-\d+)", pdf)
 assert len(pairs) == len(expected)
 assert {ref: day for day, ref in pairs} == expected
 assert pdf.count("Importe neto: 14.00 USD") == len(expected)
-assert pdf.count("Pagos | Efectivo: 9.00 USD; Transferencia: 5.00 USD") == len(expected)
+assert pdf.count("Pagos Efectivo: 9.00 USD; Transferencia: 5.00 USD") == len(expected)
 print(f"Verified 366 days, {len(expected)} unique mixed receipts in each file and no cross-register rows")

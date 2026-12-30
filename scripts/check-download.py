@@ -20,9 +20,9 @@ if sys.argv[1] == "xlsx":
     text = " ".join(str(c.value) for c in detail[0])
     workbook.close()
 elif sys.argv[1] == "pdf":
-    text = " ".join(check_output(["pdftotext", "-", "-"], input=data).decode().split())
-    assert "Egresos totales: USD 12.34" in text
-    assert "Neto del período: USD -12.34" in text
+    text = " ".join(check_output(["pdftotext", "-raw", "-", "-"], input=data).decode().split())
+    assert "Egresos totales USD 12.34" in text
+    assert "Neto del período USD -12.34" in text
     assert "Detalle exportado de prueba" in text
 else:
     raise ValueError("Unsupported report format")

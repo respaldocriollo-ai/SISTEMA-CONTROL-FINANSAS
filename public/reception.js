@@ -542,10 +542,12 @@ export function createReception({locale,route,parseAmount,formatAmount,hasPendin
               [t("Fondo previsto","Planned float"),{decimal:decimalAmount(String(first.expected),book.currency)}],
               [t("Diferencia de apertura","Opening difference"),{decimal:decimalAmount(String(first.amount-first.expected),book.currency)}]]),
             ...(first.openingReason?[[t("Motivo de apertura","Opening reason"),reasonLabel(first.openingReason)]]:[]),
+            [t("Movimientos de caja","Register activity")],
             ...parts.map(([k,v])=>[k,{decimal:decimalAmount(String(v),book.currency)}]),
             [t("Fondo previsto al cierre","Planned carryover"),{decimal:decimalAmount(last.reserve,book.currency)}],
             [t("Entrega prevista al cierre","Planned handover"),{decimal:decimalAmount(last.amount-last.reserve,book.currency)}],
-            ...events.flatMap(e=>[
+          ];
+          const history=events.map(e=>[
               [names()[e.action]+" · "+new Date(e.at).toISOString(),{decimal:decimalAmount(e.amount,book.currency)}],
               [t("Registró","Recorded by"),e.actor],
               ...(e.note?[[t("Nota","Note"),e.note]]:[]),
@@ -554,9 +556,14 @@ export function createReception({locale,route,parseAmount,formatAmount,hasPendin
               ...(e.received!=null?[[t("Recibido","Received"),{decimal:decimalAmount(e.received,book.currency)}]]:[]),
               ...(e.action==="close"&&e.decision==="adjusted"?[[t("Fondo revisado","Reviewed float"),{decimal:decimalAmount(e.amount-e.received,book.currency)}]]:[]),
               ...(e.reviewNote?[[t("Nota de revisión","Review note"),e.reviewNote]]:[])
-            ])];
-          const file=format==="pdf"?buildTablePdf(title,rows,{lineWidth:78}):
-            buildTableXlsx(rows,{name:title,columns:2,widths:[58,36],freeze:true,decimalPlaces:currencyDigits(book.currency)});
+            ]);
+          const heading=[t("Historial de entregas y revisiones","Handovers and reviews")];
+          const output=[...rows,heading,...history.flat()];
+          const file=format==="pdf"?buildTablePdf(title,[
+            ...rows.slice(1).map((cells,i)=>({cells,kind:cells.length===1?"section":i>=rows.length-3?"total":i%2?"stripe":"plain"})),
+            {cells:heading,kind:"section"}
+          ],{badge:date,groups:history}):
+            buildTableXlsx(output,{name:title,columns:2,widths:[48,50],headers:[1],totals:[rows.length-1,rows.length],decimalPlaces:currencyDigits(book.currency)});
           save(file,"finansas-recepcion-"+date+"."+format);
         };
         for(const format of ["pdf","xlsx"])files.append(button(format==="pdf"?"PDF":"Excel",()=>download(format)));

@@ -98,7 +98,7 @@ export function createFees(locale){
           for(const id of line.costs){
             const item=find(id);
             card.append(node("p",item.name+" · "+amount(item.amount)));
-            rows.push(["↳ "+item.name,"",money(item.amount)]);
+            rows.push(["   · "+item.name,"",money(item.amount),"","",""]);
           }
           monthly.append(card);
         }
@@ -115,7 +115,13 @@ export function createFees(locale){
         const downloads=node("div");
         downloads.className="report-actions";
         for(const ext of ["pdf","xlsx"])downloads.append(button(ext==="pdf"?"PDF":"Excel",()=>{
-          const file=ext==="pdf"?buildTablePdf(title,rows):buildTableXlsx(rows,{columns:6,widths:[42,22,22,22,16,22]});
+          const totals=rows.flatMap((r,i)=>r.length===2?[i+1]:[]);
+          const matrix=rows.map((cells,i)=>({cells,kind:i===1?"heading":totals.includes(i+1)?"total":
+            cells.length===3||cells.length===1||cells.length===6&&!cells[1]?"note":i%2?"stripe":"plain",
+            ...(cells.length===6?{weights:[28,15,15,15,9,18],align:[1,2,3,4,5]}:{})}));
+          const file=ext==="pdf"?buildTablePdf(title,matrix,{repeat:matrix.slice(0,1),
+            metrics:totals.map((r,i)=>[rows[r-1][0],rows[r-1][1].decimal,i===2?"due":"total"]),badge:currency}):
+            buildTableXlsx(rows,{columns:6,widths:[42,22,22,22,16,22],headers:[2],totals});
           save(file,"finansas-"+data.month+"-"+account.value+"."+ext);
         }));
         monthly.append(downloads);

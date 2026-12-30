@@ -57,10 +57,10 @@ for(const lang of ["es","en"]){
       assert.ok(!contains(pdf,"7.77"));
     }
     const excel=await buildCashCutFile(report,lang,"xlsx",refundOnly).text();
-    assert.match(excel,/<c r="S2"><v>-7.77<\/v>/);
+    assert.match(excel,/<c r="S2" s="\d+"><v>-7.77<\/v>/);
     for(const [i,column] of [..."FGHIJK"].entries()){
       const row=2+Math.floor(i/2);
-      assert.ok(excel.includes('<c r="'+column+row+'"><v>-'+(i+1)+'.00</v>'));
+      assert.ok(excel.replace(/ s="\d+"/g,"").includes('<c r="'+column+row+'"><v>-'+(i+1)+'.00</v>'));
     }
   });
 }

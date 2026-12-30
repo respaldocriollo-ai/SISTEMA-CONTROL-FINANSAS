@@ -33,8 +33,8 @@ export function consolidationCsv(report, locale) {
 export function buildConsolidationFile(report, locale, format) {
   const title = locale === "es" ? "Resumen familiar por moneda" : "Family summary by currency";
   const rows = consolidationRows(report, locale);
-  return format === "xlsx" ? buildTableXlsx([[title], ...rows]) :
-    format === "pdf" ? buildTablePdf(title, rows) :
+  return format === "xlsx" ? buildTableXlsx([[title], ...rows],{headers:[4],pairs:[2,3],widths:[22,20,22,22,22]}) :
+    format === "pdf" ? buildTablePdf(title, rows.map((cells,i)=>i===2?{cells,kind:"heading"}:cells),{repeat:rows.slice(0,2)}) :
       new Blob([consolidationCsv(report, locale)], { type: "text/csv;charset=utf-8" });
 }
 
