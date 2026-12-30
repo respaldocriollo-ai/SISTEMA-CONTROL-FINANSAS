@@ -320,3 +320,49 @@ test("another family administrator sees the same inbox and revocation removes th
     assert.equal((await call("notifications","GET",undefined,"b")).status,404);
   }finally{sql.close();}
 });
+
+test("one drawer: general bulk purchase, one unit used and a paid delivery affect cash exactly once",async()=>{
+  const {sql,api,call,post}=await setup();
+  try{
+    sql.exec(`INSERT INTO ledger_accounts(family_id,book_id,id,name,kind) VALUES
+      ('home','one','stock','Stock','expense'),('home','one','pay','Fees','expense')`);
+    await post(config,"a",today);
+    await post({action:"open",amount:"10000",version:1},"c",today);
+    const expected=async()=>(await api(undefined,"c",today)).body.expected;
+    const {body:{id}}=await call("inventory","POST",{sku:"TC",unit:"unidad",minimumMilli:"0",name:"Modelo cobre"});
+    const fees="fees?cashId=cash&month="+today.slice(0,7);
+    const settlements=fees+"&mode=settlements&from="+today+"&to="+today;
+    assert.equal((await call(fees,"POST",{revision:0,currency:"USD",payment:"pay",rules:[
+      {income:"income",bps:5000,costs:["expense","stock"]}]})).status,201);
+    const record=async(amountMinor:string,cashAccountId:string,categoryAccountId:string,actor:string,extra:object={})=>{
+      const entry=await call("entries","POST",{kind:categoryAccountId==="income"?"income":"expense",categoryAccountId,
+        cashAccountId,amountMinor,currency:"USD",effectiveDate:today,
+        payments:[{method:"cash",amountMinor,accountId:cashAccountId}],...extra},actor,crypto.randomUUID());
+      assert.equal(entry.status,201,JSON.stringify(entry.body));
+      return entry.body.entry.id;
+    };
+    const purchase=await record("5000","general","stock","a",{purchaseItemId:id,purchaseQuantity:"4"});
+    assert.equal(await expected(),"5000");
+    assert.equal((await call("inventory/"+id,"PATCH",{revision:2,servicePrice:"1250"})).status,200);
+    const visit=await record("3500","cash","income","c",{attendanceRecord:true,supplies:[{itemId:id,quantityMilli:"1000",version:3}]});
+    assert.equal(await expected(),"8500");
+    assert.equal((await call("inventory")).body.items[0].stockMilli,"3000");
+    const delivery=await record("750","general","expense","c");
+    assert.equal(await expected(),"7750");
+    const {services,expenses,seq}=(await call(settlements)).body;
+    assert.equal(services[0].id,visit);
+    assert.deepEqual(expenses.map((e:{id:string})=>e.id),[delivery]);
+    const approve=(source:string)=>call(settlements,"POST",{seq,revision:1,currency:"USD",action:"approve",note:"",
+      items:[{id:visit,bps:5000,reason:"",costs:[...services[0].costs,{source,label:"Moto",amount:"750"}]}],
+      expected:"750"},"a",crypto.randomUUID());
+    assert.equal((await approve(purchase)).body.code,"FEE_COST");
+    assert.equal((await approve(delivery)).status,201);
+    assert.equal(await expected(),"7750");
+    const state=(await call(settlements)).body;
+    assert.equal(state.earned,"750");
+    assert.equal((await call(settlements,"POST",{seq:state.seq,revision:1,currency:"USD",action:"pay",method:"cash",
+      day:today,amount:"750",note:"Pago de honorarios"},"a","payment123")).status,201);
+    assert.equal(await expected(),"7000");
+    assert.equal((await call("summary?from="+today+"&to="+today)).body.expenseMinor,"6500");
+  }finally{sql.close();}
+});

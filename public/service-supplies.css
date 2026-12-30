@@ -1,0 +1,81 @@
+/* Materials belong to the visit and the professional review, separate from cash. */
+#visit-supplies, #inventory .service-cost {
+  min-inline-size:0; max-inline-size:100%; box-sizing:border-box;
+  padding:.85rem; border:1px solid var(--line); border-radius:.8rem;
+  background:color-mix(in srgb,var(--raised) 56%,var(--panel)); overflow-wrap:anywhere;
+}
+#visit-supplies summary, #fees .fee-editor summary, #inventory .service-cost summary {
+  color:var(--accent); cursor:pointer; font-weight:720;
+}
+#visit-supplies input, #visit-supplies button {width:100%; min-width:0; max-width:100%; box-sizing:border-box}
+#visit-supplies :is(article,div:has(>label)) {display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:.6rem}
+#visit-supplies article {padding:.8rem; margin-block:.75rem; background:var(--panel); border:1px solid var(--line); border-radius:.7rem}
+#visit-supplies article strong {grid-column:1/-1}
+#visit-supplies article button, #visit-supplies div:last-child button, #fees .fee-inventory-link {
+  color:var(--accent); background:var(--panel); border:1px solid var(--accent); white-space:normal;
+}
+#visit-supplies [role=status]:empty {display:none}
+#visit-supplies div:last-child button {display:grid; text-align:left; gap:.2rem; margin-top:.55rem; overflow-wrap:anywhere}
+#visit-supplies div:last-child span {color:var(--text); font-weight:550}
+#fees .fee-inventory-link {margin-bottom:.45rem}
+#fees #fee-settle {background:var(--panel); min-width:0}
+#fees #fee-settle article {border:1px solid var(--line); box-shadow:var(--shadow); background:var(--panel); gap:.5rem}
+#fees #fee-settle .fee-calendar {font-variant-numeric:tabular-nums; padding:.75rem; border-radius:1rem; background:var(--bg)}
+#fee-settle .fee-calendar > div:first-child {display:flex; align-items:center; justify-content:space-between; text-align:center; gap:.35rem}
+#fee-settle .fee-calendar strong {margin-inline:auto; display:block}
+#fee-settle .fee-calendar strong::first-letter, #fee-settle .fee-editor h4::first-letter {text-transform:uppercase}
+#fee-settle .fee-materials > div > div {padding:.75rem; margin:.35rem 0; border-radius:.75rem; background:var(--raised)}
+#fee-settle .fee-materials p {margin:.25rem 0}
+#fee-settle .fee-calendar button {margin:0; min-inline-size:0; padding:.25rem; width:100%; min-height:44px}
+#fee-settle .fee-calendar > div:first-child button {max-width:44px; font-size:1.4rem}
+#fee-settle .fee-calendar .fee-grid {
+  display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); align-items:center; gap:.22rem;
+  text-align:center; margin-top:.85rem; font-size:.95rem;
+}
+#fee-settle .fee-calendar .fee-grid span {color:var(--muted); line-height:2.25}
+#fee-settle .fee-calendar .fee-grid span:nth-child(-n+7) {color:var(--text); font-weight:750}
+#fee-settle .fee-calendar .fee-grid button {background:var(--raised); color:var(--accent); border:1px solid currentColor; padding:0; font-weight:750}
+#fee-settle .fee-calendar .fee-grid button[aria-pressed=true] {background:var(--accent); color:var(--on-accent)}
+#fee-settle .fee-calendar p {margin:.7rem 0 .2rem; color:var(--muted)}
+#fee-settle .fee-filter {display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; margin-top:1rem}
+#fee-settle .fee-filter + p {font-weight:650; margin:.5rem 0}
+#fee-settle .fee-editor h4 {margin:1rem 0 .25rem; color:var(--accent)}
+#fee-settle .fee-editor .fee-visit > label {font-weight:750}
+#fee-settle .fee-editor .fee-visit > span {color:var(--muted)}
+#fee-settle .fee-editor .fee-visit details {margin:0; padding:0}
+#fee-settle .fee-editor .fee-visit details[open] {padding-bottom:.5rem}
+#fee-settle .fee-visit input[type=checkbox] {flex-shrink:0}
+#fee-settle .fee-visit.fee-excluded {background:var(--bg); box-shadow:none}
+#fee-settle .fee-math:not([hidden]) {
+  display:grid; gap:.15rem; border-radius:.65rem; padding:.65rem .8rem;
+  font-variant-numeric:tabular-nums; background:var(--raised);
+}
+#fee-settle .fee-math strong {color:var(--accent); font-size:1.08rem}
+#fees #fee-settle .fee-preview {border-top:4px solid var(--accent); font-variant-numeric:tabular-nums}
+#fee-settle .fee-preview h4 {margin:0 0 .5rem}
+#fee-settle .fee-preview div {display:flex; justify-content:space-between; flex-wrap:wrap; gap:.15rem .5rem}
+#fee-settle .fee-preview div:nth-last-of-type(3) {padding-top:.55rem; border-top:1px solid var(--line)}
+#fee-settle .fee-preview div:last-of-type {color:var(--accent); font-weight:700}
+@media(max-width:32rem){
+  #fees #fee-settle {padding:.1rem 0; border:0}
+  #fees #fee-settle :is(.fee-calendar,article) {padding:.65rem}
+  #fee-settle .fee-calendar .fee-grid {gap:.1rem}
+  #fee-settle .fee-calendar .fee-grid :is(button,span) {font-size:clamp(.78rem,4vw,1rem)}
+  #fee-settle button {width:100%}
+}
+@media(max-width:24rem){
+  #visit-supplies :is(article,div:has(>label)) {grid-template-columns:minmax(0,1fr)}
+}
+#stock-alert, #inventory .restock-list {
+  margin:.8rem 0; padding:.8rem 1rem; background:var(--panel); border:1px solid var(--line);
+  border-inline-start:4px solid var(--warning); border-radius:.9rem; box-shadow:var(--shadow);
+  overflow-wrap:anywhere; font-variant-numeric:tabular-nums;
+}
+#stock-alert strong, #inventory .restock-list h3 {color:var(--warning); margin:0}
+#stock-alert ul, #inventory .restock-list ul {padding:0; margin:.45rem 0; list-style:none}
+#stock-alert li, #inventory .restock-list li {display:flex; gap:.2rem .75rem; flex-wrap:wrap; justify-content:space-between; padding:.45rem 0}
+#stock-alert li + li, #inventory .restock-list li + li {border-top:1px solid var(--line)}
+#inventory .restock-list li {flex-direction:column}
+#stock-alert button, #inventory .restock-link {width:100%; background:var(--panel); color:var(--accent); border:1px solid var(--accent)}
+#inventory .restock-list p {margin:.5rem 0 0; color:var(--muted)}
+#inventory small {color:var(--muted); font-size:.9rem}

@@ -41,7 +41,10 @@ export function createFees(locale){
     status.setAttribute("role","status");
     form.append(field(t("Caja o profesional","Cash account or professional"),account),field(t("Mes","Month"),month),
       node("button",t("Consultar","View")));
-    content.append(form,status,view);
+    const stock=button(t("Gestionar insumos y costos","Manage supplies and costs"),()=>document.querySelector('#navigation [data-target="inventory"]')?.click());
+    stock.className="fee-inventory-link";
+    stock.hidden=!document.querySelector('#navigation [data-target="inventory"]');
+    content.append(form,stock,status,view);
     form.oninput=()=>{task?.abort();view.replaceChildren();status.textContent="";};
     form.onsubmit=e=>{e.preventDefault();void load();};
     async function load(body){
@@ -80,13 +83,13 @@ export function createFees(locale){
       const rows=[caption,heading];
       const paid=t("Pagado","Paid"),balance=BigInt(data.difference)<0n?t("Pagado de más","Overpaid"):t("Pendiente del mes","Due this month");
       const diff=BigInt(data.difference)<0n?String(-BigInt(data.difference)):data.difference;
-      const note=t("Solo este mes y esta caja. Se excluyen los registros anulados. Sin arrastre de saldos.","Only this month and account. Reversed entries excluded. No carry-forward.");
+      const note=t("Estimación del mes sin compras de inventario ni consumos por atención. Ver Liquidar por fechas para pagar.","Estimate excluding stock purchases and individual supplies. Use Settle by date for payment.");
       if(data.since){
         const monthly=node("details");
-        monthly.open=!data.hasEvents;
+        monthly.open=!data.hasEvents&&!data.hasServicePrices;
         monthly.append(node("summary",t("Estimación mensual por rubro","Monthly estimate by category")),
-          node("p",t("Referencia independiente de las liquidaciones por fecha. Para pagar, usa el saldo acumulado de Liquidar por fechas.",
-          "Separate from itemized settlements. Use the running balance in Settle by date for payments.")),node("h3",caption.join(" · ")),node("p",note));
+          node("p",t("Esta estimación por rubro omite las compras de inventario y los consumos por atención. Para pagar, revisa los insumos y el saldo en Liquidar por fechas.",
+          "This estimate excludes inventory purchases and individual supplies. Check materials and balance in Settle by date before paying.")),node("h3",caption.join(" · ")),node("p",note));
         view.append(monthly);
         for(const line of data.lines){
           const card=node("article");

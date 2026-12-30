@@ -64,7 +64,9 @@ export async function feesRoute(request:Request,db:Database,headers:Headers){
   if(!user)return fail("AUTH_REQUIRED",401);
   const book=match[1],family=url.searchParams.get("familyId"),cash=url.searchParams.get("cashId"),month=url.searchParams.get("month");
   if(!valid(family)||!valid(cash)||!month||!/^([1-9]\d{3})-(0[1-9]|1[0-2])$/.test(month))return fail("INVALID_INPUT");
-  const access=`SELECT b.currency,a.name,b.time_zone zone,EXISTS(SELECT 1 FROM fee_events e
+  const access=`SELECT b.currency,a.name,b.time_zone zone,
+    EXISTS(SELECT 1 FROM service_prices s WHERE s.family_id=b.family_id AND s.book_id=b.id) hasServicePrices,
+    EXISTS(SELECT 1 FROM fee_events e
     WHERE e.family_id=a.family_id AND e.book_id=a.book_id AND e.cash_id=a.id) hasEvents FROM books b JOIN family_memberships m ON m.family_id=b.family_id
     JOIN ledger_accounts a ON a.family_id=b.family_id AND a.book_id=b.id
     WHERE b.family_id=? AND b.id=? AND a.id=? AND m.user_id=? AND m.role IN ('owner','administrator')
@@ -100,6 +102,7 @@ export async function feesRoute(request:Request,db:Database,headers:Headers){
   const {results}=await db.prepare(`WITH amounts AS (
     SELECT e.category_account_id id,SUM(e.amount_minor) amount FROM journal_entries e
     WHERE e.family_id=? AND e.book_id=? AND e.cash_account_id=? AND e.effective_date BETWEEN ? AND ?
+    AND NOT EXISTS(SELECT 1 FROM purchase_receipts p WHERE p.family_id=e.family_id AND p.book_id=e.book_id AND p.entry_id=e.id)
     AND e.reversal_of_entry_id IS NULL AND NOT EXISTS(SELECT 1 FROM journal_entries r
       WHERE r.family_id=e.family_id AND r.book_id=e.book_id AND r.reversal_of_entry_id=e.id)
     GROUP BY e.category_account_id)

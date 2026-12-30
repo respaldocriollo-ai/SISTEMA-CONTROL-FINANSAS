@@ -1,3 +1,5 @@
+import {feeCalendar} from "./fee-calendar.js";
+import {distributeCosts} from "./fee-allocation.js";
 import {apiFetch} from "./diagnostic-log.js";
 import {parseAmount} from "./journal.js";
 import {feeDocument} from "./fee-document.js";
@@ -24,7 +26,7 @@ const dayAfter=day=>new Date(Date.parse(day)+86400000).toISOString().slice(0,10)
 const sum=(list,fn)=>list.reduce((a,b)=>a+BigInt(fn(b)),0n);
 
 // Template deductions affect the fee base. Only a disbursement creates a journal expense.
-export function costList(parent,t,currency,initial=[],expenses=[],changed=()=>{}){
+export function costList(parent,t,currency,initial=[],expenses=[],changed=()=>{},shared=false,template=[]){
   const list=el("div");parent.append(list);
   const rows=new Set();
   function add(cost={},initializing=false){
@@ -33,6 +35,7 @@ export function costList(parent,t,currency,initial=[],expenses=[],changed=()=>{}
     label.maxLength=90;
     const value=input(row,t("Costo a descontar","Deduction amount"),"deductionAmount",cost.amount?decimalAmount(cost.amount,currency):"");
     value.inputMode="decimal";
+    if(shared){label.dataset.helpKey="sharedLabel";value.dataset.helpKey="sharedAmount";}
     const record={label,value,source:cost.source};rows.add(record);
     if(cost.source)row.prepend(el("strong",t("Gasto vinculado","Linked expense")+" · "+cost.source.slice(-8)));
     row.append(button(t("Quitar costo","Remove cost"),()=>{rows.delete(record);row.remove();changed();}));
@@ -40,7 +43,13 @@ export function costList(parent,t,currency,initial=[],expenses=[],changed=()=>{}
     if(!initializing)changed();
   }
   for(const cost of initial)add(cost,true);
-  parent.append(button(t("Añadir costo","Add cost"),()=>add()));
+  parent.append(button(shared?t("Añadir costo común","Add shared cost"):t("Añadir costo","Add cost"),()=>add()));
+  for(const entry of template){
+    const use=button(t("Añadir de plantilla · ","Add from template · ")+entry.label+" · "+decimalAmount(entry.amount,currency),()=>{
+      add(entry);use.remove();
+    });
+    parent.append(use);
+  }
   if(expenses.length){
     const select=input(parent,t("Vincular gasto del proyecto","Link project expense"),"feeSource","","select");
     select.add(new Option(t("Elegir gasto existente","Choose existing expense"),""));
@@ -144,6 +153,7 @@ export function settlementPanel(view,book,account,today,t,signal){
     if(state.limited)body.append(el("strong",t("Se muestran hasta 500 cobros y 500 egresos. Acorta el período para ver el resto.","Up to 500 receipts and 500 expenses. Shorten the range to see the rest.")));
     const pending=state.services.filter(s=>s.bps!==null);
     const editor=fold(body,t("Atenciones por liquidar","Unsettled services")+" · "+pending.length,!!pending.length);
+    editor.className="fee-editor";
     const missing=state.services.filter(s=>s.bps===null);
     if(missing.length)editor.append(el("p",t("Sin regla en la fecha del cobro","No rule on the service date")+" · "+[...new Set(missing.map(s=>s.name))].join(", ")));
     if(pending.length)editServices(editor,pending,draft,due);
@@ -156,64 +166,161 @@ export function settlementPanel(view,book,account,today,t,signal){
 
   function editServices(parent,services,draft,due){
     const chosen=new Map(draft?.items.map(s=>[s.id,s]));
-    const rows=[],preview=el("article"),all=input(parent,t("Incluir todas las pendientes","Include all pending"),"feeSelect",!draft,"checkbox");
-    parent.prepend(el("p",t("Revisa cada descuento. Las plantillas se proponen por atención. Vincula el gasto real o detalla el costo, sin repetirlo. No se genera otra compra.",
-      "Review each deduction. Templates apply per service. Link an expense or enter a cost once. This does not create a purchase.")));
+    const rows=[],preview=el("article"),list=el("div"),header=el("div"),days=new Map();
+    let day="",getShared=()=>[],canSave=false;
+    preview.className="fee-preview";
+    header.className="fee-filter";
+    parent.append(header);
+    const all=input(header,t("Incluir todas las pendientes","Include all pending"),"feeSelect",!draft,"checkbox");
+    const only=button(t("Liquidar solo este día","Select only this day"),()=>{
+      for(const r of rows)r.include.checked=r.s.day===day;
+      refresh();
+    });
+    header.append(only);
+    const counter=el("p");
+    parent.append(counter,list);
+    const extras=fold(parent,t("Costos comunes del período","Shared period costs"),!!draft?.shared?.length);
+    extras.append(el("p",t("Añade una sola vez el total de gel, guantes u otros costos comunes. Se reparte entre las atenciones marcadas según la base de cada una antes del porcentaje. No mueve dinero de caja.",
+      "Enter the full cost of gel, gloves or other shared supplies once. Each selected service shares the cost in proportion to its remaining base before commission. Cash is unchanged.")));
+    const grouped=el("details");
+    const caption=el("summary",t("Ver insumos por modelo","Supplies by model"));
+    const breakdown=el("div");
+    grouped.className="fee-materials";
+    grouped.append(caption,breakdown);
+    const warning=el("p");warning.setAttribute("role","status");extras.append(warning);
+    getShared=costList(extras,t,currency,draft?.shared??[],[],refresh,true);
     function refresh(){
-      let total=0n,n=0;
+      const selected=rows.filter(r=>r.include.checked),shared=getShared();
+      const bases=selected.map(row=>BigInt(row.s.gross)-sum(row.costs(),c=>c.amount||0));
+      const valid=shared.length<=10&&shared.every(c=>c.amount&&c.label.length>=2);
+      const portions=valid?distributeCosts(bases,shared):null;
+      canSave=!!portions;
+      warning.textContent=!valid?t("Revisa el concepto y el importe de cada costo común. Máximo diez.","Check shared amounts and labels. Maximum ten."):
+        !portions?t("Los costos comunes superan la base disponible.","Shared costs exceed the available base."):"";
+      let total=0n,gross=0n,materials=0n,other=0n,common=0n,net=0n;
+      const stock=new Map();
       for(const row of rows){
-        if(!row.include.checked)continue;
-        const costs=sum(row.costs(),c=>c.amount||0);
-        const base=BigInt(row.s.gross)-costs;
-        const bps=Math.round((Number(row.rate.value)||0)*100);
-        row.fee=base>0n&&bps>=0&&bps<=10000?(base*BigInt(bps)+5000n)/10000n:0n;
-        row.text.textContent=t("Base ","Base ")+money(base>0n?base:0n)+t(" · honorarios "," · fee ")+money(row.fee);
-        total+=row.fee;n++;
+        row.text.hidden=row.detail.hidden=!row.include.checked;
+        row.card.classList.toggle("fee-excluded",!row.include.checked);
       }
-      preview.replaceChildren(el("strong",t("Seleccionadas","Selected")+" · "+n+" · "+money(total)),
-        el("p",t("Pendiente al aprobar","Due after approval")+" · "+money(total+due>0n?total+due:0n)));
+      selected.forEach((row,i)=>{
+        const costs=row.costs(),direct=sum(costs,c=>c.amount||0);
+        const used=sum(costs,c=>c.material?c.amount:0);
+        for(const {cost,apply} of row.consumed){
+          const key=cost.material+"/"+cost.price;
+          const group=stock.get(key)??{cost,qty:0n,applied:0n,amount:0n};
+          group.qty+=BigInt(cost.qty);
+          if(apply.checked){group.applied+=BigInt(cost.qty);group.amount+=BigInt(cost.amount);}
+          stock.set(key,group);
+        }
+        const allocation=sum(portions?.[i]??[],c=>c.amount);
+        const base=bases[i]>allocation?bases[i]-allocation:0n;
+        const bps=Math.round(Number(row.rate.value)*100);
+        const fee=bps>=0&&bps<=10000?(base*BigInt(bps)+5000n)/10000n:0n;
+        row.text.replaceChildren(el("span",t("Descuentos ","Deductions ")+money(direct+allocation)+
+          (allocation?t(" · comunes "," · shared ")+money(allocation):"")),
+          el("span",t("Base ","Base ")+money(base)+" × "+(row.rate.value||"0")+" %"),
+          el("strong",t("Honorarios ","Fee ")+money(fee)));
+        if(bases[i]<0n)row.text.append(el("span",t("Los costos superan el cobro. La base queda en cero.","Costs exceed collection. Base set to zero.")));
+        gross+=BigInt(row.s.gross);total+=fee;materials+=used;other+=direct-used;common+=allocation;net+=base;
+      });
+      all.checked=selected.length===rows.length;
+      all.indeterminate=!!selected.length&&!all.checked;
+      const hidden=day?selected.filter(r=>r.s.day!==day).length:0;
+      counter.textContent=t("Seleccionadas en el período","Selected for the period")+" · "+selected.length+
+        (hidden?" · "+hidden+t(" de otros días"," on other dates"):"");
+      preview.replaceChildren(el("h4",t("Resumen de la selección","Selection summary")+" · "+selected.length));
+      for(const [name,value] of [[t("Cobros","Collected"),gross],[t("Insumos usados","Supplies used"),materials],
+        [t("Otros descuentos","Other deductions"),other],[t("Costos comunes","Shared costs"),common],[t("Base","Base"),net],
+        [t("Honorarios","Fees"),total],[t("Pendiente al aprobar","Due after approval"),total+due>0n?total+due:0n]]){
+        const line=el("div");line.append(el("span",name),el("strong",money(value)));preview.append(line);
+      }
+      if(!canSave)preview.append(el("p",warning.textContent));
+      grouped.hidden=!stock.size;
+      breakdown.replaceChildren();
+      const qty=n=>new Intl.NumberFormat(t("es-EC","en-US"),{maximumFractionDigits:3}).format(Number(n)/1000);
+      for(const {cost,qty:used,applied,amount} of stock.values()){
+        const row=el("div");
+        row.append(el("strong",cost.name+" · "+cost.sku),
+          el("p",t("Uso registrado · ","Used · ")+qty(used)+" "+cost.unit),
+          el("p",t("Descuento · ","Deduction · ")+qty(applied)+" × "+money(cost.price)+" → "+money(amount)));
+        breakdown.append(row);
+      }
       return String(total);
     }
     const expenses=state.expenses.filter(e=>!e.reserved&&BigInt(e.available)>0n);
     for(const s of services){
+      if(!days.has(s.day)){
+        const group=el("section");
+        const title=new Intl.DateTimeFormat(t("es-EC","en-US"),{timeZone:"UTC",weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(new Date(s.day));
+        group.append(el("h4",title));
+        days.set(s.day,group);list.append(group);
+      }
       const item=chosen.get(s.id)||s;
-      const card=el("article"),text=el("strong");
-      const include=input(card,[s.day,s.name,money(s.gross),s.id.slice(-6)].join(" · "),"feeSelect",!draft||chosen.has(s.id),"checkbox");
+      const card=el("article"),text=el("div");
+      card.className="fee-visit";text.className="fee-math";
+      const include=input(card,s.name+" · "+money(s.gross),"feeSelect",!draft||chosen.has(s.id),"checkbox");
+      card.append(el("span",new Intl.DateTimeFormat(t("es-EC","en-US"),{timeZone:book.timeZone,hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(s.recorded)+" · #"+s.id.slice(-6)));
+      if(s.note)card.append(el("p",s.note));
       const detail=fold(card,t("Revisar y ajustar","Review and adjust"));
-      if(s.note)detail.append(el("p",s.note));
+      const consumed=[];
+      if(s.materials?.length){
+        detail.append(el("h4",t("Insumos de la atención","Visit supplies")),
+          el("p",t("Marca lo que corresponde descontar. Quitar un descuento no devuelve existencias ni cambia la caja.",
+            "Check the costs to deduct. Unchecking does not return stock or change cash.")));
+        for(const cost of s.materials){
+          if(cost.amount==="0"){detail.append(el("p",cost.label+" · "+money(0)));continue;}
+          const apply=input(detail,cost.label+" · "+money(cost.amount),"applyMaterial",item.costs.some(c=>c.material===cost.material),"checkbox");
+          consumed.push({cost,apply});apply.onchange=refresh;
+        }
+      }
       const rate=input(detail,t("Porcentaje","Rate"),"feeRate",String(item.bps/100),"number");
       rate.min="0";rate.max="100";rate.step="0.01";rate.required=true;
       const reason=input(detail,t("Desglose o motivo del ajuste","Breakdown or adjustment reason"),"feeReason",item.reason??"");
       const options=expenses.filter(e=>s.categories.includes(e.category));
       if(options.length)detail.append(el("p",t("Gastos del rubro disponibles para vincular","Matching expenses available to link")+" · "+options.length));
-      const costs=costList(detail,t,currency,item.costs,[...options,...expenses.filter(e=>!s.categories.includes(e.category))],()=>{if(rows.length)refresh();});
-      card.append(text);parent.append(card);
-      rows.push({s,include,text,detail,rate,reason,costs});
-      include.onchange=()=>{all.checked=rows.every(r=>r.include.checked);text.hidden=detail.hidden=!include.checked;refresh();};
-      text.hidden=detail.hidden=!include.checked;
-      rate.oninput=refresh;
+      if(s.template?.length)detail.append(el("p",t("Se usaron insumos reales. Revisa si falta algo de la plantilla antes de añadirlo.",
+        "Actual supplies recorded. Check whether any other template costs apply before adding them.")));
+      const manual=costList(detail,t,currency,item.costs.filter(c=>!c.material&&!c.shared),
+        [...options,...expenses.filter(e=>!s.categories.includes(e.category))],refresh,false,s.template);
+      const costs=()=>[...consumed.filter(m=>m.apply.checked).map(({cost:{material,label,amount}})=>({material,label,amount})),...manual()];
+      card.append(text);days.get(s.day).append(card);
+      rows.push({s,include,text,detail,rate,reason,costs,card,consumed});
+      include.onchange=rate.oninput=refresh;
     }
-    all.onchange=()=>{for(const r of rows){r.include.checked=all.checked;r.text.hidden=r.detail.hidden=!all.checked;}refresh();};
+    const calendar=el("div");header.before(calendar);
+    const show=feeCalendar(calendar,services,t,money,current=>{
+      day=current;only.hidden=!day;
+      for(const [key,section] of days)section.hidden=!!day&&day!==key;
+      refresh();
+    });
+    all.onchange=()=>{for(const r of rows)r.include.checked=all.checked;refresh();};
     const notes=input(parent,t("Nota del período","Period note"),"feeReason",draft?.note||"");
-    parent.append(preview);refresh();
+    parent.append(preview,grouped);
+    parent.append(el("p",t("Deducir un costo solo ajusta honorarios. Para una moto ya pagada, vincula el egreso de caja una vez.",
+      "Deductions only adjust fees. For delivery already paid, link the expense once.")));
     for(const [action,label] of [["draft",t("Guardar borrador","Save draft")],["review",t("Guardar revisión","Save review")],["approve",t("Aprobar liquidación","Approve settlement")]]){
       parent.append(button(label,()=>{
-        const expected=refresh(),items=[];
+        const expected=refresh(),items=[],shared=getShared();
+        if(!canSave){extras.open=true;warning.scrollIntoView({block:"center"});return;}
         for(const r of rows.filter(r=>r.include.checked)){
           const bps=Math.round(Number(r.rate.value)*100),costs=r.costs();
-          if(!r.rate.validity.valid||costs.some(c=>!c.amount||c.label.length<2)||(bps!==r.s.bps&&r.reason.value.trim().length<3)){
-            r.detail.open=true;r.detail.scrollIntoView({block:"center"});
-            return alert(t("Comprueba los costos y el porcentaje. Explica cualquier cambio de porcentaje.","Check costs and rate. Explain any change to the rate."));
+          if(!r.rate.validity.valid||costs.length>30||costs.some(c=>!c.amount||c.label.length<2)||
+              ((bps!==r.s.bps||r.consumed.some(m=>!m.apply.checked))&&r.reason.value.trim().length<3)){
+            show(r.s.day);r.detail.open=true;r.detail.scrollIntoView({block:"center"});
+            return alert(t("Comprueba los costos (máximo 30) y el porcentaje. Explica si cambiaste el porcentaje o excluiste un insumo.",
+              "Check costs (up to 30) and rate. Explain any change of rate or excluded material."));
           }
           items.push({id:r.s.id,bps,reason:r.reason.value.trim(),costs});
         }
         if(!items.length)return inform(t("Selecciona al menos una atención.","Select at least one service."));
-        void commit({action,items,expected,note:notes.value.trim()},[label,account.name,start.value+" — "+end.value,
-          items.length+" · "+money(expected),action==="approve"?t("Se cerrarán solo estas atenciones. El pago se registra aparte.","Only selected services will close. Record payment separately."):""].join("\n"));
+        const hidden=day?rows.filter(r=>r.include.checked&&r.s.day!==day).length:0;
+        void commit({action,items,expected,note:notes.value.trim(),...(shared.length?{shared}:{})},[label,account.name,start.value+" — "+end.value,
+          items.length+(items.length===1?t(" atención · "," service · "):t(" atenciones · "," services · "))+money(expected),hidden?hidden+t(" seleccionadas en otros días"," selected on other dates"):"",
+          action==="approve"?t("Se cerrarán solo estas atenciones. El pago se registra aparte.","Only selected services will close. Record payment separately."):""].filter(Boolean).join("\n"));
       }));
     }
   }
-
   function payout(box,due){
     box.append(el("p",t("Si ya registraste el egreso, vincúlalo. Un pago o anticipo nuevo crea una salida por el importe entregado en esta caja. El anticipo se descuenta de próximas liquidaciones.",
       "Link expenses already recorded. A new payment or advance creates one expense for cash disbursed from this account. Advances reduce future balances.")));
@@ -289,7 +396,7 @@ export function settlementPanel(view,book,account,today,t,signal){
       const voided=event.action==="approve"&&!active.has(line.id);
       const name=line.name+" · "+line.id.slice(-6)+(voided?t(" · Anulada"," · Reversed"):"");
       host.append(el("strong",line.day+" · "+name+" · "+money(line.fee)));
-      for(const c of line.costs){host.append(el("p",c.label+" · "+money(c.amount)));}
+      for(const c of line.costs){host.append(el("p",(c.shared?t("Común · ","Shared · "):c.material?t("Insumo · ","Supply · "):"")+c.label+" · "+money(c.amount)));}
       if(line.reason){host.append(el("p",line.reason));}
     }
     if(event.action==="approve"){

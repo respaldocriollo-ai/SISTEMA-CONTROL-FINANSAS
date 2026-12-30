@@ -299,3 +299,27 @@ test("an authorized refund after the original close posts once on the later open
     assert.equal(sql.prepare("SELECT COUNT(*) n FROM free_visits").get()!.n,0);
   }finally{sql.close()}
 });
+
+test("correcting a tender carries the frozen supply through to fees without a second stock withdrawal",async()=>{
+  const {sql,call,request,payment,date}=await setup();
+  try{
+    const fees="fees?cashId=cash&month="+date.slice(0,7);
+    assert.equal((await call(fees,"POST",{revision:0,currency:"USD",payment:"expense",rules:[{income:"income",bps:5000,costs:[]}]})).status,201);
+    const {body:{id}}=await call("inventory","POST",{name:"Model",sku:"T",unit:"ud",minimumMilli:"0"});
+    assert.equal((await call("inventory/"+id+"/movements","POST",{kind:"in",revision:1,quantityMilli:"2000",effectiveDate:date,reason:"Purchase"})).status,201);
+    await call("inventory/"+id,"PATCH",{revision:2,servicePrice:"1250"});
+    const sale=await call("entries","POST",{...payment,supplies:[{itemId:id,quantityMilli:"1000",version:3}]},"c","sale");
+    const entryId=sale.body.entry.id;
+    const update={entryId,operation:"method",billed:false,reason:"Returned cash, transfer verified",
+      payments:[{method:"transfer",accountId:"cash",amountMinor:"3000"}]};
+    assert.equal((await request("adjustments",update)).status,201);
+    const services=(await call(fees+"&mode=settlements&from="+date+"&to="+date)).body.services;
+    assert.equal(services.length,1);
+    assert.notEqual(services[0].id,entryId);
+    assert.equal(services[0].costs[0].amount,"1250");
+    assert.equal((await call("inventory")).body.items[0].stockMilli,"1000");
+    assert.equal((await request("adjustments",{entryId:services[0].id,operation:"refund",billed:false,reason:"Refund"},"c","refund01")).status,201);
+    assert.equal((await call("inventory")).body.items[0].stockMilli,"1000");
+    assert.equal((await call(fees+"&mode=settlements&from="+date+"&to="+date)).body.services.length,0);
+  }finally{sql.close();}
+});

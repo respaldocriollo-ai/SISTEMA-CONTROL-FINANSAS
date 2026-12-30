@@ -3,6 +3,7 @@ import {buildTablePdf,buildWorkbook,decimalAmount} from "./report-export.js";
 // Use the saved calculation and its current allocations. Only the public breakdown
 // is printable. Internal notes, login names and patient data stay out of the export.
 export function feeDocument(format,{account,currency,event,state,t,titles,methods}){
+  const costLabel=c=>(c.shared?t("Común · ","Shared · "):c.material?t("Insumo · ","Supply · "):"")+c.label;
   const title=t("Liquidación de honorarios","Fee settlement");
   const approved=event.action==="approve";
   const active=new Set(event.active.map(row=>row.id));
@@ -47,7 +48,7 @@ export function feeDocument(format,{account,currency,event,state,t,titles,method
       sections:[7,end+2],totals:[approved?end-2:8,end+5],emphasis:approved&&due?[end]:[],notes:approved?[]:[end]},
       {name:services,freeze:true,widths:[17,17,25,15,15,15,14,18,19,29],
         rows:[[ref,...columns,t("Estado","Status"),reason],...entries.map(({id,line,tag,fields})=>[id,...fields,tag,line.reason])]}];
-    const costs=entries.flatMap(({id,line,tag})=>line.costs.map(c=>[id,line.day,line.name,c.label,value(c.amount),tag]));
+    const costs=entries.flatMap(({id,line,tag})=>line.costs.map(c=>[id,line.day,line.name,costLabel(c),value(c.amount),tag]));
     if(costs.length)sheets.push({name:cost,freeze:true,widths:[18,17,28,40,20,26],rows:[[ref,date,service,concept,amountLabel,t("Estado","Status")],...costs]});
     if(approved)sheets.push({name:payments,widths:[18,23,30,21,18],freeze:!!transfers.length,
       rows:transfers.length?[payColumns,...transfers]:[[payments],[noPayments]]});
@@ -64,7 +65,7 @@ export function feeDocument(format,{account,currency,event,state,t,titles,method
     serviceRow(fields,"plain"),
     {kind:"note",cells:[ref+"  "+id,voided?tag:line.reason],weights:[30,70]},
     ...voided&&line.reason?[[reason,line.reason]]:[],
-    ...line.costs.map(c=>({kind:"note",cells:[cost,c.label,value(c.amount)],weights:[15,69,16]}))
+    ...line.costs.map(c=>({kind:"note",cells:[cost,costLabel(c),value(c.amount)],weights:[15,69,16]}))
   ]);
   groups.push(result.slice(0,approved?result.length-2:1).map(([label,v])=>({kind:"total",cells:[label,v]})));
   if(approved)groups.push([section(payments+" · "+currency),...(transfers.length?

@@ -1,5 +1,11 @@
 // Only static instructions reach the dialog. Do not copy field values or private account names.
 const tips={
+ servicePrice:["Costo de una unidad para calcular honorarios. Por ejemplo, 4 unidades compradas en 50 cuestan 12,50 cada una. Si cambia el precio, actualízalo antes del siguiente uso. Se conserva cada consumo anterior.","Unit cost for fees. Four units for 50 cost 12.50 each. Update before the next use. Earlier uses keep their cost."],
+ supplySearch:["Busca un modelo habilitado en el proyecto para la fecha de atención. Elige el código exacto. Si falta, consulta al titular. Necesitas conexión.","Search by model or code enabled for the visit date. Ask a manager if it is missing. A connection is required."],
+ supplyQty:["Un dispositivo es 1. Admite hasta tres decimales según la unidad. Solo reduce el inventario al guardar la atención. No es un pago.","One device is 1. Up to three decimal places. Saving the visit deducts stock only. This is not a payment."],
+ applyMaterial:["Marcado descuenta este costo antes del porcentaje. Para excluirlo, desmarca y explica el motivo. El uso físico no cambia.","Checked costs reduce the base before commission. Uncheck and explain exclusions. Physical use stays recorded."],
+ sharedLabel:["Describe un gasto operativo del período, por ejemplo gel. No repitas una compra o un material ya descontado en otra línea.","Describe a shared cost such as gel. Do not repeat an already deducted item."],
+ sharedAmount:["Anota el costo total una sola vez. Se reparte por el saldo de cada atención seleccionada después de los costos individuales. No genera salida de dinero.","Enter the full amount once. It is allocated by each selected service’s base after individual costs. No cash leaves the drawer."],
  notebookDate:["Día efectivo del movimiento en el proyecto. Cambia la fecha para revisar jornadas anteriores.","Project transaction date. Change it to review earlier days."],
  notebookAccount:["Filtra los registros por profesional o cuenta general. La gaveta compartida mantiene una sola apertura y un solo cierre.","Filter by professional or general account. The shared drawer has one opening and one close."],
  notebookKind:["Los totales corresponden a los registros visibles con estos filtros. Un pago mixto cuenta una sola atención.","Totals follow the filters. Split payments count as one visit."],
@@ -154,7 +160,7 @@ const tips={
  budgetLimit:["Tope que planeas gastar en este rubro durante el mes. Guardarlo no crea gastos.","Maximum planned spending in this category for the month. Saving does not record an expense."],
  sku:["Código interno para distinguir el producto. Por ejemplo, PAP-01.","Internal product code, e.g. PAP-01."],
  unit:["Cómo cuentas las existencias. Por ejemplo, unidades, kilos o cajas.","How you count stock, e.g. units, kilograms or boxes."],
- minimum:["Nivel a partir del cual conviene reponer existencias.","Stock level at which you should consider restocking."],
+ minimum:["En proyectos, Inicio avisa al titular cuando queden estas unidades o menos. Por ejemplo, 3 cajas de guantes. Con 0 se avisa solo al agotarse.","Home alerts project managers at or below this level, e.g. 3 boxes. Use 0 for empty stock only."],
  quantity:["Cantidad física en la unidad del producto. Si entraron 3 cajas escribe 3.","Physical quantity in the product unit. For three boxes enter 3."],
  changeReason:["Explica la causa del cambio para que quede constancia al revisar el historial.","Explain why you are making this change for future review."],
  name:["Usa un nombre corto que puedas reconocer en las listas y los informes.","Use a short, recognizable name for lists and reports."],

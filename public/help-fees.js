@@ -7,6 +7,9 @@ export function extendFees(words,{role,kind,es,visible}){
     "Compara lo cobrado, los costos, la base y los honorarios de cada rubro. Revisa Fuera del acuerdo antes de pagar. Puedes descargar el cálculo en PDF o Excel.",
     "Para un desglose por atención, en Configurar acuerdo abre Plantilla por atención y añade los conceptos y valores habituales. Guarda desde el mes correcto. La estimación mensual es una referencia separada.",
     "En Liquidar por fechas · anticipos y pagos elige Desde y Hasta. Pulsa Revisar período. Para pagar esta semana, elige sus fechas. Puedes cambiar los días libremente.",
+    "Toca una fecha del calendario para revisar ese día. Para liquidar únicamente esas atenciones pulsa Liquidar solo este día. Ver todos los días conserva las casillas marcadas.",
+    "En Revisar y ajustar verás cada insumo al costo que tenía al usarse. Si no corresponde descontarlo, desmarca y explica el motivo. La plantilla queda como opción cuando hay insumos registrados. Para un envío pagado usa Vincular gasto del proyecto una sola vez.",
+    "En Costos comunes del período añade una sola vez los gastos compartidos. Se distribuyen entre las atenciones marcadas según su base restante. Revisa Resumen de la selección antes de aprobar. Ningún descuento genera un egreso de caja.",
     "En Atenciones por liquidar desmarca lo que dejarás para después. Abre Revisar y ajustar. Confirma el porcentaje, explica los cambios y vincula el gasto o añade el costo manual. Evita repetir la plantilla y el gasto real. Esto no registra otra compra.",
     "Guarda un borrador o una revisión si necesitas verificar el desglose. En Historial y descargas puedes retomarlo. Aprobar liquidación cierra las atenciones seleccionadas y reconoce el saldo pendiente. El dinero todavía no ha salido.",
     "Si entregaste dinero por adelantado, abre Registrar pago o anticipo y elige Anticipo. Para abonar o saldar elige Pago. Escribe la fecha real, importe, método y referencia. Confirma una sola vez. Si el egreso ya está en el diario usa Vincular egreso existente.",
@@ -19,6 +22,9 @@ export function extendFees(words,{role,kind,es,visible}){
     "Compare receipts, costs, base and fees for each category. Check Outside agreement before paying. Download the calculation as PDF or Excel.",
     "Under Configure agreement, open Per-service template and add usual deductions. Save from the correct month. The monthly estimate is a separate reference.",
     "Choose Settle by date, enter From and To and select Review period. Choose a week, fortnight or custom dates.",
+    "Choose a calendar date to review it. Use Select only this day to settle only these services. Show all days preserves your selection.",
+    "Review and adjust shows each supply at the cost when used. Uncheck and explain any exclusion. Templates are optional if materials were recorded. For a paid delivery use Link project expense once.",
+    "Under Shared period costs enter each total once. It is divided between selected visits according to their remaining base. Check Selection summary before approval. Deductions do not post cash expenses.",
     "Uncheck services to defer. Under Review and adjust, verify the rate and explain changes. Link an existing project expense or add a cost. Avoid duplicating a template cost. This does not create a purchase.",
     "Save drafts or reviews to resume from history. Approve settlement closes selected services and recognizes the balance due without paying it.",
     "Choose Record payment or advance. Select Advance for prepayments or Payment for a partial or full payment. Enter actual date, amount, method and reference. Confirm once. Use Link existing expense for amounts already in the journal.",
@@ -28,6 +34,8 @@ export function extendFees(words,{role,kind,es,visible}){
 }
 
 export const feeQuestions=[
+  {key:"fees",es:["¿Cómo registro un insumo sin descontar dinero de caja?","Abre Gestionar insumos y costos. En el producto abre Uso en atenciones y habilita el costo unitario. Al registrar una atención elige el modelo y la cantidad. La compra ya pagada se registra una vez como egreso general con entrada a inventario. Solo el material usado se propone para honorarios."],
+    en:["How do I use a supply without taking money from the drawer?","Open Manage supplies and costs. Enable a unit cost under Use in visits. Choose the model and quantity on the visit. A paid purchase is one general expense with stock received. Only units used are proposed for fees."]},
   {key:"charts",es:["¿Dónde veo las gráficas de ingresos y gastos?","Menú → Gráficas. Para cambiar el período usa Análisis → Informe por rubro → elige fechas → Generar informe → Ver gráficos. Elige Egresos, Ingresos o Frecuencia. Sin movimientos no aparece el botón."],
     en:["Where are my income and expense charts?","Menu → Charts. For a different period use Analysis → Category report → select dates → run the report → View charts. Choose Expenses, Income or Frequency. Empty reports have no chart button."]},
   {key:"fees",es:["¿Cómo descuento un anticipo sin repetir el gasto?","En Liquidar por fechas entra a Registrar pago o anticipo. Si ya registraste el gasto, vincúlalo. Si aún no consta, registra el anticipo una vez. El saldo se aplica automáticamente a las aprobaciones más antiguas."],

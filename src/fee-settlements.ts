@@ -1,11 +1,12 @@
+import {distributeCosts} from "../public/fee-allocation.js";
 import type {Database} from "./database.ts";
 import {readJsonObject} from "./http.ts";
 import {tokenHash} from "./identity/crypto.ts";
 import {dateInZone,validDate} from "./cash-closures.ts";
 import type {Terms} from "./professional-fees.ts";
 
-type Cost={label:string;amount:string;source?:string};
-type Service={id:string;day:string;name:string;category:string;gross:string;note:string;recorded:number};
+type Cost={label:string;amount:string;source?:string;material?:string;shared?:boolean};
+type Service={id:string;day:string;name:string;category:string;gross:string;note:string;recorded:number;materialJson:string};
 type Agreement={since:string;terms:string;revision:number};
 const amount=(s:unknown):s is string=>typeof s==="string"&&/^[1-9]\d{0,12}$/.test(s)&&BigInt(s)<=1000000000000n;
 const note=(s:unknown,min=0,max=200):s is string=>typeof s==="string"&&s.trim().length>=min&&s.length<=max;
@@ -94,7 +95,13 @@ export async function feeSettlements(req:Request,db:Database,headers:Headers,key
   }else{
     // A delayed service earns a fee on fulfillment, never twice on both dates.
     const {results:rows}=await db.prepare(`SELECT j.id,coalesce(f.effective_date,j.effective_date) day,a.name,
-      j.category_account_id category,CAST(j.amount_minor AS TEXT) gross,j.note,j.created_at recorded
+      j.category_account_id category,CAST(j.amount_minor AS TEXT) gross,j.note,j.created_at recorded,
+      (WITH RECURSIVE originals(id) AS (
+        SELECT j.id UNION SELECT v.entry_id FROM originals x CROSS JOIN visit_adjustments v
+        ON v.family_id=j.family_id AND v.book_id=j.book_id AND v.replacement_id=x.id
+      ) SELECT json_group_array(json_object('material',z.item_id,'label',z.name,'sku',z.sku,'unit',z.unit,
+        'qty',z.quantity_milli,'price',z.unit_cost)) FROM service_supplies z
+        WHERE z.family_id=j.family_id AND z.book_id=j.book_id AND z.entry_id IN (SELECT id FROM originals)) materialJson
       FROM journal_entries j JOIN ledger_accounts a ON a.family_id=j.family_id AND a.book_id=j.book_id AND a.id=j.category_account_id
       LEFT JOIN visit_adjustments v ON v.family_id=j.family_id AND v.book_id=j.book_id AND v.entry_id=j.id AND v.operation='defer'
       LEFT JOIN free_visits f ON f.family_id=v.family_id AND f.book_id=v.book_id AND f.prepaid_entry=v.entry_id AND f.cancelled_at IS NULL
@@ -102,9 +109,18 @@ export async function feeSettlements(req:Request,db:Database,headers:Headers,key
         AND ((v.entry_id IS NULL AND j.effective_date BETWEEN ? AND ?) OR f.effective_date BETWEEN ? AND ?)
         AND NOT EXISTS(SELECT 1 FROM fee_items i WHERE i.family_id=j.family_id AND i.book_id=j.book_id AND i.entry_id=j.id)
       ORDER BY day,j.created_at,j.id LIMIT 501`).bind(...keys,from,to,from,to).all<Service>();
-    const services=rows.map(r=>{
+    const services=rows.map(({materialJson,...r})=>{
       const rule=terms(r.day)?.rules.find(rule=>rule.income===r.category);
-      return {...r,bps:rule?.bps??null,costs:rule?.template??[],categories:rule?.costs??[]};
+      const used:{material:string;label:string;sku:string;unit:string;qty:number;price:number}[]=JSON.parse(materialJson);
+      const materials=used.map(m=>({
+        material:m.material,qty:m.qty,price:m.price,unit:m.unit,sku:m.sku,name:m.label,
+        label:(m.qty/1000+" "+m.unit+" · "+m.sku+" · "+m.label).slice(0,90).trim(),
+        amount:String((BigInt(m.qty)*BigInt(m.price)+500n)/1000n)
+      }));
+      // Never silently count a template and an actual material for the same procedure.
+      const template=rule?.template??[];
+      return {...r,bps:rule?.bps??null,costs:materials.length?materials.filter(m=>m.amount!=="0").map(({material,amount,label})=>({material,amount,label})):template,
+        ...(materials.length?{materials,template}:{}),categories:rule?.costs??[]};
     });
     if(!post){
       const before=Number(p.get("before")??Number.MAX_SAFE_INTEGER);
@@ -116,6 +132,7 @@ export async function feeSettlements(req:Request,db:Database,headers:Headers,key
         FROM journal_entries j JOIN ledger_accounts a ON a.family_id=j.family_id AND a.book_id=j.book_id AND a.id=j.category_account_id
         JOIN ledger_accounts c ON c.family_id=j.family_id AND c.book_id=j.book_id AND c.id=j.cash_account_id
         WHERE j.family_id=? AND j.book_id=? AND j.kind='expense' AND j.effective_date BETWEEN ? AND ? AND ${live}
+        AND NOT EXISTS(SELECT 1 FROM purchase_receipts b WHERE b.family_id=j.family_id AND b.book_id=j.book_id AND b.entry_id=j.id)
         AND NOT EXISTS(SELECT 1 FROM fee_events e WHERE e.family_id=j.family_id AND e.book_id=j.book_id AND e.payment_id=j.id)
         ORDER BY j.effective_date DESC,j.id LIMIT 501`).bind(family,book,from,to)
         .all<{id:string;day:string;cash:string;category:string;amount:string;available:string}>();
@@ -128,6 +145,14 @@ export async function feeSettlements(req:Request,db:Database,headers:Headers,key
           reserved:[...agreements.values()].some(a=>a.payment===e.category)}))});
     }
     if((action!=="draft"&&action!=="review"&&action!=="approve")||!Array.isArray(input.items)||!input.items.length||input.items.length>500)return invalid();
+    const shared:Cost[]=[];
+    if(input.shared!==undefined){
+      if(!Array.isArray(input.shared)||input.shared.length>10)return invalid();
+      for(const c of input.shared){
+        if(!amount(c?.amount)||!note(c.label,2,90)||Object.keys(c).some(k=>k!=="label"&&k!=="amount"))return invalid();
+        shared.push({label:c.label.trim(),amount:c.amount});
+      }
+    }
     const chosen=new Set<string>(),byId=new Map(services.map(s=>[s.id,s])),items=[];
     for(const row of input.items){
       const s=byId.get(row?.id);
@@ -137,20 +162,43 @@ export async function feeSettlements(req:Request,db:Database,headers:Headers,key
       chosen.add(s.id);
       let deductions=0n;
       const costs:Cost[]=[];
+      const pending=new Map(s.materials?.filter(m=>m.amount!=="0").map(m=>[m.material,m]));
       for(const cost of row.costs){
         if(!amount(cost?.amount)||!note(cost.label,2,90))return invalid();
         const item:Cost={amount:cost.amount,label:cost.label.trim()};
+        if(cost.shared!==undefined)return invalid();
+        if(cost.material!==undefined){
+          const original=pending.get(cost.material);
+          if(!original||original.amount!==item.amount||original.label.trim()!==item.label||cost.source!==undefined)return invalid();
+          item.material=cost.material;
+          pending.delete(cost.material);
+        }
         if(cost.source!==undefined){
           if(!note(cost.source,1,128))return invalid();
           item.source=cost.source;
         }
         deductions+=BigInt(item.amount);costs.push(item);
       }
+      if(pending.size&&!note(row.reason,3))return invalid();
       const base=BigInt(s.gross)>deductions?BigInt(s.gross)-deductions:0n;
-      const fee=(base*BigInt(row.bps)+5000n)/10000n;
-      total+=fee;
-      items.push({id:s.id,day:s.day,name:s.name,gross:s.gross,bps:row.bps,costs,reason:row.reason,base:String(base),fee:String(fee)});
+      items.push({id:s.id,day:s.day,name:s.name,gross:s.gross,bps:row.bps,costs,reason:row.reason,base:String(base),fee:"0"});
     }
+    if(shared.length)data.shared=shared;
+    const order=new Map(services.map((s,i)=>[s.id,i]));
+    items.sort((a,b)=>order.get(a.id)!-order.get(b.id)!);
+    const portions=distributeCosts(items.map(item=>BigInt(item.base)),shared);
+    if(!portions)return invalid();
+    items.forEach((item,index)=>{
+      let base=BigInt(item.base);
+      for(const share of portions[index]){
+        item.costs.push(share);
+        base-=BigInt(share.amount);
+      }
+      const fee=(base*BigInt(item.bps)+5000n)/10000n;
+      item.base=String(base);
+      item.fee=String(fee);
+      total+=fee;
+    });
     data.items=items;
     if(input.expected!==String(total))return error();
   }

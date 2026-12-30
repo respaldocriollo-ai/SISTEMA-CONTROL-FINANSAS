@@ -1,3 +1,4 @@
+import {stockAlerts} from "./stock-alerts.ts";
 import {receptionPending} from "./reception-reviews.ts";
 import {journalNotices} from "./journal-notices.ts";
 import {reportSql} from "./category-report.ts";
@@ -8,6 +9,7 @@ import { tokenHash } from "./identity/crypto.ts";
 import { authenticatedUser, authenticatedSessionHash, authenticatedUserSql } from "./identity/routes.ts";
 
 interface Book {
+  kind?:string;
   timeZone: string;
   currency: string;
   archivedAt: string | null;
@@ -136,7 +138,7 @@ export async function journalRoute(request: Request, db: Database, headers: Head
   const familyId = url.searchParams.get("familyId") ?? "";
   if (!idPattern.test(familyId)) return error("INVALID_INPUT", 400);
 
-  const book = await db.prepare(`SELECT books.time_zone AS timeZone, books.currency, books.archived_at AS archivedAt,
+  const book = await db.prepare(`SELECT books.time_zone AS timeZone, books.currency, books.kind, books.archived_at AS archivedAt,
     COALESCE(members.role, 'cashier') AS role, grant.id AS grantId
     FROM books LEFT JOIN family_memberships members ON members.family_id = books.family_id
       AND members.user_id = ? AND members.revoked_at IS NULL
@@ -162,10 +164,11 @@ export async function journalRoute(request: Request, db: Database, headers: Head
       const revision=await db.prepare(`SELECT count(*) + ${manager?`COALESCE((SELECT seq FROM reception_events
           WHERE family_id=? AND book_id=? ORDER BY seq DESC LIMIT 1),0) + COALESCE((SELECT rowid FROM visit_adjustments
           WHERE family_id=? AND book_id=? ORDER BY recorded_at DESC,rowid DESC LIMIT 1),0) + COALESCE((SELECT rowid FROM visit_resolutions
-          WHERE family_id=? AND book_id=? ORDER BY recorded_at DESC,rowid DESC LIMIT 1),0) + COALESCE((SELECT max(rowid) FROM fee_events WHERE family_id=? AND book_id=?),0)`:"0"} AS n FROM journal_entries j
+          WHERE family_id=? AND book_id=? ORDER BY recorded_at DESC,rowid DESC LIMIT 1),0) + COALESCE((SELECT max(rowid) FROM fee_events WHERE family_id=? AND book_id=?),0)
+          + COALESCE((SELECT max(updated_at) FROM inventory_items WHERE family_id=? AND book_id=?),0)`:"0"} AS n FROM journal_entries j
         WHERE j.family_id=? AND j.book_id=? AND j.effective_date BETWEEN ? AND ?
         AND EXISTS(SELECT 1 FROM family_memberships WHERE family_id=? AND user_id=? AND revoked_at IS NULL)`)
-        .bind(...(manager?[familyId,bookId,familyId,bookId,familyId,bookId,familyId,bookId]:[]),familyId,bookId,from,to,familyId,user.id).first<{n:number}>();
+        .bind(...(manager?[familyId,bookId,familyId,bookId,familyId,bookId,familyId,bookId,familyId,bookId]:[]),familyId,bookId,from,to,familyId,user.id).first<{n:number}>();
       return json({revision:revision?.n});
     }
     // Only the acting user's receipts. Do not reveal another cashier's
@@ -267,8 +270,11 @@ export async function journalRoute(request: Request, db: Database, headers: Head
     if (book.role === "cashier" && resource !== "accounts") return error("NOT_FOUND", 404);
     if (resource === "notifications") {
       if (!["owner", "administrator"].includes(book.role)) return error("NOT_FOUND", 404);
-      const results = await journalNotices(db,familyId,bookId,user.id);
-      return json({ notifications: results, drawerReview: (await receptionPending(db,familyId,bookId,user.id,true))[0]??null });
+      const [notifications,pending,stockAlert]=await Promise.all([
+        journalNotices(db,familyId,bookId,user.id),receptionPending(db,familyId,bookId,user.id,true),
+        book.kind==="project"&&!book.archivedAt?stockAlerts(db,familyId,bookId):undefined
+      ]);
+      return json({notifications,drawerReview:pending[0]??null,stockAlert});
     }
     if (resource === "accounts") {
       const after = url.searchParams.get("after") ?? "";
@@ -352,6 +358,19 @@ export async function postJournalEntry(db:Database,headers:Headers,user:{id:stri
   const encodedPayments = body.payments === undefined ? null : JSON.stringify(split);
   // Optional effects share the journal's idempotency key and transaction.
   const {purchaseItemId, purchaseQuantity, change} = body;
+  const supplies:{itemId:string;quantityMilli:number;version:number}[]=[];
+  if (body.supplies!==undefined) {
+    if (telegram || !attendanceRecord || !Array.isArray(body.supplies) || !body.supplies.length || body.supplies.length>12)
+      return error("INVALID_SUPPLIES",422);
+    for (const line of body.supplies) {
+      if (typeof line?.itemId!=="string" || !idPattern.test(line.itemId) || Object.keys(line).length!==3 ||
+          supplies.some(s=>s.itemId===line.itemId) || typeof line.quantityMilli!=="string" ||
+          !/^[1-9]\d{0,12}$/.test(line.quantityMilli) || Number(line.quantityMilli)>1e12 ||
+          !Number.isSafeInteger(line.version) || line.version<2) return error("INVALID_SUPPLIES",422);
+      supplies.push({itemId:line.itemId,quantityMilli:Number(line.quantityMilli),version:line.version});
+    }
+    supplies.sort((a,b)=>a.itemId<b.itemId?-1:1);
+  }
   let purchase: {item:string; milli:number}[]|undefined;
   let ticket: {reference:string; delta:number}|undefined;
   if (purchaseItemId !== undefined || purchaseQuantity !== undefined || body.additionalItems!==undefined) {
@@ -379,6 +398,7 @@ export async function postJournalEntry(db:Database,headers:Headers,user:{id:stri
   }
   const fields = [kind, effectiveDate, currency, amountMinor, cashAccountId, categoryAccountId, note, reason, ...(supplierId ? [supplierId] : [])];
   if(purchase || ticket) fields.push(JSON.stringify(purchase??ticket));
+  if(supplies.length) fields.push(JSON.stringify(supplies));
   const hash = await tokenHash(JSON.stringify(encodedPayments
     ? [...fields, split, ...(attendanceRecord ? [true] : [])]
     : attendanceRecord ? [...fields, true] : fields));
@@ -449,18 +469,32 @@ export async function postJournalEntry(db:Database,headers:Headers,user:{id:stri
       book.role === "cashier" ? book.grantId : null, book.role === "cashier" ? book.grantId : null,
       ...(telegram?[telegram.stateRevision,telegram.linkId,user.id,telegram.chatId,telegram.scopeVersion,
         telegram.expiresAt,book.grantId,book.role,key]:[]));
-  if (purchase || ticket) {
-    // The second statement only sees an entry if this particular insert won.
-    const effect = purchase ? db.prepare(`INSERT INTO purchase_receipts
-      SELECT e.family_id,e.book_id,e.id,json_extract(line.value,'$.item'),json_extract(line.value,'$.milli')
-      FROM journal_entries e CROSS JOIN json_each(?) line WHERE e.family_id=? AND e.book_id=? AND e.id=?`)
-      .bind(JSON.stringify(purchase),familyId,bookId,id) :
-      db.prepare(`INSERT INTO change_events SELECT family_id,book_id,cash_account_id,id,effective_date,?,?,?,
-        id,actor_id,cashier_grant_id,created_at FROM journal_entries WHERE family_id=? AND book_id=? AND id=?`)
-        .bind(ticket!.reference,ticket!.delta>0?"hold":"apply",ticket!.delta,familyId,bookId,id);
-    try { await db.batch([insertEntry,effect]); }
+  if (purchase || ticket || supplies.length) {
+    const batch=[insertEntry];
+    if (purchase || ticket) {
+      // The second statement only sees an entry if this particular insert won.
+      const effect = purchase ? db.prepare(`INSERT INTO purchase_receipts
+        SELECT e.family_id,e.book_id,e.id,json_extract(line.value,'$.item'),json_extract(line.value,'$.milli')
+        FROM journal_entries e CROSS JOIN json_each(?) line WHERE e.family_id=? AND e.book_id=? AND e.id=?`)
+        .bind(JSON.stringify(purchase),familyId,bookId,id) :
+        db.prepare(`INSERT INTO change_events SELECT family_id,book_id,cash_account_id,id,effective_date,?,?,?,
+          id,actor_id,cashier_grant_id,created_at FROM journal_entries WHERE family_id=? AND book_id=? AND id=?`)
+          .bind(ticket!.reference,ticket!.delta>0?"hold":"apply",ticket!.delta,familyId,bookId,id);
+      batch.push(effect);
+    }
+    // Invalid references must fail the entire batch, never omit a requested line.
+    if (supplies.length) batch.push(db.prepare(`INSERT INTO service_supplies
+      SELECT e.family_id,e.book_id,e.id,json_extract(line.value,'$.itemId'),json_extract(line.value,'$.quantityMilli'),
+        json_extract(line.value,'$.version'),p.unit_cost,i.name,i.sku,i.unit
+      FROM journal_entries e CROSS JOIN json_each(?) line
+      LEFT JOIN inventory_items i ON i.family_id=e.family_id AND i.book_id=e.book_id AND i.id=json_extract(line.value,'$.itemId')
+      LEFT JOIN service_prices p ON p.family_id=i.family_id AND p.book_id=i.book_id AND p.item_id=i.id
+        AND p.version=json_extract(line.value,'$.version')
+      WHERE e.family_id=? AND e.book_id=? AND e.id=?`).bind(JSON.stringify(supplies),familyId,bookId,id));
+    try { await db.batch(batch); }
     catch(e) {
       if (/CHANGE_CONFLICT|UNIQUE constraint failed: change_events/.test(String(e))) return error("CHANGE_CONFLICT",409);
+      if (supplies.length && /SUPPLY_|service_supplies|INVENTORY_|FOREIGN KEY/.test(String(e))) return error("SUPPLY_CONFLICT",409);
       if (/INVENTORY_|FOREIGN KEY/.test(String(e))) return error("INVALID_PURCHASE",422);
       throw e;
     }

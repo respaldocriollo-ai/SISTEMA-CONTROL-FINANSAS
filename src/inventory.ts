@@ -1,3 +1,4 @@
+import {stockAlerts,forecastPage} from "./stock-alerts.ts";
 import type { Database } from "./database.ts";
 import { readJsonObject } from "./http.ts";
 import { authenticatedUser } from "./identity/routes.ts";
@@ -27,7 +28,7 @@ export const inventoryList = `WITH totals AS (
   SELECT COUNT(*) AS activeCount,COALESCE(SUM(stock_milli<=minimum_milli),0) AS lowCount
   FROM inventory_items WHERE family_id=? AND book_id=? AND archived_at IS NULL
 ), page AS (
-  SELECT id,name,sku,unit,revision,archived_at AS archivedAt,unit_locked AS unitLocked,
+  SELECT family_id,book_id,id,name,sku,unit,revision,archived_at AS archivedAt,unit_locked AS unitLocked,
     CAST(stock_milli AS TEXT) AS stockMilli,CAST(minimum_milli AS TEXT) AS minimumMilli,
     (stock_milli<=minimum_milli AND archived_at IS NULL) AS low
   FROM inventory_items WHERE family_id=? AND book_id=?
@@ -35,9 +36,14 @@ export const inventoryList = `WITH totals AS (
       WHEN 'low' THEN archived_at IS NULL AND stock_milli<=minimum_milli ELSE archived_at IS NULL END
     AND instr(search_key,?)>0 ORDER BY sku LIMIT ? OFFSET ?
 )
-SELECT t.*,p.* FROM totals t LEFT JOIN page p ON 1 ORDER BY p.sku`;
+SELECT t.*,p.id,p.name,p.sku,p.unit,p.revision,p.archivedAt,p.unitLocked,p.stockMilli,p.minimumMilli,p.low,
+  CAST(c.unit_cost AS TEXT) AS servicePrice,c.effective_day AS priceSince
+  FROM totals t LEFT JOIN page p ON 1
+  LEFT JOIN service_prices c ON c.family_id=p.family_id AND c.book_id=p.book_id AND c.item_id=p.id
+    AND c.version=(SELECT max(version) FROM service_prices WHERE family_id=p.family_id AND book_id=p.book_id AND item_id=p.id)
+  ORDER BY p.sku`;
 type ItemRow = {
-  activeCount:number; lowCount:number; id:string|null; low:number; unitLocked:number;
+  activeCount:number; lowCount:number; id:string|null; low:number; unitLocked:number; servicePrice:string|null; priceSince:string|null;
 };
 
 // A bounded JSON snapshot avoids materializing and re-encoding 1,000 D1 rows in the Worker.
@@ -77,10 +83,39 @@ export async function inventoryRoute(request:Request,db:Database,headers:Headers
   const params = url.searchParams;
   const family = params.get("familyId") ?? "";
   if (!identifier.test(family)) return error("INVALID_INPUT");
-  const access = await db.prepare(`SELECT m.role,b.time_zone AS timeZone FROM books b
+  if (params.get("mode")==="service") {
+    if (request.method!=="GET" || item) return error("METHOD_NOT_ALLOWED",405);
+    const cash=params.get("cashId")??"",category=params.get("categoryId")??"",day=params.get("date");
+    const search=(params.get("search")??"").trim(),offset=params.get("offset")??"0";
+    if (!identifier.test(cash)||!identifier.test(category)||!validDate(day)||search.length>150||
+        !/^(0|[1-9]\d{0,8})$/.test(offset)) return error("INVALID_INPUT");
+    const scope=await db.prepare(`SELECT b.time_zone zone FROM books b
+      JOIN ledger_accounts c ON c.family_id=b.family_id AND c.book_id=b.id AND c.kind='cash' AND c.archived_at IS NULL
+      JOIN ledger_accounts a ON a.family_id=b.family_id AND a.book_id=b.id AND a.kind='income' AND a.archived_at IS NULL
+      WHERE b.family_id=? AND b.id=? AND b.kind='project' AND b.archived_at IS NULL AND c.id=? AND a.id=? AND (
+        EXISTS (SELECT 1 FROM family_memberships m WHERE m.family_id=b.family_id AND m.user_id=?
+          AND m.role IN ('owner','administrator') AND m.revoked_at IS NULL) OR
+        EXISTS (SELECT 1 FROM cashier_grants g JOIN cashier_accounts gc ON gc.grant_id=g.id AND gc.account_id=c.id
+          JOIN cashier_accounts ga ON ga.grant_id=g.id AND ga.account_id=a.id
+          WHERE g.family_id=b.family_id AND g.book_id=b.id AND g.user_id=? AND g.revoked_at IS NULL))`)
+      .bind(family,book,cash,category,user.id,user.id).first<{zone:string}>();
+    if (!scope) return error("NOT_FOUND",404);
+    if (day>new Intl.DateTimeFormat("sv-SE",{timeZone:scope.zone}).format(Date.now())) return error("INVENTORY_FUTURE",422);
+    // No cost, supplier, movement history or unrelated product in the cashier's response.
+    const {results}=await db.prepare(`SELECT i.id,i.name,i.sku,i.unit,CAST(i.stock_milli AS TEXT) stockMilli,p.version
+      FROM inventory_items i JOIN service_prices p ON p.family_id=i.family_id AND p.book_id=i.book_id AND p.item_id=i.id
+        AND p.version=(SELECT max(version) FROM service_prices WHERE family_id=i.family_id AND book_id=i.book_id
+          AND item_id=i.id AND effective_day<=?)
+      WHERE i.family_id=? AND i.book_id=? AND i.archived_at IS NULL AND instr(i.search_key,?)>0 AND p.unit_cost IS NOT NULL
+        AND (SELECT unit_cost FROM service_prices WHERE family_id=i.family_id AND book_id=i.book_id AND item_id=i.id
+          ORDER BY version DESC LIMIT 1) IS NOT NULL
+      ORDER BY i.sku LIMIT 26 OFFSET ?`).bind(day,family,book,normalize(search),Number(offset)).all();
+    return json({items:results.slice(0,25),nextOffset:results.length>25?Number(offset)+25:null});
+  }
+  const access = await db.prepare(`SELECT m.role,b.time_zone AS timeZone,b.kind FROM books b
     JOIN family_memberships m ON m.family_id=b.family_id AND m.revoked_at IS NULL
     WHERE b.family_id=? AND b.id=? AND m.user_id=? AND b.archived_at IS NULL`)
-    .bind(family,book,user.id).first<{role:string;timeZone:string}>();
+    .bind(family,book,user.id).first<{role:string;timeZone:string;kind:string}>();
   if (!access) return error("NOT_FOUND",404);
   if (request.method==="GET") {
     const raw = params.get("offset") ?? "0";
@@ -109,8 +144,17 @@ export async function inventoryRoute(request:Request,db:Database,headers:Headers
       .bind(family,book,family,book,state,normalize(search),size+1,offset).all<ItemRow>();
     const {activeCount,lowCount} = results[0];
     const items = results.slice(0,size).filter(row=>row.id)
-      .map(({activeCount,lowCount,low,unitLocked,...row})=>({...row,low:Boolean(low),unitLocked:Boolean(unitLocked)}));
-    return json({items,activeCount,lowCount,nextOffset:results.length>size ? offset+size : null});
+      .map(({activeCount,lowCount,low,unitLocked,servicePrice,priceSince,...row})=>({...row,low:Boolean(low),
+        unitLocked:Boolean(unitLocked||servicePrice),
+        ...(servicePrice&&["owner","administrator"].includes(access.role)?{servicePrice,priceSince}:{})}));
+    const page={items,activeCount,lowCount,nextOffset:results.length>size?offset+size:null};
+    if (access.kind!=="project"||!["owner","administrator"].includes(access.role)||!activeCount)return json(page);
+    const day=new Intl.DateTimeFormat("sv-SE",{timeZone:access.timeZone}).format(Date.now());
+    const [stockAlert,dates]=await Promise.all([
+      lowCount?stockAlerts(db,family,book):{items:[],more:false},
+      forecastPage(db,family,book,day,state==="archived"?[]:items.flatMap(i=>i.id?[i.id]:[]))
+    ]);
+    return json({...page,stockAlert,asOf:day,forecasts:Object.fromEntries(dates)});
   }
   if (request.method!==(item && !moves ? "PATCH" : "POST")) return error("METHOD_NOT_ALLOWED",405);
   if (request.headers.get("origin")!==url.origin) return error("ORIGIN_REQUIRED",403);
@@ -173,6 +217,19 @@ export async function inventoryRoute(request:Request,db:Database,headers:Headers
     const patch = `UPDATE inventory_items SET actor_id=?,updated_at=?,revision=revision+1,`;
     const where = ` WHERE family_id=? AND book_id=? AND id=? AND revision=? AND EXISTS (${writable})`;
     const scope = [family,book,item,revision,family,book,user.id];
+    if ("servicePrice" in data) {
+      const price=data.servicePrice;
+      if (Object.keys(data).some(k=>k!=="revision"&&k!=="servicePrice") ||
+          price!==null && (typeof price!=="string" || !/^[1-9]\d{0,12}$/.test(price) || Number(price)>1e12))
+        return error("INVALID_INPUT");
+      const day=new Intl.DateTimeFormat("sv-SE",{timeZone:access.timeZone}).format(now);
+      const saved=await db.prepare(`INSERT INTO service_prices
+        SELECT family_id,book_id,id,revision+1,?,?,?,? FROM inventory_items
+        WHERE family_id=? AND book_id=? AND id=? AND revision=? AND archived_at IS NULL
+        AND EXISTS (${writable} AND b.kind='project') RETURNING version AS revision`)
+        .bind(price===null?null:Number(price),day,user.id,now,...scope).first();
+      return saved?json(saved):error("INVENTORY_CONFLICT",409);
+    }
     if ("archived" in data) {
       if (typeof data.archived!=="boolean" || Object.keys(data).some(k=>k!=="revision" && k!=="archived"))
         return error("INVALID_INPUT");

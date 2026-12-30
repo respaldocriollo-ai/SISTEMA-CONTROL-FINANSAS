@@ -1,3 +1,4 @@
+import {createVisitSupplies} from "./visit-supplies.js";
 import {showSaved} from "./save-feedback.js";
 import {createDailyHome} from "./daily-home.js";
 import {createCashNotebook} from "./cash-notebook.js";
@@ -143,6 +144,7 @@ const copy = {
     linkedBalance: "No se puede revertir. Revisa la fecha original, si ya se usó el saldo de cambio o si faltan existencias del producto.",
     changeConflict: "Revisa la referencia y el saldo pendiente de cambio en esta caja antes de volver a registrar.",
     invalidChange: "Revisa el importe del cambio y la referencia. Usa un solo pago en efectivo.",
+    supplyConflict: "No se guardó la atención. Actualiza los insumos y verifica las cantidades.",
     invalidPurchase: "Comprueba que el producto siga activo y que la cantidad sea positiva, con hasta tres decimales.",
     "note-label": "Nota (opcional)", "entry-button": "Registrar", "more-entries": "Ver más movimientos",
     late_finance: "Financiación registrada con retraso", finance_reversal:"Reverso de financiación",
@@ -265,6 +267,7 @@ const copy = {
     linkedBalance: "Cannot reverse. Check the original date, remaining change credit and stock on hand.",
     changeConflict: "Check the change reference and outstanding balance for this account before trying again.",
     invalidChange: "Check the amount of change and the reference. Use a single cash payment.",
+    supplyConflict: "Visit not saved. Refresh supplies and check quantities.",
     invalidPurchase: "Check that the product is active and the quantity is positive, with up to three decimal places.",
     "note-label": "Note", "entry-button": "Save transaction", "more-entries": "Show more transactions",
     late_finance: "Late financing entry", finance_reversal:"Financing reversal",
@@ -347,6 +350,7 @@ function entryError(code) {
     case "INVALID_ATTENDANCE_PAYMENT_SPLIT": return "attendanceInvalid";
     case "CHANGE_CONFLICT": return "changeConflict";
     case "INVALID_CHANGE": return "invalidChange";
+    case "SUPPLY_CONFLICT": case "INVALID_SUPPLIES": return "supplyConflict";
     case "INVALID_PURCHASE": return "invalidPurchase";
     case "VISIT_PROTECTED": return "visitProtected";
     case "LINKED_BALANCE_CONFLICT": return "linkedBalance";
@@ -457,7 +461,8 @@ export function createJournal(locale,hasPending=()=>false,steps,session) {
   const loanSchedule=createLoanSchedule(locale,parseAmount,formatAmount);
   const financePreview = createFinancePreview(locale,parseAmount,formatAmount);
   const invoiceInbox = createInvoiceInbox(locale,formatAmount,route);
-  const inventory = createInventory(locale, route);
+  const inventory = createInventory(locale, route, parseAmount);
+  const supplies = createVisitSupplies(form,locale,route);
   const outlook = createOutlook(locale, formatAmount, route, parseAmount);
   const savings = createSavings(locale, parseAmount, formatAmount, route, () => outlook.refresh());
   const statement=createStatement(locale,route,formatAmount);
@@ -801,6 +806,7 @@ export function createJournal(locale,hasPending=()=>false,steps,session) {
     for (const select of [fields.method, fields.secondMethod]) {
       for (const option of select.options) option.textContent = words[option.value];
     }
+    supplies.render(book);
     renderCashChoice();
     const cashier = book?.role === "cashier";
     document.querySelector("#overview").hidden = !book || cashier || !totals;
@@ -1056,7 +1062,7 @@ export function createJournal(locale,hasPending=()=>false,steps,session) {
       ]);
       if (opened !== book) return;
       totals = summary;
-      if (feed) { notices = feed.notifications; drawer.inbox(feed.drawerReview); }
+      if (feed) { notices = feed.notifications; drawer.inbox(feed.drawerReview);inventory.alerts(feed.stockAlert); }
       entries = append ? [...entries, ...list.entries] : list.entries;
       daily.update(entries,!append,!!list.nextCursor);
       next = list.nextCursor;
@@ -1115,7 +1121,7 @@ export function createJournal(locale,hasPending=()=>false,steps,session) {
     entries=list.entries;
     daily.update(entries,!fromHome,!!list.nextCursor);
     next=list.nextCursor;
-    if(feed){notices=feed.notifications;drawer.inbox(feed.drawerReview);}
+    if(feed){notices=feed.notifications;drawer.inbox(feed.drawerReview);inventory.alerts(feed.stockAlert);}
     if((changed&&known)||force) reminders.refresh(to);
     if(changed&&known&&report){invalidateReport();reportMessage=undefined;}
     render();
@@ -1137,6 +1143,7 @@ export function createJournal(locale,hasPending=()=>false,steps,session) {
     savings.open(book, localDate);
     outlook.open(book);
     invoiceInbox.open(book,localDate);
+    supplies.reset();
     inventory.open(book, localDate);
     financeContracts.open(book,localDate);
     reminders.open(book,localDate);
@@ -1627,7 +1634,7 @@ export function createJournal(locale,hasPending=()=>false,steps,session) {
         item:row.querySelector("select").value,quantity:row.querySelector("input[inputmode=decimal]").value
       }));
     }
-    if (!appendChange(form, data)) return;
+    if (!supplies.append(data) || !appendChange(form, data)) return;
     const typedAmount = fields.amount.value;
     const payload = JSON.stringify(data);
     if (pending?.payload !== payload) pending = { payload, key: crypto.randomUUID() };
@@ -1640,6 +1647,7 @@ export function createJournal(locale,hasPending=()=>false,steps,session) {
       if (opened !== book) return;
       if (response.status===201) {
         pending = undefined;
+        if(book.role!=="cashier"&&(data.supplies||data.purchaseItemId))inventory.open(book,dayInZone(book.timeZone));
         fields.amount.value = "";
         fields.note.value = "";
         fields.supplier.value = "";
@@ -1657,13 +1665,15 @@ export function createJournal(locale,hasPending=()=>false,steps,session) {
         const es=locale()==="es";
         const title=data.attendanceRecord?(es?"¡Atención registrada!":"Visit recorded!"):
           data.kind==="expense"?(es?"¡Egreso registrado!":"Expense recorded!"):(es?"¡Ingreso registrado!":"Income recorded!");
-        showSaved(title,(es?"Importe · ":"Amount · ")+formatAmount(data.amountMinor,locale(),book.currency));
+        showSaved(title,(es?"Importe · ":"Amount · ")+formatAmount(data.amountMinor,locale(),book.currency)+
+          (data.supplies?(es?" · Inventario actualizado":" · Inventory updated"):""));
         try{await refresh(opened);}catch{if(opened===book)message="savedReload";}
         setTimeout(()=>{if(book===opened)window.dispatchEvent(new Event("finansas-posted"));},0);
       } else {
         const { code } = await response.json();
         if(code==="LATE_REASON_REQUIRED") explain(fields.reason,"late");
         message = entryError(code);
+        if(message==="supplyConflict")supplies.conflict();
       }
     } catch {
       if (opened === book) message = "unconfirmed";

@@ -85,6 +85,23 @@ export function extendCash(words, {role, kind, es, rights}) {
     words.entry[1].unshift(t("Primer turno · Confirma el proyecto y selecciona Caja o profesional. Usa Atención cobrada para cada consulta pagada. Para un control gratuito pulsa Sin costo. El signo ? explica cada campo.",
       "First shift · Check your project and select the cash account. Use Paid visit for each payment or Free visit for a waiver. Tap ? for each field."));
   }
+  if(income&&kind==="project"){
+    words.entry[1].splice(cashier?1:0,0,t(
+      "En una atención cobrada escribe el importe real de la promoción. Antes de guardar revisa caja, rubro y fecha. Abre Insumos usados, busca el modelo exacto y comprueba la cantidad. Se descuenta del inventario. La caja recibe todo lo cobrado. Necesitas conexión.",
+      "On a paid visit enter the actual promotional amount. Check the account, category and date. Open Supplies used, choose the exact model and check quantity. This reduces stock. The drawer receives the full payment. A connection is required."));
+    if(!cashier||rights.expense)add("entry",t(
+      "Si pagas una moto de la gaveta, registra aparte un egreso general con su importe, método y referencia. Un material ya comprado no se vuelve a pagar al usarlo.",
+      "For a delivery paid from the drawer, record a separate general expense with amount, method and reference. Do not pay for stock again when using it."));
+    if(!cashier)add("inventory",t(
+      "Elige el proyecto. En Registros → Inventario → Crear producto o Editar producto escribe el Mínimo, por ejemplo 3 cajas. Al llegar a 3 o menos, Inicio avisa a los titulares. Elige Ver lista de reposición. Al reponer por encima del mínimo se retira el aviso.",
+      "Choose your project. Under Records → Inventory → Create or Edit product, set Minimum, e.g. 3 boxes. At 3 or fewer, managers see a Home alert. Open View restock list. Restocking above the minimum clears it."),t(
+      "La fecha de agotamiento se estima con las salidas de hasta 30 días. Se necesita una semana de historial y uso en dos fechas. Las compras, devoluciones y ajustes de conteo no son consumo.",
+      "Stockout dates use up to 30 days of withdrawals, with one week of history and usage on two dates. Purchases, returns and adjustments are excluded."),t(
+      "Crea un producto por modelo. Registra la compra pagada como egreso general con entrada a inventario. En Uso en atenciones escribe el costo de una unidad y pulsa Habilitar en caja. Actualizar costo conserva lo ya registrado. Retirar de atenciones conserva el historial.",
+      "Create one product per model. Record paid purchases as general expenses with stock received. Enter a unit cost under Use in visits and enable it. Updating costs or withdrawing the model preserves earlier uses."),t(
+      "Si anulas un cobro, verifica si realmente se usó el material. Solo si vuelve al almacén registra una entrada con el motivo. Cambiar el método de pago no consume otra unidad.",
+      "When reversing payment, check if the item was actually used. Only record a receipt with a reason if it returns to stock. Changing payment method consumes no extra units."));
+  }
   if(income) add("entry",
     t("Si cuesta 30 y recibes 40, escribe 30 en Importe y elige Efectivo. En Cambio y saldo a favor selecciona Dejar a favor, escribe 40 y un código nuevo. Entrega el código al cliente. La caja recibe 40 y queda debiendo 10.",
       "For a 30 service paid with 40, enter 30 and select Cash. Open Change and credit, hold as credit, enter 40 and a new ticket code. Give the code to the customer. Cash rises by 40, with 10 owed."),

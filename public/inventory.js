@@ -1,5 +1,5 @@
 import { apiFetch as fetch } from "./diagnostic-log.js";
-import { buildTablePdf, buildTableXlsx, printablePdfText, save as saveFile } from "./report-export.js";
+import { buildTablePdf, buildTableXlsx, printablePdfText, decimalAmount, save as saveFile } from "./report-export.js";
 
 const copy = {
   es:{
@@ -161,7 +161,7 @@ function invalid(input,message) {
   input.reportValidity();
 }
 
-export function createInventory(locale,route) {
+export function createInventory(locale,route,parseAmount) {
   const panel = document.getElementById("inventory");
   const help = node("p"), toolbar = node("form"), status = node("p"), content = node("div");
   toolbar.className = "inventory-search";
@@ -179,13 +179,67 @@ export function createInventory(locale,route) {
     downloads.append(button);
   }
   const exportHelp = node("p");
-  panel.append(help,toolbar,status,content,downloads,exportHelp);
+  const banner=document.getElementById("stock-alert");
+  const lowButton=action("",()=>lowList(false));
+  lowButton.className="restock-link";
+  panel.append(help,lowButton,toolbar,status,content,downloads,exportHelp);
   let book, today, language, data, message, pending, filters, selected;
   let revision = 0, writing = false, exporting = false;
   const allowed = () => book && book.role!=="cashier";
   const manager = () => ["owner","administrator"].includes(book.role);
   const url = row => "inventory/"+encodeURIComponent(row.id);
   const amount = milli => quantity(milli,language);
+  const t=(es,en)=>locale()==="es"?es:en;
+  let warning;
+  function lowList(navigate){
+    if(!allowed()||!manager()||writing||exporting)return;
+    if(navigate)document.querySelector('#navigation [data-target="inventory"]')?.click();
+    state.value="low";search.value="";
+    filters={state:"low",search:"",offset:0};
+    void load();
+  }
+  function alerts(current){
+    if(!banner)return;
+    warning=current;
+    banner.replaceChildren();
+    banner.hidden=true;
+    if(book?.kind!=="project"||!manager()||!current?.items?.length)return;
+    const title=node("strong",t("Stock bajo","Low stock")+" · "+book.name);
+    const list=node("ul");
+    for(const item of current.items){
+      const li=node("li");
+      li.append(node("span",item.name+" · "+item.sku),node("b",item.stockMilli==="0"?t("Agotado","Out of stock"):
+        amount(item.stockMilli)+" "+item.unit));
+      list.append(li);
+    }
+    banner.append(title,list,action(t("Ver lista de reposición","View restock list")+(current.more?" …":""),()=>lowList(true)));
+    banner.hidden=false;
+  }
+  function forecast(row){
+    if(row.stockMilli==="0")return t("Agotado · reponer ahora","Out of stock · restock now");
+    const end=data.forecasts?.[row.id];
+    if(!end)return t("Sin fecha fiable de agotamiento","No reliable stockout date");
+    return t("Agotamiento estimado · ","Estimated stockout · ")+new Intl.DateTimeFormat(language,
+      {day:"numeric",month:"short",year:"numeric",timeZone:"UTC"}).format(new Date(end));
+  }
+  function restockList(){
+    const list=node("section");list.className="restock-list";
+    list.append(node("h3",t("Lista de reposición","Restock list")+" · "+book.name));
+    if(!data.items.length)return list;
+    const lines=node("ul");
+    for(const row of data.items){
+      const li=node("li");
+      li.append(node("strong",row.name+" · "+row.sku),node("span",t("Quedan ","Remaining ")+amount(row.stockMilli)+" "+row.unit+
+        t(" · mínimo "," · minimum ")+amount(row.minimumMilli)),node("span",forecast(row)));
+      lines.append(li);
+    }
+    list.append(lines,node("p",t("Estimación según las salidas de los últimos 30 días. Se requieren siete días de historial y salidas en dos días distintos. No se proyecta más de un año.",
+      "Based on up to 30 days of use. Requires seven days of history and use on two different days. Limited to one year ahead.")));
+    if(data.nextOffset!==null||filters.offset) pager(list,filters.offset,data.nextOffset,offset=>{
+      filters.offset=offset;void load();
+    });
+    return list;
+  }
 
   function productEditor(row) {
     const w = copy[language], form = node("form");
@@ -197,7 +251,9 @@ export function createInventory(locale,route) {
     name.value = row?.name ?? "";
     sku.value = row?.sku ?? "";
     unit.value = row?.unit ?? "";
-    minimum.value = amount(row?.minimumMilli ?? "0");
+    minimum.value = amount(row?.minimumMilli ?? (book.kind==="project"?"3000":"0"));
+    if(book.kind==="project")minimum.parentElement.append(node("small",t("Recibe el aviso en Inicio cuando quede esta cantidad o menos. Con 0 solo se avisa al agotarse.",
+      "Home alerts you at or below this amount. With 0, only empty stock triggers an alert.")));
     if (row?.unitLocked) {
       unit.readOnly = true;
       unit.parentElement.append(node("span",w.locked));
@@ -311,6 +367,33 @@ export function createInventory(locale,route) {
     return root;
   }
 
+  function serviceCost(row) {
+    const t=(es,en)=>language==="es"?es:en;
+    const box=node("details"),form=node("form");
+    box.className="service-cost";
+    const value=row.servicePrice?decimalAmount(row.servicePrice,book.currency):"";
+    box.append(node("summary",t("Uso en atenciones","Use in visits")+(value?" · "+value+" "+book.currency+"/"+row.unit:"")),
+      node("p",value?t("Disponible en caja desde ","Available at reception since ")+row.priceSince:
+        t("Indica el costo para que el personal pueda elegir este insumo al registrar una atención.","Set a cost to let staff select this supply during a visit.")));
+    const cost=field(form,t("Costo por ","Cost per ")+row.unit+" · "+book.currency,"servicePrice","decimal");
+    cost.dataset.helpKey="servicePrice";
+    cost.value=value;
+    form.append(node("p",t("Solo afecta a usos nuevos. El personal elige el modelo y la cantidad sin ver el costo.",
+      "Only new uses are affected. Staff choose the model and quantity without seeing the cost.")),
+      node("button",value?t("Actualizar costo","Update cost"):t("Habilitar en caja","Enable for visits")));
+    form.onsubmit=e=>{
+      e.preventDefault();
+      const servicePrice=parseAmount(cost.value,book.currency);
+      if(!servicePrice)return invalid(cost,t("Escribe un costo mayor que cero en la moneda del proyecto.","Enter a positive cost in the project currency."));
+      void save(row,{servicePrice});
+    };
+    if(value)form.append(action(t("Retirar de atenciones","Remove from visits"),()=>{
+      if(confirm(t("¿Dejar de ofrecer este modelo en caja? Se conserva su historial.","Hide this model at reception? History will be kept.")))void save(row,{servicePrice:null});
+    }));
+    box.append(form);
+    return box;
+  }
+
   function product(row) {
     const w = copy[language], card = node("article");
     card.dataset.stock = row.archivedAt ? "archived" : row.low ? "low" : "normal";
@@ -319,7 +402,11 @@ export function createInventory(locale,route) {
     card.append(heading,node("p",row.sku+" · "+(row.archivedAt ? w.archivedItem : row.low ? w.low : w.normal)),
       node("strong",w.stock+" · "+amount(row.stockMilli)+" "+row.unit),
       node("p",w.minimum+" · "+amount(row.minimumMilli)+" "+row.unit));
-    if (manager() && !row.archivedAt) card.append(movement(row),productEditor(row));
+    if (manager() && !row.archivedAt) {
+      if(book.kind==="project"&&(row.low||data.forecasts?.[row.id]))card.append(node("p",forecast(row)));
+      if (book.kind==="project"&&parseAmount) card.append(serviceCost(row));
+      card.append(movement(row),productEditor(row));
+    }
     card.append(history(row));
     if (manager() && row.stockMilli==="0") {
       card.append(action(row.archivedAt ? w.restore : w.archive,()=>{
@@ -342,6 +429,8 @@ export function createInventory(locale,route) {
     const w = copy[language];
     panel.querySelector("summary").textContent = w.title;
     help.textContent = w.help;
+    lowButton.hidden=book?.kind!=="project"||!manager();
+    lowButton.textContent=t("Lista de reposición","Restock list")+(data?" · "+data.lowCount:"");
     state.previousElementSibling.textContent = w.state;
     for (const option of state.options) option.textContent = w[option.value];
     search.previousElementSibling.textContent = w.search;
@@ -352,6 +441,7 @@ export function createInventory(locale,route) {
     let target;
     if (data) {
       const totals = node("p",[w.active,data.activeCount,w.low,data.lowCount].join(" · "));
+      if(filters.state==="low"&&manager()&&book.kind==="project")content.append(restockList());
       content.append(totals);
       if (manager()) content.append(productEditor());
       const cards = node("div");
@@ -386,6 +476,7 @@ export function createInventory(locale,route) {
       if (id!==revision) return;
       if (!response.ok || !Array.isArray(result.items)) throw Error("INVALID_INVENTORY");
       data = result;
+      alerts(data.stockAlert);
       message = after;
     } catch {
       if (id!==revision) return;
@@ -481,6 +572,7 @@ export function createInventory(locale,route) {
     open(next,localDate) {
       ++revision;
       book = next;
+      alerts(null);
       today = localDate;
       writing = exporting = false;
       message = pending = selected = data = undefined;
@@ -491,6 +583,7 @@ export function createInventory(locale,route) {
       panel.open = false;
       render();
     },
-    render() { if (language!==locale()) render(); },
+    alerts,
+    render() { if (language!==locale()){render();alerts(warning);} },
   };
 }
